@@ -4,7 +4,7 @@ A generative macOS screensaver (Swift + one Metal shader). README.md describes b
 
 ## How work is done
 
-CONSTITUTION.md (Jack, 2026-11-20): one owner per piece, finished impeccably with no review rounds; the eye is the test, and tests guard only what it cannot see. `.claude/workflows/constitution-audit.js` brings the code back into line.
+CONSTITUTION.md (Jack, 2026-11-20): one owner per piece, finished impeccably with no oversight layers (machine-checkable finish lines and one fresh-context look are the owner's tools); the eye is the test, and tests guard only what it cannot see. `.claude/workflows/constitution-audit.js` brings the code back into line.
 
 ## Build
 
