@@ -24,8 +24,8 @@ Jack's words: parallelise everything, but have each agent fully own one particul
 it impeccably, without needing 15 rounds of "reviews", "fixes" and "oversight".
 
 - **Parallel by default.** Work splits into as many independent pieces as can run at once, each with one owner.
-- **Ownership is total.** The owner of a piece is responsible for it being finished, not for it passing a test.
-  They notice their own roughness and fix it before they hand it in, without being reprompted.
+- **Ownership is total.** The owner of a piece is responsible for it being finished; passing its checks is part of
+  that, never all of it. They notice their own roughness and fix it before they hand it in, without being reprompted.
 - **Done means impeccable.** For anything Jack will see, done means he would be glad to have it on his own screens
   every time he walks away from the MacBook: beautiful at every hour of the day cycle, from golden hour to a
   moonlit night; in motion, nothing pops, flickers, shimmers or jumps (birds only enter from off-screen, behind
@@ -33,8 +33,12 @@ it impeccably, without needing 15 rounds of "reviews", "fixes" and "oversight".
   16.7 ms on mains or on battery; and the saver behaves like a real screensaver (comes on when idle, gets out of
   the way on any input, never holds the display awake). Tests prove it works; the owner's own eye proves it is
   finished.
-- **No oversight layers.** No review rounds, no fix-and-recheck cycles, no supervisors checking supervisors. The
-  quality comes from the owner, not from inspection after the fact.
+- **The owner's checks, not oversight layers** (Jack, 2026-12-21). No supervisors checking supervisors and no
+  fix-and-recheck rounds: the quality comes from the owner. These are the owner's own tools, expected and not extra
+  rounds: a finish line a machine can check (a build, a script, a measured number), named in the brief where the piece
+  has one and run before hand-in, which need not become a committed test; one fresh-context look (`/simplify`, or a
+  reviewer who has not seen the work) before handing in anything Jack will see, its findings fixed by the owner; and
+  tests that catch what the eye cannot see (below).
 - **No "done but rough".** A hand-in never ships with a list of known roughness. "Left" means truly blocked, with
   the reason.
 
