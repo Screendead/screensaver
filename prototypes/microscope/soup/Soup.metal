@@ -273,14 +273,14 @@ vertex Dot dotVertex(const device Molecule* m [[buffer(0)]], constant Laws& l [[
 struct Maps { float4 body [[color(0)]]; float4 pigment [[color(1)]]; };
 fragment Maps dotFragment(Dot in [[stage_in]], float2 p [[point_coord]]) {
     float2 q = p * 2 - 1;
-    float r2 = dot(q, q), wide = max(1 - r2, 0.0), bead = max(1 - 8 * r2, 0.0);
+    float r2 = dot(q, q), wide = max(1 - r2, 0.0), bead = max(1 - 11 * r2, 0.0);
     wide *= wide; bead *= bead;
     return { float4(in.body.x * wide * float2(1, 1.15 * in.body.y), in.pigment.a * bead * in.body.y, 0), in.pigment * bead };
 }
 
 // Flat line art on black: one thin line where the thickness of matter crosses a level, one in the neon across the wheel where
 // its shining part does, and each molecule a small faint flat dot. No light, shading or glow.
-constant float BEAD = 0.55, SOFT = 2;
+constant float BEAD = 0.45, SOFT = 2;
 static inline float3 saturated(float3 c) {
     float low = min(c.r, min(c.g, c.b)), high = max(c.r, max(c.g, c.b));
     c = (c - low) / max(high - low, 1e-4);
@@ -301,11 +301,12 @@ kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> pigme
 
     float3 skin = saturated(stain.rgb), heart = saturated(1 - skin);
     Contour edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line), core = contour(b.g, float2(dx.g, dy.g), v.core, v.line);
-    float dot = contour(p.a, g, BEAD, v.line).inside * edge.inside;
+    // Against the local crowding, so that packed molecules stay separate dots.
+    float dot = contour(p.a, g, max(BEAD, 1.45 * stain.a), v.line).inside * edge.inside;
     core.line *= edge.inside; core.inside *= edge.inside;
 
     float3 c = mix(skin * edge.inside, heart * 2, core.inside) * v.fill;
-    c = mix(c, mix(skin, heart, step(0.5, shine)), dot * 0.3);
+    c = mix(c, mix(skin, heart, step(0.5, shine)), dot * 0.4);
     c = mix(c, heart, core.line);
     c = mix(c, skin, edge.line);
     out.write(float4(encode(c), 1), id);
