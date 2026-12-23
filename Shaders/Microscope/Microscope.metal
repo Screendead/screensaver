@@ -4,6 +4,8 @@
 using namespace metal;
 
 #include "../Common/Color.metal"
+#include "../Common/Light.metal"
+#include "../Common/Random.metal"
 #include "Common.metal"
 #include "Specks.metal"
 #include "Water.metal"
