@@ -302,7 +302,7 @@ kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> pigme
     float3 skin = saturated(stain.rgb), heart = saturated(1 - skin);
     Contour edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line), core = contour(b.g, float2(dx.g, dy.g), v.core, v.line);
     // Against the local crowding, so that packed molecules stay separate dots.
-    float dot = contour(p.a, g, max(BEAD, 1.45 * stain.a), v.line).inside * edge.inside;
+    float dot = contour(p.a, g, max(BEAD, stain.a + min(0.45 * stain.a, 0.06)), v.line).inside * edge.inside;
     core.line *= edge.inside; core.inside *= edge.inside;
 
     float3 c = mix(skin * edge.inside, heart * 2, core.inside) * v.fill;
