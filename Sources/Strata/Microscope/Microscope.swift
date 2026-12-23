@@ -79,7 +79,8 @@ final class Microscope: NSObject, Show {
             clip.mp4: about the last 6 s. state.json: the slide, its seed and tick, where the view was, and the event log. note.txt,
             if present: what the user saw.
 
-            # the same moment of the same world, through the first display's operator
+            # The same moment of the same world, through the first display's operator. Only in the build that grew it: another
+            # build's shader rounds differently somewhere, and a living world magnifies that.
             '\(binary)' --scene microscope --slide \(dish.slide.rawValue) --seed \(dish.seed) --times \(Double(dish.n) / 60) --size \(g.x * 3)x\(g.y * 3) --screenshot '\(dir.appendingPathComponent("replay.png").path)'
 
             """

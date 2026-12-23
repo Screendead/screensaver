@@ -90,7 +90,7 @@ final class NeuralCulture: Culture {
         blur(p, matter[0], brothMid, broths[0], sigmas[2] / 4)
         blur(p, broths[0], brothMid, broths[1], (sigmas[3] * sigmas[3] - sigmas[2] * sigmas[2]).squareRoot() / 4)
         p.run("think", g, textures: [matter[0], ident[0], mind] + senses + broths + [vx, vy], buffers: [genomes], rules)
-        p.run("flow", g, textures: [matter[0], ident[0], vx, vy, matter[1], ident[1], mind, felt], buffers: [genomes], rules)
+        p.run("flow", g, textures: [matter[0], ident[0], vx, vy, matter[1], ident[1], mind, felt, senses[0]], buffers: [genomes], rules)
         matter.swapAt(0, 1)
         ident.swapAt(0, 1)
         if n % 64 == 0 { count(p) }

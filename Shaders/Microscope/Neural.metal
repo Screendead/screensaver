@@ -10,6 +10,7 @@
 // through its surface, which is why bodies stay small.
 
 constant int IN = 5, HIDDEN = 12;
+constant float CRUMB = 2e-3;               // less matter than this belongs to nobody, and goes back to broth
 struct Genome {
     float4 w1[HIDDEN][IN];                 // inputs: matter x3 and signal at four scales; broth at two, own signal, own recovery
     float4 w2[HIDDEN];                     // outputs: the pull on each kind of matter, and on the signal
@@ -51,6 +52,7 @@ kernel void birth(texture2d<float, access::write> matter [[texture(0)]], texture
     float each = 1.3 * M_PI_F * R * R * 0.72 / float(tile * tile);
     float on = u.z < 0.5 * r.total / each ? smoothstep(R, 0.7 * R, length(float2(id) + 0.5 - c)) : 0;
     float3 a = on * rand3(uint3(id, r.seed + 1)) * 0.87;
+    if (dot(a, 1.0) < CRUMB) { a = 0; on = 0; }
     uint across = (size.x + tile - 1) / tile;
     float2 s = on > 0 ? rand3(uint3(t, r.seed + 2)).xy * 2 - 1 : float2(0);
     matter.write(float4(a, r.total * 0.5), id);
@@ -155,6 +157,7 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
                  texture2d<float> vx [[texture(2)]], texture2d<float> vy [[texture(3)]],
                  texture2d<float, access::write> outMatter [[texture(4)]], texture2d<uint, access::write> outIdent [[texture(5)]],
                  texture2d<float, access::write> outMind [[texture(6)]], texture2d<float, access::write> outFelt [[texture(7)]],
+                 texture2d<float> near [[texture(8)]],
                  const device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
     int2 n = int2(matter.get_width(), matter.get_height()), c = int2(id);
     float3 a = 0;
@@ -162,7 +165,9 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     float best = INFINITY, arrived = 0;
     uint who = 0;
     float s = r.spread, area = 1 / (4 * s * s);
-    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    // The finest sense reaches further than matter can step, so where it finds nothing nothing can arrive.
+    bool open = all(near.read(id).xyz == 0);
+    for (int y = open ? 3 : -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
         uint2 q = uint2((c + int2(x, y) + n) % n);
         uint from = ident.read(q).r;
         if (from == 0) continue;
@@ -199,7 +204,7 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
         b += r.keep * dot(gone, 1.0) - fed;
         m = dot(a, 1.0);
     }
-    if (m < 2e-3) { b += m; a = 0; who = 0; m = 0; mind = 0; }
+    if (m < CRUMB) { b += m; a = 0; who = 0; m = 0; mind = 0; }
     outMatter.write(float4(a, b), id);
     outIdent.write(uint4(who), id);
     outMind.write(float4(mind, 0, 0), id);
