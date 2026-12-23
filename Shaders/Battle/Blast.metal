@@ -58,8 +58,10 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
         const float t = (in.age - 0.12 - 1.1 * w.z) / (0.12 + 0.14 * w.x);
         if (t < 0 || t > 1) continue;
         const float2 o = in.from - turned(6.2831853 * (k + w.x) / 9) * in.size * (0.35 + 1.1 * w.y);
-        const float d = length(o), edge = in.size * (0.16 + 0.22 * w.x) * (1 - t * t) * (0.5 + 0.9 * lattice(o / max(d, 1e-3) * 2.7 + 30 * w.yz, in.seed + k));
-        c = mix(c, float4(t < 0.35 ? float3(4.0, 2.8, 0.8) : t < 0.7 ? float3(4.0, 1.5, 0.08) : float3(1.8, 0.16, 0.01), 1), saturate((edge - d) * px + 0.5));
+        const float d = length(o), reach = in.size * (0.16 + 0.22 * w.x) * (0.55 + 0.45 * t);
+        const float hot = 1 - d / (reach * (0.35 + 1.3 * lattice(o / max(d, 1e-3) * 4.5 + 30 * w.yz, in.seed + k))) + 1.5 * (lattice(o / 2.6 + 50 * w.xy, in.seed + k) - 0.5) * (0.3 + t) - 0.9 * t * t;
+        const float3 steps[4] = { float3(0.34, 0.012, 0.03), float3(1.5, 0.12, 0.01), float3(2.9, 0.62, 0.02), float3(4.0, 2.8, 0.8) };
+        for (int j = 0; j < 4; j++) c = mix(c, float4(steps[j], 1), saturate((hot - 0.17 * j) * reach * px * 0.8 + 0.5));
     }
     // The ring, in the colour of whoever fired. It keeps inside the circle that bends the picture, where nothing is pushed.
     const float uneven = lattice(dir * 3.1 + own.xy * 50, in.seed + 5), fine = lattice(dir * 11 + own.yz * 50, in.seed + 6);
