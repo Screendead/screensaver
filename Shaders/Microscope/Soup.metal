@@ -9,7 +9,7 @@
 //      kind's above all; living ones break down, sooner when alone, when they live fast or too slowly to mend, and what is left
 //      of them is no use to anyone for a while
 //   5. a copy is now and then imperfect
-// Lengths are in world units (600 across), rates per tick of a sixtieth of a second.
+// Lengths are in world units (740 across), rates per tick of its own, two to a sixtieth of a second.
 
 constant int ROLES = 5;
 struct Molecule {
@@ -19,7 +19,7 @@ struct Molecule {
     ushort strain, role;
     half badge, rest;             // rest: seconds until a broken-down molecule is of use again
     half size, near;
-    ushort id;                    // its own for good, so that a neighbourhood can always be listed in one order
+    ushort id;                    // its own for good, so that a neighbourhood can always be listed in one order: no more than 65,536
     half heat;                    // 1 when it has just come to life or changed hands, and soon over
 };
 struct Strain {
@@ -43,6 +43,9 @@ static inline uint cellOf(float2 p, constant Laws& l) {
     return uint(c.y * n.x + c.x);
 }
 static inline float2 apart(float2 o, constant Laws& l) { return o - l.world * round(o / l.world); }
+
+// How closely a molecule is drawn after itself: a free one far behind its tremble, catching up as it comes to life, not at a dart.
+static inline float follows(thread const Molecule& a, constant Laws& l) { return l.settle * (a.strain != 0 ? 0.1 + 0.9 * float(a.show.a * a.show.a) : 0.1); }
 
 static inline void invent(device Strain& x, thread Dice& d) {
     for (int a = 0; a < ROLES; a++) {
@@ -180,8 +183,7 @@ kernel void interact(const device Molecule* m [[buffer(0)]], device Molecule* ou
     } else a.v = float2(d.normal(), d.normal()) * l.wander;
     a.at += a.v;
     a.at -= l.world * floor(a.at / l.world);
-    // A free one is drawn far behind its tremble, and catches up as it comes to life, not at a dart.
-    a.seen += apart(a.at - a.seen, l) * l.settle * (alive ? 0.1 + 0.9 * float(a.show.a * a.show.a) : 0.1);
+    a.seen += apart(a.at - a.seen, l) * follows(a, l);
     a.seen -= l.world * floor(a.seen / l.world);
     a.near = half(kin);
     a.heat *= half(l.cool);
@@ -277,58 +279,36 @@ kernel void adopt(device Molecule* m [[buffer(0)]], const device Copy& c [[buffe
     m[i] = a;
 }
 
-// The culture as a picture's fields (View in Common.metal), each molecule spread wide enough to meet its neighbours. body: r
-// thickness, g its shining part. shade: xy the thickness as directions of colour, z free matter. nearest: the nearest molecule's
-// colour gene, under a whole number that is larger the nearer it is, so that the largest wins.
-struct Dot { float4 at [[position]]; float size [[point_size]]; float2 body [[flat]]; float3 shade [[flat]]; float2 gene [[flat]]; };
+// How thick the soup lies at each place, for the water over it: each molecule spread wide enough to meet its neighbours.
+struct Dot { float4 at [[position]]; float size [[point_size]]; float thick [[flat]]; };
 vertex Dot dotVertex(const device Molecule* m [[buffer(0)]], constant Laws& l [[buffer(1)]], constant float2& look [[buffer(2)]], uint i [[vertex_id]]) {
-    const Molecule a = m[i];
-    const float2 p = a.seen / l.world * 2 - 1, way = normalize(float2(a.show.xy) + float2(1e-4, 0));
-    const float k = a.show.a > 0.01h ? float(a.show.a) : 0;
-    return { float4(p.x, -p.y, 0, 1), look.x * (k > 0 ? float(a.size) : 1.0), k * look.y * float2(1, 1.15 * float(a.show.z)),
-             float3(k * look.y * way, a.strain == 0 && a.rest <= 0 ? 0.3 * look.y : 0), float2(0.999 * fract(atan2(way.y, way.x) / 6.2831853), 1000 * k) };
+    const float2 p = m[i].seen / l.world * 2 - 1;
+    const float k = m[i].show.a > 0.01h ? float(m[i].show.a) : 0;
+    return { float4(p.x, -p.y, k > 0 ? 0 : -9, 1), look.x * float(m[i].size), k * look.y };
 }
-struct Maps { float4 body [[color(0)]]; float4 shade [[color(1)]]; float nearest [[color(2)]]; };
-fragment Maps dotFragment(Dot in [[stage_in]], float2 p [[point_coord]]) {
-    const float near = max(1 - length_squared(p * 2 - 1), 0.0), nearer = floor(in.gene.y * near);
-    return { float4(in.body, 0, 0) * near * near, float4(in.shade, 0) * near * near, nearer > 0 ? nearer + in.gene.x : 0 };
-}
-// Each place goes to one of the families whose molecules are nearest there or next to it, and is held by as much as that one
-// outweighs the next: that passes through nothing as a place changes hands, where the nearest molecule changes at a stroke.
-kernel void showSoup(texture2d<float> body [[texture(0)]], texture2d<float> shade [[texture(1)]], texture2d<float> nearest [[texture(2)]],
-                     texture2d<float, access::write> tone [[texture(3)]], uint2 id [[thread_position_in_grid]]) {
-    const int2 n = int2(body.get_width(), body.get_height());
-    const float3 here = shade.read(id).xyz;
-    float genes[9], gene = -1, best = -INFINITY, held = body.read(id).r;
-    for (int i = 0; i < 9; i++) {
-        const float c = nearest.read(onto(int2(id) + int2(i % 3, i / 3) - 1, n)).r;
-        genes[i] = c > 0 ? 2 * fract(c) : -1;
-        const float d = dot(here.xy, float2(cospi(genes[i]), sinpi(genes[i])));
-        if (genes[i] >= 0 && d > best) { best = d; gene = genes[i]; }
-    }
-    const float2 way = float2(cospi(gene), sinpi(gene));
-    for (int i = 0; i < 9; i++) {
-        if (genes[i] < 0 || kin(turn(gene, genes[i])) > 0.8) continue;
-        const float2 other = float2(cospi(genes[i]), sinpi(genes[i]));
-        held = min(held, dot(here.xy, way - other) / max(1 - dot(way, other), 1e-3));
-    }
-    tone.write(float4(gene, max(held, 0.0), here.z, 0), id);
+fragment float4 dotFragment(Dot in [[stage_in]], float2 p [[point_coord]]) {
+    const float near = max(1 - length_squared(p * 2 - 1), 0.0);
+    return float4(in.thick * near * near, 0, 0, 0);
 }
 
-// Each molecule is a speck: a living one in its family's colour, or the one across the wheel if it shines, burning far brighter than
-// white just after it has come to life or been taken by another strain; a fifth of the free ones as grains of broth.
-struct Glow { float rest, shine; };
-vertex Speck moleculeVertex(texture2d<float> tone [[texture(0)]], const device Molecule* m [[buffer(0)]], constant Laws& l [[buffer(1)]],
-                            constant View& v [[buffer(2)]], constant Glow& g [[buffer(3)]], uint i [[vertex_id]]) {
+// Each molecule is a speck: a living one in the colour of the kin around it, or the one across the wheel if it shines, burning far
+// brighter than white just after it has come to life or been taken by another strain; a fifth of the free ones as grains of broth.
+// One that has gone further than its own size since the last picture, `steps` ago, is drawn `strokes` times along the way, or its
+// trail would be a string of beads.
+struct Ink { float rest, shine, broth, steps; uint strokes; };
+vertex Speck moleculeVertex(const device Molecule* m [[buffer(0)]], constant Laws& l [[buffer(1)]], constant View& v [[buffer(2)]], constant Ink& ink [[buffer(3)]],
+                            uint i [[vertex_id]], uint k [[instance_id]]) {
     const Molecule a = m[i];
-    const float2 at = a.seen / l.world;
+    const float scale = v.out.x / v.span.x * v.grid.x / l.world.x, eager = follows(a, l);
+    const float2 back = apart(a.at - a.seen, l) * eager / (1 - eager) * ink.steps * (float(ink.strokes - 1 - k) / float(ink.strokes));
+    const float2 at = (a.seen - back) / l.world * v.grid;
     if (a.show.a > 0.03h) {
         // Larger the closer the view, but not as fast as the gaps between them.
-        const float size = 0.45 * sqrt(v.line * v.out.x / v.span.x * v.grid.x / l.world.x) * float(a.size) * sqrt(float(a.show.a));
-        const float3 skin = lineageColor(tone.read(uint2(at * float2(tone.get_width(), tone.get_height()))).x);
+        const float size = 0.45 * sqrt(v.line * scale) * float(a.size) * sqrt(float(a.show.a));
+        const float3 skin = lineageColor(atan2(float(a.show.y), float(a.show.x)) / M_PI_F);
         const bool shines = a.show.z > 0.5h;
-        const float light = mix(shines ? g.shine : g.rest, BRIGHTEST, a.strain != 0 ? smoothstep(0.1, 0.8, float(a.heat)) : 0);
-        return speck(at * v.grid, size, (shines ? counterstain(skin) : skin) * light, v);
+        const float light = mix(shines ? ink.shine : ink.rest, BRIGHTEST, a.strain != 0 ? smoothstep(0.1, 0.8, float(a.heat)) : 0);
+        return speck(at, k + 1 == ink.strokes || length(back) * scale > size ? size : 0, (shines ? counterstain(skin) : skin) * light, v);
     }
-    return speck(at * v.grid, a.id % 5 == 0 && a.rest <= 0 ? 0.7 * v.line : 0, BROTH * v.food, v);
+    return speck(at, k + 1 == ink.strokes && a.id % 5 == 0 && a.rest <= 0 ? 0.7 * v.line : 0, float3(0.25, 0.4, 1) * ink.broth, v);
 }

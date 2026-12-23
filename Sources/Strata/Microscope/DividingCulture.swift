@@ -18,13 +18,11 @@ final class DividingCulture: Culture {
     let lab: Lab
     private var rates: Rates
     private(set) var chem: [MTLTexture], gene: [MTLTexture]
-    let body: MTLTexture, flow: MTLTexture
-    private let tones: Tones, specks: Specks
-    var tone: MTLTexture { tones.seen }
+    let body: MTLTexture
+    private let flow: MTLTexture, specks: Specks
     private let mutation: Float, hue: Float, radius: Float, steps: Int, every: Int
     private var dice: Dice
     private var changes: [(born: Int, bump: Bump)] = []
-    let usualSpan = 576.0
     let heave: Float = 0.09
 
     init(_ lab: Lab) {
@@ -49,7 +47,6 @@ final class DividingCulture: Culture {
         body = lab.texture(.rgba16Float)
         flow = lab.texture(.rg16Float)
         specks = Specks(lab, jitter: 0.3)
-        tones = Tones(lab, lab.grid, seen: lab.grid / 2)
         lab.now { $0.run("sow", lab.grid, textures: [chem[0], gene[0]], rates) }
     }
 
@@ -75,12 +72,11 @@ final class DividingCulture: Culture {
         }
     }
 
-    func expose(_ p: Pass) {
-        p.run("showDividing", lab.grid, textures: [chem[0], gene[0], body, tones.raw, flow], rates, Float(steps), SIMD2(lab.number("slowly", 0.02), lab.number("fast", 0.05)))
-        tones.settle(p)
+    func show(_ p: Pass, _ n: Int, ticks: Int) {
+        p.run("showDividing", lab.grid, textures: [chem[0], gene[0], body, flow], rates, Float(steps), SIMD2(lab.number("slowly", 0.02), lab.number("fast", 0.05)))
+        specks.drift(p, body, flow, n, ticks: ticks)
     }
-    func drift(_ p: Pass, _ v: View, n: Int, ticks: Int) { specks.drift(p, self, v, n: n, ticks: ticks) }
-    func scatter(_ p: Pass, _ v: View, into trail: MTLTexture) { specks.scatter(p, v, into: trail) }
+    func scatter(_ p: Pass, _ v: View, ticks: Int, into trail: MTLTexture) { specks.scatter(p, v, into: trail) }
 }
 
 /// A stream of random numbers from one seed.

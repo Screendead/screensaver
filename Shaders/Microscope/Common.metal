@@ -1,23 +1,13 @@
-// What a culture shows of itself, at whatever size it likes:
-//   body: r matter, g dense matter, b signal x matter (signal -1 at rest to 1 firing), a a third kind of matter
-//   tone: x the colour gene, on its loop, of the family that holds the place, or -1 where nobody does; y the matter it
-//         holds it with, z broth, w whether there is matter about
+// A look at a culture.
 struct View {
     float2 center;      // grid cells
     float2 span;        // grid cells across the picture
     float2 grid;        // the world, which wraps
     float2 out;         // picture pixels
-    float time;         // seconds of life
-    float line;         // line width in picture pixels
-    float skin, core, organ; // the levels of matter, dense matter and the third kind that lines follow (organ 0: none)
-    float fill, lit;    // brightness of the flat fill at rest and firing, linear
-    float firing;       // the signal that shows as firing
-    float food;         // brightness of a grain of broth
-    float swirl;        // speed of the water's eddies, in grid cells a tick
+    float line;         // a point of a 1728-point screen and a quarter, in picture pixels: how large a speck is
     float fade;         // 1 in full light, 0 between slides
     float headroom;     // how many times white the screen can show, 1 if no more than white
     uint encoded;       // the target holds sRGB-encoded numbers, not linear light
-    uint seed;
 };
 
 static inline uint3 pcg3(uint3 v) {
@@ -82,11 +72,6 @@ static inline float3 lineageColor(float g) {
     for (int i = 0; i < 10; i++) if (t < at[i + 1]) return mix(neon[i], neon[i + 1], smoothstep(at[i], at[i + 1], t));
     return neon[0];
 }
-// The loop is 2 round: the way from gene b to a, and by that way how nearly the two are one family. Kin shade into each other;
-// strangers keep a wall between them.
-template <typename T> static inline T turn(T a, T b) { T d = a - b; return d - 2 * round(d * 0.5); }
-template <typename T> static inline T kin(T turn) { return 1 - smoothstep(T(0.07), T(0.13), abs(turn)); }
-
 // Each world has a few neons that belong together, as places on lineageColor's loop; its founders start near one of them, and
 // drift takes the families away from there.
 static inline float palette(uint seed, thread Dice& d) {
@@ -125,5 +110,5 @@ static inline float3 shown(float3 c, float room) {
     if (most <= knee) return c;
     const float x = (min(most, BRIGHTEST) - knee) / (room - knee), X = (BRIGHTEST - knee) / (room - knee);
     const float to = knee + (room - knee) * x * (1 + x / (X * X)) / (1 + x);
-    return mix(c * to / most, to, 0.6 * (1 - to / min(most, BRIGHTEST)));
+    return mix(c * to / most, to, 0.6 * smoothstep(1.6, BRIGHTEST, most) * (1 - to / most));
 }

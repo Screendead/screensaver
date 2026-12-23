@@ -14,7 +14,10 @@ final class SoupCulture: Culture {
         var cellsX: Int32, cellsY: Int32
         var count: UInt32, n: UInt32 = 0, seed: UInt32, slots: UInt32
     }
+    struct Ink { var rest: Float, shine: Float, broth: Float, steps: Float, strokes: UInt32 }
     static let slots = 4096, molecule = 48
+    /// How many times it lives through a tick.
+    private static let pace = 2
     // Strain, in floats, and where the genes the log reads sit in it.
     static let genes = 69, badge = 65, haste = 66, bite = 67
 
@@ -26,16 +29,13 @@ final class SoupCulture: Culture {
     private let tally: MTLBuffer, start: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
     private let dots: MTLRenderPipelineState, puffs: MTLRenderPipelineState
     let body: MTLTexture
-    private let shade: MTLTexture, nearest: MTLTexture, tones: Tones
-    var tone: MTLTexture { tones.seen }
-    let usualSpan = 1000.0
     let heave: Float = 0.06
 
     init(_ lab: Lab) {
         self.lab = lab
-        count = Int(lab.number("count", 42_000))
+        count = Int(lab.number("count", 64_000))
         // The world is always as many units across; the grid only sets how finely it is drawn.
-        let g = lab.grid, scale = Float(g.x) / 600, world = SIMD2<Float>(g) / scale, small = g / Survey.block, reach = lab.number("reach", 8), fade = lab.number("fade", 0.0008)
+        let g = lab.grid, scale = Float(g.x) / lab.number("units", 740), world = SIMD2<Float>(g) / scale, reach = lab.number("reach", 8), fade = lab.number("fade", 0.0008)
         laws = Laws(world: world, reach: reach, core: lab.number("bump", 3), push: lab.number("push", 0.5), pull: lab.number("pull", 0.014), drag: lab.number("drag", 0.9),
                     stir: lab.number("stir", 0.6), heat: lab.number("heat", 0.02), wander: lab.number("wander", 0.6), touch: lab.number("touch", 4),
                     take: lab.number("take", 0.03), die: lab.number("die", 0.0004), lone: lab.number("lone", 70), rest: lab.number("rest", 12),
@@ -48,7 +48,7 @@ final class SoupCulture: Culture {
         cells = Int(laws.cellsX * laws.cellsY)
         every = Int(lab.number("every", 6))
         // How far a molecule's thickness reaches either side of it, and how thick it is at its middle.
-        look = SIMD2(2 * lab.number("wide", 5) * scale / Float(Survey.block), lab.number("thick", 0.2))
+        look = SIMD2(2 * lab.number("wide", 5) * scale / 4, lab.number("thick", 0.2))
         molecules = [lab.buffer(count * SoupCulture.molecule), lab.buffer(count * SoupCulture.molecule)]
         strains = lab.buffer(SoupCulture.slots * SoupCulture.genes * 4)
         tally = lab.buffer(cells * 4)
@@ -59,21 +59,18 @@ final class SoupCulture: Culture {
         // Half floats lose the scents' slow spread, and with it what keeps bodies apart.
         let coarse = SIMD2(Int(world.x / 4), Int(world.y / 4))
         scent = [lab.texture(.rgba32Float, coarse, drawn: true), lab.texture(.rgba32Float, coarse, drawn: true)]
-        body = lab.texture(.rgba16Float, small, drawn: true)
-        shade = lab.texture(.rgba16Float, small, drawn: true)
-        nearest = lab.texture(.r32Float, small, drawn: true)
-        tones = Tones(lab, small, seen: small)
-        dots = lab.gpu.points("dotVertex", "dotFragment", into: [.rgba16Float, .rgba16Float, .r32Float], largest: 2)
-        puffs = lab.gpu.points("puffVertex", "puffFragment", into: [.rgba32Float])
+        body = lab.texture(.rgba16Float, g / 4, drawn: true)
+        dots = lab.gpu.points("dotVertex", "dotFragment", into: .rgba16Float)
+        puffs = lab.gpu.points("puffVertex", "puffFragment", into: .rgba32Float)
         lab.now {
             $0.run("seedStrains", SIMD2(SoupCulture.slots, 1), buffers: [strains], laws)
             $0.run("seedSoup", SIMD2(count, 1), buffers: [molecules[0], strains], laws)
-            $0.add(puffs, count, into: [scent[0]], clearing: true, buffers: [molecules[0]], laws)
+            $0.add(puffs, count, into: scent[0], clearing: true, buffers: [molecules[0]], laws)
             count($0)
         }
     }
 
-    func tick(_ p: Pass, _ n: Int) { for i in 0..<2 { live(p, 2 * n + i) } }
+    func tick(_ p: Pass, _ n: Int) { for i in 0..<SoupCulture.pace { live(p, SoupCulture.pace * n + i) } }
     private func live(_ p: Pass, _ n: Int) {
         laws.n = UInt32(truncatingIfNeeded: n)
         let all = SIMD2(count, 1)
@@ -88,7 +85,7 @@ final class SoupCulture: Culture {
             p.run("miscopy", SIMD2(1, 1), buffers: [molecules[0], strains, freed, copy], laws)
             p.run("adopt", all, buffers: [molecules[0], copy, strains], laws)
         }
-        p.add(puffs, count, into: [scent[0]], clearing: false, buffers: [molecules[0]], laws)
+        p.add(puffs, count, into: scent[0], clearing: false, buffers: [molecules[0]], laws)
         p.run("spread", scent[0].size, textures: scent, laws)
         scent.swapAt(0, 1)
     }
@@ -100,17 +97,12 @@ final class SoupCulture: Culture {
         p.run("strainFree", SIMD2(1, 1), buffers: [living, freed], laws)
     }
 
-    func expose(_ p: Pass) {
-        p.add(dots, count, into: [body, shade, nearest], clearing: true, buffers: [molecules[0]], laws, look)
-        p.run("showSoup", body.size, textures: [body, shade, nearest, tones.raw])
-        tones.settle(p)
-    }
-
     // Its molecules are its specks.
-    var flow: MTLTexture { body }
-    func drift(_ p: Pass, _ v: View, n: Int, ticks: Int) {}
-    func scatter(_ p: Pass, _ v: View, into trail: MTLTexture) {
-        p.add(lab.gpu.points("moleculeVertex", "speckFragment", into: [trail.pixelFormat], solid: true), count, into: [trail], clearing: false,
-              textures: [tone], buffers: [molecules[0]], laws, v, SIMD2(lab.number("glow", 1.3), lab.number("shine", 2.4)))
+    func show(_ p: Pass, _ n: Int, ticks: Int) { p.add(dots, count, into: body, clearing: true, buffers: [molecules[0]], laws, look) }
+    func scatter(_ p: Pass, _ v: View, ticks: Int, into trail: MTLTexture) {
+        let ticks = min(ticks, 2), strokes = 3 * ticks
+        p.add(lab.gpu.points("moleculeVertex", "speckFragment", into: trail.pixelFormat, solid: true), count, times: strokes, into: trail, clearing: false,
+              buffers: [molecules[0]], laws, v, Ink(rest: lab.number("glow", 1.8), shine: lab.number("shine", 3), broth: lab.number("broth", 0.2),
+                                                    steps: Float(SoupCulture.pace * ticks), strokes: UInt32(strokes)))
     }
 }

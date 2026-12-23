@@ -63,8 +63,8 @@ final class SaverController {
         let base = settings.seed != 0 ? settings.seed : UInt32.random(in: 1...Biome.maxSeed)
         let sessionSeed = microscope ? base : Biome.seed(base, biome: shown.biome)
         let gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: microscope ? "Microscope" : "Saver") }
-        // One world for every display, each looking at its own part of it.
-        let dish = microscope ? gpu.flatMap { Dish(gpu: $0, slide: shown.slide, seed: sessionSeed, aspects: screens.map { $0.frame.height / $0.frame.width }, lifetime: 20 * 60 * 60) } : nil
+        // One world for every display.
+        let dish = microscope ? gpu.flatMap { Dish(gpu: $0, slide: shown.slide, seed: sessionSeed, aspect: screens[0].frame.width / screens[0].frame.height, lifetime: 20 * 60 * 60) } : nil
 
         screenFrames = screens.map(\.frame)
         for (index, screen) in screens.enumerated() {
@@ -86,7 +86,7 @@ final class SaverController {
                 let view = MTKView(frame: CGRect(origin: .zero, size: screen.frame.size), device: gpu.device)
                 var show: (any Show)?, pixels = CGSize.zero
                 if let dish {
-                    show = Microscope(view: view, dish: dish, eye: index, screen: screen, battery: battery)
+                    show = Microscope(view: view, dish: dish, index: index, screen: screen, battery: battery)
                     pixels = view.drawableSize
                 } else if !microscope, let renderer = Renderer(view: view, gpu: gpu, screen: screen, seed: sessionSeed, screenIndex: index,
                                                                battery: battery, dither: !settings.noDither && Prefs.dither) {

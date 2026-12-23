@@ -96,22 +96,17 @@ package final class Pass {
         i += 1
     }
 
-    /// `count` points added into `targets`. Textures and buffers bind to the vertex function in the order given, then `constants`
-    /// from the next buffer index on.
-    func add<each C>(_ points: MTLRenderPipelineState, _ count: Int, into targets: [MTLTexture], clearing: Bool, textures: [MTLTexture] = [],
-                     buffers: [MTLBuffer] = [], _ constants: repeat each C) {
+    /// `count` points into `target`, `times` over. Buffers bind to the vertex function in the order given, then `constants` from the next index on.
+    func add<each C>(_ points: MTLRenderPipelineState, _ count: Int, times: Int = 1, into target: MTLTexture, clearing: Bool, buffers: [MTLBuffer], _ constants: repeat each C) {
         end()
         let alone = Pass.each.map { _ in cb.commandQueue.makeCommandBuffer()! }
         let d = MTLRenderPassDescriptor()
-        for (i, t) in targets.enumerated() {
-            d.colorAttachments[i].texture = t
-            d.colorAttachments[i].loadAction = clearing ? .clear : .load
-            d.colorAttachments[i].clearColor = MTLClearColorMake(0, 0, 0, 0)
-            d.colorAttachments[i].storeAction = .store
-        }
+        d.colorAttachments[0].texture = target
+        d.colorAttachments[0].loadAction = clearing ? .clear : .load
+        d.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+        d.colorAttachments[0].storeAction = .store
         let e = (alone ?? cb).makeRenderCommandEncoder(descriptor: d)!
         e.setRenderPipelineState(points)
-        e.setVertexTextures(textures, range: 0..<textures.count)
         e.setVertexBuffers(buffers, offsets: buffers.map { _ in 0 }, range: 0..<buffers.count)
         var i = buffers.count
         func bind<T>(_ value: T) {
@@ -119,7 +114,7 @@ package final class Pass {
             i += 1
         }
         repeat bind(each constants)
-        e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
+        e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count, instanceCount: times)
         e.endEncoding()
         if let alone {
             alone.commit()

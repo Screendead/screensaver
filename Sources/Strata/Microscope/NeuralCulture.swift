@@ -23,14 +23,11 @@ final class NeuralCulture: Culture {
     private(set) var matter: [MTLTexture], ident: [MTLTexture]
     let mind: MTLTexture, felt: MTLTexture               // the signal and its recovery; matter with the signal it carries
     private let senses: [MTLTexture], mids: [MTLTexture], broths: [MTLTexture], brothMid: MTLTexture
-    private let vx: MTLTexture, vy: MTLTexture, raw: MTLTexture, mid: MTLTexture
-    let body: MTLTexture, flow: MTLTexture
-    private let tones: Tones
-    var tone: MTLTexture { tones.seen }
+    private let vx: MTLTexture, vy: MTLTexture, flow: MTLTexture
+    let body: MTLTexture
     let genomes: MTLBuffer, living: MTLBuffer            // the places each strain holds
     private let freed: MTLBuffer, slip: MTLBuffer, spore: MTLBuffer
-    private let sight: [Lens], smell: [Lens], focus: Lens, every: Int, visits: Int
-    let usualSpan = 415.0
+    private let sight: [Lens], smell: [Lens], every: Int, visits: Int
     let heave: Float = 0.1
     private let specks: Specks
 
@@ -59,19 +56,14 @@ final class NeuralCulture: Culture {
         let finest = rules.sigma, more = Float(3).squareRoot()
         sight = [finest, finest * more / 2, finest * more, finest * more * 2].map { Lens(lab, $0) }
         smell = [finest, finest * more].map { Lens(lab, $0) }
-        // Lines follow the matter as a lens would resolve it, not every grain of the grid.
-        focus = Lens(lab, 1.6)
         senses = sizes.map { lab.texture(.rgba16Float, $0) }
         mids = sizes.map { lab.texture(.rgba16Float, $0) }
         broths = (0..<2).map { _ in lab.texture(.rgba16Float, g / 4) }
         brothMid = lab.texture(.rgba16Float, g / 4)
         vx = lab.texture(.rgba16Float)
         vy = lab.texture(.rgba16Float)
-        raw = lab.texture(.rgba16Float)
-        mid = lab.texture(.rgba16Float)
         body = lab.texture(.rgba16Float)
         flow = lab.texture(.rg16Float)
-        tones = Tones(lab, g, seen: g / 2)
         specks = Specks(lab, jitter: 0.12)
         genomes = lab.buffer(NeuralCulture.slots * NeuralCulture.genes * 4)
         living = lab.buffer(NeuralCulture.slots * 4)
@@ -118,17 +110,9 @@ final class NeuralCulture: Culture {
         p.run("recycle", SIMD2(1, 1), buffers: [living, freed], UInt32(NeuralCulture.slots))
     }
 
-    func expose(_ p: Pass) {
-        p.run("showNeural", lab.grid, textures: [matter[0], ident[0], mind, raw, tones.raw, vx, vy, flow])
-        focus.blur(p, raw, through: mid, to: body)
-        tones.settle(p)
+    func show(_ p: Pass, _ n: Int, ticks: Int) {
+        p.run("showNeural", lab.grid, textures: [matter[0], ident[0], senses[0], vx, vy, body, flow])
+        specks.drift(p, body, flow, n, ticks: ticks)
     }
-
-    func drift(_ p: Pass, _ v: View, n: Int, ticks: Int) { specks.drift(p, self, v, n: n, ticks: ticks) }
-    func scatter(_ p: Pass, _ v: View, into trail: MTLTexture) { specks.scatter(p, v, into: trail) }
-
-    func dress(_ v: inout View) {
-        v.organ = 0.55
-        v.swirl = rules.swirl
-    }
+    func scatter(_ p: Pass, _ v: View, ticks: Int, into trail: MTLTexture) { specks.scatter(p, v, into: trail) }
 }

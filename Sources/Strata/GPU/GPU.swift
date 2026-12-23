@@ -40,23 +40,17 @@ package final class GPU {
         return p
     }
 
-    // Points added together into `targets`; of the colours of the target at `largest`, the largest is kept instead; `solid` ones
-    // cover what they lie on, as far as their alpha says.
-    func points(_ vertex: String, _ fragment: String, into targets: [MTLPixelFormat], largest: Int? = nil, solid: Bool = false) -> MTLRenderPipelineState {
-        pipeline("points \(vertex) \(targets.map(\.rawValue))") {
-            let d = MTLRenderPipelineDescriptor()
+    // Points added together into a target of format `target`; `solid` ones cover what they lie on, as far as their alpha says.
+    func points(_ vertex: String, _ fragment: String, into target: MTLPixelFormat, solid: Bool = false) -> MTLRenderPipelineState {
+        pipeline("points \(vertex) \(target.rawValue)") {
+            let d = MTLRenderPipelineDescriptor(), a = d.colorAttachments[0]!, rest: MTLBlendFactor = solid ? .oneMinusSourceAlpha : .one
             d.vertexFunction = library.makeFunction(name: vertex)
             d.fragmentFunction = library.makeFunction(name: fragment)
             d.inputPrimitiveTopology = .point
-            for (i, format) in targets.enumerated() {
-                let a = d.colorAttachments[i]!
-                a.pixelFormat = format
-                a.isBlendingEnabled = true
-                (a.sourceRGBBlendFactor, a.destinationRGBBlendFactor) = (.one, .one)
-                (a.sourceAlphaBlendFactor, a.destinationAlphaBlendFactor) = (.one, .one)
-                if i == largest { a.rgbBlendOperation = .max }
-                if solid { (a.destinationRGBBlendFactor, a.destinationAlphaBlendFactor) = (.oneMinusSourceAlpha, .oneMinusSourceAlpha) }
-            }
+            a.pixelFormat = target
+            a.isBlendingEnabled = true
+            (a.sourceRGBBlendFactor, a.destinationRGBBlendFactor) = (.one, rest)
+            (a.sourceAlphaBlendFactor, a.destinationAlphaBlendFactor) = (.one, rest)
             return d
         }!
     }

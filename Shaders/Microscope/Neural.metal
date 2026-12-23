@@ -296,15 +296,14 @@ kernel void stamp(texture2d<uint, access::read_write> ident [[texture(0)]], cons
     if (strain(i) == s.parent) ident.write(uint4(dyed(s.child, dye(i) + g[s.child].make.w - g[s.parent].make.w)), q);
 }
 
-// For the picture: each place's matter, signal and dye.
-kernel void showNeural(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]], texture2d<float> mind [[texture(2)]],
-                       texture2d<float, access::write> body [[texture(3)]], texture2d<float, access::write> tone [[texture(4)]],
-                       texture2d<float> vx [[texture(5)]], texture2d<float> vy [[texture(6)]], texture2d<float, access::write> flow [[texture(7)]],
-                       uint2 id [[thread_position_in_grid]]) {
-    float4 a = matter.read(id);
-    float m = dot(a.xyz, 1.0);
-    body.write(float4(m, a.y, mind.read(id).x * m, a.z), id);
-    uint who = ident.read(id).r;
-    tone.write(float4(who != 0 ? dye(who) : -1, m, a.w, 0), id);
-    flow.write(float4(float2(dot(a.xyz, vx.read(id).xyz), dot(a.xyz, vy.read(id).xyz)) / max(m, 1e-3), 0, 0), id);
+// For the picture (Mote in Specks.metal): what the finest sense made of the matter and its signal, whose dye it carries, and where it
+// went in the last tick, in grid cells.
+kernel void showNeural(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]], texture2d<float> near [[texture(2)]],
+                       texture2d<float> vx [[texture(3)]], texture2d<float> vy [[texture(4)]],
+                       texture2d<float, access::write> body [[texture(5)]], texture2d<float, access::write> flow [[texture(6)]], uint2 id [[thread_position_in_grid]]) {
+    const float3 a = matter.read(id).xyz;
+    const float4 b = near.read(id);
+    const uint who = ident.read(id).r;
+    body.write(float4(dot(b.xyz, 1.0), b.y, b.w, who != 0 ? dye(who) : -1), id);
+    flow.write(float4(float2(dot(a, vx.read(id).xyz), dot(a, vy.read(id).xyz)) / max(dot(a, 1.0), 1e-3), 0, 0), id);
 }

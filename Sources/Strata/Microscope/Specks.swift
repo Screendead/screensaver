@@ -3,27 +3,28 @@ import simd
 
 /// What a culture is seen as (Shaders/Microscope/Specks.metal, whose records these mirror): specks that ride its currents.
 final class Specks {
-    struct Drift { var count: UInt32, n: UInt32, ticks: Float, jitter: Float, crowd: Float, rest: Float }
+    struct Drift { var grid: SIMD2<Float>, count: UInt32, n: UInt32, seed: UInt32, ticks: Float, jitter: Float, crowd: Float, glow: Float }
     static let mote = 24
 
-    private let lab: Lab, count: Int, motes: MTLBuffer, jitter: Float, crowd: Float, rest: Float
+    private let lab: Lab, motes: MTLBuffer
+    private var rules: Drift
 
     init(_ lab: Lab, jitter: Float) {
         self.lab = lab
-        count = Int(lab.number("motes", 400_000))
-        self.jitter = lab.number("jitter", jitter)
-        crowd = lab.number("crowd", 1.2)
-        rest = lab.number("glow", 0.9)
-        motes = lab.buffer(count * Specks.mote)
+        rules = Drift(grid: SIMD2<Float>(lab.grid), count: UInt32(lab.number("motes", 400_000)), n: 0, seed: lab.seed, ticks: 0,
+                      jitter: lab.number("jitter", jitter), crowd: lab.number("crowd", 1.2), glow: lab.number("glow", 1.5))
+        motes = lab.buffer(Int(rules.count) * Specks.mote)
         lab.clear(motes)
     }
-    /// Carried along by the ticks since the last picture.
-    func drift(_ p: Pass, _ culture: Culture, _ v: View, n: Int, ticks: Int) {
-        p.run("drift", SIMD2(count, 1), textures: [culture.body, culture.tone, culture.flow], buffers: [motes], v,
-              Drift(count: UInt32(count), n: UInt32(truncatingIfNeeded: n), ticks: Float(ticks), jitter: jitter, crowd: crowd, rest: rest))
+    /// Carried along by the ticks since the last picture. body: what Mote in Specks.metal reads; flow: where the matter of each place
+    /// went in the last tick, in grid cells.
+    func drift(_ p: Pass, _ body: MTLTexture, _ flow: MTLTexture, _ n: Int, ticks: Int) {
+        rules.n = UInt32(truncatingIfNeeded: n)
+        rules.ticks = Float(ticks)
+        p.run("drift", SIMD2(Int(rules.count), 1), textures: [body, flow], buffers: [motes], rules)
     }
     func scatter(_ p: Pass, _ v: View, into trail: MTLTexture) {
-        p.add(lab.gpu.points("moteVertex", "speckFragment", into: [trail.pixelFormat], solid: true), count, into: [trail], clearing: false, buffers: [motes], v)
+        p.add(lab.gpu.points("moteVertex", "speckFragment", into: trail.pixelFormat, solid: true), Int(rules.count), into: trail, clearing: false, buffers: [motes], v)
     }
 }
 
@@ -40,7 +41,7 @@ package final class Water {
         rules = Waves(speed: lab.number("ripple", 0.0075), drag: lab.number("still", 0.995), thick: lab.number("thickness", 0.03),
                       push: lab.number("heave", culture.heave), beat: lab.number("beat", 0.02), seed: lab.seed)
     }
-    func ripple(_ p: Pass, _ culture: Culture, n: Int, ticks: Int) {
+    func ripple(_ p: Pass, _ culture: Culture, _ n: Int, ticks: Int) {
         for i in 0..<ticks {
             rules.time = Float(n - ticks + i) / 60
             var now = rules
@@ -53,37 +54,36 @@ package final class Water {
     }
 }
 
-/// One display's picture: the trails the specks have left on it, seen through the water.
-package final class Picture {
-    /// How far the water bends light, in line widths for each unit of its slope.
-    package static let bend: Float = 90
+/// One display's plate: the trails the specks have left on it, developed through the water.
+package final class Plate {
     struct Trail { var center: SIMD2<Float>, span: SIMD2<Float>, cool: (Float, Float, Float), ticks: Float, floor: Float }
     struct Light { var bend: Float, split: Float, toe: Float }
+    /// How far the water bends light, in line widths for each unit of its slope.
+    package static let bend: Float = 90
 
-    private var trails: [MTLTexture] = [], before: (View, n: Int)?
+    private var trails: [MTLTexture] = [], view = View(), drawn: Int?
 
-    func draw(_ p: Pass, _ culture: Culture, _ water: Water, _ view: View, n: Int, into out: MTLTexture) {
-        let lab = culture.lab
-        if trails.first?.size != out.size {
-            trails = (0..<2).map { _ in lab.texture(.rgba16Float, out.size, drawn: true) }
-            before = nil
+    /// The trails, and on them the specks as they are `age` ticks after the first world began.
+    func draw(_ p: Pass, _ culture: Culture, _ v: View, _ age: Int) {
+        let lab = culture.lab, size = SIMD2(Int(v.out.x), Int(v.out.y))
+        if trails.first?.size != size {
+            trails = (0..<2).map { _ in lab.texture(.rgba16Float, size, drawn: true) }
+            drawn = nil
         }
-        let last = before?.0 ?? view
-        // A trail starts from nothing: longer ago than any lasts.
-        let ticks = before.map { Float(n - $0.n) } ?? 1e4
-        p.run("fade", out.size, textures: trails, view, Trail(center: last.center, span: last.span, cool: (lab.number("coolR", 0.86), lab.number("coolG", 0.885), lab.number("coolB", 0.945)),
-                                                              ticks: ticks, floor: lab.number("floor", 0.003)))
-        culture.scatter(p, view, into: trails[1])
+        // At first there are none: any have had longer than one lasts to go out.
+        let ticks = drawn.map { age - $0 } ?? 10_000, last = drawn == nil ? v : view
+        p.run("fade", size, textures: trails, v, Trail(center: last.center, span: last.span, cool: (lab.number("red", 0.86), lab.number("green", 0.885), lab.number("blue", 0.945)),
+                                                       ticks: Float(ticks), floor: lab.number("floor", 0.003)))
+        culture.scatter(p, v, ticks: ticks, into: trails[1])
         trails.swapAt(0, 1)
-        before = (view, n)
-        develop(p, lab, water, into: out, headroom: view.headroom)
+        (view, drawn) = (v, age)
     }
-    /// The last picture, for a screen that can show `headroom` times white.
+    /// What draw() left, through the water, for a screen that can show `headroom` times white.
     func develop(_ p: Pass, _ lab: Lab, _ water: Water, into out: MTLTexture, headroom: Float) {
-        guard var v = before?.0 else { return }
+        var v = view
         v.headroom = headroom
         v.encoded = out.pixelFormat == .rgba16Float ? 0 : 1
         p.run("develop", out.size, textures: [trails[0], water.lens, out], v,
-              Light(bend: lab.number("bend", Picture.bend), split: lab.number("split", 0.1), toe: lab.number("toe", 0.004)))
+              Light(bend: lab.number("bend", Plate.bend), split: lab.number("split", 0.06), toe: lab.number("toe", 0.004)))
     }
 }
