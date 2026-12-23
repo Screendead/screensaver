@@ -1,0 +1,156 @@
+import Foundation
+import simd
+
+/// The ground a battle is fought over, made from its seed alone. A unit is a point of a 1728-point screen, across and up.
+package struct Field {
+    /// Units across a cell of the ground's own maps, and across a square of the staff's.
+    package static let cell = 2, square = 16
+
+    package let seed: UInt32, landform: Landform
+    package let size: SIMD2<Int>, grid: SIMD2<Int>
+    /// Of each cell, row by row: how high it lies, in units; how fast men cross it, 1 on open ground and 0 where none can; trees, 0 to 1,
+    /// which hide and shelter; how deep it is under water, in units.
+    package var height: [Float], going: [Float], cover: [Float], water: [Float]
+    /// What is drawn on it, and what is worth holding.
+    package var strokes: [Stroke] = [], trees: [Tree] = [], places: [Place] = []
+    /// Where each side draws up. There are always four, the first two farthest apart.
+    package var camps: [Camp] = []
+    package var ways: Ways
+
+    package struct Stroke {
+        package enum Kind: UInt32 { case road, bridge, wall }
+        package var a: SIMD2<Float>, b: SIMD2<Float>, width: Float, kind: Kind
+    }
+    package struct Tree { package var at: SIMD2<Float>, size: Float, shade: Float }
+    package struct Place {
+        package enum Kind: Int { case crossing, height, town, pass }
+        package var at: SIMD2<Float>, kind: Kind
+        /// 0 to 1: how much it commands.
+        package var worth: Float
+    }
+    package struct Camp {
+        package var at: SIMD2<Float>, face: SIMD2<Float>
+        /// Along its front and back from it.
+        package var width: Float, depth: Float
+    }
+
+    package func index(_ p: SIMD2<Float>) -> Int {
+        let c = simd_clamp(SIMD2<Int>(p) / Field.cell, .zero, grid &- 1)
+        return c.y * grid.x + c.x
+    }
+    /// Between the middles of four cells.
+    package func height(at p: SIMD2<Float>) -> Float {
+        let q = simd_clamp(p / Float(Field.cell) - 0.5, .zero, SIMD2<Float>(grid &- 1)), i = simd_min(SIMD2<Int>(q), grid &- 2), f = q - SIMD2<Float>(i)
+        let a = i.y * grid.x + i.x, b = a + grid.x
+        return simd_mix(simd_mix(height[a], height[a + 1], f.x), simd_mix(height[b], height[b + 1], f.x), f.y)
+    }
+    /// Whether a shot flies straight from one place to the other, from a man's height to a man's height.
+    package func clear(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+        let n = Int(simd_distance(a, b) / 12), from = height(at: a) + 2, to = height(at: b) + 2
+        guard n > 1 else { return true }
+        return (1..<n).allSatisfy { let t = Float($0) / Float(n); return height(at: simd_mix(a, b, SIMD2(repeating: t))) < simd_mix(from, to, t) }
+    }
+}
+
+package enum Landform: String, CaseIterable, Codable {
+    case rivers
+}
+
+/// The ways over a field: from square to square of the staff's map, where a body of men can go and how long it takes them.
+package struct Ways {
+    package let squares: SIMD2<Int>
+    /// A place to stand in each square; x is below 0 if there is none.
+    package let stand: [SIMD2<Float>]
+    /// To each of the eight neighbours, as many units of open ground as take as long to cross; infinite where there is no way.
+    let cost: [Float]
+    static let steps = [SIMD2(1, 0), SIMD2(0, 1), SIMD2(-1, 0), SIMD2(0, -1), SIMD2(1, 1), SIMD2(-1, 1), SIMD2(-1, -1), SIMD2(1, -1)]
+
+    init(size: SIMD2<Int>, grid: SIMD2<Int>, going: [Float]) {
+        let squares = size / Field.square, k = Field.square / Field.cell
+        self.squares = squares
+        func ease(_ p: SIMD2<Float>) -> Float {
+            let c = simd_clamp(SIMD2<Int>(p) / Field.cell, .zero, grid &- 1)
+            return going[c.y * grid.x + c.x]
+        }
+        // The open cell nearest the middle, with open ground on either side of it.
+        stand = (0..<(squares.x * squares.y)).map { s in
+            let o = SIMD2(s % squares.x, s / squares.x) &* k, mid = SIMD2<Float>(repeating: Float(k) / 2 - 0.5)
+            var best = SIMD2<Float>(-1, -1), near = Float.infinity
+            for y in 0..<k { for x in 0..<k {
+                let c = o &+ SIMD2(x, y), d = simd_distance_squared(SIMD2<Float>(SIMD2(x, y)), mid)
+                guard d < near, going[c.y * grid.x + c.x] > 0 else { continue }
+                let room = [SIMD2(1, 0), SIMD2(-1, 0), SIMD2(0, 1), SIMD2(0, -1)].allSatisfy { let q = simd_clamp(c &+ $0, .zero, grid &- 1); return going[q.y * grid.x + q.x] > 0 }
+                if room { (best, near) = ((SIMD2<Float>(c) + 0.5) * Float(Field.cell), d) }
+            } }
+            return best
+        }
+        var cost = [Float](repeating: .infinity, count: stand.count * 8)
+        for s in stand.indices where stand[s].x >= 0 {
+            for (i, o) in Ways.steps.enumerated() {
+                let q = SIMD2(s % squares.x, s / squares.x) &+ o
+                guard q.x >= 0, q.y >= 0, q.x < squares.x, q.y < squares.y, case let b = stand[q.y * squares.x + q.x], b.x >= 0 else { continue }
+                let a = stand[s], d = simd_distance(a, b), n = max(Int(d), 1)
+                var sum: Float = 0
+                for j in 0...n {
+                    let g = ease(simd_mix(a, b, SIMD2(repeating: Float(j) / Float(n))))
+                    sum += g > 0 ? 1 / g : .infinity
+                }
+                cost[s * 8 + i] = d * sum / Float(n + 1)
+            }
+        }
+        self.cost = cost
+    }
+
+    package func square(_ p: SIMD2<Float>) -> Int {
+        let c = simd_clamp(SIMD2<Int>(p) / Field.square, .zero, squares &- 1)
+        return c.y * squares.x + c.x
+    }
+    /// The nearest square to `p` that men can stand in.
+    package func footing(_ p: SIMD2<Float>) -> Int {
+        let s = square(p)
+        if stand[s].x >= 0 { return s }
+        return stand.indices.filter { stand[$0].x >= 0 }.min { simd_distance_squared(stand[$0], p) < simd_distance_squared(stand[$1], p) } ?? s
+    }
+    /// How far each square is from the places given, the way men must go; infinite where they cannot come from.
+    package func distances(to places: [SIMD2<Float>]) -> [Float] {
+        var far = [Float](repeating: .infinity, count: stand.count), heap: [(Float, Int32)] = []
+        func push(_ d: Float, _ s: Int) {
+            var i = heap.count
+            heap.append((d, Int32(s)))
+            while i > 0, heap[(i - 1) / 2].0 > heap[i].0 { heap.swapAt(i, (i - 1) / 2); i = (i - 1) / 2 }
+        }
+        for p in places { let s = footing(p); far[s] = 0; push(0, s) }
+        while let (d, s32) = heap.first {
+            let last = heap.removeLast(), s = Int(s32)
+            if !heap.isEmpty {
+                heap[0] = last
+                var i = 0
+                while true {
+                    var c = 2 * i + 1
+                    guard c < heap.count else { break }
+                    if c + 1 < heap.count, heap[c + 1].0 < heap[c].0 { c += 1 }
+                    guard heap[c].0 < heap[i].0 else { break }
+                    heap.swapAt(i, c)
+                    i = c
+                }
+            }
+            guard d <= far[s] else { continue }
+            for i in 0..<8 where cost[s * 8 + i] < .infinity {
+                let o = Ways.steps[i], q = s + o.y * squares.x + o.x, e = d + cost[s * 8 + i]
+                if e < far[q] { far[q] = e; push(e, q) }
+            }
+        }
+        return far
+    }
+    /// The way from `p` down a map of distances to where they are nothing, as places to pass; at most `most` of them.
+    package func way(from p: SIMD2<Float>, down far: [Float], most: Int = .max) -> [SIMD2<Float>] {
+        var s = footing(p), way: [SIMD2<Float>] = []
+        while far[s] > 0, far[s] < .infinity, way.count < most {
+            let c = (0..<8).filter { cost[s * 8 + $0] < .infinity }.map { s + Ways.steps[$0].y * squares.x + Ways.steps[$0].x }.min { far[$0] < far[$1] }
+            guard let c, far[c] < far[s] else { break }
+            s = c
+            way.append(stand[s])
+        }
+        return way
+    }
+}
