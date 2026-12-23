@@ -8,7 +8,7 @@ package enum Arm: UInt32, CaseIterable, Codable {
     package var drill: Drill { Drill.table[Int(rawValue)] }
 }
 
-/// How a unit stands: a marching column that follows its own trail, a line three deep, a block, a wedge with its point at the post,
+/// How a unit stands: a marching column that follows its own trail, a line, a block, a wedge with its point at the post,
 /// a ring that faces every way, and open order.
 package enum Shape: UInt32, CaseIterable, Codable {
     case column, line, block, wedge, ring, loose
@@ -56,8 +56,8 @@ package struct Post {
     /// Men in a rank, units between men, units a second.
     package var files: Float = 20, gap: Float = 2, pace: Float = 14
     package var side: UInt32 = 0, arm: UInt32 = 0, shape: UInt32 = Shape.block.rawValue, flags: UInt32 = 0
-    /// Men it began with; the index of the first among all soldiers; the side whose colours it wears: if not its own, no enemy takes it for
-    /// one until it charges.
+    /// Men it began with; the index of the first among all soldiers; the side whose colours it wears: if not its own, that side does not
+    /// take it for an enemy until it charges.
     package var men: UInt32 = 0, first: UInt32 = 0, colours: UInt32 = 0
     /// Battle's own word to the soldiers (Shaders/Battle/Common.metal). Command leaves it alone.
     package var orders: UInt32 = 0

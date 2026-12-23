@@ -19,7 +19,7 @@ static inline float walk(texture2d<float> shore, float2 a, float2 b, float least
         if (free < least && t > 1) return (t - 1) / far;
         t += max(free, 1.0);
     }
-    return 1;
+    return min(t / max(far, 0.01), 1.0);
 }
 // The place to make for on the way to `goal`: of the squares he can walk straight to, the one it is nearest from.
 static inline float2 seek(texture2d<float> shore, const device ushort* roads, const device float2* stands, float2 at, uint goal, uint self, constant Rules& r) {
@@ -88,7 +88,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     }
     if (p.flags & PHANTOM && (hurt > 0 || s.near < 2.8)) hurt = 9;
     a.health -= hurt;
-    bool broken = a.mood & BROKEN;
+    bool broken = a.mood & BROKEN, back = false;
     const bool off = broken && (any(a.at < 5) || any(a.at > r.size - 5));
     if (a.health <= 0 || off) {
         if (!off && !(p.flags & PHANTOM)) graves[atomic_fetch_add_explicit(&heads[2], 1, memory_order_relaxed)] = { a.at, r.n, side };
@@ -109,13 +109,13 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     if (!broken && a.nerve < 0) { broken = true; a.nerve = -0.4; }
     if (broken) {
         a.nerve = max(a.nerve, -1.0);
-        if (a.nerve > 0.4 && self % 16 < 13) { broken = false; proven = RALLIED; }
+        if (a.nerve > 0.4 && self % 16 < 13) { broken = false; back = true; proven = RALLIED; }
     }
     if (p.flags & BEATEN) broken = true;
     if (p.flags & (VICTOR | PHANTOM)) { broken = false; a.nerve = 1; }
 
     const float free = r.open ? 99 : room(shore, a.at, r), ease = max(going(land, a.at, r), 0.3);
-    const bool looks = (r.n + self) % 8 == 0 && !r.open;
+    const bool looks = ((r.n + self) % 8 == 0 || back) && !r.open;
     uint way = a.wait & 0xffff00;
     float2 want;
     const bool charging = arm == HORSE && length_squared(a.speed) > GALLOP * GALLOP;
@@ -200,8 +200,8 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
 }
 
 // The armies as they are drawn up.
-kernel void enlist(device Soldier* men [[buffer(0)]], const device uint* unitOf [[buffer(1)]], constant Post* posts [[buffer(2)]], constant Drill* drills [[buffer(3)]],
-                   constant Rules& r [[buffer(4)]], uint i [[thread_position_in_grid]]) {
+kernel void enlist(device Soldier* men [[buffer(0)]], const device uint* unitOf [[buffer(1)]], constant Post* posts [[buffer(2)]],
+                   constant Rules& r [[buffer(3)]], uint i [[thread_position_in_grid]]) {
     const uint u = unitOf[i], self = pcg3(uint3(i, r.seed, 2)).x & 255;
     constant Post& p = posts[u];
     const uint rank = i - p.first;

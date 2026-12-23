@@ -113,6 +113,13 @@ let scenes: [String: () -> Stage] = [
         s.script = { c, t in for i in 0..<3 { assault(c, i * 2 + 1, i * 2, within: 200) } }
         return s
     },
+    // Foot who go up to foot without a charge.
+    "walk": {
+        var s = Stage(SIMD2(600, 388))
+        s.add(0, .foot, .line, SIMD2(200, 194), east); s.add(1, .foot, .line, SIMD2(370, 194), west)
+        s.script = { c, t in assault(c, 0, 1, charge: false) }
+        return s
+    },
     "volley": {
         var s = Stage(SIMD2(600, 388))
         s.add(0, .rifles, .line, SIMD2(240, 194), east); s.add(1, .rifles, .line, SIMD2(350, 194), west)

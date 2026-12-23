@@ -100,7 +100,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
         } else if (d.range > 0 && p.aim.x >= 0 && !(p.flags & HOLD_FIRE) && best > 5) {
             // A volley runs along the line, a rank at a time; guns and men in open order fire as each is ready.
             const uint load = uint(d.load), files = max(uint(p.files), 1u);
-            const uint phase = p.shape == LOOSE || arm == GUNS ? pcg3(uint3(p.first, rank, 5)).x : p.first * 37 + load * 4 - (rank % files) / 3 - (rank / files) * (load / 4);
+            const uint phase = p.shape == LOOSE || arm == GUNS ? pcg3(uint3(p.first, rank, 5)).x : p.first * 37 + load * 4 - (rank % files) / 3 + (rank / files) * (load - load / 4);
             if ((r.n + phase) % load == 0 && rand3(uint3(who, r.n, r.seed)).y < 0.9) {
                 const float2 g = gauss2(uint3(rank, unitIn(a.tag), r.n + 77)), h = gauss2(uint3(unitIn(a.tag), rank, r.n + 78));
                 float2 to = p.aim + g * p.around * 0.6;
@@ -144,7 +144,6 @@ kernel void land(device Shot* shots [[buffer(0)]], const device Figure* men [[bu
                  texture2d<float> land [[texture(0)]], uint i [[thread_position_in_grid]]) {
     if (shots[i].lands != r.n) return;
     const Shot s = shots[i];
-    if (s.born >= r.n) return;
     const uint arm = (s.side >> 2) & 7;
     const float hurt = drills[arm].shot;
     if (s.burst > 0) {
