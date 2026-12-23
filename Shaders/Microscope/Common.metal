@@ -92,14 +92,14 @@ static inline float3 counterstain(float3 c) {
 // A place up to a world off the grid's edge, brought onto it: the world wraps. (A remainder costs far more.)
 static inline uint2 onto(int2 q, int2 n) { return uint2(q + select(int2(0), n, q < 0) - select(int2(0), n, q >= n)); }
 
-// The water's own slow motion at a place: four crossing eddies, whole numbers of them round the wrapping world, so what flows
-// in flows out.
+// The water's own slow motion at a place, alike in a world of any size: four crossing eddies, whole numbers of them round it, as it
+// wraps, so what flows in flows out.
 static inline float2 water(float2 at, float2 grid, float t, float speed) {
     const float2 k[4] = { float2(2, 1), float2(-1, 2), float2(3, -2), float2(1, 3) };
     const float4 pace = float4(0.00021, -0.00016, 0.00027, -0.00023), start = float4(0.3, 2.1, 4.0, 5.2);
     float2 v = 0;
     for (int i = 0; i < 4; i++) v += float2(k[i].y / grid.y, -k[i].x / grid.x) * cos(6.2831853 * dot(k[i], at / grid) + pace[i] * t + start[i]);
-    return v * speed * 260;
+    return v * speed * (grid.y * (13.0 / 56));
 }
 
 // Light as the screen can show it: as it is up to nearly white, and beyond that pressed into what room the screen has above white,

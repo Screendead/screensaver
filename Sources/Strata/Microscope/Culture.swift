@@ -36,7 +36,7 @@ extension Slide {
     }
     /// `aspect`: width over height.
     func culture(_ gpu: GPU, _ queue: MTLCommandQueue, seed: UInt32, aspect: Double, overrides: [String: Float]) -> Culture? {
-        Lab(gpu: gpu, queue: queue, seed: seed, across: 1728, aspect: aspect, overrides: overrides).map(culture(on:))
+        Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, overrides: overrides).map(culture(on:))
     }
 }
 

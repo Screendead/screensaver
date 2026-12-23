@@ -9,16 +9,17 @@ package final class Lab {
     package let seed: UInt32
     package let grid: SIMD2<Int>
     private let overrides: [String: Float]
-    package private(set) var used: Set<String> = []
+    private var used: Set<String> = ["across"]
 
-    /// `across` cells wide, and as high as `aspect` (width over height) makes it, in eights.
-    package init?(gpu: GPU, queue: MTLCommandQueue, seed: UInt32, across: Int, aspect: Double, overrides: [String: Float] = [:]) {
+    /// `across` cells wide, and as high as `aspect` (width over height) makes it, in sixteens.
+    package init?(gpu: GPU, queue: MTLCommandQueue, seed: UInt32, across: Int = 1728, aspect: Double, overrides: [String: Float] = [:]) {
         guard gpu.makeKernels() else { return nil }
         self.gpu = gpu
         self.queue = queue
         self.seed = seed
         self.overrides = overrides
-        grid = SIMD2(across, max(64, Int((Double(across) / aspect / 8).rounded()) * 8))
+        let across = overrides["across"].map { Int($0) } ?? across
+        grid = SIMD2(across, Int((Double(across) / aspect / 16).rounded()) * 16)
     }
 
     func number(_ name: String, _ value: Float) -> Float {
