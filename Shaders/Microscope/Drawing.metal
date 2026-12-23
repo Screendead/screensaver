@@ -1,0 +1,81 @@
+// What every culture is seen through: a flat line drawing on black. Each line is a contour, the places where the concentration
+// of matter crosses one fixed level, drawn the same width whatever the slope there; inside it is a faint flat fill. No light,
+// shading, depth or glow.
+
+struct Contour { float line, inside; };
+// h and its slope per picture pixel, against one level.
+static inline Contour contour(float h, float2 slope, float level, float width) {
+    float l = length(slope), d = (h - level) / max(l, 1e-7);
+    // Where the matter is level to within its own noise there is no edge to draw.
+    return { saturate(0.5 * width + 0.5 - abs(d)) * smoothstep(0.0003, 0.0008, l), saturate(d + 0.5) };
+}
+
+// The colour gene holding most of the sixteen places round a point, weighted as a cubic spline: one flat colour, and a curve
+// rather than the grid's steps where two families meet.
+static inline float lineage(texture2d<float> tone, float2 at, int2 n) {
+    float2 p = at - 0.5, i = floor(p), f = p - i, w[4];
+    w[0] = (1 - f) * (1 - f) * (1 - f) / 6; w[1] = (4 - 6 * f * f + 3 * f * f * f) / 6;
+    w[3] = f * f * f / 6; w[2] = 1 - w[0] - w[1] - w[3];
+    float gene[16], held[16];
+    for (int k = 0; k < 16; k++) {
+        float2 t = tone.read(uint2(((int2(i) - 1 + int2(k & 3, k >> 2)) % n + n) % n)).xy;
+        gene[k] = t.x;
+        held[k] = t.y * w[k & 3].x * w[k >> 2].y;
+    }
+    float best = -1, tint = 0;
+    for (int k = 0; k < 16; k++) {
+        float sum = 0;
+        for (int j = 0; j < 16; j++) sum += abs(gene[k] - gene[j]) < 0.05 ? held[j] : 0;
+        if (held[k] > 0 && sum > best) { best = sum; tint = gene[k]; }
+    }
+    return tint;
+}
+
+// Lines are contours of matter; a firing place has a brighter flat fill; broth is a stipple that thins as it is eaten.
+kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> tone [[texture(1)]],
+                    texture2d<float, access::write> out [[texture(2)]], constant View& v [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
+    float2 at = v.center + ((float2(id) + 0.5) / v.out - 0.5) * v.span, w = at / v.grid, e = 0.5 / v.grid;
+    float perPixel = v.span.x / v.out.x;
+    float4 b = cubic(body, wrap, w);
+    int2 n = int2(v.grid);
+    float3 c = 0;
+    if (b.r < v.skin * 0.9) {
+        // One grain of food to a square of water, as large as there is broth, carried by the water for a few seconds at a time.
+        const float life = 9;
+        const float2 per = round(v.grid / 8), square = v.grid / per;
+        for (int k = 0; k < 4; k++) {
+            float2 q = floor(at / square - 0.5) + float2(k & 1, k >> 1);
+            float2 home = q - per * floor(q / per);
+            float3 u = rand3(uint3(uint2(home), v.seed + 41));
+            float age = fract(v.time / life + u.z * 7.13);
+            float2 from = (q + 0.5 + (u.xy - 0.5) * 0.7) * square;
+            float2 p = from + water(from, v.grid, v.time * 60, v.swirl) * (age - 0.5) * life * 60;
+            float broth = tone.read(uint2((int2(floor(p)) % n + n) % n)).z;
+            float size = 0.9 * v.line * sqrt(saturate((broth - 0.10 - 0.16 * u.z) * 3.2)) * saturate(4 * min(age, 1 - age));
+            c = max(c, v.food * saturate(size + 0.5 - length(at - p) / perPixel) * float3(0.62, 0.70, 1.0));
+        }
+    }
+    if (b.r > 0.02) {
+        float4 x1 = cubic(body, wrap, w + float2(e.x, 0)), x0 = cubic(body, wrap, w - float2(e.x, 0));
+        float4 y1 = cubic(body, wrap, w + float2(0, e.y)), y0 = cubic(body, wrap, w - float2(0, e.y));
+        float4 dx = (x1 - x0) * perPixel, dy = (y1 - y0) * perPixel;
+        Contour edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line);
+        Contour heart = contour(b.g, float2(dx.g, dy.g), v.core, v.line);
+        Contour organ = contour(b.a, float2(dx.a, dy.a), v.organ, v.line * 0.7);
+        // The signal itself, not signal times matter.
+        float s = b.b / max(b.r, 0.05);
+        float2 ds = float2(x1.b / max(x1.r, 0.05) - x0.b / max(x0.r, 0.05), y1.b / max(y1.r, 0.05) - y0.b / max(y0.r, 0.05)) * perPixel;
+        float fires = saturate((s - v.firing) / max(length(ds), 1e-4) + 0.5);
+
+        float tint = lineage(tone, at, n);
+        float3 skin = lineageColor(tint), core = counterstain(skin), third = lineageColor(tint + 0.62);
+        float fill = mix(v.fill, v.lit, fires);
+        float3 in = skin * fill;
+        in = mix(in, core * fill * 1.5, heart.inside);
+        in = mix(in, third * 0.55, organ.line * (1 - heart.inside) * step(0.001, v.organ));
+        in = mix(in, core, heart.line);
+        c = mix(c, in, edge.inside);
+        c = mix(c, skin, edge.line);
+    }
+    out.write(float4(v.encoded ? linearToSRGB(c * v.fade) : c * v.fade, 1), id);
+}

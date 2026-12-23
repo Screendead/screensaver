@@ -1,0 +1,233 @@
+// The microscope's workbench: grows the saver's own cultures offline. `make culture` builds it to build/microscope/culture; run
+// it under tools/vrgpu. With no arguments it lists its verbs.
+import AppKit
+import CoreText
+import Metal
+import Strata
+import StrataCore
+import simd
+
+let usage = """
+  still <out.png> --at 10,60       pictures after that many seconds of life (one file per time)
+  sheet <out.png> --at 60 --sweep feed=0.02,0.03 [--sweep pump=...]   a contact sheet over one or two numbers, or over seed
+  clip  <out.mp4> --from 30 --secs 10 [--speed 1] [--fps 60]          the operator's path is written beside it, a line a tick
+  soak  <out dir> --at 10,60,600,3600 --every 60   a long run: a line of measurements every so often, pictures at the times
+  life  --from 60 --secs 60        how many bodies divide, merge and vanish a minute, looking every half second
+  bench --from 30                  GPU ms of a whole frame, and of its two halves (run it under tools/vrgpu --time)
+  all:  --slide \(Slide.allCases.map(\.rawValue).joined(separator: "|")) --seed n --size WxH --set name=value,...
+        --span s [--center x,y]    a fixed view, s grid cells across, in place of the operator's
+        --set duel=600 (wild)      evolve that long, then set the descendants against their ancestors
+"""
+
+struct Sweep { var name = "", values: [Float] = [0] }
+
+struct Arguments {
+    var verb = "help", file = "", slide = Slide.wild, size = SIMD2(1728, 1116), seed: UInt32 = 1
+    var span: Double?, center: Point?
+    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, every = 60.0, speed = 1
+    var set: [String: Float] = [:], sweeps: [Sweep] = []
+
+    init(_ a: [String]) {
+        var i = 1
+        func next() -> String { i += 1; return i < a.count ? a[i] : "" }
+        func numbers(_ s: some StringProtocol, _ by: Character = ",") -> [Double] { s.split(separator: by).compactMap { Double($0) } }
+        func pair(_ s: some StringProtocol) -> (String, String) { let p = s.split(separator: "=", maxSplits: 1); return (String(p[0]), p.count > 1 ? String(p[1]) : "") }
+        while i < a.count {
+            switch a[i] {
+            case "--slide": slide = Slide(rawValue: next()) ?? .wild
+            case "--size": let p = numbers(next(), "x"); size = SIMD2(Int(p[0]), Int(p[1]))
+            case "--seed": seed = UInt32(next()) ?? 1
+            case "--span": span = Double(next())
+            case "--center": let p = numbers(next()); center = Point(p[0], p[1])
+            case "--at": times = numbers(next())
+            case "--from": from = Double(next()) ?? 30
+            case "--secs": secs = Double(next()) ?? 10
+            case "--fps": fps = Int(next()) ?? 60
+            case "--every": every = Double(next()) ?? 60
+            case "--speed": speed = Int(next()) ?? 1
+            case "--set": for s in next().split(separator: ",") { let p = pair(s); set[p.0] = Float(p.1) }
+            case "--sweep": let p = pair(next()); sweeps.append(Sweep(name: p.0, values: numbers(p.1).map(Float.init)))
+            default: if verb == "help" { verb = a[i] } else { file = a[i] }
+            }
+            i += 1
+        }
+    }
+}
+
+let a = Arguments(CommandLine.arguments)
+setvbuf(stdout, nil, _IOLBF, 0)
+guard ["still", "sheet", "clip", "soak", "life", "bench"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
+guard let device = MTLCreateSystemDefaultDevice(), let gpu = GPU(device: device, library: "Microscope") else { print("no GPU, or no Microscope.metallib beside me"); exit(1) }
+
+func dish(seed: UInt32 = a.seed, _ set: [String: Float] = a.set) -> Dish {
+    guard let d = Dish(gpu: gpu, slide: a.slide, seed: seed, aspects: [Double(a.size.y) / Double(a.size.x)], patient: true, overrides: set) else { print("the culture failed to start"); exit(1) }
+    for u in d.culture.lab.unread { print("warning: nothing reads --set \(u)") }
+    return d
+}
+func target(_ size: SIMD2<Int>) -> MTLTexture {
+    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: size.x, height: size.y, mipmapped: false)
+    d.usage = [.shaderRead, .shaderWrite]
+    d.storageMode = .shared
+    return device.makeTexture(descriptor: d)!
+}
+var fixed: (Point, Double)? { a.span.map { (a.center ?? .zero, $0) } }
+func picture(_ d: Dish, _ out: MTLTexture) -> [UInt8] {
+    let cb = d.culture.lab.queue.makeCommandBuffer()!
+    d.draw(cb, eye: 0, into: out, fixed: fixed)
+    cb.commit()
+    cb.waitUntilCompleted()
+    var px = [UInt8](repeating: 0, count: out.width * out.height * 4)
+    out.getBytes(&px, bytesPerRow: out.width * 4, from: MTLRegionMake2D(0, 0, out.width, out.height), mipmapLevel: 0)
+    return px
+}
+func png(_ bgra: [UInt8], _ size: SIMD2<Int>, _ path: String) {
+    let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+    let image = CGImage(width: size.x, height: size.y, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size.x * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: info, provider: CGDataProvider(data: Data(bgra) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+    let to = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(to, image, nil)
+    CGImageDestinationFinalize(to)
+}
+
+/// The separate bodies in a culture, counted from its matter on a half-size grid.
+struct Bodies {
+    var count = 0, cover = 0.0, median = 0, largest = 0.0, matter: [Float] = []
+    /// Each place's body (0 for none) and each body's area, for following bodies from one look to the next.
+    var label: [Int32] = [], areas: [Int32: Int] = [:]
+
+    init(_ d: Dish) {
+        d.culture.lab.now(d.culture.expose)
+        let px = d.culture.lab.read(d.culture.body, as: SIMD4<Float16>()), g = d.culture.lab.grid, w = g.x / 2, h = g.y / 2
+        matter = (0..<(w * h)).map { let i = $0 / w * 2 * g.x + $0 % w * 2; return Float(px[i].x + px[i + 1].x + px[i + g.x].x + px[i + g.x + 1].x) / 4 }
+        var parent = Array(0..<(w * h))
+        func root(_ i: Int) -> Int { var i = i; while parent[i] != i { parent[i] = parent[parent[i]]; i = parent[i] }; return i }
+        let on = matter.map { $0 > 0.35 }
+        for i in on.indices where on[i] {
+            for j in [i / w * w + (i % w + 1) % w, (i + w) % (w * h)] where on[j] { parent[root(i)] = root(j) }
+        }
+        label = on.indices.map { on[$0] ? Int32(root($0) + 1) : 0 }
+        for l in label where l != 0 { areas[l, default: 0] += 4 }
+        cover = Double(areas.values.reduce(0, +)) / Double(g.x * g.y)
+        areas = areas.filter { $0.value >= 24 }
+        let sizes = areas.values.sorted()
+        count = sizes.count
+        median = sizes.isEmpty ? 0 : sizes[sizes.count / 2]
+        largest = Double(sizes.last ?? 0) / Double(g.x * g.y)
+    }
+
+    /// What became of the bodies by the look `b`, half a second later.
+    func became(_ b: Bodies) -> SIMD3<Int> {
+        var shared: [Int32: [Int32: Int]] = [:], kept: Set<Int32> = [], children: [Int32: Int] = [:], merged = 0
+        for i in label.indices where areas[label[i]] != nil && b.areas[b.label[i]] != nil {
+            shared[b.label[i], default: [:]][label[i], default: 0] += 4
+            kept.insert(label[i])
+        }
+        for parents in shared.values {
+            children[parents.max { ($0.value, $0.key) < ($1.value, $1.key) }!.key, default: 0] += 1
+            merged += max(0, parents.filter { Double($0.value) > 0.3 * Double(areas[$0.key]!) }.count - 1)
+        }
+        return SIMD3(children.values.reduce(0) { $0 + $1 - 1 }, merged, areas.count - kept.count)
+    }
+}
+
+var before: [Float] = []
+func measure(_ d: Dish) -> String {
+    let b = Bodies(d)
+    // How much of the matter is somewhere else than at the last line: 0 is frozen.
+    let moved = before.count == b.matter.count ? zip(before, b.matter).reduce(0) { $0 + abs($1.0 - $1.1) } / max(before.reduce(0, +) + b.matter.reduce(0, +), 1e-6) : 0
+    before = b.matter
+    return String(format: "%6.0f s  bodies %4d  cover %4.1f%%  median area %5d  largest %4.1f%%  moved %.2f  ", Double(d.n) / 60, b.count, b.cover * 100, b.median, b.largest * 100, moved)
+        + d.culture.census().map { String(format: "%@ %.4g", $0.0, $0.1) }.joined(separator: "  ")
+}
+
+switch a.verb {
+case "still":
+    let d = dish(), out = target(a.size)
+    for t in a.times.sorted() {
+        d.run(to: Int(t * 60))
+        png(picture(d, out), a.size, a.times.count == 1 ? a.file : a.file.replacingOccurrences(of: ".png", with: "_\(Int(t)).png"))
+        print(measure(d))
+    }
+case "sheet":
+    let xs = a.sweeps.first ?? Sweep(), ys = a.sweeps.count > 1 ? a.sweeps[1] : Sweep()
+    let w = min(720, 2600 / xs.values.count), size = SIMD2(w, w * a.size.y / a.size.x), all = SIMD2(size.x * xs.values.count, size.y * ys.values.count), out = target(size)
+    var px = [UInt8](repeating: 0, count: all.x * all.y * 4)
+    for (j, y) in ys.values.enumerated() { for (i, x) in xs.values.enumerated() { autoreleasepool {
+        var set = a.set, seed = a.seed
+        for (name, v) in [(xs.name, x), (ys.name, y)] where !name.isEmpty { if name == "seed" { seed = UInt32(v) } else { set[name] = v } }
+        let d = dish(seed: seed, set)
+        d.run(to: Int(a.times[0] * 60))
+        let p = picture(d, out)
+        print("\(xs.name) \(x) \(ys.name) \(y)", measure(d))
+        for r in 0..<size.y { let o = ((j * size.y + r) * all.x + i * size.x) * 4; px.replaceSubrange(o..<(o + size.x * 4), with: p[(r * size.x * 4)..<((r + 1) * size.x * 4)]) }
+    } } }
+    let c = CGContext(data: &px, width: all.x, height: all.y, bitsPerComponent: 8, bytesPerRow: all.x * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                      bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    for (j, y) in ys.values.enumerated() { for (i, x) in xs.values.enumerated() {
+        let text = [(xs.name, x), (ys.name, y)].filter { !$0.0.isEmpty }.map { "\($0.0) \($0.1)" }.joined(separator: "  ")
+        c.textPosition = CGPoint(x: i * size.x + 8, y: all.y - j * size.y - 20)
+        CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .medium), .foregroundColor: NSColor.white])), c)
+    } }
+    png(px, all, a.file)
+case "clip":
+    let d = dish(), out = target(a.size), ff = Process(), pipe = Pipe()
+    d.run(to: Int(a.from * 60))
+    ff.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
+    ff.arguments = ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(a.size.x)x\(a.size.y)", "-r", "\(a.fps)", "-i", "-",
+                    "-c:v", "libx264", "-preset", "slow", "-tune", "animation", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", a.file]
+    ff.standardInput = pipe
+    try! ff.run()
+    var path = ""
+    d.eyes[0].onShot = { n, shot, move in print(String(format: "%7.1f s  %@  span %.0f  move %.1f s  hold %.0f s", Double(n) / 60, shot.kind.rawValue, shot.span, move, shot.hold)) }
+    for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
+        d.run(to: Int(a.from * 60) + (f + 1) * a.speed * 60 / a.fps)
+        path += "\(d.n) \(d.eyes[0].center.x) \(d.eyes[0].center.y) \(d.eyes[0].span)\n"
+        pipe.fileHandleForWriting.write(Data(picture(d, out)))
+    } }
+    try? path.write(toFile: a.file + ".path", atomically: true, encoding: .utf8)
+    try! pipe.fileHandleForWriting.close()
+    ff.waitUntilExit()
+case "soak":
+    let d = dish(), out = target(a.size), name = "\(a.slide.rawValue)_\(a.seed)"
+    try? FileManager.default.createDirectory(atPath: a.file, withIntermediateDirectories: true)
+    var log = ""
+    for t in Set(stride(from: a.every, through: a.times.max()!, by: a.every)).union(a.times).sorted() { autoreleasepool {
+        d.run(to: Int(t * 60))
+        let line = measure(d)
+        print(line)
+        log += line + "\n"
+        try? log.write(toFile: "\(a.file)/\(name).txt", atomically: true, encoding: .utf8)
+        if a.times.contains(t) { png(picture(d, out), a.size, "\(a.file)/\(name)_\(Int(t)).png") }
+    } }
+case "life":
+    let d = dish()
+    d.run(to: Int(a.from * 60))
+    var last = Bodies(d), sum = SIMD3<Int>(), bodies = 0
+    for _ in 0..<Int(a.secs * 2) { autoreleasepool {
+        d.run(to: d.n + 30)
+        let now = Bodies(d)
+        sum &+= last.became(now)
+        bodies += now.count
+        last = now
+    } }
+    let rate = SIMD3<Double>(sum) * 60 / a.secs
+    print(String(format: "%@ seed %d from %.0f s: %.0f bodies on average; a minute: %.0f divide, %.0f merge, %.0f vanish", a.slide.rawValue, a.seed, a.from, Double(bodies) / (a.secs * 2), rate.x, rate.y, rate.z))
+case "bench":
+    let d = dish(), out = target(a.size)
+    d.run(to: Int(a.from * 60))
+    var ticks: [Double] = [], draws: [Double] = [], wholes: [Double] = []
+    for _ in 0..<240 { autoreleasepool {
+        let q = d.culture.lab.queue, one = q.makeCommandBuffer()!, two = q.makeCommandBuffer()!
+        d.advance(one, ticks: 1)
+        d.draw(two, eye: 0, into: out, fixed: fixed)
+        one.commit()
+        two.commit()
+        two.waitUntilCompleted()
+        ticks.append((one.gpuEndTime - one.gpuStartTime) * 1000)
+        draws.append((two.gpuEndTime - two.gpuStartTime) * 1000)
+        wholes.append(ticks.last! + draws.last!)
+    } }
+    func line(_ v: [Double]) -> String { let s = v.sorted(); return String(format: "median %.2f  p95 %.2f  worst %.2f", s[120], s[228], s[239]) }
+    print("\(a.slide.rawValue) at \(a.size.x)x\(a.size.y), GPU ms: life \(line(ticks)); picture \(line(draws)); frame \(line(wholes))")
+default: break
+}

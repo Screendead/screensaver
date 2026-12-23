@@ -103,22 +103,25 @@ final class BugRecorder {
         return t
     }
 
-    // Called after the frame is encoded into `cb`, before it is committed; `time` is the frame's host time in seconds.
-    func capture(_ r: Renderer, into cb: MTLCommandBuffer, source: MTLTexture, time: Double) {
+    // Called after the frame is encoded into `cb`, before it is committed; `time` is the frame's host time in seconds. A
+    // flight's frames are recorded with their camera; a frame at the microscope needs none (Microscope.report).
+    func capture(_ r: Renderer? = nil, into cb: MTLCommandBuffer, source: MTLTexture, time: Double) {
         guard !stopped else { return }
         frame += 1
         let dt = lastTime.map { time - $0 } ?? 0
         lastTime = time
-        let gens = (1...Clipmap.levels).map { r.clipmap.generation($0) }
-        let rec = Record(frame: frame, time: time - started, dt: dt, simTime: r.simTime, pos: r.camera.position, yaw: r.camera.yaw,
-                         pitch: r.camera.pitch, roll: r.camera.roll, phase: r.clock.phase, day: r.clock.day, exposure: r.exposure,
-                         battery: r.battery, renderScale: r.renderScale, coarsePending: !r.clipmap.idle, coarseGenerations: gens,
-                         mapOrigin: r.world.origin)
-        noteChanges(rec)
         let slot = frame % records.count, n = frame
-        lock.lock()
-        records[slot] = rec
-        lock.unlock()
+        if let r {
+            let gens = (1...Clipmap.levels).map { r.clipmap.generation($0) }
+            let rec = Record(frame: frame, time: time - started, dt: dt, simTime: r.simTime, pos: r.camera.position, yaw: r.camera.yaw,
+                             pitch: r.camera.pitch, roll: r.camera.roll, phase: r.clock.phase, day: r.clock.day, exposure: r.exposure,
+                             battery: r.battery, renderScale: r.renderScale, coarsePending: !r.clipmap.idle, coarseGenerations: gens,
+                             mapOrigin: r.world.origin)
+            noteChanges(rec)
+            lock.lock()
+            records[slot] = rec
+            lock.unlock()
+        }
 
         var pb: CVPixelBuffer?
         let aux = [kCVPixelBufferPoolAllocationThresholdKey: 6] as CFDictionary

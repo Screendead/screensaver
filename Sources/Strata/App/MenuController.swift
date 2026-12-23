@@ -60,6 +60,21 @@ final class MenuController: NSObject, NSMenuDelegate {
         for (title, secs) in MenuController.delays { add(title, #selector(setDelay(_:)), on: secs == current, value: secs, to: sub) }
         after.submenu = sub
         menu.addItem(after)
+        let scene = NSMenuItem(title: "Scene", action: nil, keyEquivalent: "")
+        let sceneSub = NSMenu()
+        let showing = Prefs.scene, slide = Prefs.slide
+        for s in Scene.allCases { add(s.title, #selector(setScene(_:)), on: s == showing, value: s.rawValue, to: sceneSub) }
+        scene.submenu = sceneSub
+        menu.addItem(scene)
+        if showing != .flight {
+            let slides = NSMenuItem(title: "Slide", action: nil, keyEquivalent: "")
+            let slideSub = NSMenu()
+            add("Any", #selector(setSlide(_:)), on: slide == nil, to: slideSub)
+            slideSub.addItem(.separator())
+            for s in Slide.allCases { add(s.title, #selector(setSlide(_:)), on: s == slide, value: s.rawValue, to: slideSub) }
+            slides.submenu = slideSub
+            menu.addItem(slides)
+        }
         let tod = NSMenuItem(title: "Time of Day", action: nil, keyEquivalent: "")
         let todSub = NSMenu()
         let pinned = Prefs.timeOfDay
@@ -93,6 +108,8 @@ final class MenuController: NSObject, NSMenuDelegate {
     @objc private func pause(_ sender: NSMenuItem) { Prefs.set("pauseUntil", sender.representedObject as? Date); refreshIcon() }
     @objc private func setDelay(_ sender: NSMenuItem) { Prefs.set("idleDelay", sender.representedObject as? Double) }
     @objc private func setBiome(_ sender: NSMenuItem) { Prefs.set("biome", sender.representedObject as? String) }
+    @objc private func setScene(_ sender: NSMenuItem) { Prefs.set("scene", sender.representedObject as? String) }
+    @objc private func setSlide(_ sender: NSMenuItem) { Prefs.set("slide", sender.representedObject as? String) }
     @objc private func setTime(_ sender: NSMenuItem) { Prefs.set("timeOfDay", sender.representedObject as? Double) }
     @objc private func openBugReports() {
         try? FileManager.default.createDirectory(at: BugReport.folder, withIntermediateDirectories: true)

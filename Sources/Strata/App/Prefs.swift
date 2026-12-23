@@ -24,6 +24,11 @@ enum Prefs {
     // A SkyClock phase the clock is held at; nil lets the day cycle run.
     static var timeOfDay: Double? { read("timeOfDay") }
     static var biome: Int { Biome.number(read("biome")) }
+    static var scene: Scene { read("scene").flatMap(Scene.init) ?? .flight }
+    // The microscope's slide; nil draws one for each world.
+    static var slide: Slide? { read("slide").flatMap(Slide.init) }
+    // Whether the saver last showed the microscope, for taking turns.
+    static var lastWasMicroscope: Bool { read("lastWasMicroscope") ?? false }
     static var pauseUntil: Date? {
         guard let d: Date = read("pauseUntil"), d > Date() else { return nil }
         return d
