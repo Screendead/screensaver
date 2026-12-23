@@ -2,9 +2,10 @@
 // recurrent neural network and climbs the slope of that network's output: nothing else moves it. Rules:
 //   1. a speck senses matter, signal and broth around it at several distances; its network says where to go and whether to fire
 //   2. matter flows where its own network scores higher, and cannot be squeezed past a limit
-//   3. it feeds on broth and wears away, faster where it is thin; how greedily it feeds is a gene, and greed costs upkeep
-//   4. where matter mixes, a place takes the genome of one of the arrivals, the larger the likelier
-//   5. now and then a patch's copy of its genome is imperfect
+//   3. a firing speck pulls harder and drinks faster: a pulse contracts a body and feeds it
+//   4. it feeds on broth and wears away, faster where it is thin; how greedily it feeds is a gene, and greed costs upkeep
+//   5. where matter mixes, a place takes the genome of one of the arrivals, the larger the likelier
+//   6. now and then a patch's copy of its genome is imperfect
 // Broth wells up in open water, in pools that drift across the slide, and half of what wears away is lost. A body feeds
 // through its surface, which is why bodies stay small.
 
@@ -32,6 +33,7 @@ struct Rules {
     float season;                          // how far the supply swings between pool and desert
     float current;                         // how fast the pools drift
     float tempo;                           // speeds every signal up or down together
+    float squeeze, pump;                   // how much harder a firing speck pulls, and how much faster it drinks
     uint n, seed;
 };
 
@@ -56,6 +58,15 @@ kernel void birth(texture2d<float, access::write> matter [[texture(0)]], texture
     felt.write(float4(a, s.x * dot(a, 1.0)), id);
 }
 
+// Each world has a few neons that belong together, as places on lineageColor's loop; its founders start near one of them, and
+// drift takes the families away from there.
+static inline float palette(uint seed, thread Dice& d) {
+    const float moods[7][4] = { { 0.04, 0.04, 0.30, 0.56 }, { 0.04, 0.56, 0.66, 0.91 }, { 0.04, 0.18, 0.56, 0.78 }, { 0.04, 0.44, 0.56, 0.85 },
+                                { 0.04, 0.20, 0.31, 0.90 }, { 0.31, 0.43, 0.56, 0.67 }, { 0.04, 0.32, 0.66, 0.77 } };
+    float t = moods[pcg3(uint3(seed, 11, 5)).x % 7][min(uint(d.uniform() * 4), 3u)];
+    return 2 * (t + d.normal() * 0.012);
+}
+
 kernel void founders(device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint i [[thread_position_in_grid]]) {
     Dice d(i, r.seed * 7919 + 13);
     device Genome& x = g[i];
@@ -71,7 +82,7 @@ kernel void founders(device Genome* g [[buffer(0)]], constant Rules& r [[buffer(
     x.mind = float4(3.2, 2.3, -0.64, 1.3) + d.normal4() * float4(0.3, 0.3, 0.08, 0.5);
     x.hears = 0.7 + d.normal() * 0.5;
     float3 m = float3(d.uniform(), d.uniform(), d.uniform()) + 0.15;
-    x.make = float4(m / dot(m, 1.0), d.uniform() * 2);
+    x.make = float4(m / dot(m, 1.0), palette(r.seed, d));
     x.appetite = d.normal() * 0.5;
     x.quick = log(9.0) + d.normal() * 0.3;
     x.slow = log(62.0) + d.normal() * 0.4;
@@ -127,7 +138,7 @@ kernel void think(texture2d<float> matter [[texture(0)]], texture2d<uint> ident 
     }
     // Crowding: past the limit the slope of the total density takes over.
     float crowd = saturate(pow(dot(s[0].p.xyz, 1.0), 2.0) / (r.limit * r.limit));
-    float pull = r.pull * r.sigma / 1.6, push = r.push * r.sigma / 1.6;
+    float pull = r.pull * r.sigma / 1.6 * (1 + r.squeeze * own.x), push = r.push * r.sigma / 1.6;
     float3 fx = ux * pull * (1 - crowd) - push * crowd * dot(s[0].dx.xyz, 1.0);
     float3 fy = uy * pull * (1 - crowd) - push * crowd * dot(s[0].dy.xyz, 1.0);
     float3 l = sqrt(fx * fx + fy * fy) + 1e-6, k = min(1.0, r.most / l);
@@ -141,7 +152,7 @@ kernel void think(texture2d<float> matter [[texture(0)]], texture2d<uint> ident 
     vy.write(float4(fy * k, recovery), id);
 }
 
-// 2 to 4. Matter lands spread over a box about where it was heading (reintegration tracking), its signal with it; one arrival
+// 2 to 5. Matter lands spread over a box about where it was heading (reintegration tracking), its signal with it; one arrival
 // gives the place its genome; then it feeds and wears away.
 kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]],
                  texture2d<float> vx [[texture(2)]], texture2d<float> vy [[texture(3)]],
@@ -183,9 +194,9 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     b += r.feed * max(1 + r.season * pool * 0.55, 0.0) * saturate(1 - 2 * dot(here.xyz, 1.0));
     float m = dot(a, 1.0);
     if (who != 0) {
-        // A big appetite wins where broth is plentiful and starves where it is not.
+        // A big appetite wins where broth is plentiful and starves where it is not; a pulse pumps.
         float hunger = exp(g[who].appetite);
-        float fed = min(b * 0.5, r.eat * hunger * m * b / (b + r.half_));
+        float fed = min(b * 0.5, r.eat * hunger * (1 + r.pump * mind.x) * m * b / (b + r.half_));
         float3 gone = a * min(0.5, r.die * (0.4 + 0.6 * hunger * hunger + r.thin * exp(-m / r.thinAt)));
         a += fed * g[who].make.xyz - gone;
         b += r.keep * dot(gone, 1.0) - fed;
@@ -209,7 +220,7 @@ kernel void recycle(device uint* count [[buffer(0)]], device uint* freed [[buffe
 }
 
 struct Slip { uint2 at; uint parent, child; };
-// 5. One imperfect copy at a random place, if there is matter there.
+// 6. One imperfect copy at a random place, if there is matter there.
 kernel void slip(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]],
                  device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], device uint* freed [[buffer(2)]], device Slip& s [[buffer(3)]], uint i [[thread_position_in_grid]]) {
     s.parent = 0;
@@ -234,7 +245,7 @@ kernel void slip(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     x.make = float4(m / dot(m, 1.0), x.make.w + d.normal() * r.hue);
     x.appetite = clamp(x.appetite + d.normal() * r.mutation * 0.6, -2.5, 2.5);
     x.quick = clamp(x.quick + d.normal() * r.mutation * 0.4, 1.2, 5.0);
-    x.slow = clamp(x.slow + d.normal() * r.mutation * 0.4, 3.0, 6.5);
+    x.slow = clamp(x.slow + d.normal() * r.mutation * 0.4, 3.6, 6.0);
 }
 kernel void stamp(texture2d<uint, access::read_write> ident [[texture(0)]], const device Slip& s [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
     if (s.parent == 0) return;
@@ -270,6 +281,27 @@ kernel void show(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
         if (sum > best) { best = sum; tint = hue[i]; }
     }
     tone.write(float4(tint, k > 0 ? 1 : 0, a.w, 0), id);
+}
+
+// The colour gene holding most of the sixteen places round a point, weighted as a cubic spline: one flat colour, and a curve
+// rather than the grid's steps where two families meet.
+static inline float lineage(texture2d<float> tone, float2 at, int2 n) {
+    float2 p = at - 0.5, i = floor(p), f = p - i, w[4];
+    w[0] = (1 - f) * (1 - f) * (1 - f) / 6; w[1] = (4 - 6 * f * f + 3 * f * f * f) / 6;
+    w[3] = f * f * f / 6; w[2] = 1 - w[0] - w[1] - w[3];
+    float gene[16], held[16];
+    for (int k = 0; k < 16; k++) {
+        float2 t = tone.read(uint2(((int2(i) - 1 + int2(k & 3, k >> 2)) % n + n) % n)).xy;
+        gene[k] = t.x;
+        held[k] = t.y * w[k & 3].x * w[k >> 2].y;
+    }
+    float best = -1, tint = 0;
+    for (int k = 0; k < 16; k++) {
+        float sum = 0;
+        for (int j = 0; j < 16; j++) sum += abs(gene[k] - gene[j]) < 0.05 ? held[j] : 0;
+        if (held[k] > 0 && sum > best) { best = sum; tint = gene[k]; }
+    }
+    return tint;
 }
 
 struct Look { float firing, lit, food, organ; };   // the signal that shows as firing, its fill, food dots' brightness, the third kind's level
@@ -309,15 +341,7 @@ kernel void flat(texture2d<float> body [[texture(0)]], texture2d<float> tone [[t
         float2 ds = float2(x1.b / max(x1.r, 0.05) - x0.b / max(x0.r, 0.05), y1.b / max(y1.r, 0.05) - y0.b / max(y0.r, 0.05)) * perPixel;
         float fires = saturate((s - look.firing) / max(length(ds), 1e-4) + 0.5);
 
-        float2 p = at - 0.5, i = floor(p), f = p - i, t[4];
-        float k4[4] = { (1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y };
-        for (int k = 0; k < 4; k++) { t[k] = tone.read(uint2(((int2(i) + int2(k & 1, k >> 1)) % n + n) % n)).xy; k4[k] *= t[k].y; }
-        float best = -1, tint = 0;
-        for (int k = 0; k < 4; k++) {
-            float sum = 0;
-            for (int j = 0; j < 4; j++) sum += abs(t[k].x - t[j].x) < 0.05 ? k4[j] : 0;
-            if (sum > best) { best = sum; tint = t[k].x; }
-        }
+        float tint = lineage(tone, at, n);
         float3 skin = lineageColor(tint), core = counterstain(skin), third = lineageColor(tint + 0.62);
         float fill = mix(v.fill, look.lit, fires);
         float3 in = skin * fill;
