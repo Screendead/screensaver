@@ -150,7 +150,10 @@ switch a.verb {
 case "still":
     let d = dish(), out = target(a.size)
     for t in a.times.sorted() {
-        d.run(to: Int((t * 60).rounded()))
+        // Its trails take the last second to draw.
+        let end = Int((t * 60).rounded())
+        d.run(to: end - 60)
+        for n in max(end - 59, 1)...end { autoreleasepool { d.run(to: n); _ = picture(d, out) } }
         png(picture(d, out), a.size, a.times.count == 1 ? a.file : a.file.replacingOccurrences(of: ".png", with: "_\(Int(t)).png"))
         print(measure(d), String(format: " --center %.0f,%.0f --span %.0f", d.eyes[0].center.x, d.eyes[0].center.y, d.eyes[0].span))
     }

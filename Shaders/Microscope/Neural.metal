@@ -299,10 +299,12 @@ kernel void stamp(texture2d<uint, access::read_write> ident [[texture(0)]], cons
 // For the picture: each place's matter, signal and dye.
 kernel void showNeural(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]], texture2d<float> mind [[texture(2)]],
                        texture2d<float, access::write> body [[texture(3)]], texture2d<float, access::write> tone [[texture(4)]],
+                       texture2d<float> vx [[texture(5)]], texture2d<float> vy [[texture(6)]], texture2d<float, access::write> flow [[texture(7)]],
                        uint2 id [[thread_position_in_grid]]) {
     float4 a = matter.read(id);
     float m = dot(a.xyz, 1.0);
     body.write(float4(m, a.y, mind.read(id).x * m, a.z), id);
     uint who = ident.read(id).r;
     tone.write(float4(who != 0 ? dye(who) : -1, m, a.w, 0), id);
+    flow.write(float4(float2(dot(a.xyz, vx.read(id).xyz), dot(a.xyz, vy.read(id).xyz)) / max(m, 1e-3), 0, 0), id);
 }

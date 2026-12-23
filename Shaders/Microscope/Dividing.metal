@@ -93,10 +93,16 @@ kernel void bump(texture2d<float, access::read_write> gene [[texture(0)]], const
 
 kernel void showDividing(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[texture(1)]],
                          texture2d<float, access::write> body [[texture(2)]], texture2d<float, access::write> tone [[texture(3)]],
+                         texture2d<float, access::write> flow [[texture(4)]], constant Rates& r [[buffer(0)]], constant float& steps [[buffer(1)]],
                          uint2 id [[thread_position_in_grid]]) {
     float4 c = chem.read(id), g = gene.read(id);
     // Dense matter is where V is thickest; the body is everywhere broth has been turned into something else.
     float m = saturate(1 - c.x) * 1.1 * smoothstep(0.02, 0.12, c.y + 0.25 * saturate(1 - c.x));
     body.write(float4(m, 2 * c.y, -m, 0), id);
     tone.write(float4(m > 1e-3 ? g.z - 2 * floor(g.z * 0.5) : -1, m, c.x * 0.5, 0), id);
+    // What react() moves of V, down the slope of the waste.
+    const int2 n = int2(chem.get_width(), chem.get_height()), p = int2(id);
+    float2 waste = float2(chem.read(onto(p + int2(1, 0), n)).z - chem.read(onto(p - int2(1, 0), n)).z,
+                          chem.read(onto(p + int2(0, 1), n)).z - chem.read(onto(p - int2(0, 1), n)).z) * 0.5;
+    flow.write(float4(-0.6 * r.flee * exp(tanh(g.w)) * r.dt * steps * waste, 0, 0), id);
 }

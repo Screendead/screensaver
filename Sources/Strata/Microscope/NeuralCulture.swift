@@ -24,25 +24,26 @@ final class NeuralCulture: Culture {
     let mind: MTLTexture, felt: MTLTexture               // the signal and its recovery; matter with the signal it carries
     private let senses: [MTLTexture], mids: [MTLTexture], broths: [MTLTexture], brothMid: MTLTexture
     private let vx: MTLTexture, vy: MTLTexture, raw: MTLTexture, mid: MTLTexture
-    let body: MTLTexture
+    let body: MTLTexture, flow: MTLTexture
     private let tones: Tones
     var tone: MTLTexture { tones.seen }
     let genomes: MTLBuffer, living: MTLBuffer            // the places each strain holds
     private let freed: MTLBuffer, slip: MTLBuffer, spore: MTLBuffer
     private let sight: [Lens], smell: [Lens], focus: Lens, every: Int, visits: Int
     let usualSpan = 415.0
+    private let specks: Specks
 
     init(_ lab: Lab) {
         self.lab = lab
         // One number slows everything alike: the same life, played slower. The spread is what gives matter its diffusion
         // (none at a half), so it follows the pace too.
-        let pace = lab.number("pace", 0.4)
+        let pace = lab.number("pace", 0.8)
         rules = Rules(pull: lab.number("pull", 6) * pace, push: lab.number("push", 3) * pace, limit: lab.number("limit", 1.5), most: 1.3 * pace,
                       spread: 0.5 / (1 - 0.2308 * pace), eat: lab.number("eat", 0.012) * pace, half: lab.number("half", 0.15),
                       die: lab.number("die", 0.002) * pace, thin: lab.number("thin", 12), thinAt: lab.number("thinAt", 0.28),
                       broth: lab.number("broth", 0.2) * pace, total: lab.number("total", 0.34), feed: lab.number("feed", 0.0012) * pace, keep: lab.number("keep", 0.5),
                       mutation: lab.number("mutation", 0.2), hue: lab.number("hue", 0.035), leap: lab.number("leap", 0.5), radius: lab.number("radius", 8), scale: lab.number("scale", 2.2),
-                      sigma: lab.number("sigma", 3.2), season: lab.number("season", 0.8), current: lab.number("current", 0.0002) * pace,
+                      sigma: lab.number("sigma", 2), season: lab.number("season", 0.8), current: lab.number("current", 0.0002) * pace,
                       swirl: lab.number("swirl", 0.045), tempo: lab.number("tempo", 1), squeeze: lab.number("squeeze", 0.4), pump: lab.number("pump", 0.5), seed: lab.seed)
         every = max(1, Int(lab.number("every", 1.2) / pace))
         visits = Int(lab.number("visits", 40) * 60)
@@ -68,7 +69,9 @@ final class NeuralCulture: Culture {
         raw = lab.texture(.rgba16Float)
         mid = lab.texture(.rgba16Float)
         body = lab.texture(.rgba16Float)
+        flow = lab.texture(.rg16Float)
         tones = Tones(lab, g, seen: g / 2)
+        specks = Specks(lab, jitter: 0.12)
         genomes = lab.buffer(NeuralCulture.slots * NeuralCulture.genes * 4)
         living = lab.buffer(NeuralCulture.slots * 4)
         freed = lab.buffer((NeuralCulture.slots + 1) * 4)
@@ -115,10 +118,13 @@ final class NeuralCulture: Culture {
     }
 
     func expose(_ p: Pass) {
-        p.run("showNeural", lab.grid, textures: [matter[0], ident[0], mind, raw, tones.raw])
+        p.run("showNeural", lab.grid, textures: [matter[0], ident[0], mind, raw, tones.raw, vx, vy, flow])
         focus.blur(p, raw, through: mid, to: body)
         tones.settle(p)
     }
+
+    func drift(_ p: Pass, _ v: View, n: Int, ticks: Int) { specks.drift(p, self, v, n: n, ticks: ticks) }
+    func scatter(_ p: Pass, _ v: View, into trail: MTLTexture) { specks.scatter(p, v, into: trail) }
 
     func dress(_ v: inout View) {
         v.organ = 0.55

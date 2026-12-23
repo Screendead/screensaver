@@ -72,7 +72,8 @@ final class SoupCulture: Culture {
         }
     }
 
-    func tick(_ p: Pass, _ n: Int) {
+    func tick(_ p: Pass, _ n: Int) { for i in 0..<2 { live(p, 2 * n + i) } }
+    private func live(_ p: Pass, _ n: Int) {
         laws.n = UInt32(truncatingIfNeeded: n)
         let all = SIMD2(count, 1)
         p.run("wipe", SIMD2(cells, 1), buffers: [tally])
@@ -104,9 +105,11 @@ final class SoupCulture: Culture {
         tones.settle(p)
     }
 
-    func draw(_ p: Pass, _ v: View, into out: MTLTexture) {
-        p.run("drawing", out.size, textures: [body, tone, out], v)
-        p.add(lab.gpu.points("moleculeVertex", "speckFragment", into: [out.pixelFormat], largest: 0), count, into: [out], clearing: false,
+    // Its molecules are its specks.
+    var flow: MTLTexture { body }
+    func drift(_ p: Pass, _ v: View, n: Int, ticks: Int) {}
+    func scatter(_ p: Pass, _ v: View, into trail: MTLTexture) {
+        p.add(lab.gpu.points("moleculeVertex", "speckFragment", into: [trail.pixelFormat], largest: 0), count, into: [trail], clearing: false,
               textures: [tone], buffers: [molecules[0]], laws, v)
     }
 }

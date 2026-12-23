@@ -11,11 +11,15 @@ package protocol Culture: AnyObject {
     func expose(_ pass: Pass)
     var body: MTLTexture { get }
     var tone: MTLTexture { get }
+    /// Where the matter of each place went in the last tick, in grid cells.
+    var flow: MTLTexture { get }
+    /// The picture's specks after `ticks` more of them, and into a display's trails.
+    func drift(_ pass: Pass, _ view: View, n: Int, ticks: Int)
+    func scatter(_ pass: Pass, _ view: View, into trail: MTLTexture)
     /// The world in small, for the operator (Survey in StrataCore), from what expose() left.
     func survey(_ pass: Pass, _ blocks: SIMD2<Int>, into map: MTLBuffer)
-    /// The levels, fills and water this culture is drawn with, and the drawing.
+    /// The levels, fills and water this culture is drawn with.
     func dress(_ view: inout View)
-    func draw(_ pass: Pass, _ view: View, into out: MTLTexture)
     /// How much of the grid an ordinary view shows across.
     var usualSpan: Double { get }
     /// Measurements for the microscope tool's log.
@@ -25,12 +29,6 @@ package protocol Culture: AnyObject {
 extension Culture {
     func survey(_ p: Pass, _ blocks: SIMD2<Int>, into map: MTLBuffer) { p.run("survey", blocks, textures: [body, tone], buffers: [map]) }
     func dress(_ v: inout View) {}
-    func draw(_ p: Pass, _ v: View, into out: MTLTexture) {
-        p.run("drawing", out.size, textures: [body, tone, out], v)
-        // One grain of broth to each 8x8 square of the grid.
-        p.add(lab.gpu.points("grainVertex", "speckFragment", into: [out.pixelFormat], largest: 0), lab.grid.x / 8 * (lab.grid.y / 8), into: [out], clearing: false,
-              textures: [body, tone], v)
-    }
 }
 
 /// View in Shaders/Microscope/Common.metal.
@@ -47,8 +45,8 @@ extension Slide {
     /// How many grid cells wide each culture's world is.
     private var across: Int {
         switch self {
-        case .wild: return 1152
-        case .dividing: return 576
+        case .wild: return 1728
+        case .dividing: return 1728
         case .soup: return 1728
         }
     }
@@ -61,7 +59,7 @@ extension Slide {
         }
     }
     func culture(_ gpu: GPU, _ queue: MTLCommandQueue, seed: UInt32, aspect: Double, overrides: [String: Float]) -> Culture? {
-        Lab(gpu: gpu, queue: queue, seed: seed, across: across, aspect: aspect, overrides: overrides).map(culture(on:))
+        Lab(gpu: gpu, queue: queue, seed: seed, across: overrides["across"].map { Int($0) } ?? across, aspect: aspect, overrides: overrides).map(culture(on:))
     }
 }
 

@@ -18,6 +18,7 @@ package final class Dish {
     /// Ticks since this world began, and since the first one did.
     package private(set) var n = 0, age = 0
     package private(set) var eyes: [Operator] = []
+    private var pictures: [Picture] = [], water: Water
     private var map: MTLBuffer, blocks: SIMD2<Int>, sight: Survey?
     private var pending: MTLCommandBuffer?
     private var debt = 0.0, last: CFTimeInterval?, changed = false
@@ -37,6 +38,7 @@ package final class Dish {
         self.slide = slide ?? .drawn(by: seed)
         guard let aspect = aspects.first, let culture = self.slide.culture(gpu, queue, seed: seed, aspect: 1 / aspect, overrides: overrides) else { return nil }
         self.culture = culture
+        water = Water(culture.lab)
         blocks = culture.lab.grid / Survey.block
         map = culture.lab.buffer(blocks.x * blocks.y * MemoryLayout<Survey.Block>.stride, shared: true)
         open()
@@ -52,7 +54,7 @@ package final class Dish {
     private func change() {
         let next = seed &* 1_664_525 &+ 1_013_904_223, slide = chosen ?? .drawn(by: next)
         guard let new = slide.culture(gpu, queue, seed: next, aspect: 1 / aspects[0], overrides: overrides) else { return }
-        (seed, self.slide, culture) = (next, slide, new)
+        (seed, self.slide, culture, water) = (next, slide, new, Water(new.lab))
         blocks = new.lab.grid / Survey.block
         map = new.lab.buffer(blocks.x * blocks.y * MemoryLayout<Survey.Block>.stride, shared: true)
         n = 0
@@ -110,6 +112,12 @@ package final class Dish {
             age += 1
         }
         culture.expose(pass)
+        var v = View()
+        culture.dress(&v)
+        v.grid = SIMD2<Float>(SIMD2<Double>(culture.lab.grid))
+        v.seed = seed
+        culture.drift(pass, v, n: n, ticks: ticks)
+        water.ripple(pass, culture, ticks: ticks)
         pass.end()
     }
 
@@ -117,7 +125,7 @@ package final class Dish {
     package func draw(_ cb: MTLCommandBuffer, eye i: Int, into out: MTLTexture, fixed: (Point, Double)? = nil) {
         var v = View()
         culture.dress(&v)
-        let g = SIMD2<Double>(culture.lab.grid), (c, across) = fixed ?? (eyes[i].center, eyes[i].span)
+        let g = SIMD2<Double>(culture.lab.grid), (c, across) = fixed ?? (g / 2 + Double(age) * Point(0.05, 0.02), g.x * 0.96)
         v.center = SIMD2<Float>(c - g * (c / g).rounded(.down))
         v.span = SIMD2(Float(across), Float(across * Double(out.height) / Double(out.width)))
         v.grid = SIMD2<Float>(g)
@@ -129,7 +137,8 @@ package final class Dish {
         v.encoded = out.pixelFormat == .rgba16Float ? 0 : 1
         v.seed = seed
         let pass = Pass(cb, culture.lab.gpu)
-        culture.draw(pass, v, into: out)
+        while pictures.count <= i { pictures.append(Picture()) }
+        pictures[i].draw(pass, culture, water, v, n: age, into: out)
         pass.end()
     }
 }

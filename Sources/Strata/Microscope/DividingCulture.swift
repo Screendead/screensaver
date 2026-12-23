@@ -18,8 +18,8 @@ final class DividingCulture: Culture {
     let lab: Lab
     private var rates: Rates
     private(set) var chem: [MTLTexture], gene: [MTLTexture]
-    let body: MTLTexture
-    private let tones: Tones
+    let body: MTLTexture, flow: MTLTexture
+    private let tones: Tones, specks: Specks
     var tone: MTLTexture { tones.seen }
     private let mutation: Float, hue: Float, radius: Float, steps: Int, every: Int
     private var dice: Dice
@@ -28,7 +28,7 @@ final class DividingCulture: Culture {
 
     init(_ lab: Lab) {
         self.lab = lab
-        rates = Rates(du: lab.number("du", 1), dv: lab.number("dv", 0.5), dw: lab.number("dw", 1), dt: lab.number("dt", 0.9), rate: lab.number("rate", 0.18),
+        rates = Rates(du: lab.number("du", 0.4), dv: lab.number("dv", 0.2), dw: lab.number("dw", 0.4), dt: lab.number("dt", 0.9), rate: lab.number("rate", 0.9),
                       feed: lab.number("feed", 0.024), kill: lab.number("kill", 0.055), waste: lab.number("waste", 0.0006), clear: lab.number("clear", 0.004),
                       harm: lab.number("harm", 1), zeal: lab.number("zeal", 1.1), cost: lab.number("cost", 0.04), strain: lab.number("strain", 0.04),
                       thrift: lab.number("thrift", 0.1), ease: lab.number("ease", 0.005), girth: lab.number("girth", 0.25), haste: lab.number("haste", 0.08),
@@ -46,6 +46,8 @@ final class DividingCulture: Culture {
         chem = [lab.texture(.rgba32Float), lab.texture(.rgba32Float)]
         gene = [lab.texture(.rgba32Float), lab.texture(.rgba32Float)]
         body = lab.texture(.rgba16Float)
+        flow = lab.texture(.rg16Float)
+        specks = Specks(lab, jitter: 0.3)
         tones = Tones(lab, lab.grid, seen: lab.grid / 2)
         lab.now { $0.run("sow", lab.grid, textures: [chem[0], gene[0]], rates) }
     }
@@ -73,9 +75,11 @@ final class DividingCulture: Culture {
     }
 
     func expose(_ p: Pass) {
-        p.run("showDividing", lab.grid, textures: [chem[0], gene[0], body, tones.raw])
+        p.run("showDividing", lab.grid, textures: [chem[0], gene[0], body, tones.raw, flow], rates, Float(steps))
         tones.settle(p)
     }
+    func drift(_ p: Pass, _ v: View, n: Int, ticks: Int) { specks.drift(p, self, v, n: n, ticks: ticks) }
+    func scatter(_ p: Pass, _ v: View, into trail: MTLTexture) { specks.scatter(p, v, into: trail) }
 }
 
 /// A stream of random numbers from one seed.

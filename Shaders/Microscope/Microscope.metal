@@ -6,6 +6,8 @@ using namespace metal;
 #include "../Common/Color.metal"
 #include "Common.metal"
 #include "Drawing.metal"
+#include "Specks.metal"
+#include "Water.metal"
 #include "Survey.metal"
 #include "Neural.metal"
 #include "Dividing.metal"

@@ -38,6 +38,13 @@ package final class Lab {
         gpu.device.makeBuffer(length: length, options: shared ? .storageModeShared : .storageModePrivate)!
     }
 
+    func clear(_ b: MTLBuffer) {
+        let cb = queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
+        e.fill(buffer: b, range: 0..<b.length, value: 0)
+        e.endEncoding()
+        cb.commit()
+    }
+
     /// Encodes `work` and waits for it.
     package func now(_ work: (Pass) -> Void) {
         let cb = queue.makeCommandBuffer()!
