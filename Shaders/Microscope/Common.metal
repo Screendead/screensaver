@@ -15,6 +15,7 @@ struct View {
     float food;         // brightness of a grain of broth
     float swirl;        // speed of the water's eddies, in grid cells a tick
     float fade;         // 1 in full light, 0 between slides
+    float headroom;     // how many times white the screen can show, 1 if no more than white
     uint encoded;       // the target holds sRGB-encoded numbers, not linear light
     uint seed;
 };
@@ -114,4 +115,15 @@ static inline float2 water(float2 at, float2 grid, float t, float speed) {
     float2 v = 0;
     for (int i = 0; i < 4; i++) v += float2(k[i].y / grid.y, -k[i].x / grid.x) * cos(6.2831853 * dot(k[i], at / grid) + pace[i] * t + start[i]);
     return v * speed * 260;
+}
+
+// Light as the screen can show it: as it is up to nearly white, and beyond that pressed into what room the screen has above white,
+// its hue kept. What will not fit turns towards white instead.
+constant float BRIGHTEST = 4;
+static inline float3 shown(float3 c, float room) {
+    const float most = max(c.r, max(c.g, c.b)), knee = 0.8;
+    if (most <= knee) return c;
+    const float x = (min(most, BRIGHTEST) - knee) / (room - knee), X = (BRIGHTEST - knee) / (room - knee);
+    const float to = knee + (room - knee) * x * (1 + x / (X * X)) / (1 + x);
+    return mix(c * to / most, to, 0.6 * (1 - to / min(most, BRIGHTEST)));
 }

@@ -4,8 +4,11 @@ import StrataCore
 
 /// One display's look down the microscope at a dish it may share with others.
 final class Microscope: NSObject, Show {
-    private let dish: Dish, eye: Int, pixels: CGSize
-    private var battery: Bool
+    /// The most light a speck gives off, in whites: BRIGHTEST in Shaders/Microscope/Common.metal.
+    private static let brightest: CGFloat = 4
+
+    private let dish: Dish, eye: Int, pixels: CGSize, bright: Bool
+    private var battery: Bool, headroom: CGFloat = 1
     var recorder: BugRecorder?
     var shotPath: String?
 
@@ -13,11 +16,13 @@ final class Microscope: NSObject, Show {
         self.dish = dish
         self.eye = eye
         self.battery = battery
+        // The drawing's numbers read as Display P3, so the neons are the screen's own primaries, and go above white where it can.
+        bright = screen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1
         pixels = CGSize(width: view.bounds.width * screen.backingScaleFactor, height: view.bounds.height * screen.backingScaleFactor)
         super.init()
-        view.colorPixelFormat = .bgra8Unorm
-        // The drawing's numbers read as Display P3, so the neons are the screen's own primaries.
-        view.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
+        view.colorPixelFormat = bright ? .rgba16Float : .bgra8Unorm
+        view.colorspace = CGColorSpace(name: bright ? CGColorSpace.extendedLinearDisplayP3 : CGColorSpace.displayP3)
+        (view.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = bright
         view.framebufferOnly = false
         view.autoResizeDrawable = false
         view.drawableSize = pixels
@@ -36,11 +41,13 @@ final class Microscope: NSObject, Show {
         let now = CACurrentMediaTime()
         guard let drawable = view.currentDrawable, let cb = dish.queue.makeCommandBuffer() else { return }
         dish.advance(cb, to: now)
-        dish.draw(cb, eye: eye, into: drawable.texture)
+        // The system opens the room above white over the first second, and closes it when the screen is turned up.
+        if bright { headroom = min(max(view.window?.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1, 1), Microscope.brightest) }
+        dish.draw(cb, eye: eye, into: drawable.texture, headroom: Float(headroom))
         recorder?.capture(into: cb, source: drawable.texture, time: now)
         if let path = shotPath {
             shotPath = nil
-            save(drawable.texture, into: cb, path: path)
+            save(cb, path: path)
         }
         cb.present(drawable)
         cb.commit()
@@ -52,14 +59,15 @@ final class Microscope: NSObject, Show {
         cb.waitUntilCompleted()
     }
 
-    private func save(_ source: MTLTexture, into cb: MTLCommandBuffer, path: String) {
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: source.pixelFormat, width: source.width, height: source.height, mipmapped: false)
+    /// A PNG has no room above white, so the picture is developed again for one.
+    private func save(_ cb: MTLCommandBuffer, path: String) {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: Int(pixels.width), height: Int(pixels.height), mipmapped: false)
+        d.usage = [.shaderRead, .shaderWrite]
         d.storageMode = .shared
-        guard let copy = cb.device.makeTexture(descriptor: d), let blit = cb.makeBlitCommandEncoder() else { return }
-        blit.copy(from: source, to: copy)
-        blit.endEncoding()
+        guard let shot = cb.device.makeTexture(descriptor: d) else { return }
+        dish.develop(cb, eye: eye, into: shot)
         cb.addCompletedHandler { _ in
-            DispatchQueue.global(qos: .utility).async { BugLog.note("screenshot \(Snapshot.save(copy, to: path, space: CGColorSpace.displayP3) ? "saved" : "failed"): \(path)") }
+            DispatchQueue.global(qos: .utility).async { BugLog.note("screenshot \(Snapshot.save(shot, to: path, space: CGColorSpace.displayP3) ? "saved" : "failed"): \(path)") }
         }
     }
 

@@ -18,7 +18,8 @@ package final class Dish {
     /// Ticks since this world began, and since the first one did.
     package private(set) var n = 0, age = 0
     package private(set) var eyes: [Operator] = []
-    private var pictures: [Picture] = [], water: Water
+    private var pictures: [Picture] = []
+    package private(set) var water: Water
     private var map: MTLBuffer, blocks: SIMD2<Int>, sight: Survey?
     private var pending: MTLCommandBuffer?
     private var debt = 0.0, last: CFTimeInterval?, changed = false
@@ -38,7 +39,7 @@ package final class Dish {
         self.slide = slide ?? .drawn(by: seed)
         guard let aspect = aspects.first, let culture = self.slide.culture(gpu, queue, seed: seed, aspect: 1 / aspect, overrides: overrides) else { return nil }
         self.culture = culture
-        water = Water(culture.lab)
+        water = Water(culture)
         blocks = culture.lab.grid / Survey.block
         map = culture.lab.buffer(blocks.x * blocks.y * MemoryLayout<Survey.Block>.stride, shared: true)
         open()
@@ -54,7 +55,7 @@ package final class Dish {
     private func change() {
         let next = seed &* 1_664_525 &+ 1_013_904_223, slide = chosen ?? .drawn(by: next)
         guard let new = slide.culture(gpu, queue, seed: next, aspect: 1 / aspects[0], overrides: overrides) else { return }
-        (seed, self.slide, culture, water) = (next, slide, new, Water(new.lab))
+        (seed, self.slide, culture, water) = (next, slide, new, Water(new))
         blocks = new.lab.grid / Survey.block
         map = new.lab.buffer(blocks.x * blocks.y * MemoryLayout<Survey.Block>.stride, shared: true)
         n = 0
@@ -117,16 +118,19 @@ package final class Dish {
         v.grid = SIMD2<Float>(SIMD2<Double>(culture.lab.grid))
         v.seed = seed
         culture.drift(pass, v, n: n, ticks: ticks)
-        water.ripple(pass, culture, ticks: ticks)
+        water.ripple(pass, culture, n: n, ticks: ticks)
         pass.end()
     }
 
-    /// The picture through eye `i`, or of a `fixed` place and span, into a whole texture.
-    package func draw(_ cb: MTLCommandBuffer, eye i: Int, into out: MTLTexture, fixed: (Point, Double)? = nil) {
+    /// The picture through eye `i`, or of a `fixed` place and span, into a whole texture, for a screen that can show `headroom` times
+    /// white.
+    package func draw(_ cb: MTLCommandBuffer, eye i: Int, into out: MTLTexture, headroom: Float = 1, fixed: (Point, Double)? = nil) {
         var v = View()
         culture.dress(&v)
         let g = SIMD2<Double>(culture.lab.grid), (c, across) = fixed ?? (g / 2 + Double(age) * Point(0.05, 0.02), g.x * 0.96)
-        v.center = SIMD2<Float>(c - g * (c / g).rounded(.down))
+        // By whole pixels, so that the trails need no resampling.
+        let pixel = across / Double(out.width)
+        v.center = SIMD2<Float>((c - g * (c / g).rounded(.down)) / pixel).rounded(.down) * Float(pixel)
         v.span = SIMD2(Float(across), Float(across * Double(out.height) / Double(out.width)))
         v.grid = SIMD2<Float>(g)
         v.out = SIMD2<Float>(out.size)
@@ -134,11 +138,17 @@ package final class Dish {
         // In points of a 1728-point screen, whatever this one's size.
         v.line = max(1.25 * Float(out.width) / 1728, 1)
         v.fade = light
-        v.encoded = out.pixelFormat == .rgba16Float ? 0 : 1
+        v.headroom = headroom
         v.seed = seed
         let pass = Pass(cb, culture.lab.gpu)
         while pictures.count <= i { pictures.append(Picture()) }
         pictures[i].draw(pass, culture, water, v, n: age, into: out)
+        pass.end()
+    }
+    /// The picture eye `i` last saw, once more, for a screen that shows no more than white.
+    package func develop(_ cb: MTLCommandBuffer, eye i: Int, into out: MTLTexture) {
+        let pass = Pass(cb, culture.lab.gpu)
+        pictures[i].develop(pass, culture.lab, water, into: out, headroom: 1)
         pass.end()
     }
 }

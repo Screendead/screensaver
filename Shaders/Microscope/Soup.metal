@@ -20,6 +20,7 @@ struct Molecule {
     half badge, rest;             // rest: seconds until a broken-down molecule is of use again
     half size, near;
     ushort id;                    // its own for good, so that a neighbourhood can always be listed in one order
+    half heat;                    // 1 when it has just come to life or changed hands, and soon over
 };
 struct Strain {
     float pull[ROLES][ROLES];
@@ -32,7 +33,7 @@ struct Laws {
     float reach, core, push, pull, drag, stir, heat, wander;
     float touch, take, die, lone, rest, digest, eat, spark;
     float shy, nose, hunger, leak, spread, fade;
-    float mutation, hue, slip, top, room, drive, own, fang, bonds, settle;
+    float mutation, hue, slip, top, room, drive, own, fang, bonds, settle, cool;
     int cellsX, cellsY;
     uint count, n, seed, slots;
 };
@@ -69,6 +70,7 @@ kernel void seedStrains(device Strain* s [[buffer(0)]], constant Laws& l [[buffe
 static inline void become(thread Molecule& a, uint strain, uint role, const device Strain* s) {
     a.strain = ushort(strain); a.role = ushort(role);
     a.badge = half(s[strain].badge); a.size = half(clamp(s[strain].size[role], 0.7, 1.5));
+    a.heat = 1;
 }
 static inline uint recipe(const device Strain& x, float u) {
     float sum = 0;
@@ -182,6 +184,7 @@ kernel void interact(const device Molecule* m [[buffer(0)]], device Molecule* ou
     a.seen += apart(a.at - a.seen, l) * l.settle * (alive ? 0.1 + 0.9 * float(a.show.a * a.show.a) : 0.1);
     a.seen -= l.world * floor(a.seen / l.world);
     a.near = half(kin);
+    a.heat *= half(l.cool);
 
     const float u = d.uniform();
     if (!alive) {
@@ -312,17 +315,20 @@ kernel void showSoup(texture2d<float> body [[texture(0)]], texture2d<float> shad
     tone.write(float4(gene, max(held, 0.0), here.z, 0), id);
 }
 
-// Each molecule is a speck: a living one in its family's colour, or the one across the wheel if it shines; a fifth of the free
-// ones as grains of broth.
+// Each molecule is a speck: a living one in its family's colour, or the one across the wheel if it shines, burning far brighter than
+// white just after it has come to life or been taken by another strain; a fifth of the free ones as grains of broth.
+struct Glow { float rest, shine; };
 vertex Speck moleculeVertex(texture2d<float> tone [[texture(0)]], const device Molecule* m [[buffer(0)]], constant Laws& l [[buffer(1)]],
-                            constant View& v [[buffer(2)]], uint i [[vertex_id]]) {
+                            constant View& v [[buffer(2)]], constant Glow& g [[buffer(3)]], uint i [[vertex_id]]) {
     const Molecule a = m[i];
     const float2 at = a.seen / l.world;
     if (a.show.a > 0.03h) {
         // Larger the closer the view, but not as fast as the gaps between them.
         const float size = 0.45 * sqrt(v.line * v.out.x / v.span.x * v.grid.x / l.world.x) * float(a.size) * sqrt(float(a.show.a));
         const float3 skin = lineageColor(tone.read(uint2(at * float2(tone.get_width(), tone.get_height()))).x);
-        return speck(at * v.grid, size, mix(skin, counterstain(skin), step(0.5, float(a.show.z))) * 0.6, v);
+        const bool shines = a.show.z > 0.5h;
+        const float light = mix(shines ? g.shine : g.rest, BRIGHTEST, a.strain != 0 ? smoothstep(0.1, 0.8, float(a.heat)) : 0);
+        return speck(at * v.grid, size, (shines ? counterstain(skin) : skin) * light, v);
     }
     return speck(at * v.grid, a.id % 5 == 0 && a.rest <= 0 ? 0.7 * v.line : 0, BROTH * v.food, v);
 }

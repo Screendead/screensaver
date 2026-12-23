@@ -25,6 +25,7 @@ final class DividingCulture: Culture {
     private var dice: Dice
     private var changes: [(born: Int, bump: Bump)] = []
     let usualSpan = 576.0
+    let heave: Float = 0.09
 
     init(_ lab: Lab) {
         self.lab = lab
@@ -75,7 +76,7 @@ final class DividingCulture: Culture {
     }
 
     func expose(_ p: Pass) {
-        p.run("showDividing", lab.grid, textures: [chem[0], gene[0], body, tones.raw, flow], rates, Float(steps))
+        p.run("showDividing", lab.grid, textures: [chem[0], gene[0], body, tones.raw, flow], rates, Float(steps), SIMD2(lab.number("slowly", 0.02), lab.number("fast", 0.05)))
         tones.settle(p)
     }
     func drift(_ p: Pass, _ v: View, n: Int, ticks: Int) { specks.drift(p, self, v, n: n, ticks: ticks) }

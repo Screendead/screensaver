@@ -160,18 +160,18 @@ kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> tone 
     out.write(float4(v.encoded ? linearToSRGB(c * v.fade) : c * v.fade, 1), id);
 }
 
-// A speck: a flat round point `radius` pixels wide either side; one too small for the pixels is fainter instead, or it would wink
-// as it crossed them. The brighter of it and what it lies on is kept, so nothing glows.
+// A speck: a flat round point `radius` pixels wide either side, solid, so it hides what it lies on and nothing glows or mixes; one
+// too small for the pixels is thinner instead, or it would wink as it crossed them.
 struct Speck { float4 at [[position]]; float box [[point_size]]; float radius [[flat]]; float4 ink [[flat]]; };
 static inline Speck speck(float2 at, float radius, float3 ink, constant View& v) {
     float2 o = at - v.center;
     o -= v.grid * round(o / v.grid);
     const float drawn = max(radius, 0.8);
-    return { float4(o / v.span * float2(2, -2), radius > 0 ? 0 : -9, 1), 2 * drawn + 2, drawn, float4(ink * v.fade * pow(radius / drawn, 2), float(v.encoded)) };
+    return { float4(o / v.span * float2(2, -2), radius > 0 ? 0 : -9, 1), 2 * drawn + 2, drawn, float4(ink, pow(radius / drawn, 2)) };
 }
 fragment float4 speckFragment(Speck in [[stage_in]], float2 p [[point_coord]]) {
-    float3 c = in.ink.rgb * saturate(in.radius + 0.5 - length(p - 0.5) * (2 * in.radius + 2));
-    return float4(in.ink.w > 0 ? linearToSRGB(c) : c, 0);
+    const float a = in.ink.a * saturate(in.radius + 0.5 - length(p - 0.5) * (2 * in.radius + 2));
+    return float4(in.ink.rgb * a, a);
 }
 constant float3 BROTH = float3(0.62, 0.70, 1.0);
 

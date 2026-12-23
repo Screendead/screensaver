@@ -19,6 +19,7 @@ let usage = """
         --span s [--center x,y]    a fixed view, s grid cells across, in place of the operator's
         --change s                 change the slide after s seconds of each world, as the saver does after twenty minutes; with no
                                    --slide the next one is drawn from the seed
+        --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker, and its light printed
         --set duel=600 (wild)      evolve that long, then set the descendants against their ancestors
 """
 
@@ -27,7 +28,7 @@ struct Sweep { var name = "", values: [Float] = [0] }
 struct Arguments {
     var verb = "help", file = "", slide: Slide?, size = SIMD2(1728, 1116), seed: UInt32 = 1
     var span: Double?, center: Point?, change: Double?
-    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, every = 60.0, speed = 1
+    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, every = 60.0, speed = 1, headroom: Float = 1
     var set: [String: Float] = [:], sweeps: [Sweep] = []
 
     init(_ a: [String]) {
@@ -49,6 +50,7 @@ struct Arguments {
             case "--fps": fps = Int(next()) ?? 60
             case "--every": every = Double(next()) ?? 60
             case "--speed": speed = Int(next()) ?? 1
+            case "--headroom": headroom = Float(next()) ?? 1
             case "--set": for s in next().split(separator: ",") { let p = pair(s); set[p.0] = Float(p.1) }
             case "--sweep": let p = pair(next()); sweeps.append(Sweep(name: p.0, values: numbers(p.1).map(Float.init)))
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
@@ -69,18 +71,29 @@ func dish(_ slide: Slide? = a.slide ?? (a.change == nil ? .wild : nil), seed: UI
     return d
 }
 func target(_ size: SIMD2<Int>) -> MTLTexture {
-    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: size.x, height: size.y, mipmapped: false)
+    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: a.headroom > 1 ? .rgba16Float : .bgra8Unorm, width: size.x, height: size.y, mipmapped: false)
     d.usage = [.shaderRead, .shaderWrite, .renderTarget]
     d.storageMode = .shared
     return device.makeTexture(descriptor: d)!
 }
 var fixed: (Point, Double)? { a.span.map { (a.center ?? .zero, $0) } }
+/// What each half float of light is in a PNG `headroom` times darker.
+let darker: [UInt8] = (0..<65536).map {
+    let x = min(max(Float(Float16(bitPattern: UInt16($0))) / a.headroom, 0), 1)
+    return x.isNaN ? 0 : UInt8((x <= 0.0031308 ? 12.92 * x : 1.055 * pow(x, 1 / 2.4) - 0.055) * 255 + 0.5)
+}
 func picture(_ d: Dish, _ out: MTLTexture) -> [UInt8] {
     let cb = d.queue.makeCommandBuffer()!
-    d.draw(cb, eye: 0, into: out, fixed: fixed)
+    d.draw(cb, eye: 0, into: out, headroom: a.headroom, fixed: fixed)
     cb.commit()
     cb.waitUntilCompleted()
     var px = [UInt8](repeating: 0, count: out.width * out.height * 4)
+    if out.pixelFormat == .rgba16Float {
+        var light = [Float16](repeating: 0, count: px.count)
+        out.getBytes(&light, bytesPerRow: out.width * 8, from: MTLRegionMake2D(0, 0, out.width, out.height), mipmapLevel: 0)
+        for i in stride(from: 0, to: px.count, by: 4) { for c in 0..<3 { px[i + 2 - c] = darker[Int(light[i + c].bitPattern)] } }
+        return px
+    }
     out.getBytes(&px, bytesPerRow: out.width * 4, from: MTLRegionMake2D(0, 0, out.width, out.height), mipmapLevel: 0)
     return px
 }
@@ -136,6 +149,17 @@ struct Bodies {
     }
 }
 
+/// How much of the slide the water stirs, and how far it bends the light there, in points of a 1728-point screen: half of it less
+/// than the first number, all but a fiftieth less than the second. Past a fold of 1 a place is seen twice.
+func swell(_ d: Dish) -> String {
+    let px = d.culture.lab.read(d.water.lens, as: SIMD4<Float16>()).filter { $0.w > 0 }, bend = Picture.bend * 1.25
+    guard !px.isEmpty else { return "water still  " }
+    let far = px.map { (Float($0.x) * Float($0.x) + Float($0.y) * Float($0.y)).squareRoot() * bend }.sorted()
+    let fold = px.map { -Float($0.z) * bend * Float(d.water.lens.width) / 1728 / 0.96 }.sorted()
+    let n = px.count, all = d.water.lens.width * d.water.lens.height
+    return String(format: "water stirs %.0f%%, bends %.1f %.1f, folds %.2f  ", 100 * Double(n) / Double(all), far[n / 2], far[n * 98 / 100], fold[n * 98 / 100])
+}
+
 var before: [Float] = []
 func measure(_ d: Dish) -> String {
     let b = Bodies(d)
@@ -143,7 +167,7 @@ func measure(_ d: Dish) -> String {
     let moved = before.count == b.matter.count ? zip(before, b.matter).reduce(0) { $0 + abs($1.0 - $1.1) } / max(before.reduce(0, +) + b.matter.reduce(0, +), 1e-6) : 0
     before = b.matter
     return String(format: "%6.0f s  bodies %4d  cover %4.1f%%  median area %5d  largest %4.1f%%  moved %.2f  ", Double(d.age) / 60, b.count, b.cover * 100, b.median, b.largest * 100, moved)
-        + d.culture.census().map { String(format: "%@ %.4g", $0.0, $0.1) }.joined(separator: "  ")
+        + swell(d) + d.culture.census().map { String(format: "%@ %.4g", $0.0, $0.1) }.joined(separator: "  ")
 }
 
 switch a.verb {

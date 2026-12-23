@@ -16,6 +16,8 @@ package protocol Culture: AnyObject {
     /// The picture's specks after `ticks` more of them, and into a display's trails.
     func drift(_ pass: Pass, _ view: View, n: Int, ticks: Int)
     func scatter(_ pass: Pass, _ view: View, into trail: MTLTexture)
+    /// How hard its matter pushes the water about: harder for a lighter culture, so that the water swells alike over all.
+    var heave: Float { get }
     /// The world in small, for the operator (Survey in StrataCore), from what expose() left.
     func survey(_ pass: Pass, _ blocks: SIMD2<Int>, into map: MTLBuffer)
     /// The levels, fills and water this culture is drawn with.
@@ -37,7 +39,7 @@ package struct View {
     var time: Float = 0, line: Float = 1
     var skin: Float = 0.35, core: Float = 0.5, organ: Float = 0
     var fill: Float = 0.014, lit: Float = 0.036, firing: Float = 0.3, food: Float = 0.10, swirl: Float = 0
-    var fade: Float = 1
+    var fade: Float = 1, headroom: Float = 1
     var encoded: UInt32 = 1, seed: UInt32 = 0
 }
 

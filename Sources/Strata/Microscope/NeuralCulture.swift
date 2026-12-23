@@ -31,6 +31,7 @@ final class NeuralCulture: Culture {
     private let freed: MTLBuffer, slip: MTLBuffer, spore: MTLBuffer
     private let sight: [Lens], smell: [Lens], focus: Lens, every: Int, visits: Int
     let usualSpan = 415.0
+    let heave: Float = 0.1
     private let specks: Specks
 
     init(_ lab: Lab) {
