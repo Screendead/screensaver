@@ -76,16 +76,18 @@ extension Maker {
         return Ways(size: size, grid: grid, going: (0..<(grid.x * grid.y)).map { near[$0] >= gate ? going($0) : 0 })
     }
 
-    /// Where a camp still has rough ground in it, the ground is eased towards the plane that fits it best.
-    func level() {
+    /// Where a camp still has rough ground in it, or ground cut off from its middle, the land is eased towards the plane that fits it best.
+    func level(again: Bool = true) {
         let h = h, c2 = Float(Field.cell)
         var eased = false
-        for camp in plan.camps {
+        let (piece, _) = pieces { going[$0] > 0 }
+        for camp in plan.camps.prefix(plan.sides) {
             var count: Float = 0, open: Float = 0, sum = SIMD3<Float>(), z: Float = 0, xx: Float = 0, yy: Float = 0
             func each(_ step: Float, _ f: (Int, Float, Float) -> Void) {
                 for y in stride(from: -camp.depth / 2 + 4, through: camp.depth / 2, by: step) { for x in stride(from: -camp.width / 2 + 4, through: camp.width / 2, by: step) { f(index(camp.at + camp.along * x + camp.face * y), x, y) } }
             }
-            each(10) { c, x, y in count += 1; if going[c] > 0.62 { open += 1 }; z += h[c]; sum += SIMD3(x * h[c], y * h[c], 0); xx += x * x; yy += y * y }
+            let home = piece[index(camp.at)]
+            each(10) { c, x, y in count += 1; if going[c] > 0.62, piece[c] == home { open += 1 }; z += h[c]; sum += SIMD3(x * h[c], y * h[c], 0); xx += x * x; yy += y * y }
             guard open / count < 0.93 else { continue }
             eased = true
             let mean = z / count, lean = simd_clamp(SIMD2(sum.x / xx, sum.y / yy), SIMD2(-0.2, -0.2), SIMD2(0.2, 0.2)), far = simd_length(SIMD2(camp.width, camp.depth)) / 2 + 60
@@ -95,10 +97,12 @@ extension Maker {
                 guard m > 0 else { continue }
                 let o = p - camp.at, flat = max(mean + lean.x * simd_dot(o, camp.along) + lean.y * simd_dot(o, camp.face), sea + 3)
                 if shore[c] > 0, sea > -.infinity || shore[c] < 3.4 { continue }
-                h[c] += (flat + 0.3 * (h[c] - flat) - h[c]) * m
+                h[c] += (flat + 0.18 * (h[c] - flat) - h[c]) * m
             } }
         }
-        if eased { judge() }
+        guard eased else { return }
+        judge()
+        if again { level(again: false) }
     }
 
     // MARK: roads
@@ -131,14 +135,15 @@ extension Maker {
             if way.count > 2 { carve([from] + way, road: true, &d) }
         }
         judge()
-        for _ in 0..<5 {
+        level()
+        for margin: Float in [1.35, 1.15, 1.6, 1.05, 2, 1.25] {
             let ways = Ways(size: size, grid: grid, going: (0..<going.count).map { free[$0] >= Maker.gate ? going[$0] : 0 })
             var missing: [[SIMD2<Float>]] = [], over: Ways?
             for i in 0..<3 { for j in (i + 1)..<4 {
                 let r = ways.routes(from: camps[i], to: camps[j], apart: apart)
                 guard r.count < 2 else { continue }
                 if over == nil { over = forced() }
-                let shut = r.first.map { ways.shut(near: $0, apart * 1.35, but: [camps[i], camps[j]]) }
+                let shut = r.first.map { ways.shut(near: $0, apart * margin, but: [camps[i], camps[j]]) }
                 var way = over!.way(from: camps[i].at, down: over!.distances(to: [camps[j].at], shut: shut))
                 if way.count < 2 { way = over!.way(from: camps[i].at, down: over!.distances(to: [camps[j].at], shut: r.first.map { ways.shut(near: $0, apart * 1.05, but: [camps[i], camps[j]]) })) }
                 if way.count > 1 { missing.append([camps[i].at] + way) }

@@ -89,7 +89,7 @@ extension Maker {
     // MARK: country
 
     private func rivers() {
-        let k = reach, spread = min(plan.gap * 0.27, dice.uniform(70, 115) * k), course = winding(plan.gap * 0.16), high = dice.uniform(34, 60)
+        let k = reach, room = plan.gap * (plan.sides > 2 ? 0.8 : 1), spread = min(room * 0.24, dice.uniform(70, 115) * k), course = winding(room * 0.15), high = dice.uniform(34, 60)
         begin { p in
             let q = plan.local(p), d = abs(q.x - course(q.y)) + 34 * k * noise.at(p / (120 * k)), vale = swell(spread * 0.9, spread + 190 * k, d), camp = yard(p, 90 * k)
             return 12 + q.y * 0.012 + vale * (24 + downs(p, high) * (1 - 0.35 * camp)) + 3.4 * noise.at(p / 34) * (1 - vale)

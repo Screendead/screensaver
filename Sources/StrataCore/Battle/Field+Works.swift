@@ -112,12 +112,12 @@ extension Maker {
         }
         for v in [y.0, y.1] {
             var from = x.0
-            for g in x.2 { run(at(from, v), at(g - 12, v)); tower(at(g - 14, v), 6); tower(at(g + 14, v), 6); from = g + 12 }
+            for g in x.2 { run(at(from, v), at(g - 15, v)); tower(at(g - 17, v), 5); tower(at(g + 17, v), 5); from = g + 15 }
             run(at(from, v), at(x.1, v))
         }
         for u in [x.0, x.1] {
             var from = y.0
-            for g in y.2 { run(at(u, from), at(u, g - 12)); tower(at(u, g - 14), 6); tower(at(u, g + 14), 6); from = g + 12 }
+            for g in y.2 { run(at(u, from), at(u, g - 15)); tower(at(u, g - 17), 5); tower(at(u, g + 17), 5); from = g + 15 }
             run(at(u, from), at(u, y.1))
         }
         for c in [at(x.0, y.0), at(x.0, y.1), at(x.1, y.0), at(x.1, y.1)] { tower(c, 9) }

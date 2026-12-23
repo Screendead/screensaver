@@ -53,7 +53,7 @@ struct Plan {
         mid = size / 2
         for tries in 1... {
             // Where they cannot be had, a little less of each will do.
-            if tries % 400 == 0 { clear *= 0.95; room *= 0.95 }
+            if tries % 1500 == 0 { clear *= 0.95; room *= 0.95 }
             let start = d.uniform(0, 2 * .pi)
             var found: [Field.Camp] = []
             for i in 0..<sides {
@@ -111,7 +111,7 @@ struct Plan {
                 for _ in 0..<160 {
                     let room = was.width * was.depth * d.uniform(0.2, 0.5), wide = (room * d.uniform(1.2, 2.6)).squareRoot(), at = SIMD2(d.uniform(), d.uniform()) * m.extent, turn = d.uniform(-0.3, 0.3), to = simd_normalize(mid - at + 0.01)
                     let c = Field.Camp(at: at, face: SIMD2(to.x * cos(turn) - to.y * sin(turn), to.x * sin(turn) + to.y * cos(turn)), width: wide, depth: room / wide)
-                    guard Plan.fits(c, m.extent) else { continue }
+                    guard Plan.fits(c, m.extent), m.free[m.index(at)] >= Maker.gate else { continue }
                     let off = others.map { c.apart($0) }.min()!
                     if off < 12 * whole, best != nil { continue }
                     let w = worth(c) + 0.6 * min(off / (300 * whole), 1) + 0.2 * room / (was.width * was.depth)
