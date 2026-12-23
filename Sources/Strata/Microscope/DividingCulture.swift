@@ -7,7 +7,7 @@ final class DividingCulture: Culture {
     struct Rates {
         var du: Float, dv: Float, dw: Float, dt: Float, rate: Float
         var feed: Float, kill: Float, waste: Float, clear: Float, harm: Float, zeal: Float, cost: Float, strain: Float, thrift: Float, ease: Float
-        var girth: Float, haste: Float, flee: Float, season: Float, drift: Float
+        var flee: Float, girth: Float, haste: Float, dread: Float, season: Float, drift: Float
         var copy0: Float, girth0: Float, flee0: Float, spread: Float, stale: Float, crowd: Float
         var n: UInt32 = 0, seed: UInt32
     }
@@ -30,8 +30,8 @@ final class DividingCulture: Culture {
         rates = Rates(du: lab.number("du", 0.4), dv: lab.number("dv", 0.2), dw: lab.number("dw", 0.4), dt: lab.number("dt", 0.9), rate: lab.number("rate", 0.9),
                       feed: lab.number("feed", 0.024), kill: lab.number("kill", 0.055), waste: lab.number("waste", 0.0006), clear: lab.number("clear", 0.004),
                       harm: lab.number("harm", 1), zeal: lab.number("zeal", 1.1), cost: lab.number("cost", 0.04), strain: lab.number("strain", 0.04),
-                      thrift: lab.number("thrift", 0.1), ease: lab.number("ease", 0.005), girth: lab.number("girth", 0.25), haste: lab.number("haste", 0.08),
-                      flee: lab.number("flee", 5.5), season: lab.number("season", 0.25), drift: lab.number("drift", 0.0004), copy0: lab.number("copy0", 0),
+                      thrift: lab.number("thrift", 0.1), ease: lab.number("ease", 0.005), flee: lab.number("flee", 5.5), girth: lab.number("girth", 0.25),
+                      haste: lab.number("haste", 0.08), dread: lab.number("dread", 0.5), season: lab.number("season", 0.25), drift: lab.number("drift", 0.0004), copy0: lab.number("copy0", 0),
                       girth0: lab.number("girth0", 0), flee0: lab.number("flee0", 0), spread: lab.number("spread", 1), stale: lab.number("stale", 0.11),
                       crowd: lab.number("crowd", 0.8), seed: lab.seed)
         // A patch as wide as the spots grow, so that one changes whole and stays one flat colour.

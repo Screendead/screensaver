@@ -9,7 +9,8 @@ struct Rates {
     float waste, clear, harm; // how fast waste builds and leaves, and how much it slows
     float zeal, cost, strain; // how fast V copies, and what copying faster and any extreme cost in death
     float thrift, ease;      // how much longer matter lasts that spreads faster, that flees faster
-    float girth, haste, flee; // how far each gene can move its trait
+    float flee;              // how fast V runs from waste
+    float girth, haste, dread; // how far each gene can move its trait: spreading, copying, running
     float season, drift;     // two slow swells of the feed cross the slide, and never line up the same way twice
     float copy0, girth0, flee0, spread; // the founders' genes
     float stale, crowd;      // the waste sown with each founder, and how many of its places are sown
@@ -39,7 +40,7 @@ kernel void react(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[
     int2 n = int2(chem.get_width(), chem.get_height()), p = int2(id);
     float4 c = chem.read(id), lap = -c, g = gene.read(id);
     float4 e = tanh(g);
-    float spread = r.dv * exp(r.girth * e.y), flee = r.flee * exp(e.w);
+    float spread = r.dv * exp(r.girth * e.y), flee = r.flee * exp(r.dread * e.w);
     // V leaves for each neighbour by diffusion, faster toward less waste. What arrives brings its genes, the denser the
     // stronger, so a thick centre rules the body round it and two bodies that touch keep their own.
     float gone = 0, came = 0, say = 0;
@@ -54,7 +55,7 @@ kernel void react(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[
         float4 o = chem.read(q), h = gene.read(q);
         lap += w * o;
         gone += w * max(0.0, spread + flee * (c.z - o.z));
-        float m = w * r.dt * o.y * max(0.0, r.dv * exp(r.girth * tanh(h.y)) + r.flee * exp(tanh(h.w)) * (o.z - c.z));
+        float m = w * r.dt * o.y * max(0.0, r.dv * exp(r.girth * tanh(h.y)) + r.flee * exp(r.dread * tanh(h.w)) * (o.z - c.z));
         came += m;
         float voice = m * o.y * o.y * o.y;
         say += voice;
@@ -102,5 +103,5 @@ kernel void showDividing(texture2d<float> chem [[texture(0)]], texture2d<float> 
     const int2 n = int2(chem.get_width(), chem.get_height()), p = int2(id);
     const float2 waste = float2(chem.read(onto(p + int2(1, 0), n)).z - chem.read(onto(p - int2(1, 0), n)).z,
                                 chem.read(onto(p + int2(0, 1), n)).z - chem.read(onto(p - int2(0, 1), n)).z) * 0.5;
-    flow.write(float4(-0.6 * r.flee * exp(tanh(g.w)) * r.dt * steps * waste, 0, 0), id);
+    flow.write(float4(-0.6 * r.flee * exp(r.dread * tanh(g.w)) * r.dt * steps * waste, 0, 0), id);
 }
