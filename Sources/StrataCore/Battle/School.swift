@@ -38,9 +38,13 @@ package final class School {
     private let seed: UInt32
     package var spread: Float = 0.08, pace: Float = 0.02
 
-    package init(_ genome: [Float], seed: UInt32) {
+    /// Someone else to learn from: half of all pairs then try themselves against him.
+    private let master: [Float]?
+
+    package init(_ genome: [Float], seed: UInt32, master: [Float]? = nil) {
         self.genome = genome
         self.seed = seed
+        self.master = master
         m = Array(repeating: 0, count: genome.count)
         v = m
     }
@@ -50,22 +54,21 @@ package final class School {
     /// `pairs` of opposite changes to the genome, each tried in two battles with the camps exchanged.
     package func term(pairs: Int, fields: Int, threads: Int) -> Term {
         let count = genome.count, base = seed &+ UInt32(truncatingIfNeeded: generation &* 7919)
-        var tables = [Table?](repeating: nil, count: fields)
-        School.spread(fields, threads) { i, store in store { tables[i] = $0 } (Table(base &* 31 &+ UInt32(i) &* 104_729 &+ 1)) }
+        let tables = School.tables(fields, base &* 31, threads)
         var change = [Float](repeating: 0, count: count), sum: Float = 0, seconds: Float = 0, decided: Float = 0
-        let lock = NSLock(), now = genome, old = past
+        let lock = NSLock(), now = genome, old = past, master = master
         DispatchQueue.concurrentPerform(iterations: threads) { t in
             var mine = [Float](repeating: 0, count: count), total: Float = 0, time: Float = 0, done: Float = 0
             for p in stride(from: t, to: pairs, by: threads) {
                 var d = Dice(base, UInt32(p) &+ 1000)
                 let e = (0..<count).map { _ in d.normal() }
                 let more = Minds(zip(now, e).map { $0 + self.spread * $1 }), less = Minds(zip(now, e).map { $0 - self.spread * $1 })
-                let table = tables[p % fields]!, s = d.bits32()
+                let table = tables[p % fields], s = d.bits32()
                 var margin: Float = 0
                 func note(_ o: Outcome) { time += o.seconds; done += o.victor == nil ? 0 : 1 }
-                if p % 4 == 3, !old.isEmpty {
-                    // Against a former self, the two in turn and from the same camp.
-                    let rival = Minds(old[Int(s % UInt32(old.count))]), side = Int(s >> 16) & 1
+                if let other = master != nil && p % 2 == 1 ? master : p % 4 == 3 && !old.isEmpty ? old[Int(s % UInt32(old.count))] : nil {
+                    // Against someone else, or a former self: the two in turn, and from the same camp.
+                    let rival = Minds(other), side = Int(s >> 16) & 1
                     let a = table.play(side == 0 ? [more, rival] : [rival, more], seed: s), b = table.play(side == 0 ? [less, rival] : [rival, less], seed: s)
                     margin = (a.score(side) - b.score(side)) / 2
                     note(a); note(b)
@@ -98,12 +101,13 @@ package final class School {
         return Term(margin: sum / Float(pairs), seconds: seconds / Float(2 * pairs), decided: decided / Float(2 * pairs), step: moved.squareRoot())
     }
 
-    /// `count` jobs on `threads` threads, each handing in what it made under a lock.
-    private static func spread(_ count: Int, _ threads: Int, _ job: @escaping (Int, (@escaping (Table) -> Void) -> (Table) -> Void) -> Void) {
+    private static func tables(_ count: Int, _ seed: UInt32, _ threads: Int) -> [Table] {
+        var made = [Table?](repeating: nil, count: count)
         let lock = NSLock()
         DispatchQueue.concurrentPerform(iterations: threads) { t in
-            for i in stride(from: t, to: count, by: threads) { job(i) { keep in { made in lock.lock(); keep(made); lock.unlock() } } }
+            for i in stride(from: t, to: count, by: threads) { let new = Table(seed &+ UInt32(i) &* 104_729 &+ 1); lock.lock(); made[i] = new; lock.unlock() }
         }
+        return made.map { $0! }
     }
 
     /// Sets two genomes against each other on `battles` fresh fields, from either camp in turn: how many of them the first wins, how many end

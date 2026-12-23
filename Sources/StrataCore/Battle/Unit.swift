@@ -26,8 +26,9 @@ package struct Unit: Codable {
     package var at: SIMD2<Float>, face: SIMD2<Float>, shape: Shape = .block
     /// The way it has still to go, and the way it is to look once there.
     package var way = Route(), look: SIMD2<Float>
-    /// Its place in its corps's battle line.
-    package var station: SIMD2<Float>, front: SIMD2<Float>
+    /// Its place in its corps's battle line and the way it looks there: as things stand; where the line is to be drawn up in the end; and, while
+    /// the corps marches, how far to the right of its standard and behind it.
+    package var station: SIMD2<Float>, front: SIMD2<Float>, post: SIMD2<Float>, facing: SIMD2<Float>, berth = SIMD2<Float>()
     package var charges = false, holdsFire = false, phantom = false
     /// The enemy unit its men shoot at.
     package var target: Int?
@@ -45,7 +46,7 @@ package struct Unit: Codable {
 
     package init(side: Int, corps: Int, arm: Arm, men: Int, first: Int, at: SIMD2<Float>, face: SIMD2<Float>, shape: Shape = .line) {
         (self.side, self.corps, self.arm, self.men, self.first, self.at, self.face, self.shape, colours) = (side, corps, arm, men, first, at, face, shape, side)
-        (look, station, front) = (face, at, face)
+        (look, station, front, post, facing) = (face, at, face, at, face)
         report = Report(men: Float(men), at: at)
         report.at = middle
     }

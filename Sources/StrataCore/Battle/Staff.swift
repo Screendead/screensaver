@@ -18,6 +18,8 @@ struct Corps: Codable {
     let units: Range<Int>, horse: Bool, phantom: Bool, marshal: Int
     /// Where it is to be and which way it is to look there.
     var objective = SIMD2<Float>(), face = SIMD2<Float>(1, 0)
+    /// Its standard, which goes there by the roads and passes with the whole corps drawn up round it, and the way it is going; how wide it stands.
+    var standard = SIMD2<Float>(), heading = SIMD2<Float>(1, 0), way = Route(), wide: Float = 200, there = true
     /// What the general tells its marshal, and what he tells his captains.
     var plan = SIMD8<Float>(), orders = SIMD4<Float>()
     /// Until when no one gives its orders, its marshal having fallen.

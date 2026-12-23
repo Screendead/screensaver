@@ -8,8 +8,9 @@ package struct House: Codable, Equatable {
     package var hue: Float
     /// The weights of its commanders' networks.
     package var genome: [Float]
-    /// How many times its line has been replaced by a rival's child; battles fought and won since.
-    package var line = 0, fought = 0, won = 0
+    /// Which of its line commands: a line that loses and loses gives way to a child of the champion's. Battles fought and won, lost in a row, and
+    /// terms it has been to school.
+    package var line = 1, fought = 0, won = 0, lost = 0, terms = 0
 
     /// Its neon, in linear light: hot pink, magenta, violet, electric blue, cyan, mint, lime, yellow, orange.
     package var ink: SIMD4<Float> {
@@ -40,10 +41,42 @@ package struct League: Codable, Equatable {
         }
         return chosen
     }
-    /// What a battle changes: the victor is champion.
-    package mutating func settle(_ contenders: [Int], victor: Int, seed: UInt32) {
+    /// What a battle changes: the victor is champion, and whoever has lost `patience` in a row is succeeded by a child of the champion's.
+    package mutating func settle(_ contenders: [Int], victor: Int, seed: UInt32, patience: Int = 4) {
         battles += 1
-        for (i, h) in contenders.enumerated() { houses[h].fought += 1; if i == victor { houses[h].won += 1 } }
         champion = contenders[victor]
+        var dice = Dice(seed, 22)
+        for (i, h) in contenders.enumerated() {
+            houses[h].fought += 1
+            guard i != victor else { houses[h].won += 1; houses[h].lost = 0; continue }
+            houses[h].lost += 1
+            guard houses[h].lost >= patience else { continue }
+            houses[h] = House(name: houses[h].name, hue: houses[h].hue, genome: houses[contenders[victor]].genome.map { $0 + 0.06 * dice.normal() }, line: houses[h].line + 1)
+        }
+    }
+    /// What a lesson has made of house `h`, unless it has changed hands since.
+    package mutating func taught(_ h: Int, line: Int, _ lesson: Lesson.Learnt) {
+        guard houses[h].line == line else { return }
+        houses[h].genome = lesson.genome
+        houses[h].terms += lesson.terms
+    }
+}
+
+/// A beaten house goes back to the table with the minds that beat it. What it learns there it keeps only if it then does better against them.
+package final class Lesson {
+    package struct Learnt { package var genome: [Float], terms: Int, before: Float, after: Float }
+    private let school: School, pupil: [Float], master: [Float], seed: UInt32
+
+    package init(pupil: [Float], master: [Float], seed: UInt32) {
+        (self.pupil, self.master, self.seed) = (pupil, master, seed)
+        school = School(pupil, seed: seed, master: master)
+        school.pace = 0.012
+    }
+    /// Goes on for as long as `more` says; nil if it was all for nothing.
+    package func learn(threads: Int, while more: () -> Bool) -> Learnt? {
+        while more() { _ = school.term(pairs: 32, fields: 8, threads: threads) }
+        guard school.generation > 0 else { return nil }
+        let before = School.trial(pupil, master, battles: 24, seed: seed ^ 0x5EED, threads: threads).margin, after = School.trial(school.genome, master, battles: 24, seed: seed ^ 0x5EED, threads: threads).margin
+        return after > before ? Learnt(genome: school.genome, terms: school.generation, before: before, after: after) : nil
     }
 }

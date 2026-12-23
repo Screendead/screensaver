@@ -153,7 +153,8 @@ extension Command {
             let behind = line == 0 ? 0 : deep + 14
             for k in row {
                 let p = army.place(k.x, back: behind)
-                (s.corps[k.corps].objective, s.corps[k.corps].face) = (p.at, simd_normalize(p.face + camp.face))
+                let look = simd_normalize(p.face + camp.face)
+                (s.corps[k.corps].objective, s.corps[k.corps].face, s.corps[k.corps].standard, s.corps[k.corps].heading, s.corps[k.corps].wide) = (p.at, look, p.at, look, k.wide)
                 deep = max(deep, arrange(s, k.corps, on: army, middle: k.x, wide: k.wide, back: behind, now: true))
                 router.distances(to: p.at, into: s.far[k.corps])
             }
@@ -175,12 +176,16 @@ extension Command {
         for c in s.corps.indices { s.corps[c].whole = max(s.corps[c].strength, 0.1) }
     }
 
+    func firm(_ p: SIMD2<Float>) -> SIMD2<Float> {
+        let p = simd_clamp(p, SIMD2(12, 12), SIMD2<Float>(field.size) - 12)
+        return field.going[field.index(p)] <= 0.1 ? field.ways.stand[field.ways.footing(p)] : p
+    }
     /// Gives a unit its place in the line; `now`: it stands there already.
     func station(_ i: Int, _ p: SIMD2<Float>, _ face: SIMD2<Float>, now: Bool) {
-        var p = simd_clamp(p, SIMD2(12, 12), SIMD2<Float>(field.size) - 12)
-        if field.going[field.index(p)] <= 0.1 { p = field.ways.stand[field.ways.footing(p)] }
-        (units[i].station, units[i].front) = (p, face)
+        let p = firm(p)
+        (units[i].post, units[i].facing) = (p, face)
         guard now else { return }
+        (units[i].station, units[i].front) = (p, face)
         (units[i].at, units[i].face, units[i].look) = (p, face, face)
         units[i].report = Report(men: units[i].report.men, at: units[i].middle)
     }
@@ -199,6 +204,7 @@ extension Command {
             }
             taken.append(spot)
             station(i, spot, army.face, now: true)
+            units[i].berth = SIMD2((dice.uniform() - 0.5) * 180, -dice.uniform(20, 70))
         }
     }
 
@@ -223,6 +229,7 @@ extension Command {
                 wide += w
             }
         }
+        let start = back
         var back = back
         for row in rows {
             // Each keeps the side of the line it is on, so that none crosses another's front.
@@ -232,6 +239,7 @@ extension Command {
             for i in across {
                 let w = size(i).y + spare, p = f.place(x + w / 2, back: back)
                 station(i, p.at, p.face, now: now)
+                units[i].berth = SIMD2(x + w / 2 - middle, back - start)
                 x += w
             }
             back += across.map { size($0).x }.max()!

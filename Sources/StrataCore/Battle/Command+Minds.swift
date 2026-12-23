@@ -100,10 +100,42 @@ extension Command {
         // How wide it stands for its depth is the fourth of his orders.
         let wide = min(max((area * 1.8 * exp(0.6 * s.corps[c].orders[3])).squareRoot(), 150), 560)
         let f = front(s, c, chosen.0, face, wide, reach: chosen.1 == .foe ? 12 : 54)
-        (s.corps[c].objective, s.corps[c].face) = (chosen.0, face)
+        (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there) = (chosen.0, face, wide, false)
         router.distances(to: chosen.0, into: s.far[c])
         arrange(s, c, on: f)
         for i in k.units where units[i].report.men >= 1 { signals.append(Signal(from: officers[k.marshal].at, to: units[i].report.at, side: s.side, rank: 1)) }
+    }
+
+    /// The standard goes on towards the corps's objective, no faster than the corps can follow, and every unit's place goes with it: the line
+    /// marches as a line, and closes up where the way is narrow. At the end of the way each takes the place chosen for it there.
+    func bear(_ s: Staff, _ c: Int, _ dt: Float, look: Bool) {
+        let k = s.corps[c]
+        guard !k.there else { return }
+        var lag: Float = 0, count: Float = 0
+        for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers { lag += min(simd_distance(units[i].at, units[i].station), 200); count += 1 }
+        lag /= max(count, 1)
+        if look || k.way.isEmpty { s.corps[c].way = router.way(from: k.standard, down: s.far[c], reach: 120) }
+        var at = k.standard, heading = k.heading, left = (k.horse ? 27 : 13) * max(field.going[field.index(at)], 0.4) * min(max(1.7 - lag / 45, 0.12), 1) * dt
+        while left > 0, let next = s.corps[c].way.first {
+            let go = next - at, far = simd_length(go)
+            if far > 0.01 { let t = heading + (go / far - heading) * min(dt * 0.9, 1); heading = simd_length(t) > 0.05 ? simd_normalize(t) : go / far }
+            if far <= left { at = next; left -= far; s.corps[c].way.removeFirst() } else { at += go / far * left; left = 0 }
+        }
+        (s.corps[c].standard, s.corps[c].heading) = (at, heading)
+        if simd_distance(at, k.objective) < 45 || s.corps[c].way.isEmpty {
+            s.corps[c].there = true
+            for i in k.units { (units[i].station, units[i].front) = (units[i].post, units[i].facing) }
+            return
+        }
+        guard look else { return }
+        // Room to either side of the way.
+        let right = SIMD2(-heading.y, heading.x)
+        func room(_ side: Float) -> Float { var x: Float = 0; while x < k.wide / 2 + 20, field.going[field.index(at + right * (x + 12) * side)] > 0 { x += 12 }; return x }
+        let clear = room(1) + room(-1), aside = clear < k.wide ? (room(1) - room(-1)) / 2 : 0, squeeze = min(max(clear / max(k.wide, 1), 0.2), 1)
+        for i in k.units where units[i].report.men >= 1 {
+            units[i].station = firm(at + right * (units[i].berth.x * squeeze + aside) - heading * (units[i].berth.y / squeeze))
+            units[i].front = heading
+        }
     }
 
     private func open(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {

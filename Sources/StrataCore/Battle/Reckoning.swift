@@ -15,7 +15,7 @@ final class Reckoning {
     let command: Command
     var odds = Odds()
     private(set) var reports: [Report]
-    private var lost: [Float], speed: [Float], dice: Dice
+    private var lost: [Float], speed: [Float]
     /// Seconds between looks at the table.
     static let step: Float = 0.5
 
@@ -24,7 +24,11 @@ final class Reckoning {
         reports = command.units.map(\.report)
         lost = Array(repeating: 0, count: reports.count)
         speed = lost
-        dice = Dice(command.seed, 77)
+    }
+    /// With the men as another reckoning has them.
+    init(_ command: Command, like other: Reckoning) {
+        self.command = command
+        (reports, lost, speed) = (other.reports, other.lost, other.speed)
     }
 
     /// Half a second of battle.

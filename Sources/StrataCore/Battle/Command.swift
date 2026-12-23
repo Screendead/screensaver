@@ -146,6 +146,7 @@ package final class Command {
                 if due(0.5, s.side) || was == 0 { look(s); gather(s); chart(s) }
                 lead(s, dt)
                 for c in s.corps.indices where !s.corps[c].units.isEmpty {
+                    bear(s, c, dt, look: due(0.7, c + 3 * s.side))
                     if due(9, c + 7 * s.side) || was == 0 { general(s, c) }
                     if due(6, c + 5 * s.side) || was == 0 { marshal(s, c) }
                     for i in s.corps[c].units where units[i].report.men >= 1 {
