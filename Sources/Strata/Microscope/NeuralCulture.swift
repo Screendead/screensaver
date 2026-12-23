@@ -9,7 +9,7 @@ final class NeuralCulture: Culture {
         var eat: Float, half: Float, die: Float, thin: Float, thinAt: Float
         var broth: Float, total: Float, feed: Float, keep: Float
         var mutation: Float, hue: Float, radius: Float, scale: Float, sigma: Float, season: Float, current: Float, swirl: Float
-        var tempo: Float, squeeze: Float, pump: Float
+        var tempo: Float, squeeze: Float, pump: Float, plague: Float
         var n: UInt32 = 0, seed: UInt32
     }
     struct Blur { var step: SIMD2<Float>, sigma: Float, radius: Int32 }
@@ -23,7 +23,7 @@ final class NeuralCulture: Culture {
     var descends: [Bool]?
     private(set) var matter: [MTLTexture], ident: [MTLTexture]
     let mind: MTLTexture, felt: MTLTexture               // the signal and its recovery; matter with the signal it carries
-    private let senses: [MTLTexture], mids: [MTLTexture], broths: [MTLTexture], brothMid: MTLTexture
+    private let senses: [MTLTexture], mids: [MTLTexture], broths: [MTLTexture], kin: MTLTexture, quarter: [MTLTexture]
     private let vx: MTLTexture, vy: MTLTexture, raw: MTLTexture, mid: MTLTexture
     let body: MTLTexture, tone: MTLTexture
     let genomes: MTLBuffer, living: MTLBuffer            // the places each strain holds
@@ -39,10 +39,11 @@ final class NeuralCulture: Culture {
         rules = Rules(pull: lab.number("pull", 6) * pace, push: lab.number("push", 3) * pace, limit: lab.number("limit", 1.5), most: 1.3 * pace,
                       spread: 0.5 / (1 - 0.2308 * pace), eat: lab.number("eat", 0.012) * pace, half: lab.number("half", 0.15),
                       die: lab.number("die", 0.002) * pace, thin: lab.number("thin", 12), thinAt: lab.number("thinAt", 0.28),
-                      broth: lab.number("broth", 0.2) * pace, total: lab.number("total", 0.34), feed: lab.number("feed", 0.0009) * pace, keep: lab.number("keep", 0.5),
+                      broth: lab.number("broth", 0.2) * pace, total: lab.number("total", 0.34), feed: lab.number("feed", 0.0012) * pace, keep: lab.number("keep", 0.5),
                       mutation: lab.number("mutation", 0.2), hue: lab.number("hue", 0.035), radius: lab.number("radius", 8), scale: lab.number("scale", 2.2),
                       sigma: lab.number("sigma", 3.2), season: lab.number("season", 0.8), current: lab.number("current", 0.0002) * pace,
-                      swirl: lab.number("swirl", 0.045), tempo: lab.number("tempo", 1), squeeze: lab.number("squeeze", 0.4), pump: lab.number("pump", 0.5), seed: lab.seed)
+                      swirl: lab.number("swirl", 0.045), tempo: lab.number("tempo", 1), squeeze: lab.number("squeeze", 0.4), pump: lab.number("pump", 0.5),
+                      plague: lab.number("plague", 8), seed: lab.seed)
         every = max(1, Int(lab.number("every", 1.2) / pace))
         visits = Int(lab.number("visits", 40) * 60)
         let finest = rules.sigma
@@ -57,7 +58,8 @@ final class NeuralCulture: Culture {
         senses = sizes.map { lab.texture(.rgba16Float, $0) }
         mids = sizes.map { lab.texture(.rgba16Float, $0) }
         broths = (0..<2).map { _ in lab.texture(.rgba16Float, g / 4) }
-        brothMid = lab.texture(.rgba16Float, g / 4)
+        kin = lab.texture(.rgba16Float, g / 4)
+        quarter = (0..<2).map { _ in lab.texture(.rgba16Float, g / 4) }
         vx = lab.texture(.rgba16Float)
         vy = lab.texture(.rgba16Float)
         raw = lab.texture(.rgba16Float)
@@ -87,10 +89,14 @@ final class NeuralCulture: Culture {
             let whole = i == 0 ? sigmas[0] : (sigmas[i] * sigmas[i] - sigmas[i - 1] * sigmas[i - 1]).squareRoot()
             blur(p, i == 0 ? felt : senses[i - 1], mids[i], senses[i], whole * Float(senses[i].width) / Float(g.x))
         }
-        blur(p, matter[0], brothMid, broths[0], sigmas[2] / 4)
-        blur(p, broths[0], brothMid, broths[1], (sigmas[3] * sigmas[3] - sigmas[2] * sigmas[2]).squareRoot() / 4)
+        blur(p, matter[0], quarter[0], broths[0], sigmas[2] / 4)
+        blur(p, broths[0], quarter[0], broths[1], (sigmas[3] * sigmas[3] - sigmas[2] * sigmas[2]).squareRoot() / 4)
+        if n % 8 == 0 {
+            p.run("surfaces", kin.size, textures: [matter[0], ident[0], quarter[1]], buffers: [genomes])
+            blur(p, quarter[1], quarter[0], kin, 12)
+        }
         p.run("think", g, textures: [matter[0], ident[0], mind] + senses + broths + [vx, vy], buffers: [genomes], rules)
-        p.run("flow", g, textures: [matter[0], ident[0], vx, vy, matter[1], ident[1], mind, felt, senses[0]], buffers: [genomes], rules)
+        p.run("flow", g, textures: [matter[0], ident[0], vx, vy, matter[1], ident[1], mind, felt, senses[0], kin], buffers: [genomes], rules)
         matter.swapAt(0, 1)
         ident.swapAt(0, 1)
         if n % 64 == 0 { count(p) }

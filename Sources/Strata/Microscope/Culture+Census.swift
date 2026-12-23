@@ -44,8 +44,14 @@ extension NeuralCulture {
         let m = lab.read(matter[0], as: SIMD4<Float>()), s = lab.read(mind, as: SIMD2<Float16>())
         var firing = 0, inside = 0
         for i in m.indices where m[i].x + m[i].y + m[i].z > 0.35 { inside += 1; if s[i].x > 0.3 { firing += 1 } }
-        // `alike`: how many equally common strains would be this diverse (Simpson's index).
-        return [("strains", Double(n.count)), ("alike", all > 0 ? 1 / n.map { ($0 / all) * ($0 / all) }.reduce(0, +) : 0),
+        var colours = [Double](repeating: 0, count: 12)
+        for i in held.indices.dropFirst() {
+            let g = Double(table[i * NeuralCulture.genes + NeuralCulture.make + 3]) / 2
+            colours[Int((g - g.rounded(.down)) * 12) % 12] += Double(held[i])
+        }
+        // How many equally common kinds would be this diverse (Simpson's index).
+        func alike(_ v: [Double]) -> Double { all > 0 ? 1 / v.map { ($0 / all) * ($0 / all) }.reduce(0, +) : 0 }
+        return [("strains", Double(n.count)), ("alike", alike(n)), ("colours", alike(colours)),
                 ("firing", Double(firing) / Double(max(inside, 1))), ("appetite", exp(mean(NeuralCulture.appetite))),
                 ("dense", mean(NeuralCulture.make + 1)), ("hears", mean(NeuralCulture.hears))]
     }

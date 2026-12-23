@@ -17,7 +17,7 @@ A second scene, chosen from the menu bar item (Scene: Flight, Microscope or Take
 - **Dividing Cells.** Three chemicals that react and diffuse, their rates inherited with errors. Spots of the living one swell, split their nuclei and pinch in two.
 - **Primordial Soup.** Tens of thousands of molecules with inherited attractions, which gather into bodies with a skin and a core.
 
-An operator moves the view: it surveys the whole world twice a second, moves in on something worth watching, follows it, and now and then pulls back. Every display looks at the same dish through an operator of its own. Each start is a new world with its own palette, and the slide changes every twenty minutes. The colour of a lineage is a gene that does nothing, so a colour spreading is a family winning.
+An operator moves the view: it surveys the whole world twice a second, moves in on something worth watching, follows it, and now and then pulls back. Every display looks at the same dish through an operator of its own. Each start is a new world with its own palette, and the slide changes every twenty minutes. A lineage's colour is inherited and drifts, so a colour spreading is a family winning; in the wild culture it is also the surface disease knows a family by, so the commonest always pays most and none holds the dish for long.
 
 ## How it runs
 
