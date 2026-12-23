@@ -22,9 +22,11 @@ private func hash(_ f: Field) -> UInt64 {
 func survey() {
     let size = SIMD2(a.size.x / 16 * 16, (a.size.y + 8) / 16 * 16)
     var short = 0, times: [Double] = [], sum: UInt64 = 0, kinds: [Landform: (n: Int, open: Float, ms: Double, ways: Int)] = [:], fronts: [Float] = [], turns = [0, 0, 0]
+    // The time of this core alone, however busy the others are.
+    func now() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
     for i in 0..<a.count {
-        let start = CACurrentMediaTime(), f = Field(seed: a.seed + UInt32(i), size: size, landform: a.landform)
-        times.append((CACurrentMediaTime() - start) * 1000)
+        let start = now(), f = Field(seed: a.seed + UInt32(i), size: size, landform: a.landform)
+        times.append(now() - start)
         sum = (sum ^ hash(f)) &* 0x100_0000_01B3
         var wrong: [String] = []
         for i in 0..<3 { for j in (i + 1)..<4 where f.routes(i, j).count < 2 { wrong.append("camps \(i + 1) and \(j + 1) have \(f.routes(i, j).count) ways") } }

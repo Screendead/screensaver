@@ -95,10 +95,17 @@ struct Plan {
                 return open / count + 0.3 * down / all
             }
             var best = worth(was) + 0.01
-            for _ in 0..<(i < 2 ? 70 : 40) {
+            let poor = i > 1 && best < 0.85
+            for k in 0..<(i < 2 ? 70 : poor ? 160 : 40) {
                 var c = was
+                if poor, k > 40 {
+                    // No good ground where it was meant to be: anywhere will do.
+                    c.at = SIMD2(d.uniform(), d.uniform()) * m.extent
+                    c.face = simd_normalize(mid - c.at + 0.01)
+                    (c.width, c.depth) = (was.width * 0.8, was.depth * 0.8)
+                }
                 let turn = d.uniform(-0.2, 0.2), s = sin(turn), k = cos(turn)
-                c.face = SIMD2(was.face.x * k - was.face.y * s, was.face.x * s + was.face.y * k)
+                c.face = SIMD2(c.face.x * k - c.face.y * s, c.face.x * s + c.face.y * k)
                 c.at += (was.face * d.uniform(-70, 30) + was.along * d.uniform(-60, 60)) * whole
                 guard Plan.fits(c, m.extent), others.allSatisfy({ Plan.apart(c, $0) > (i < 2 && camps[1 - i].at == $0.at ? 340 : 18) * whole }) else { continue }
                 if i < 2 {

@@ -69,6 +69,8 @@ struct Arguments {
             }
             i += 1
         }
+        // A battle is fought on the landform its seed draws: the next seed that draws the one asked for.
+        if let landform, ["still", "clip", "play", "bench"].contains(verb) { while Landform(drawnBy: seed) != landform { seed += 1 } }
     }
 }
 

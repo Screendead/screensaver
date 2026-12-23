@@ -85,6 +85,8 @@ final class Maker {
 
     /// At the field's own cells: how far inside water a place is, below 0 on land, and likewise lava; woods; how much bog slows men; works.
     let shore: Sheet<Float>, lava: Sheet<Float>, cover: Sheet<Float>, bog: Sheet<Float>, works: Sheet<UInt8>, going: Sheet<Float>
+    /// How far each cell is from ground nobody can cross, in thirds of a cell.
+    var free = Sheet<UInt16>(1, 0)
     /// The height of standing water, below which land is flooded.
     var sea: Float = -.infinity
     var molten = false, wind = SIMD2<Float>(1, 0)
