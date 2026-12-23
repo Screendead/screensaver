@@ -51,7 +51,7 @@ MUTANTS = [
     ('MicroscopeTests/testAWorldGrowsTheSameFromItsSeed', C + 'Microscope/DividingCulture.swift', 'dice = Dice(lab.seed)', 'dice = Dice(.random(in: 1...9999))'),
     ('MicroscopeTests/testTheSlideChangesAtTheEndOfAWorld', C + 'Microscope/Dish.swift', 'n >= lifetime { change() }', 'n > lifetime + 40 { change() }'),
     ('OperatorTests/testTheSameSeedFliesTheSamePath', S + 'Microscope/Operator.swift', 'state = UInt64(seed)', 'state = UInt64.random(in: 1...9999)'),
-    ('OperatorTests/testNoFrameMovesTooFast', S + 'Microscope/Operator.swift', 'fastest = 0.13', 'fastest = 0.25'),
+    ('OperatorTests/testNoFrameMovesTooFast', S + 'Microscope/Operator.swift', 'fastest = 0.125', 'fastest = 0.25'),
     ('OperatorTests/testTheEdgeIsNoObstacle', S + 'Microscope/Operator.swift', 'return to + d - grid * (d / grid).rounded(.toNearestOrAwayFromZero)', 'return to + d'),
     # Table decoders.
     ('MapTablesTests/testSitesDecodeWithTheirLamps', S + 'World/MapTables.swift', 'code / 32 - 16', 'code / 32 - 15'),
