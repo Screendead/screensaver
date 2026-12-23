@@ -85,7 +85,7 @@ package final class Battle {
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
     }
 
-    /// Command's posts, but for this: a unit takes up a new shape, or a new number of files, only as it dresses its ranks. It does so every
+    /// Command's posts, but that a unit takes up a new shape, or a new number of files, only as it dresses its ranks. It does so every
     /// second, oftener while it wheels, and at once when it is told to stand otherwise.
     private func tell(_ slot: Int) {
         let to = posts[slot].contents().bindMemory(to: Post.self, capacity: reports.count), was = posts[(slot + posts.count - 1) % posts.count].contents().bindMemory(to: Post.self, capacity: reports.count)
@@ -97,6 +97,8 @@ package final class Battle {
             let lost = UInt32(max(1 - (r.men + r.broken) / men, 0) * 127), runs = UInt32(min(r.broken / men, 1) * 127)
             p.orders = (dress ? 1 : 0) | lost << 1 | runs << 8 | UInt32((u.target ?? -1) + 1) << 15
             p.flags |= also[i] ?? 0
+            // Those behind press on after a front that gains ground.
+            if u.charges, r.engaged > 0.02, u.arm != .horse { p.at += p.face * min(max(simd_dot(r.at - u.middle, p.face), 0) + 4, 60) }
             to[i] = p
         }
         command.trails.withUnsafeBytes { trails[slot].contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
@@ -178,6 +180,21 @@ package final class Trial {
         let also = battle.also
         battle = Battle(battle.lab, battle.command, n: battle.n, battle.lab.pack(battle.living)!)!
         battle.also = also
+    }
+    /// How fast each unit's men are moving, on average, in units a second: a unit at rest that stirs is one that trembles.
+    package var stir: [Float] {
+        let b = battle, all = b.lab.buffer(b.men.length, shared: true), cb = queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
+        e.copy(from: b.men, sourceOffset: 0, to: all, destinationOffset: 0, size: b.men.length)
+        e.endEncoding()
+        cb.commit()
+        cb.waitUntilCompleted()
+        var sum = [SIMD2<Float>](repeating: .zero, count: b.reports.count)
+        for i in 0..<b.count {
+            let man = all.contents() + i * Battle.soldier
+            guard man.load(fromByteOffset: 44, as: UInt32.self) & 1 != 0 else { continue }
+            sum[Int(man.load(fromByteOffset: 32, as: UInt32.self))] += SIMD2(simd_length(man.load(fromByteOffset: 8, as: SIMD2<Float>.self)) * Float(Battle.rate), 1)
+        }
+        return sum.map { $0.x / max($0.y, 1) }
     }
     package func tick() {
         let cb = queue.makeCommandBuffer()!

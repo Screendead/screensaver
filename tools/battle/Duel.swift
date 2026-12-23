@@ -58,10 +58,11 @@ let scenes: [String: () -> Stage] = [
     "shapes": {
         var s = Stage(SIMD2(1200, 776))
         let men = [300, 200, 500, 500, 500, 300]
-        for (i, x) in Shape.allCases.enumerated() { s.add(0, .foot, x, SIMD2(200 + Float(i % 2) * 460, 110 + Float(i / 2) * 200), east, men: men[i]) }
-        s.add(0, .horse, .wedge, SIMD2(200, 650), east); s.add(0, .horse, .line, SIMD2(660, 650), east)
+        for (i, x) in Shape.allCases.enumerated() { s.add(0, .foot, x, SIMD2(200 + Float(i % 2) * 460, 80 + Float(i / 2) * 150), east, men: men[i]) }
+        s.add(0, .horse, .wedge, SIMD2(200, 530), east); s.add(0, .horse, .line, SIMD2(660, 530), east)
+        s.add(1, .raiders, .loose, SIMD2(1160, 740), west)
         s.script = { c, t in
-            for i in c.units.indices {
+            for i in 0..<8 {
                 let u = c.units[i]
                 if t < 0.05 { c.units[i].way = [u.at + east * 200] }
                 if abs(t - 18) < 0.02 { c.units[i].way = [u.at + SIMD2(70, 70), u.at + SIMD2(70, 160)] }
@@ -138,7 +139,7 @@ let scenes: [String: () -> Stage] = [
         var s = Stage(SIMD2(1000, 646))
         s.add(1, .foot, .line, SIMD2(560, 200), west); s.add(0, .foot, .block, SIMD2(330, 200), east)
         s.add(1, .foot, .block, SIMD2(560, 480), west)
-        s.add(0, .raiders, .block, SIMD2(720, 420), west, men: 60)
+        s.add(0, .raiders, .loose, SIMD2(720, 420), west, men: 60)
         s.also = [1: Post.phantom]
         s.units[3].colours = 1
         s.script = { c, t in
@@ -183,9 +184,10 @@ func clash() -> Stage {
     return s
 }
 
-/// Plays a scene: into a film, or pictures at the times asked for, or a log.
+/// Plays a scene: into a film, or pictures at the times asked for, or a log, which tells of each unit with --marks 1.
 func play(scene name: String) {
     if name == "fair" { return fair() }
+    if name == "cost" { return cost() }
     guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
     let stage = make(), t = stage.trial(), out = target(a.size), full = (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x)), view = fixed ?? full
     func tick() {
@@ -195,10 +197,11 @@ func play(scene name: String) {
     }
     func log() {
         print(measure(t.battle.command), t.battle.likeness)
-        guard a.times.last == 0 else { return }
+        guard a.marks else { return }
+        let stir = t.stir
         for (i, u) in t.battle.command.units.enumerated() {
-            print(String(format: "      %2d %@ %@ %3.0f in hand %3.0f run, %.0f from their place, spread %.0f, nerve %.2f, engaged %.2f", i, "\(u.arm)", "\(u.shape)", u.report.men, u.report.broken,
-                         simd_distance(u.report.at, u.middle), u.report.spread, u.report.nerve, u.report.engaged))
+            print(String(format: "      %2d %@ %@ %3.0f in hand %3.0f run, %.0f from their place, spread %.0f, nerve %.2f, engaged %.2f, stirs %.2f", i, "\(u.arm)", "\(u.shape)", u.report.men, u.report.broken,
+                         simd_distance(u.report.at, u.middle), u.report.spread, u.report.nerve, u.report.engaged, stir[i]))
         }
     }
     if a.file.hasSuffix(".mp4") {
@@ -322,6 +325,25 @@ private func duels(_ list: [Pair]) {
         func mean(_ f: (Bout) -> Float) -> Float { done.reduce(0) { $0 + f($1) } / n }
         print(String(format: "%@ %6d %2d %6d %11.0f %15.0f %5.0f %9.0f %5.0f", b.first!.name.padding(toLength: 40, withPad: " ", startingAt: 0), done.filter { $0.loser == 0 }.count,
                      done.filter { $0.loser == 1 }.count, 3 - done.count, mean { $0.broke! - ($0.met ?? $0.broke!) }, mean { $0.lost.x }, mean { $0.lost.y }, mean { $0.after.x }, mean { $0.after.y }))
+    }
+}
+
+/// GPU ms of each kernel of a tick, in the thick of the clash.
+func cost() {
+    let stage = clash(), t = stage.trial()
+    func tick() { stage.script(t.battle.command, t.battle.command.time); t.tick() }
+    for at in a.times {
+        while t.battle.n < Int(at * 30) { autoreleasepool { tick() } }
+        var each: [String: [Double]] = [:], names: [String] = [], cbs: [(String, MTLCommandBuffer)] = []
+        for _ in 0..<40 { autoreleasepool {
+            cbs = []
+            Pass.each = { cbs.append(($0, $1)) }
+            tick()
+            Pass.each = nil
+            cbs.last!.1.waitUntilCompleted()
+            for (k, b) in cbs { if each[k] == nil { names.append(k) }; each[k, default: []].append((b.gpuEndTime - b.gpuStartTime) * 1000) }
+        } }
+        print("at \(at) s: " + names.map { k in let v = each[k]!.sorted(); return String(format: "\(k) %.3f", v[v.count / 4]) }.joined(separator: "  "))
     }
 }
 

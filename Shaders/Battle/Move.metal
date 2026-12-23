@@ -110,7 +110,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         if (a.nerve > 0.5 && self % 16 < 7) broken = false;
     }
     if (p.flags & BEATEN) broken = true;
-    if (p.flags & VICTOR) { broken = false; a.nerve = 1; }
+    if (p.flags & (VICTOR | PHANTOM)) { broken = false; a.nerve = 1; }
 
     const float free = r.open ? 99 : room(shore, a.at, r), ease = max(going(land, a.at, r), 0.3);
     const bool looks = (r.n + self) % 8 == 0 && !r.open;
@@ -126,7 +126,8 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     } else {
         // His place in the ranks. Those who waver give ground.
         float2 o = station(a.rank, max(numbers[a.unit], 1u), p);
-        if (s.foes > 0 || a.nerve < 0.35) o.y += 14 * max(0.45 - a.nerve, 0.0);
+        const float shy = s.foes > 0 || a.nerve < 0.35 ? max(0.45 - a.nerve, 0.0) : 0;
+        if (p.shape == RING) o *= 1 - 0.5 * shy; else o.y += 14 * shy;
         const Stand stand = standOf(o, p, trails + a.unit * TRAIL);
         const float2 from = stand.from, place = stand.off;
         if (looks) {
@@ -204,7 +205,7 @@ kernel void enlist(device Soldier* men [[buffer(0)]], const device uint* unitOf 
     const uint rank = i - p.first;
     const float2 o = station(rank, p.men, p);
     Soldier a = {};
-    a.at = clamp(p.at + float2(-p.face.y, p.face.x) * o.x - p.face * o.y, float2(3), r.size - 3);
+    a.at = clamp(p.shape == RING ? p.at - p.face * ringOf(p) + o : p.at + float2(-p.face.y, p.face.x) * o.x - p.face * o.y, float2(3), r.size - 3);
     a.health = 1;
     a.nerve = 0.8 + 0.2 * rand3(uint3(i, r.seed, 1)).x;
     a.unit = u;
