@@ -36,7 +36,7 @@ private func look(at seed: UInt32, _ size: SIMD2<Int>) -> Finding {
     }
     for (k, o) in open.enumerated() where o < 0.75 { wrong.append(String(format: "camp %d is only %.0f%% open", k + 1, o * 100)) }
     // The armies as their generals draw them up: what part of the men has no room but against the edge of the field.
-    let size = SIMD2<Float>(f.size), men = Int(100_000 * min(whole * whole, 1)) / a.sides, command = Command(field: f, houses: Array(League().houses.prefix(a.sides)), men: men, seed: seed)
+    let size = SIMD2<Float>(f.size), men = Int(Float(Command.men(a.sides)) * Float(min(whole * whole, 1))), command = Command(field: f, houses: Array(League().houses.prefix(a.sides)), men: men, seed: seed)
     let units = withExtendedLifetime(command) { command.units.filter { !$0.phantom && $0.arm != .raiders } }
     let pressed = Float(units.reduce(0) { $0 + (any($1.middle .< 14) || any($1.middle .> size - 14) ? $1.men : 0) }) / Float(units.reduce(0) { $0 + $1.men })
     var apart = Float.infinity
@@ -123,5 +123,18 @@ func groundBench() {
         let f = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: l)
         guard let ms = Ground.picture(gpu, f, at: 10, into: out, times: 40) else { print("no picture"); exit(1) }
         print(l.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0) + String(format: "%.2f ms", ms))
+    }
+}
+
+/// Each camp's size, and how far it is from the middle of its front to the edge of the field behind it.
+func camps() {
+    for seed in 1...UInt32(a.count) {
+        let f = Field(seed: seed, size: SIMD2(1728, 1120), landform: a.landform, sides: a.armies ?? 2), all = SIMD2<Float>(f.size)
+        let line = f.camps.prefix(a.armies ?? 2).map { c -> String in
+            var behind: Float = 0
+            while case let p = c.at + c.face * (c.depth * 0.42 - behind), p.x > 0, p.y > 0, p.x < all.x, p.y < all.y { behind += 4 }
+            return String(format: "%4.0f x %3.0f, %3.0f behind", c.width, c.depth, behind)
+        }.joined(separator: "  |  ")
+        print("\(seed) \(f.landform.rawValue.padding(toLength: 9, withPad: " ", startingAt: 0)) \(line)")
     }
 }

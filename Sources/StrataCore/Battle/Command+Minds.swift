@@ -98,13 +98,16 @@ extension Command {
         let moved = simd_distance(chosen.0, k.objective) > 40 || simd_dot(face, k.face) < 0.8
         guard moved else { return }
         var area: Float = 0
-        for i in k.units where units[i].report.men >= 1 { let e = units[i].extent; area += (e.x + 12) * (2 * e.y + 10) }
+        for i in k.units where units[i].report.men >= 1 { let e = units[i].extent; area += (e.x + Command.space) * (2 * e.y + Command.space) }
         // How wide it stands for its depth is the fourth of his orders.
         let wide = min(max((area * 1.8 * exp(0.6 * s.corps[c].orders[3])).squareRoot(), 150), 560)
         let f = front(s, c, chosen.0, face, wide, reach: chosen.1 == .foe ? 12 : 54)
         (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there) = (chosen.0, face, wide, false)
         router.distances(to: chosen.0, into: s.far[c])
-        arrange(s, c, on: f)
+        // How far back it can stand there before it comes to the edge of the field.
+        var room: Float = 0
+        while case let p = chosen.0 - face * room, p.x > 14, p.y > 14, p.x < Float(field.size.x) - 14, p.y < Float(field.size.y) - 14 { room += 10 }
+        arrange(s, c, on: f, room: room)
         for i in k.units where units[i].report.men >= 1 { signals.append(Signal(from: officers[k.marshal].at, to: units[i].report.at, side: s.side, rank: 1)) }
     }
 

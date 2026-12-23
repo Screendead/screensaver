@@ -192,6 +192,7 @@ case "map":
     }
     png(px, g, a.file)
 case "survey": survey()
+case "camps": camps()
 case "sheet", "land": lands()
 case "ground": groundBench()
 default:

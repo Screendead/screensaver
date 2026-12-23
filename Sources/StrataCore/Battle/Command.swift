@@ -83,9 +83,9 @@ package final class Command {
         trails = Array(repeating: .zero, count: all.count * Command.trail)
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.arm.worth }
         for s in staffs { deploy(s) }
-        // Everyone makes up his mind once before the battle begins, while nobody is waiting for a frame.
+        // General and marshals make up their minds before the battle begins, while nobody is waiting for a frame.
         for s in staffs { look(s); gather(s); chart(s) }
-        for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); marshal(s, c); for i in s.corps[c].units { captain(s, c, i) } } }
+        for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); marshal(s, c) } }
         signals = []
         settle()
     }
@@ -148,7 +148,8 @@ package final class Command {
             for s in staffs where !beaten[s.side] {
                 if due(0.5, s.side) { look(s); gather(s); chart(s) }
                 lead(s, dt)
-                for c in s.corps.indices where !s.corps[c].units.isEmpty {
+                // The armies stand drawn up for a moment; then the corps move off, one after another.
+                for c in s.corps.indices where !s.corps[c].units.isEmpty && time > 5 + 0.8 * Float((c * 5 + s.side * 3) % 8) {
                     bear(s, c, dt, look: due(0.7, c + 3 * s.side))
                     if due(9, c + 7 * s.side) { general(s, c) }
                     if due(6, c + 5 * s.side) { marshal(s, c) }

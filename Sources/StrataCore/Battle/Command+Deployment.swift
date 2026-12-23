@@ -19,6 +19,8 @@ struct Front {
 }
 
 extension Command {
+    /// Units of open ground between one line and the next, and between neighbours in a line.
+    static let space: Float = 6
     /// What there is to know of a place as ground for a line that looks one way.
     private func ground(_ p: SIMD2<Float>, _ face: SIMD2<Float>) -> SIMD8<Float> {
         let q = lie.square(p), h = field.height(at: p)
@@ -70,6 +72,9 @@ extension Command {
         return Front(centre: centre, face: face, width: width, offsets: smooth)
     }
 
+    /// How many men each of so many armies brings: as many in all as the field has room to draw up.
+    package static func men(_ sides: Int) -> Int { [100_000, 84_000, 68_000][min(max(sides, 2), 4) - 2] / max(sides, 1) }
+
     /// What a side brings: about as many men as it is given, in the arms its house favours; corps of foot with rifles, guns and light troops,
     /// horse in one corps or two, a corps of phantoms, and the saboteurs, who belong to none.
     static func army(_ side: Int, _ minds: Minds, men: Int) -> ([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)]) {
@@ -110,7 +115,7 @@ extension Command {
         s.mood = SIMD2(dice.uniform(-1, 1), dice.uniform(-1, 1))
         s.rockets = dice.uniform(25, 60)
         let foe = field.camps[(s.side + 1) % sides].at
-        func area(_ c: Int) -> Float { s.corps[c].units.reduce(Float(0)) { let u = units[$1], e = u.extent; return $0 + (u.arm == .rangers ? 0 : (e.x + 8) * (2 * e.y + 8)) } }
+        func area(_ c: Int) -> Float { s.corps[c].units.reduce(Float(0)) { let u = units[$1], e = u.extent; return $0 + (u.arm == .rangers ? 0 : (e.x + Command.space) * (2 * e.y + Command.space)) } }
         /// Where each corps is to stand: along the front, how wide, and how gladly.
         struct Stand { let corps: Int; var x: Float, wide: Float, line: Int, value: Float }
         var stands: [Stand] = []
@@ -133,13 +138,23 @@ extension Command {
             } }
             stands.append(best)
         }
-        // The first line holds as many as there is room for, those he most wants there; they close up to do it.
+        let army = front(s, stands[0].corps, camp.at + camp.face * camp.depth * 0.42, camp.face, camp.width, reach: camp.depth * 0.3)
+        /// How far back from the line a corps may stand, `x` along it.
+        func room(_ x: Float) -> Float {
+            var back: Float = 0
+            while case let p = army.place(x, back: back).at, p.x > 14, p.y > 14, p.x < Float(field.size.x) - 14, p.y < Float(field.size.y) - 14 { back += 8 }
+            return back
+        }
+        // The first line holds as many as there is room for, those he most wants there. No corps stands deeper than the field allows: it widens.
+        let deep = (-2...2).map { room(Float($0) * camp.width * 0.2) }.reduce(0, +) / 5
         var first = stands.filter { $0.line == 0 }.sorted { $0.value > $1.value }, second = stands.filter { $0.line == 1 }
-        while first.count > 1, first.reduce(Float(0), { $0 + $1.wide }) * 0.6 > camp.width { var last = first.removeLast(); last.line = 1; second.append(last) }
         if first.isEmpty { first = second; second = [] }
+        func fit(_ row: [Stand], _ depth: Float) -> [Stand] { row.map { var k = $0; k.wide = min(max(k.wide, 1.15 * area(k.corps) / max(depth, 60)), camp.width); return k } }
+        func wide(_ row: [Stand]) -> Float { row.reduce(0) { $0 + $1.wide } }
+        while first.count > 1, wide(fit(first, deep * 0.5)) > camp.width * 1.05 { var last = first.removeLast(); last.line = 1; second.append(last) }
         func pack(_ row: [Stand]) -> [Stand] {
             var row = row.sorted { $0.x < $1.x }
-            let all = row.reduce(Float(0)) { $0 + $1.wide }
+            let all = wide(row)
             for i in row.indices where all > camp.width { row[i].wide *= camp.width / all }
             var edge = -camp.width / 2
             for i in row.indices { row[i].x = max(row[i].x, edge + row[i].wide / 2); edge = row[i].x + row[i].wide / 2 }
@@ -147,17 +162,16 @@ extension Command {
             for i in row.indices.reversed() { row[i].x = min(row[i].x, edge - row[i].wide / 2); edge = row[i].x - row[i].wide / 2 }
             return row
         }
-        let army = front(s, first[0].corps, camp.at + camp.face * camp.depth * 0.42, camp.face, camp.width, reach: camp.depth * 0.3)
-        var deep: Float = 0
-        for (line, row) in [pack(first), pack(second)].enumerated() {
-            let behind = line == 0 ? 0 : deep + 14
-            for k in row {
-                let p = army.place(k.x, back: behind)
-                let look = simd_normalize(p.face + camp.face)
+        var behind: Float = 0
+        for (line, row) in [fit(first, second.isEmpty ? deep * 0.95 : deep * 0.5), fit(second, deep * 0.42)].enumerated() {
+            var reaches = behind
+            for k in pack(row) {
+                let p = army.place(k.x, back: behind), look = simd_normalize(p.face + camp.face)
                 (s.corps[k.corps].objective, s.corps[k.corps].face, s.corps[k.corps].standard, s.corps[k.corps].heading, s.corps[k.corps].wide) = (p.at, look, p.at, look, k.wide)
-                deep = max(deep, arrange(s, k.corps, on: army, middle: k.x, wide: k.wide, back: behind, now: true))
+                reaches = max(reaches, arrange(s, k.corps, on: army, middle: k.x, wide: k.wide, back: behind, room: room(k.x), now: true))
                 router.distances(to: p.at, into: s.far[k.corps])
             }
+            behind = reaches + (line == 0 ? 10 : 0)
         }
         // The saboteurs wait at the flanks; mines lie where he thinks the enemy will pass.
         for (k, i) in units.indices.filter({ units[$0].side == s.side && units[$0].arm == .raiders }).enumerated() {
@@ -210,13 +224,14 @@ extension Command {
 
     /// Gives each unit of a corps its place on a front, line behind line, round `middle` of it: light troops and rifles first, then foot, with the
     /// guns behind the first of it; horse in lines of its own. How far back that reaches.
-    @discardableResult func arrange(_ s: Staff, _ c: Int, on f: Front, middle: Float = 0, wide width: Float? = nil, back: Float = 0, now: Bool = false) -> Float {
+    /// If it would reach further than `room`, its lines close up on each other.
+    @discardableResult func arrange(_ s: Staff, _ c: Int, on f: Front, middle: Float = 0, wide width: Float? = nil, back: Float = 0, room: Float = .infinity, now: Bool = false) -> Float {
         let mine = s.corps[c].units.filter { units[$0].report.men >= 1 && !(now && units[$0].arm == .rangers) }, most = width ?? f.width
         func of(_ arm: Arm) -> [Int] { mine.filter { units[$0].arm == arm } }
         func size(_ i: Int) -> SIMD2<Float> {
             var u = units[i]
             if u.shape == .column || u.shape == .ring || u.shape == .wedge { u.shape = u.arm == .rangers ? .loose : .line }
-            return u.extent * SIMD2(1, 2) + SIMD2(8, 8)
+            return u.extent * SIMD2(1, 2) + Command.space
         }
         let foot = of(.foot), abreast = foot.first.map { max(1, Int(most / size($0).y)) } ?? 0
         var rows: [[Int]] = [], wide: Float = .infinity
@@ -229,7 +244,7 @@ extension Command {
                 wide += w
             }
         }
-        let start = back
+        let start = back, all = rows.reduce(Float(0)) { $0 + ($1.map { size($0).x }.max() ?? 0) }, close = min(max((room - start) / max(all, 1), 0.7), 1)
         var back = back
         for row in rows {
             // Each keeps the side of the line it is on, so that none crosses another's front.
@@ -242,7 +257,7 @@ extension Command {
                 units[i].berth = SIMD2(x + w / 2 - middle, back - start)
                 x += w
             }
-            back += across.map { size($0).x }.max()!
+            back += across.map { size($0).x }.max()! * close
         }
         return back
     }
