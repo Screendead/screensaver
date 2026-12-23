@@ -44,6 +44,9 @@ kernel void react(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[
     // stronger, so a thick centre rules the body round it and two bodies that touch keep their own.
     float gone = 0, came = 0, say = 0;
     float4 told = 0;
+    // The colour does nothing, so it need not blend: a place takes that of the densest place beside it. It spreads from the core
+    // of each body, and two families meet in the valley between them.
+    float densest = c.y, colour = g.z;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
         if (x == 0 && y == 0) continue;
         float w = x == 0 || y == 0 ? 0.2 : 0.05;
@@ -56,10 +59,12 @@ kernel void react(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[
         float voice = m * o.y * o.y * o.y;
         say += voice;
         told += voice * h;
+        if (o.y > densest) { densest = o.y; colour = h.z; }
     }
     float stay = c.y * (1 - gone * r.dt);
     float own = stay * c.y * c.y * c.y, all = say + own;
     if (all > 1e-30) g = (told + g * own) / all;
+    g.z = colour;
     float2 at = float2(id) / float2(n);
     float t = float(r.n) * r.drift;
     float swing = r.season * (0.6 * sin(6.2831853 * (at.x + at.y) + t) + 0.4 * sin(6.2831853 * (at.x - 2 * at.y) - 1.618 * t));
