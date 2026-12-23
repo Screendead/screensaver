@@ -13,7 +13,8 @@ let usage = """
   clip  <out.mp4> --from 30 --secs 10 [--speed 1] [--fps 60]          the operator's path is written beside it, a line a tick
   soak  <out dir> --at 10,60,600,3600 --every 60   a long run: a line of measurements every so often, pictures at the times
   life  --from 60 --secs 60        how many bodies divide, merge and vanish a minute, looking every half second
-  bench --from 30                  GPU ms of a whole frame, and of its two halves (run it under tools/vrgpu --time)
+  bench --from 30                  GPU ms of a whole frame, and of its two halves, for --slide or for all of them in turn
+                                   (run it under tools/vrgpu --time)
   all:  --slide \(Slide.allCases.map(\.rawValue).joined(separator: "|")) --seed n --size WxH --set name=value,...
         --span s [--center x,y]    a fixed view, s grid cells across, in place of the operator's
         --set duel=600 (wild)      evolve that long, then set the descendants against their ancestors
@@ -22,7 +23,7 @@ let usage = """
 struct Sweep { var name = "", values: [Float] = [0] }
 
 struct Arguments {
-    var verb = "help", file = "", slide = Slide.wild, size = SIMD2(1728, 1116), seed: UInt32 = 1
+    var verb = "help", file = "", slide: Slide?, size = SIMD2(1728, 1116), seed: UInt32 = 1
     var span: Double?, center: Point?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, every = 60.0, speed = 1
     var set: [String: Float] = [:], sweeps: [Sweep] = []
@@ -34,7 +35,7 @@ struct Arguments {
         func pair(_ s: some StringProtocol) -> (String, String) { let p = s.split(separator: "=", maxSplits: 1); return (String(p[0]), p.count > 1 ? String(p[1]) : "") }
         while i < a.count {
             switch a[i] {
-            case "--slide": slide = Slide(rawValue: next()) ?? .wild
+            case "--slide": slide = Slide(rawValue: next())
             case "--size": let p = numbers(next(), "x"); size = SIMD2(Int(p[0]), Int(p[1]))
             case "--seed": seed = UInt32(next()) ?? 1
             case "--span": span = Double(next())
@@ -59,8 +60,8 @@ setvbuf(stdout, nil, _IOLBF, 0)
 guard ["still", "sheet", "clip", "soak", "life", "bench"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
 guard let device = MTLCreateSystemDefaultDevice(), let gpu = GPU(device: device, library: "Microscope") else { print("no GPU, or no Microscope.metallib beside me"); exit(1) }
 
-func dish(seed: UInt32 = a.seed, _ set: [String: Float] = a.set) -> Dish {
-    guard let d = Dish(gpu: gpu, slide: a.slide, seed: seed, aspects: [Double(a.size.y) / Double(a.size.x)], patient: true, overrides: set) else { print("the culture failed to start"); exit(1) }
+func dish(_ slide: Slide = a.slide ?? .wild, seed: UInt32 = a.seed, _ set: [String: Float] = a.set) -> Dish {
+    guard let d = Dish(gpu: gpu, slide: slide, seed: seed, aspects: [Double(a.size.y) / Double(a.size.x)], patient: true, overrides: set) else { print("the culture failed to start"); exit(1) }
     for u in d.culture.lab.unread { print("warning: nothing reads --set \(u)") }
     return d
 }
@@ -188,7 +189,7 @@ case "clip":
     try! pipe.fileHandleForWriting.close()
     ff.waitUntilExit()
 case "soak":
-    let d = dish(), out = target(a.size), name = "\(a.slide.rawValue)_\(a.seed)"
+    let d = dish(), out = target(a.size), name = "\(d.slide.rawValue)_\(a.seed)"
     try? FileManager.default.createDirectory(atPath: a.file, withIntermediateDirectories: true)
     var log = ""
     for t in Set(stride(from: a.every, through: a.times.max()!, by: a.every)).union(a.times).sorted() { autoreleasepool {
@@ -211,9 +212,9 @@ case "life":
         last = now
     } }
     let rate = SIMD3<Double>(sum) * 60 / a.secs
-    print(String(format: "%@ seed %d from %.0f s: %.0f bodies on average; a minute: %.0f divide, %.0f merge, %.0f vanish", a.slide.rawValue, a.seed, a.from, Double(bodies) / (a.secs * 2), rate.x, rate.y, rate.z))
-case "bench":
-    let d = dish(), out = target(a.size)
+    print(String(format: "%@ seed %d from %.0f s: %.0f bodies on average; a minute: %.0f divide, %.0f merge, %.0f vanish", d.slide.rawValue, a.seed, a.from, Double(bodies) / (a.secs * 2), rate.x, rate.y, rate.z))
+case "bench": for slide in a.slide.map({ [$0] }) ?? Slide.allCases {
+    let d = dish(slide), out = target(a.size)
     d.run(to: Int(a.from * 60))
     var ticks: [Double] = [], draws: [Double] = [], wholes: [Double] = []
     for _ in 0..<240 { autoreleasepool {
@@ -228,6 +229,7 @@ case "bench":
         wholes.append(ticks.last! + draws.last!)
     } }
     func line(_ v: [Double]) -> String { let s = v.sorted(); return String(format: "median %.2f  p95 %.2f  worst %.2f", s[120], s[228], s[239]) }
-    print("\(a.slide.rawValue) at \(a.size.x)x\(a.size.y), GPU ms: life \(line(ticks)); picture \(line(draws)); frame \(line(wholes))")
+    print("\(slide.rawValue) at \(a.size.x)x\(a.size.y), GPU ms: life \(line(ticks)); picture \(line(draws)); frame \(line(wholes))")
+}
 default: break
 }
