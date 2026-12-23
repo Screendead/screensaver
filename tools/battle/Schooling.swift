@@ -48,14 +48,21 @@ func trial() {
                  (CACurrentMediaTime() - start) * 1000 * Double(a.threads) / Double(n)))
 }
 
-/// A beaten house's lesson, as the saver gives it: two threads for as long as a battle lasts.
+/// What a beaten house does at the table, as the saver has it done: sittings of 45 s on two threads, its draft tried when that is due.
 func lesson() {
-    let end = CACurrentMediaTime() + a.secs, l = Lesson(pupil: genome(a.file), master: genome(a.rival), seed: a.seed)
-    if let learnt = l.learn(threads: 2, while: { CACurrentMediaTime() < end }) {
-        print(String(format: "learnt in %d terms: margin against the master %+.2f, was %+.2f", learnt.terms, learnt.after, learnt.before))
-        let fresh = [genome(a.file), learnt.genome].map { School.trial($0, genome(a.rival), battles: 60, seed: a.seed &+ 77_777, threads: a.threads) }
-        print(String(format: "on sixty other fields: %+.2f and won %d, was %+.2f and won %d", fresh[1].margin, fresh[1].won, fresh[0].margin, fresh[0].won))
-    } else { print("learnt nothing that helps") }
+    var league = League()
+    league.houses[0].genome = genome(a.file)
+    let master = genome(a.rival), end = CACurrentMediaTime() + a.secs, old = league.houses[0].genome
+    var sat: UInt32 = 0
+    while CACurrentMediaTime() < end {
+        sat += 1
+        let stop = min(CACurrentMediaTime() + 45, end)
+        guard let l = Lesson(league.houses[0], master: master, seed: a.seed &+ sat).learn(threads: 2, until: { CACurrentMediaTime() > stop }) else { break }
+        league.taught(0, line: 1, l)
+        print("sitting \(sat): \(l.terms) terms, draft of \(league.houses[0].drafted)" + (l.gain.map { String(format: ", tried: %+.2f, ", $0) + (l.proved ? "taken up" : "not yet") } ?? ""))
+    }
+    let t = [old, league.houses[0].draft ?? league.houses[0].genome].map { School.trial($0, master, battles: 100, seed: a.seed &+ 77_777, threads: a.threads) }
+    print(String(format: "on a hundred other fields against the master: %+.2f and won %d; before, %+.2f and won %d", t[1].margin, t[1].won, t[0].margin, t[0].won))
 }
 
 /// Writes the source that ships each house's genome, from a folder with a file for each: Rosalind.genome and so on.

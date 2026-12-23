@@ -262,12 +262,13 @@ extension Command {
         for o in officers.indices where officers[o].side == s.side {
             let general = officers[o].rank == 0, c = general ? -1 : s.corps.firstIndex { $0.marshal == o }!
             guard general || s.corps[c].strength > 0 else { officers[o].alive = false; continue }
+            let want = simd_clamp(general ? s.at - field.camps[s.side].face * 170 : s.corps[c].at - s.corps[c].face * 34, SIMD2(16, 16), SIMD2<Float>(field.size) - 16)
             if !officers[o].alive {
-                if (general ? s.rockets : s.corps[c].silent) < time, !general { officers[o].alive = true }
-                continue
+                guard (general ? s.quiet : s.corps[c].silent) < time else { continue }
+                // Whoever takes over does it where the men are, not where the last one fell.
+                (officers[o].alive, officers[o].at) = (true, want)
             }
-            let want = general ? s.at - field.camps[s.side].face * 170 : s.corps[c].at - s.corps[c].face * 34
-            let to = simd_clamp(want, SIMD2(16, 16), SIMD2<Float>(field.size) - 16) - officers[o].at, far = simd_length(to)
+            let to = want - officers[o].at, far = simd_length(to)
             if time < 1 { officers[o].at += to } else if far > 1 { officers[o].at += to / far * min(far, 32 * dt) }
             var foe = false, friend = false
             for u in units where u.report.men >= 8 && !u.phantom {
@@ -279,7 +280,12 @@ extension Command {
     }
     func fall(_ o: Int) {
         officers[o].alive = false
-        guard officers[o].rank == 1, let s = staffs.first(where: { $0.side == officers[o].side }), let c = s.corps.firstIndex(where: { $0.marshal == o }) else { return }
+        guard let s = staffs.first(where: { $0.side == officers[o].side }) else { return }
+        guard let c = s.corps.firstIndex(where: { $0.marshal == o }) else {
+            s.quiet = time + 25
+            for c in s.corps.indices { s.corps[c].plan = .zero }
+            return
+        }
         s.corps[c].silent = time + 20
         (s.corps[c].plan, s.corps[c].orders) = (.zero, .zero)
     }

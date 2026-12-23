@@ -49,6 +49,8 @@ final class Staff {
     /// A number drawn for the battle, so that a general need not fight each one alike.
     var mood = SIMD2<Float>()
     var rockets: Float = 0
+    /// Until when the army has no general, its last having fallen.
+    var quiet: Float = 0
     /// Its army: the middle of it, its strength in battalions now and at first; and what it believes of all its enemies.
     var at = SIMD2<Float>(), strength: Float = 0, whole: Float = 1, foes: Float = 0, mostFoes: Float = 0.1, foesAt = SIMD2<Float>(), foesSpread: Float = 0, held: Float = 0
     private let squares: Int
@@ -71,19 +73,20 @@ final class Staff {
     /// All that its next decision rests on. The map and the lists are as old as the last look, so they cannot be made again from the units as
     /// they are now.
     struct Kept: Codable {
-        var corps: [Corps], raids: [Raid], mines: [Mine], sightings: [Sighting], known: [Known], own: [Own], map: Data, mood: SIMD2<Float>, rockets: Float
+        var corps: [Corps], raids: [Raid], mines: [Mine], sightings: [Sighting], known: [Known], own: [Own], map: Data, mood: SIMD2<Float>, rockets: Float, quiet: Float
         var at: SIMD2<Float>, strength: Float, whole: Float, foes: Float, mostFoes: Float, foesAt: SIMD2<Float>, foesSpread: Float, held: Float
     }
     var kept: Kept {
         get {
-            Kept(corps: corps, raids: raids, mines: mines, sightings: Array(sightings), known: known, own: own, map: chart.data, mood: mood, rockets: rockets,
+            Kept(corps: corps, raids: raids, mines: mines, sightings: Array(sightings), known: known, own: own, map: chart.data, mood: mood, rockets: rockets, quiet: quiet,
                  at: at, strength: strength, whole: whole, foes: foes, mostFoes: mostFoes, foesAt: foesAt, foesSpread: foesSpread, held: held)
         }
         set {
             for c in newValue.corps { raise(c) }
             _ = sightings.update(from: newValue.sightings)
             chart.data = newValue.map
-            (raids, mines, known, own, mood, rockets) = (newValue.raids, newValue.mines, newValue.known, newValue.own, newValue.mood, newValue.rockets)
+            (raids, mines, known, own) = (newValue.raids, newValue.mines, newValue.known, newValue.own)
+            (mood, rockets, quiet) = (newValue.mood, newValue.rockets, newValue.quiet)
             (at, strength, whole, foes, mostFoes) = (newValue.at, newValue.strength, newValue.whole, newValue.foes, newValue.mostFoes)
             (foesAt, foesSpread, held) = (newValue.foesAt, newValue.foesSpread, newValue.held)
         }

@@ -11,6 +11,8 @@ package struct House: Codable, Equatable {
     /// Which of its line commands: a line that loses and loses gives way to a child of the champion's. Battles fought and won, lost in a row, and
     /// terms it has been to school.
     package var line = 1, fought = 0, won = 0, lost = 0, terms = 0
+    /// Minds it is working on and does not yet trust with an army, and how many terms have gone into them since they were last tried.
+    package var draft: [Float]?, drafted = 0
 
     /// Its neon, in linear light: hot pink, magenta, violet, electric blue, cyan, mint, lime, yellow, orange.
     package var ink: SIMD4<Float> {
@@ -77,26 +79,35 @@ package struct League: Codable, Equatable {
     /// What a lesson has made of house `h`, unless it has changed hands since.
     package mutating func taught(_ h: Int, line: Int, _ lesson: Lesson.Learnt) {
         guard houses[h].line == line else { return }
-        houses[h].genome = lesson.genome
         houses[h].terms += lesson.terms
+        if lesson.proved { houses[h].genome = lesson.genome }
+        // A draft that does clearly worse was a wrong road.
+        let done = lesson.proved || lesson.gain ?? 0 < -Lesson.clear
+        (houses[h].draft, houses[h].drafted) = done ? (nil, 0) : (lesson.genome, lesson.gain == nil ? houses[h].drafted + lesson.terms : 0)
     }
 }
 
-/// A beaten house goes back to the table with the minds that beat it. What it learns there it keeps only if it then does better against them.
+/// A beaten house at the table with the minds that beat it. It works on a draft of its own minds, from one lesson to the next, and takes it up
+/// only when it does clearly better against them: one battle says little, and a few dozen not much more.
 package final class Lesson {
-    package struct Learnt { package var genome: [Float], terms: Int, before: Float, after: Float }
-    private let school: School, pupil: [Float], master: [Float], seed: UInt32
+    /// `gain`: by how much the draft did better than the old minds, if it was tried.
+    package struct Learnt { package var genome: [Float], terms: Int, gain: Float?, proved: Bool }
+    /// Terms a draft has had before it is tried, the battles that takes, and how much better is clearly better.
+    static let due = 20, battles = 60, clear: Float = 0.1
+    private let house: House, school: School, master: [Float], seed: UInt32
 
-    package init(pupil: [Float], master: [Float], seed: UInt32) {
-        (self.pupil, self.master, self.seed) = (pupil, master, seed)
-        school = School(pupil, seed: seed, master: master)
+    package init(_ house: House, master: [Float], seed: UInt32) {
+        (self.house, self.master, self.seed) = (house, master, seed)
+        school = School(house.draft ?? house.genome, seed: seed, master: master, holdsArms: true)
         school.pace = 0.012
     }
-    /// Goes on for as long as `more` says; nil if it was all for nothing.
-    package func learn(threads: Int, while more: () -> Bool) -> Learnt? {
-        while more() { _ = school.term(pairs: 32, fields: 8, threads: threads) }
+    /// Goes on until told to stop, and then tries the draft if that is due and there is time for `trying`; nil if there was none for anything.
+    package func learn(threads: Int, until done: () -> Bool, trying: () -> Bool = { true }) -> Learnt? {
+        while !done() { _ = school.term(pairs: 32, fields: 8, threads: threads) }
         guard school.generation > 0 else { return nil }
-        let before = School.trial(pupil, master, battles: 24, seed: seed ^ 0x5EED, threads: threads).margin, after = School.trial(school.genome, master, battles: 24, seed: seed ^ 0x5EED, threads: threads).margin
-        return after > before ? Learnt(genome: school.genome, terms: school.generation, before: before, after: after) : nil
+        guard house.drafted + school.generation >= Lesson.due, trying() else { return Learnt(genome: school.genome, terms: school.generation, gain: nil, proved: false) }
+        func margin(_ genome: [Float]) -> Float { School.trial(genome, master, battles: Lesson.battles, seed: seed ^ 0x5EED, threads: threads).margin }
+        let gain = margin(school.genome) - margin(house.genome)
+        return Learnt(genome: school.genome, terms: school.generation, gain: gain, proved: gain > Lesson.clear)
     }
 }

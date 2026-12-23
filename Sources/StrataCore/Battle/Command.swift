@@ -112,7 +112,9 @@ package final class Command {
                                   staffs: staffs.map(\.kept), will: will, bled: bled, holders: holders))
     }
     package convenience init?(field: Field, kept: Data) {
-        guard let k = try? PropertyListDecoder().decode(Kept.self, from: kept) else { return nil }
+        // Not of this field, or not of minds that this build can read.
+        guard let k = try? PropertyListDecoder().decode(Kept.self, from: kept), k.holders.count == field.places.count, k.houses.count == k.staffs.count, k.houses.count <= field.camps.count,
+              k.houses.allSatisfy({ $0.genome.count == Minds.count }), k.staffs.allSatisfy({ $0.sightings.count == k.units.count }), k.trails.count == k.units.count * Command.trail else { return nil }
         self.init(field: field, kept: k)
     }
     private init(field: Field, kept k: Kept) {
@@ -180,20 +182,26 @@ package final class Command {
         }
         var left = Array(repeating: Float(0), count: sides)
         for u in units where !u.phantom { left[u.side] += u.report.men * u.arm.worth }
-        let held = (0..<sides).map(holds), most = held.max() ?? 0, late = 0.00002 * max(time - 150, 0)
+        let held = (0..<sides).map { beaten[$0] ? 0 : holds($0) }, most = held.max() ?? 0, late = 0.00002 * max(time - 150, 0)
         for s in 0..<sides where !beaten[s] {
             let part = left[s] / max(began[s], 1)
             if staffed { bled[s] += dt * (0.0035 * (most - held[s]) + late) }
             will[s] = max(1 - 1.2 * (1 - part) - bled[s], 0)
-            if will[s] <= 0 || part < 0.12 { beaten[s] = true; will[s] = 0 }
+            if will[s] <= 0 || part < 0.12 { rout(s) }
         }
         let standing = (0..<sides).filter { !beaten[$0] }
         if standing.count <= 1 { victor = standing.first ?? left.indices.max { left[$0] < left[$1] } }
     }
     /// Ends the battle in a side's favour, whatever is left of the others.
     package func award(to side: Int) {
-        for s in 0..<sides where s != side { beaten[s] = true; will[s] = 0 }
+        for s in 0..<sides where s != side { rout(s) }
         victor = side
+    }
+    /// A side that is beaten holds nothing and sees no one.
+    private func rout(_ s: Int) {
+        (beaten[s], will[s]) = (true, 0)
+        for p in holders.indices where holders[p] == s { holders[p] = -1 }
+        for i in units.indices { units[i].seenBy &= ~(UInt8(1) << s) }
     }
     /// What part of the places worth holding a side holds.
     func holds(_ side: Int) -> Float {

@@ -49,7 +49,9 @@ extension Command {
             let cost = simd_distance(s.sightings[j].at, here) * (1 - 0.4 * liking)
             if cost < best { best = cost; (s.raids[k].officer, s.raids[k].battery) = (nil, j) }
         }
-        for o in officers.indices where officers[o].side != s.side && officers[o].alive && !beaten[officers[o].side] {
+        // An officer is found by his men: where they have been seen lately, he is not far.
+        for o in officers.indices where officers[o].side != s.side && officers[o].alive && !beaten[officers[o].side]
+            && s.known.contains(where: { time - $0.time < 30 && units[$0.unit].side == officers[o].side && simd_distance($0.at, officers[o].at) < 120 }) {
             let cost = simd_distance(officers[o].at, here) * (1 + 0.4 * liking) * (officers[o].rank == 0 ? 0.8 : 1)
             if cost < best { best = cost; (s.raids[k].officer, s.raids[k].battery) = (o, nil) }
         }

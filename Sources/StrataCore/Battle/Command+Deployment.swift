@@ -114,7 +114,7 @@ extension Command {
         let camp = field.camps[s.side], right = SIMD2(-camp.face.y, camp.face.x), w = UnsafePointer(s.minds.w), net = Minds.site
         s.mood = SIMD2(dice.uniform(-1, 1), dice.uniform(-1, 1))
         s.rockets = dice.uniform(25, 60)
-        let foe = field.camps[(s.side + 1) % sides].at
+        let foe = (0..<sides).filter { $0 != s.side }.map { field.camps[$0].at }.min { simd_distance($0, camp.at) < simd_distance($1, camp.at) } ?? camp.at + camp.face * 500
         func area(_ c: Int) -> Float { s.corps[c].units.reduce(Float(0)) { let u = units[$1], e = u.extent; return $0 + (u.arm == .rangers ? 0 : (e.x + Command.space) * (2 * e.y + Command.space)) } }
         /// Where each corps is to stand: along the front, how wide, and how gladly.
         struct Stand { let corps: Int; var x: Float, wide: Float, line: Int, value: Float }

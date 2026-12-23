@@ -76,9 +76,9 @@ package final class Reckoning {
                         // Lines that only meet fence with their front ranks; it takes a charge on one side or the other to close.
                         let close: Float = body[i].fierce || body[j].fierce ? 1 : 0.2
                         // `way`: from the one who strikes to the one struck.
-                        func strike(_ x: Int, _ y: Int, _ way: SIMD2<Float>) {
+                        func strike(_ x: Int, _ y: Int, _ way: SIMD2<Float>, _ high: Float) {
                             let a = body[x], b = body[y], behind = simd_dot(b.face, way), ring = b.shape == .ring, horse = a.arm == 2 && b.arm != 2, pikes = b.arm == 2 && a.arm < 2
-                            var kills = close * front / (1 + press[x]) * a.edge * Reckoning.versus[a.arm][b.arm] / b.health
+                            var kills = close * high * front / (1 + press[x]) * a.edge * Reckoning.versus[a.arm][b.arm] / b.health
                             // A ring is death to horse, and horse nothing to a ring.
                             if horse, ring { kills *= 0.15 }
                             if pikes, a.shape == .ring { kills *= 4.3 }
@@ -89,13 +89,9 @@ package final class Reckoning {
                             if pikes, simd_dot(a.face, way) > 0.5 || a.shape == .ring { fright[y] += (a.shape == .line ? 0.02 : 0.055) * dt }
                             busy[y] = min(busy[y] + front / command.units[y].drill.gap * 1.7 / max(r[y].men, 1), 1)
                         }
-                        strike(i, j, to)
-                        strike(j, i, -to)
                         let h = min(max(1 + 0.02 * (field.height(at: r[i].at) - field.height(at: r[j].at)), 0.7), 1.4)
-                        lost[j] *= h
-                        lost[i] /= h
-                        ridden[j] *= h
-                        ridden[i] /= h
+                        strike(i, j, to, h)
+                        strike(j, i, -to, 1 / h)
                     }
                 }
                 // Blows shake men more than bullets do: what fire takes is counted apart.
@@ -137,13 +133,15 @@ package final class Reckoning {
                             if r[i].broken < 1 { r[i].broken = 0 }
                         }
                         guard r[i].men >= 1 else { r[i].men = 0; continue }
+                        // A beaten army is gone from the field.
+                        if command.beaten[u.side] { if !u.phantom { r[i].broken += r[i].men }; r[i].men = 0; continue }
                         let had = r[i].men, scale = min(1, had / max(all, 1e-6))
                         r[i].men -= min(all, had)
-                        if u.phantom { if all > 0 { r[i].men = 0 }; continue }
+                        if u.phantom, all > 0 { r[i].men = 0; continue }
                         var flee: Float = 0
                         for j in 0..<n where r[j].broken > 30 && body[j].side == u.side && j != i && simd_distance_squared(r[j].at, r[i].at) < 80 * 80 { flee += r[j].broken / 500 }
                         let quiet = busy[i] == 0 && all < 0.002 * had
-                        r[i].nerve = min(r[i].nerve + (quiet ? 0.08 * dt : 0) - scale * (2.0 * lost[i] + 0.7 * ridden[i] + 0.28 * shot[i] + 1.0 * shelled[i]) / had - fright[i] - 0.05 * min(flee, 2) * dt * (busy[i] > 0 ? 1 : 0.3), 1)
+                        if !u.phantom { r[i].nerve = min(r[i].nerve + (quiet ? 0.08 * dt : 0) - scale * (2.0 * lost[i] + 0.7 * ridden[i] + 0.28 * shot[i] + 1.0 * shelled[i]) / had - fright[i] - 0.05 * min(flee, 2) * dt * (busy[i] > 0 ? 1 : 0.3), 1) }
                         if r[i].nerve < 0.5 {
                             let run = r[i].men * min((0.5 - max(r[i].nerve, 0)) * dt, 1)
                             r[i].men -= run

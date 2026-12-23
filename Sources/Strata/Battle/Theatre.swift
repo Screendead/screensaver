@@ -30,8 +30,10 @@ package final class Theatre {
     /// Told of the league each time it has taken a result, or a house has learnt something.
     var settled: ((League) -> Void)?
     /// Whether the houses that lost may study the one that beat them while the next battle is on: two threads of the CPU, at the lowest call.
-    package var studious = false { didSet { if !studious { study?.stop() } } }
+    package var studious = false { didSet { if studious { teach() } else { study?.stop(); study = nil } } }
     private var study: Study?
+    /// The houses that lost the last battle, which have the champion to study until this one is over.
+    private var pupils: [Int] = []
     /// Ticks since the first battle began.
     package private(set) var age = 0
     /// How far on from the last tick but one, in ticks.
@@ -45,11 +47,14 @@ package final class Theatre {
     /// new one, unless there is a `truce` that this build and those choices can take up.
     package init?(gpu: GPU, seed: UInt32, aspect: Double, terrain: Landform? = nil, armies: Int? = nil, league: League = League(), overrides: [String: Float] = [:], truce: Truce? = nil) {
         guard let queue = gpu.device.makeCommandQueue() else { return nil }
-        if let t = truce, t.build == gpu.build, armies == nil || armies == t.contenders.count, let lab = Lab(gpu: gpu, queue: queue, seed: t.seed, aspect: aspect, grid: t.grid, overrides: overrides),
+        // A field as tall or as flat as some displays are would have no room for armies, or too much of it for the Mac: such a display shows part of one.
+        let aspect = min(max(aspect, 1.25), 2.4)
+        if let t = truce, t.build == Truce.build(gpu), armies == nil || armies == t.contenders.count, let lab = Lab(gpu: gpu, queue: queue, seed: t.seed, aspect: aspect, grid: t.grid, overrides: overrides),
            case let field = Field(seed: t.seed, size: t.grid, landform: t.terrain, sides: t.contenders.count), terrain == nil || terrain == field.landform,
            let command = Command(field: field, kept: t.command), let battle = Battle(lab, command, n: t.tick, t.parts) {
             bout = Bout(seed: t.seed, terrain: t.terrain, contenders: t.contenders, battle: battle, won: t.won)
             age = t.tick
+            pupils = t.pupils.filter(league.houses.indices.contains)
         } else {
             guard let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, overrides: overrides) else { return nil }
             bout = Theatre.bout(on: lab, terrain, armies, league)
@@ -84,17 +89,22 @@ package final class Theatre {
         guard let next, next.made.wait(timeout: waiting ? .distantFuture : .now()) == .success, let bout = next.bout, var league = next.league else { return }
         for (h, line, lesson) in late { league.taught(h, line: line, lesson) }
         late = []
-        let beaten = self.bout.contenders.filter { $0 != league.champion }
+        pupils = self.bout.contenders.filter { $0 != league.champion }
         (self.bout, self.league, self.next) = (bout, league, nil)
         settled?(league)
         study?.stop()
-        guard studious, let champion = league.champion else { return }
-        study = Study(league, beaten, of: champion, seed: seed) { [weak self] h, line, lesson in
+        study = nil
+        teach()
+    }
+    private func teach() {
+        guard studious, study == nil, !pupils.isEmpty, let champion = league.champion else { return }
+        study = Study(league, pupils, of: champion, seed: seed) { [weak self] h, line, lesson in
             guard let self else { return }
-            BugLog.note(String(format: "%@ learnt in %d terms: margin %.2f, was %.2f", league.houses[h].name, lesson.terms, lesson.after, lesson.before))
-            self.league.taught(h, line: line, lesson)
-            // A battle being made ready has a copy of the league of its own.
-            if self.next == nil { self.settled?(self.league) } else { self.late.append((h, line, lesson)) }
+            league.taught(h, line: line, lesson)
+            if let gain = lesson.gain { BugLog.note(String(format: "%@ tried its draft: %+.2f, %@", league.houses[h].name, gain, lesson.proved ? "taken up" : "not yet")) }
+            // The battle being made ready went off with a league of its own.
+            if next != nil { late.append((h, line, lesson)) }
+            settled?(league)
         }
     }
     private var late: [(Int, Int, Lesson.Learnt)] = []
@@ -146,27 +156,30 @@ package final class Theatre {
     /// The battle as it stands, to be put away.
     package func keep() -> Truce? {
         guard let command = battle.command.kept, let parts = battle.lab.pack(battle.living) else { return nil }
-        return Truce(build: gpu.build, seed: seed, grid: battle.lab.grid, terrain: bout.terrain, contenders: bout.contenders, won: bout.won, tick: battle.n, command: command, parts: parts)
+        return Truce(build: Truce.build(gpu), seed: seed, grid: battle.lab.grid, terrain: bout.terrain, contenders: bout.contenders, pupils: pupils, won: bout.won, tick: battle.n, command: command, parts: parts)
     }
 }
 
-/// The beaten, one after another, at the table with the minds that beat them, for as long as nobody stops it.
+/// The beaten at the table with the minds that beat them, a sitting each in turn, for as long as nobody stops it.
 private final class Study {
-    private static let longest = 150.0
+    private static let sitting = 45.0
     private let lock = NSLock()
     private var over = false
     private var going: Bool { lock.lock(); defer { lock.unlock() }; return !over }
     func stop() { lock.lock(); over = true; lock.unlock() }
 
-    /// `learnt` is called on the main thread.
+    /// `learnt` is called on the main thread after every sitting, the last one too, however short.
     init(_ league: League, _ pupils: [Int], of master: Int, seed: UInt32, learnt: @escaping (Int, Int, Lesson.Learnt) -> Void) {
         DispatchQueue.global(qos: .background).async { [self] in
-            for h in pupils where going {
-                let line = league.houses[h].line, end = CACurrentMediaTime() + Study.longest / Double(pupils.count)
-                let lesson = Lesson(pupil: league.houses[h].genome, master: league.houses[master].genome, seed: seed &+ UInt32(h))
-                guard let l = lesson.learn(threads: 2, while: { self.going && CACurrentMediaTime() < end }), going else { continue }
+            var league = league, sat: UInt32 = 0
+            while going { for h in pupils where going {
+                sat += 1
+                let line = league.houses[h].line, end = CACurrentMediaTime() + Study.sitting
+                let lesson = Lesson(league.houses[h], master: league.houses[master].genome, seed: seed &+ sat &* 7919 &+ UInt32(h))
+                guard let l = lesson.learn(threads: 2, until: { !self.going || CACurrentMediaTime() > end }, trying: { self.going }) else { continue }
+                league.taught(h, line: line, l)
                 DispatchQueue.main.async { learnt(h, line, l) }
-            }
+            } }
         }
     }
 }

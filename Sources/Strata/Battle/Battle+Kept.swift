@@ -7,9 +7,13 @@ import StrataCore
 /// on exactly as if it had never been away.
 package struct Truce: PutAway {
     var build: String, seed: UInt32, grid: SIMD2<Int>, terrain: Landform?
-    /// Places in the league, and who has won, if the field was already the victor's.
-    var contenders: [Int], won: Theatre.Won?
+    /// Places in the league, of those who fight and of those who are studying; and who has won, if the field was already the victor's.
+    var contenders: [Int], pupils: [Int], won: Theatre.Won?
     var tick: Int, command: Data, parts: [Data]
+
+    /// These shaders and this very program: the field is made again by its code, and must come out the same.
+    static func build(_ gpu: GPU) -> String { gpu.build + program }
+    private static let program = Bundle.main.executableURL.map(GPU.build(of:)) ?? ""
 }
 
 extension Battle {

@@ -52,11 +52,11 @@ package final class School {
     /// Weights that are not for changing: what a house is known for.
     private let held: Set<Int>
 
-    package init(_ genome: [Float], seed: UInt32, master: [Float]? = nil, bent: Bent? = nil) {
+    package init(_ genome: [Float], seed: UInt32, master: [Float]? = nil, bent: Bent? = nil, holdsArms: Bool = false) {
         self.genome = genome
         self.seed = seed
         self.master = master
-        held = Set(bent == nil ? [] : (0..<5).map { Minds.trait + $0 })
+        held = Set(bent != nil || holdsArms ? (0..<5).map { Minds.trait + $0 } : [])
         if let bent { for (i, x) in bent.arms.enumerated() { self.genome[Minds.trait + i] = x } }
         m = Array(repeating: 0, count: genome.count)
         v = m
