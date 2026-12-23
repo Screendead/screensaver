@@ -181,7 +181,9 @@ extension Maker {
         // Gates in the middle of curtains, one of them towards each camp.
         let gates = points > 6 ? 4 : 3 + dice.below(2), first = dice.below(points)
         for i in 0..<gates {
-            let a = start + step * (Float((first + i * points / gates) % points) + 0.5), out = SIMD2(cos(a), sin(a)), from = at + out * (inner - 26), to = at + out * (inner + wide + 26)
+            let a = start + step * (Float((first + i * points / gates) % points) + 0.5), out = SIMD2(cos(a), sin(a)), from = at + out * (inner - 26)
+            var to = at + out * (inner + wide)
+            while off(to) < wide + 16 { to += out * 4 }
             along(from, to, 16) { c, _, _ in self.works[c] = Work.deck; if self.shore[c] < 0 { self.h[c] = 24 } }
             let p = at + out * (inner * cos(step * 0.3)), side = SIMD2(-out.y, out.x)
             strokes = strokes.flatMap { s -> [Field.Stroke] in
@@ -191,7 +193,7 @@ extension Maker {
             }
             strokes.append(Field.Stroke(a: p, b: to, width: 28, kind: .bridge))
             for e: Float in [-1, 1] { tower(p + side * (e * 23), 6) }
-            places.append(Field.Place(at: at + out * (inner + wide / 2), kind: .crossing, worth: 0.8))
+            places.append(Field.Place(at: (from + to) / 2, kind: .crossing, worth: 0.8))
         }
         // Barracks round a parade, and a keep.
         places.append(Field.Place(at: at + SIMD2(cos(start), sin(start)) * 44 * k, kind: .town, worth: 1))

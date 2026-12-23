@@ -126,7 +126,7 @@ extension Maker {
             let a = camps[0].at + camps[0].along * (lane * camps[0].width), b = camps[1].at - camps[1].along * (lane * camps[1].width)
             let way = over.way(from: a, down: over.distances(to: [b], shut: shut))
             guard way.count > 2 else { continue }
-            for (i, s) in over.shut(near: way, apart * 1.5, but: [camps[0], camps[1]]).enumerated() where s { shut[i] = true }
+            for (i, s) in over.shut(near: way, apart * 1.5, but: [camps[0], camps[1]], door: 0).enumerated() where s { shut[i] = true }
             carve([a] + way, road: true, &d)
         }
         // And on, from behind the camps to the edge of the field.
@@ -143,9 +143,9 @@ extension Maker {
                 let r = ways.routes(from: camps[i], to: camps[j], apart: apart)
                 guard r.count < 2 else { continue }
                 if over == nil { over = forced() }
-                let shut = r.first.map { ways.shut(near: $0, apart * margin, but: [camps[i], camps[j]]) }
+                let shut = r.first.map { ways.shut(near: $0, apart * margin, but: [camps[i], camps[j]], door: apart * 0.3) }
                 var way = over!.way(from: camps[i].at, down: over!.distances(to: [camps[j].at], shut: shut))
-                if way.count < 2 { way = over!.way(from: camps[i].at, down: over!.distances(to: [camps[j].at], shut: r.first.map { ways.shut(near: $0, apart * 1.05, but: [camps[i], camps[j]]) })) }
+                if way.count < 2 { way = over!.way(from: camps[i].at, down: over!.distances(to: [camps[j].at], shut: r.first.map { ways.shut(near: $0, apart * 1.05, but: [camps[i], camps[j]], door: apart * 0.3) })) }
                 if way.count > 1 { missing.append([camps[i].at] + way) }
             } }
             guard !missing.isEmpty else { break }
@@ -171,15 +171,22 @@ extension Maker {
         let n = line.count, h = h, wide: Float = 17
         // Where men could pass but not a body of them, it is made wider.
         let tight = line.map { free[index($0)] < Maker.gate + 4 }
-        let walled = (0..<n).map { i in (max(i - 3, 0)...min(i + 3, n - 1)).contains { works[index(line[$0])] == Work.solid } }
-        let deep = zip(line, tight).map { p, tight -> Bool in let c = index(p); return shore[c] > (tight ? -13 : 0) && works[c] != Work.deck && works[c] != Work.road && (going[c] <= 0 || shore[c] > 3.4 || tight) }
+        let around = (0..<16).map { let a = Float($0) * .pi / 8; return SIMD2(cos(a), sin(a)) * 10 }
+        func beside(_ p: SIMD2<Float>, _ f: (Int) -> Bool) -> Bool { around.contains { f(index(simd_clamp(p + $0, .zero, extent - 1))) } }
+        let solid = line.map { p in works[index(p)] == Work.solid || !road && free[index(p)] < Maker.gate && beside(p) { works[$0] == Work.solid } }
+        let walled = (0..<n).map { i in solid[max(i - 3, 0)...min(i + 3, n - 1)].contains(true) }
+        let deep = zip(line, tight).map { p, tight -> Bool in
+            let c = index(p)
+            return shore[c] > (tight && beside(p) { shore[$0] > (h[$0] <= sea ? 0 : 3.4) } ? -13 : 0) && works[c] != Work.deck && (works[c] != Work.road || tight && sea > -.infinity)
+                && (going[c] <= 0 || shore[c] > 3.4 || tight) && (shore[c] <= 0 || h[c] <= sea || !small(c))
+        }
 
         // Water first: each run of it, with what little land lies between two.
         var spans: [(Int, Int)] = [], i = 0
         while i < n {
             guard deep[i] else { i += 1; continue }
             var j = i
-            while j + 1 < n, (j + 1)...min(j + 3, n - 1) ~= (((j + 1)...min(j + 3, n - 1)).first { deep[$0] } ?? -1) { j += 1 }
+            while let next = ((j + 1)..<min(j + 4, n)).first(where: { deep[$0] }) { j = next }
             var a = max(i - 1, 0), b = min(j + 1, n - 1)
             while a > 0, shore[index(line[a])] > -5, i - a < 5 { a -= 1 }
             while b < n - 1, shore[index(line[b])] > -5, b - j < 5 { b += 1 }
@@ -190,25 +197,26 @@ extension Maker {
         for (a, b) in spans {
             let from = line[a], to = line[b], far = simd_distance(from, to), standing = (a...b).contains { h[index(line[$0])] <= sea }
             if standing {
-                for k in a..<b { fill(line[k], line[k + 1], 19 + 7 * noise.at(line[k] / 46), shore, sea + 1.6) }
+                for k in a..<b { fill(line[k], line[k + 1], 22 + max(8 * noise.at(line[k] / 46), -3), shore, sea + 1.6) }
                 let m = (a + b) / 2
                 places.append(Field.Place(at: line[m], kind: .crossing, worth: min(0.5 + far / 400, 1)))
             } else {
-                let ford = far < 60 && d.uniform() < 0.34, half: Float = ford ? 20 : 15, z = (height(from), height(to))
-                along(from, to, half) { c, _, t in
+                let ford = far < 60 && d.uniform() < 0.34, half: Float = ford ? 20 : 15
+                along(from, to, half) { c, _, _ in
                     if self.works[c] == Work.solid, ford { return }
                     self.works[c] = ford ? Work.ford : Work.deck
-                    if self.shore[c] < 0 { self.h[c] = z.0 + (z.1 - z.0) * t }
                 }
                 strokes.append(Field.Stroke(a: from, b: to, width: half * 2 - 6, kind: ford ? .ford : .bridge))
                 places.append(Field.Place(at: (from + to) / 2, kind: .crossing, worth: ford ? 0.6 : 0.8))
                 for k in a...b { over[k] = true; line[k] = simd_mix(from, to, SIMD2(repeating: Float(k - a) / Float(max(b - a, 1)))) }
             }
         }
-        for k in 0..<(n - 1) where lava[index(line[k])] > -3 { fill(line[k], line[k + 1], 19 + 6 * noise.at(line[k] / 40), lava, -.infinity) }
+        for k in 0..<(n - 1) where lava[index(line[k])] > -3 { fill(line[k], line[k + 1], 22 + max(8 * noise.at(line[k] / 40), -3), lava, -.infinity) }
 
         // Then the climb: no steeper anywhere than men can march up.
-        let grade: Float = 0.3 * 8, z = line.map { height($0) }
+        let grade: Float = 0.3 * 8
+        var z = line.map { height($0) }
+        for (a, b) in spans where over[a] { for k in a...b { z[k] = z[a] + (z[b] - z[a]) * Float(k - a) / Float(max(b - a, 1)) } }
         var up = z, down = z
         for i in 1..<n { up[i] = min(up[i], up[i - 1] + grade); down[i] = max(down[i], down[i - 1] - grade) }
         for i in stride(from: n - 2, through: 0, by: -1) { up[i] = min(up[i], up[i + 1] + grade); down[i] = max(down[i], down[i + 1] - grade) }
@@ -219,15 +227,19 @@ extension Maker {
         var pass = 0
         for i in 0..<n where !over[i] && cut[i] > 9 && cut[i] >= cut[pass] { pass = i }
         if cut[pass] > 9 { places.append(Field.Place(at: line[pass], kind: .pass, worth: 0.75)) }
+        // Its sides are steep only where it is a road: where ways cross, one must not cut the other off.
+        let side: Float = road ? 1.3 : 0.65
         for i in 0..<(n - 1) where !(over[i] && over[i + 1]) {
             let part = max(work[i], work[i + 1])
             guard part > 0 || walled[i] else { continue }
             along(line[i], line[i + 1], wide + 52) { c, d, t in
-                let z = level[i] + (level[i + 1] - level[i]) * t, e = max(d - wide, 0) * 1.3 + max(d - wide - 30, 0) * 3, w = self.works[c]
+                let z = level[i] + (level[i + 1] - level[i]) * t, e = max(d - wide, 0) * side + max(d - wide - 36, 0) * 3, w = self.works[c]
                 if w != Work.deck, self.shore[c] <= 0 || self.works[c] == Work.road { h[c] += (min(max(h[c], z - e), z + e) - h[c]) * part }
                 if w == Work.solid, d < wide, walled[i] { self.works[c] = Work.none }
             }
         }
+        // A bridge lies as high as the banks it joins now do.
+        for (a, b) in spans where over[a] { along(line[a], line[b], 17) { c, _, t in if self.shore[c] < 0 { h[c] = level[a] + (level[b] - level[a]) * t } } }
         if walled.contains(true) { breach(line.indices.filter { walled[$0] }.map { line[$0] }, wide) }
         guard road else { return }
         var gone: Float = 0

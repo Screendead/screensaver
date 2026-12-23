@@ -301,6 +301,7 @@ extension Maker {
             for (at, r) in oases where simd_distance_squared(p, at) < 16 * r * r { let x = simd_distance(p, at) / (r * (1 + 0.3 * n.at(p / r + 3))); z = (z - 7) * swell(0.9, 3.4, x) + 7 - 9 * (1 - swell(0.5, 1.3, x)) }
             return max(z, sea - 6)
         }
+        settle(2)
         broad(cover) { p in oases.reduce(Float(0)) { max($0, 1 - swell(1.5, 3, simd_distance(p, $1.0) / $1.1)) } * swell(-0.3, 0.3, n.at(p / 30)) }
     }
 
@@ -358,7 +359,7 @@ extension Maker {
             let all = other + (z - other) * t - 7 * (1 - swell(1, 7, edge)) * swell(-0.1, 0.25, n.at(p / 140 + 12))
             return all + (48 + 0.45 * (all - 48) - all) * camp[Int(p.y / 2) * grid.x + Int(p.x / 2)] + 2.2 * n.at(p / 60)
         }
-        settle(1)
+        settle(3)
         grow(0.1, 70)
     }
 

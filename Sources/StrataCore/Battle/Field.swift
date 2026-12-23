@@ -198,19 +198,19 @@ package struct Ways {
     package func routes(from a: Field.Camp, to b: Field.Camp, apart: Float) -> [[SIMD2<Float>]] {
         let one = way(from: a.at, down: distances(to: [b.at]))
         guard let end = one.last, square(end) == footing(b.at) else { return [] }
-        let two = way(from: a.at, down: distances(to: [b.at], shut: shut(near: one, apart, but: [a, b])))
+        let two = way(from: a.at, down: distances(to: [b.at], shut: shut(near: one, apart, but: [a, b], door: apart * 0.4)))
         guard let end = two.last, square(end) == footing(b.at) else { return [one] }
         return [one, two]
     }
-    /// The squares within `far` of a way, but for those in the camps it joins.
-    func shut(near way: [SIMD2<Float>], _ far: Float, but camps: [Field.Camp]) -> [Bool] {
+    /// The squares within `far` of a way, but for those in the camps it joins and within `door` of them.
+    func shut(near way: [SIMD2<Float>], _ far: Float, but camps: [Field.Camp], door: Float) -> [Bool] {
         var shut = [Bool](repeating: false, count: stand.count)
         let r = Int((far / Float(Field.square)).rounded(.up))
         for p in way {
             let c = SIMD2<Int>(p) / Field.square
             for y in max(c.y - r, 0)...min(c.y + r, squares.y - 1) { for x in max(c.x - r, 0)...min(c.x + r, squares.x - 1) {
                 let q = (SIMD2(Float(x), Float(y)) + 0.5) * Float(Field.square)
-                if simd_distance_squared(p, q) < far * far, !camps.contains(where: { $0.off(q) < 0 }) { shut[y * squares.x + x] = true }
+                if simd_distance_squared(p, q) < far * far, !camps.contains(where: { $0.off(q) < door }) { shut[y * squares.x + x] = true }
             } }
         }
         return shut

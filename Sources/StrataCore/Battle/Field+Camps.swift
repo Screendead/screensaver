@@ -108,13 +108,13 @@ struct Plan {
             if spare {
                 // No army is meant to stand here, but if one must, this is the best that is left.
                 var best: (Float, Field.Camp)?
-                for _ in 0..<160 {
-                    let room = was.width * was.depth * d.uniform(0.2, 0.5), wide = (room * d.uniform(1.2, 2.6)).squareRoot(), at = SIMD2(d.uniform(), d.uniform()) * m.extent, turn = d.uniform(-0.3, 0.3), to = simd_normalize(mid - at + 0.01)
+                for k in 0..<2000 {
+                    if k >= 200, let best, best.0 > -1 { break }
+                    let room = was.width * was.depth * d.uniform(0.07, 0.5) * (k < 600 ? 1 : 0.3), wide = (room * d.uniform(1.2, 2.6)).squareRoot(), at = SIMD2(d.uniform(), d.uniform()) * m.extent, turn = d.uniform(-0.3, 0.3), to = simd_normalize(mid - at + 0.01)
                     let c = Field.Camp(at: at, face: SIMD2(to.x * cos(turn) - to.y * sin(turn), to.x * sin(turn) + to.y * cos(turn)), width: wide, depth: room / wide)
                     guard Plan.fits(c, m.extent), m.free[m.index(at)] >= Maker.gate else { continue }
                     let off = others.map { c.apart($0) }.min()!
-                    if off < 12 * whole, best != nil { continue }
-                    let w = worth(c) + 0.6 * min(off / (300 * whole), 1) + 0.2 * room / (was.width * was.depth)
+                    let w = worth(c) + 0.6 * min(off / (300 * whole), 1) + 0.2 * room / (was.width * was.depth) - (off < 12 * whole ? 3 : 0)
                     if w > best?.0 ?? -.infinity { best = (w, c) }
                 }
                 if let best { camps.append(best.1) }
