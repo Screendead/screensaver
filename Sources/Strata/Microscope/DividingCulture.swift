@@ -27,6 +27,7 @@ final class DividingCulture: Culture {
 
     init(_ lab: Lab) {
         self.lab = lab
+        // dread no higher: at 1 the fastest runners join into travelling spirals, which take the slide from the cells in eight minutes.
         rates = Rates(du: lab.number("du", 0.4), dv: lab.number("dv", 0.2), dw: lab.number("dw", 0.4), dt: lab.number("dt", 0.9), rate: lab.number("rate", 0.9),
                       feed: lab.number("feed", 0.024), kill: lab.number("kill", 0.055), waste: lab.number("waste", 0.0006), clear: lab.number("clear", 0.004),
                       harm: lab.number("harm", 1), zeal: lab.number("zeal", 1.1), cost: lab.number("cost", 0.04), strain: lab.number("strain", 0.04),
