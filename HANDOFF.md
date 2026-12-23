@@ -34,7 +34,7 @@ Statuses come from the commit history as of 2026-11-20 (master after PR #34; row
 | CI | PR #26, merged 2026-10-25: build and test on macOS (Xcode 26, Metal toolchain), coverage badge on the `badges` branch | 46e2228, e1a05b1 |
 | Canopy light | PRs #31 and #32, merged 2026-11-04 and 2026-11-05: 25% of the sun through leaves; leaves keep their own face normals at every distance (bug reports 11-03 18.32, 11-05 12.49) | 29180fa, f111a01 |
 | Constitution and audit a1 | PR #34, merged 2026-11-20: CONSTITUTION.md (Jack's rules: one owner per piece, finished impeccably, no review rounds; the eye is the test, tests only for what it cannot see) and `.claude/workflows/constitution-audit.js` (eight owners, one area each). Audit a1, PRs #36 to #43, 2026-11-21: unit tests 43 to 24 (44 s to 8 s), golden 15 scenes / 51 hashes to 11 / 24 (42 s to 27 s), comment and dead-code pass over Swift and shaders, output byte-identical | 2ba5b06 |
-| Microscope | PR #61, 2026-12-23, draft until its first run in the app on the Mac: a second scene, chosen from the menu (Scene, Slide). Jack asked for a natural-selection / neural-net simulation that looks like cells under a microscope, with the cells emergent, then for pure black, neon, thin flat lines and no bloom, then gave complete creative freedom for the night. Three slides (wild culture, dividing cells, primordial soup), an operator who moves the view, one dish for every display. GPU ms a frame at 3456x2234, median: wild 2.5 at its fullest, soup 2.6, dividing 0.9; on battery (two ticks at 30 fps) 3.6, 3.5 and 1.2 | the PR |
+| Microscope | PR #61, 2026-12-23, draft until its first run in the app on the Mac: a second scene, chosen from the menu (Scene, Slide). Jack asked for a natural-selection / neural-net simulation that looks like cells under a microscope, with the cells emergent, then for pure black, neon, thin flat lines and no bloom, then gave complete creative freedom for the night. Three slides (wild culture, dividing cells, primordial soup), an operator who moves the view, one dish for every display. GPU ms a frame at 3456x2234, median: wild 2.5 at its fullest, soup 2.6, dividing 0.9; on battery (two ticks at 30 fps) 3.6, 3.5 and 1.2. Wild strains evolved for ten minutes take 90 and 97% of a dish shared half and half with their ancestors; with no mutation and no newcomers, 42 and 47% (`--set duel=600`, seeds 1 and 2). All three slides stay alive and varied for a world's twenty minutes on three seeds each | the PR |
 
 Branches with commits that master lacks (from `git branch --no-merged master`): `strata/islands2` (31 commits, floating islands), `strata/islands-fix`, `strata/islands-b`, `strata/islands`, `strata/giant-C3` and `strata/giant-C2-roots` (morph-band work from 2026-10-13, before PR #1), `strata/vines3`, `strata/waves`, `strata/tundra`, `strata/merge4`, and single-commit prototypes. None of them is described in a merge message, so whether any is still wanted is unknown.
 
@@ -48,7 +48,14 @@ The flight runs at twice its old speed (11-30 voxels/s by height, Jack's call 20
 
 ## Next step
 
-Run the microscope in the app on the Mac (PR #61): the golden renders, `make test`, then the saver itself on every display and on battery. It was built and tuned overnight on the offline workbench (`make culture`), which runs the app's own code but not its windows, menu, B key or power switching. Those runs need the GPU, which agents' sandboxed commands cannot reach unless the command is in Jack's `sandbox.excludedCommands`.
+Run the microscope in the app on the Mac (PR #61); it has run only on the offline workbench (`make culture`), which grows the app's own cultures but has no windows, menu, keys or power switching.
+
+1. `make test`: the GPU tests (three are new, in `MicroscopeTests`) and the golden renders, which should not have changed.
+2. `tools/mutants.py MicroscopeTests`: shows those three tests bite.
+3. The saver itself, on every display: start, dismiss, the Scene and Slide menus, B, S, and unplugging the power.
+4. Merge the PR if all of that holds.
+
+These need the GPU, which agents' sandboxed commands reach only through `tools/vrgpu -- build/microscope/*` (Jack's `sandbox.excludedCommands`), given for the workbench alone.
 
 Otherwise no handover item is open. Work comes from Jack's bug reports and notes; run `constitution-audit` again (tag a2) after the next few waves merge, or once the suite or code has grown.
 
