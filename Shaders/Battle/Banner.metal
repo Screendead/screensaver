@@ -16,7 +16,7 @@ vertex Banner bannerVertex(const device Officer* officers [[buffer(0)]], constan
     const float high = (o.rank == 0 ? 17.0 : 12.0) * v.line * smoothstep(0.55, 0.75, v.dawn - 0.02 * float(i % 7)) * (1 - smoothstep(0.35, 0.55, v.dusk));
     if (high < 1) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0 };
     const float2 p = float2(corner & 1 ? 2 : -2, corner & 2 ? 3 : -0.2) * high;
-    return { float4(onScreen(o.at, v) + p / v.out * 2, 0, 1), p, float4(inkOf(o.side, inks), 1), normalize(tale.wind) * float2(1, -1), high, float(i) * 1.7, o.rank };
+    return { float4(onScreen(o.at, v) + p / v.out * 2, 0, 1), p, float4(inkOf(o.side, inks), 1), normalize(float2(tale.wind.x < 0 ? -1 : 1, -0.35 * tale.wind.y / length(tale.wind))), high, float(i) * 1.7, o.rank };
 }
 fragment float4 bannerFragment(Banner in [[stage_in]], constant Look& v [[buffer(0)]]) {
     // Streamers from the top of a bare pole, out on the wind: three for a general, one for a marshal.
@@ -43,7 +43,7 @@ vertex Stroke orderVertex(const device Order* orders [[buffer(0)]], constant Loo
     const uint piece = i % ORDER_STEPS;
     const float2 way = o.to - o.from;
     const float far = length(way), lasts = 0.22 + far / 900, t = (v.time - o.born) / lasts;
-    if (t < 0 || t > 1.5 || far < 2) return noStroke();
+    if (t < 0 || t > 1.5 || far < 2 || v.dawn < 0.75 || v.dusk > 0.4) return noStroke();
     const float bow = (rand3(uint3(uint(o.from.x * 16), uint(o.to.y * 16), 3)).x - 0.5) * 0.34;
     const float head = t * t * (3 - 2 * min(t, 1.0)), h = min(head, 1.0);
     #define ALONG(s) (mix(o.from, o.to, s) + float2(-way.y, way.x) * bow * 4 * (s) * (1 - (s)))
@@ -64,7 +64,7 @@ struct Knell { float4 at [[position]]; float2 from; float4 ink [[flat]]; float x
 vertex Knell knellVertex(constant Tale& tale [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Tale::Fall f = tale.falls[i];
     const float x = (v.time - f.born) / MOURNED;
-    if (f.born <= 0 || x < 0 || x >= 1) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0 };
+    if (f.born <= 0 || x < 0 || x >= lingers(v)) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0 };
     const float ring = newsOf(f, v.time);
     const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * (max(ring, 30.0) + 4 * v.line / pixelsPerUnit(v));
     return { float4(onScreen(f.at + o, v), 0, 1), o, float4(inkOf(f.side, inks), 1), x, ring, f.at.x };

@@ -71,6 +71,7 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     }
     if (p.flags & VICTOR) {
         const float d = distance(a.at, tale.heart) / 150 - v.time * 1.1, crest = 1 - abs(fract(d) - 0.5) * 2;
+        ink = inkOf(p.side, inks);
         light = 1.1 + 2.9 * smoothstep(0.72, 0.95, crest);
         if (v.dusk > 0 && (v.dusk - 0.55) / 0.4 > turn) return noMan();
     } else if (v.dusk > 0) {
@@ -112,7 +113,7 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
                          uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Shot s = shots[i];
     const float now = float(v.n) - 1 + v.part, lasts = float(s.lands - s.born), t = (now - float(s.born)) / lasts;
-    if (s.lands <= s.born || t <= 0 || t > 1 || !flies(s)) return noStroke();
+    if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s)) return noStroke();
     const bool wake = tail > 1;
     const float back = max(t - tail / lasts, 0.0);
     const float3 c = inkOf(s.side & 3, inks);
@@ -123,9 +124,7 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
 }
 
 // The trails, cooling where they lie.
-kernel void cool(texture2d<float> old [[texture(0)]], texture2d<float, access::write> trail [[texture(1)]], constant float4& c [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
-    trail.write(float4(max(old.read(id).rgb * c.rgb - c.a, 0.0), 1), id);
-}
+fragment float4 coolFragment(Whole in [[stage_in]], constant float& lost [[buffer(0)]]) { return lost; }
 fragment float4 trailFragment(Whole in [[stage_in]], texture2d<float> trail [[texture(0)]]) {
     const float3 c = trail.read(uint2(in.at.xy)).rgb;
     return float4(c, saturate(3 * max(c.r, max(c.g, c.b))));

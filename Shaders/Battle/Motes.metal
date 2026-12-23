@@ -125,6 +125,8 @@ fragment float4 strokeFragment(Stroke in [[stage_in]]) {
     return float4(in.ink.rgb * a, a);
 }
 
+// What part of its time a thing that is over soon still has, once the dusk is well on.
+static inline float lingers(constant Look& v) { return 1 - smoothstep(0.5, 0.95, v.dusk); }
 static inline float3 inkOf(uint side, constant float4* inks) { return inks[side].rgb; }
 // White heat to nothing, as it cools: x 0 to 1.
 static inline float3 ember(float x) {

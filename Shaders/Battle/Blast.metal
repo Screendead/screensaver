@@ -13,7 +13,7 @@ struct Heat { float age, x, ring; uint kind; };
 static inline Heat heatOf(Burst b, constant Look& v) {
     const uint kind = min(b.kind, 3u);
     const float age = (float(v.n) - 1 + v.part - float(b.born)) / 30, x = age / LASTS[kind];
-    return { age, b.size <= 0 || age < 0 || x >= 1 ? -1.0 : x, b.size * (0.35 + (RINGS[kind] - 0.35) * (1 - exp(-3.6 * x))), kind };
+    return { age, b.size <= 0 || age < 0 || x >= lingers(v) ? -1.0 : x, b.size * (0.35 + (RINGS[kind] - 0.35) * (1 - exp(-3.6 * x))), kind };
 }
 
 struct Blast { float4 at [[position]]; float2 from; float4 ink [[flat]]; float size [[flat]]; float age [[flat]]; float x [[flat]]; float ring [[flat]]; uint kind [[flat]]; uint seed [[flat]]; };

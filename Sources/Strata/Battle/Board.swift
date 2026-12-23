@@ -12,14 +12,14 @@ final class Board {
     /// The format light is gathered in: linear, and well above white.
     static let light = MTLPixelFormat.rg11b10Float
 
-    private var trails: [MTLTexture] = [], picture: MTLTexture!, bend: MTLTexture!, drawn: Double?
+    private var trail: MTLTexture!, picture: MTLTexture!, bend: MTLTexture!, drawn: Double?
 
     /// The battle `part` of the way from its last tick but one to its last, over the whole of `out`. `dawn` and `dusk`, 0 to 1: how far it
     /// has come up out of the dark, which takes about 3 s, and gone back into it, which takes about 4.
     func draw(_ cb: MTLCommandBuffer, _ battle: Battle, part: Float, into out: MTLTexture, headroom: Float, dawn: Float = 1, dusk: Float = 0, fixed: (SIMD2<Double>, Double)? = nil) {
         let inks = battle.command.houses.map(\.ink), lab = battle.lab, gpu = lab.gpu, size = out.size, field = SIMD2<Double>(battle.command.field.size), fresh = picture?.size != size
         if fresh {
-            trails = (0..<2).map { _ in lab.texture(Board.light, size, drawn: true) }
+            trail = lab.texture(Board.light, size, drawn: true)
             picture = lab.texture(Board.light, size, drawn: true)
             bend = lab.texture(.rg16Float, size / 4, drawn: true)
         }
@@ -56,15 +56,16 @@ final class Board {
 
         // A moment drawn twice leaves its trails as they were.
         if fresh || ticks > 0 {
-            let c = pow(SIMD3(lab.number("red", 0.80), lab.number("green", 0.80), lab.number("blue", 0.82)), SIMD3(repeating: Float(ticks))), compute = cb.makeComputeCommandEncoder()!
-            encode(compute, gpu, "cool", size, trails, fresh ? SIMD4(0, 0, 0, 1) : SIMD4(c, 0.004 * Float(ticks)))
-            compute.endEncoding()
-            trails.swapAt(0, 1)
-        }
-        if ticks > 0, dawn >= 1, dusk <= 0 {
-            let e = target(cb, trails[0], .load)
-            men(e, "wakeVertex", "speckFragment")
-            fire(e, tail: 1 + Float(ticks))
+            let e = target(cb, trail, fresh ? .clear : .load), t = Float(ticks)
+            var lost = 0.004 * t
+            bind(e, "wholeVertex", "coolFragment", [], .cooling)
+            e.setBlendColor(red: pow(lab.number("red", 0.80), t), green: pow(lab.number("green", 0.80), t), blue: pow(lab.number("blue", 0.82), t), alpha: 1)
+            e.setFragmentBytes(&lost, length: 4, index: 0)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            if ticks > 0, dawn >= 1, dusk <= 0 {
+                men(e, "wakeVertex", "speckFragment")
+                fire(e, tail: 1 + t)
+            }
             e.endEncoding()
         }
         var e = target(cb, bend, .clear)
@@ -89,7 +90,7 @@ final class Board {
         bind(e, "graveVertex", "soldierFragment", [battle.graves], points: true)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)
         bind(e, "wholeVertex", "trailFragment", [])
-        e.setFragmentTexture(trails[0], index: 0)
+        e.setFragmentTexture(trail, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         men(e, "soldierVertex", "soldierFragment")
         fire(e, tail: 0.6)
@@ -108,7 +109,10 @@ final class Board {
         e.endEncoding()
 
         let last = cb.makeComputeCommandEncoder()!
-        encode(last, gpu, "present", size, [picture, out, bend], look)
+        last.setComputePipelineState(gpu.pipeline("present")!)
+        last.setTextures([picture, out, bend], range: 0..<3)
+        withUnsafeBytes(of: look) { last.setBytes($0.baseAddress!, length: $0.count, index: 0) }
+        last.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         last.endEncoding()
     }
 
@@ -119,17 +123,12 @@ final class Board {
         d.colorAttachments[0].storeAction = .store
         return cb.makeRenderCommandEncoder(descriptor: d)!
     }
-    private func encode<C>(_ e: MTLComputeCommandEncoder, _ gpu: GPU, _ kernel: String, _ size: SIMD2<Int>, _ textures: [MTLTexture], _ constants: C) {
-        e.setComputePipelineState(gpu.pipeline(kernel)!)
-        e.setTextures(textures, range: 0..<textures.count)
-        withUnsafeBytes(of: constants) { e.setBytes($0.baseAddress!, length: $0.count, index: 0) }
-        e.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
-    }
 }
 
 extension GPU {
-    /// How a shape is laid on what is there: over it, as far as its alpha says; added to it; or as so many times what is there.
-    enum Laying { case over, sum, veil }
+    /// How a shape is laid on what is there: over it, as far as its alpha says; added to it; as so many times what is there; or taken from
+    /// so much of it as the encoder's blend colour says.
+    enum Laying { case over, sum, veil, cooling }
 
     func shape(_ vertex: String, _ fragment: String, _ target: MTLPixelFormat, points: Bool = false, _ laying: Laying = .over) -> MTLRenderPipelineState {
         pipeline("shape \(vertex) \(fragment) \(target.rawValue)") {
@@ -139,7 +138,8 @@ extension GPU {
             d.inputPrimitiveTopology = points ? .point : .triangle
             a.pixelFormat = target
             a.isBlendingEnabled = true
-            let (from, to): (MTLBlendFactor, MTLBlendFactor) = switch laying { case .over: (.one, .oneMinusSourceAlpha); case .sum: (.one, .one); case .veil: (.destinationColor, .zero) }
+            let (from, to): (MTLBlendFactor, MTLBlendFactor) = switch laying { case .over: (.one, .oneMinusSourceAlpha); case .sum: (.one, .one); case .veil: (.destinationColor, .zero); case .cooling: (.one, .blendColor) }
+            if case .cooling = laying { a.rgbBlendOperation = .reverseSubtract }
             (a.sourceRGBBlendFactor, a.destinationRGBBlendFactor, a.sourceAlphaBlendFactor, a.destinationAlphaBlendFactor) = (from, to, from, to)
             return d
         }!
