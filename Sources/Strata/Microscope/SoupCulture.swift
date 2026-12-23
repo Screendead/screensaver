@@ -10,7 +10,7 @@ final class SoupCulture: Culture {
         var reach: Float, core: Float, push: Float, pull: Float, drag: Float, stir: Float, heat: Float, wander: Float
         var touch: Float, take: Float, die: Float, lone: Float, rest: Float, digest: Float, eat: Float, spark: Float
         var shy: Float, nose: Float, hunger: Float, leak: Float, spread: Float, fade: Float
-        var mutation: Float, hue: Float, slip: Float, top: Float, room: Float, drive: Float, own: Float, fang: Float, bonds: Float, settle: Float, cool: Float
+        var mutation: Float, hue: Float, leap: Float, slip: Float, top: Float, room: Float, drive: Float, own: Float, fang: Float, bonds: Float, settle: Float, cool: Float
         var cellsX: Int32, cellsY: Int32
         var count: UInt32, n: UInt32 = 0, seed: UInt32, slots: UInt32
     }
@@ -41,7 +41,7 @@ final class SoupCulture: Culture {
                     take: lab.number("take", 0.03), die: lab.number("die", 0.0004), lone: lab.number("lone", 70), rest: lab.number("rest", 12),
                     digest: lab.number("digest", 0.8), eat: lab.number("eat", 0.01), spark: lab.number("spark", 0.02), shy: lab.number("shy", 0.09),
                     nose: lab.number("nose", 0.3), hunger: lab.number("hunger", 0.15), leak: fade * 0.35, spread: lab.number("spread", 0.1), fade: fade,
-                    mutation: lab.number("mutation", 0.1), hue: lab.number("hue", 0.012), slip: lab.number("slip", 9), top: lab.number("top", 0.8),
+                    mutation: lab.number("mutation", 0.1), hue: lab.number("hue", 0.012), leap: lab.number("leap", 0.15), slip: lab.number("slip", 9), top: lab.number("top", 0.8),
                     room: lab.number("room", 0.3), drive: lab.number("drive", 0.01), own: lab.number("own", 1), fang: lab.number("fang", 0.08),
                     bonds: lab.number("bonds", 20), settle: lab.number("settle", 0.15), cool: lab.number("cool", 0.965), cellsX: Int32(world.x / reach), cellsY: Int32(world.y / reach),
                     count: UInt32(count), seed: lab.seed, slots: UInt32(SoupCulture.slots))
