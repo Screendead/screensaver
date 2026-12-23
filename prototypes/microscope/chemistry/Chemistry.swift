@@ -19,7 +19,7 @@ final class Chemistry: Culture {
     let steps: Int, every: Int
     var dice: SystemSeeded
     var changes: [(Int, Bump)] = []
-    let slide = 90
+    let slide = 300
 
     init(_ c: Context) {
         self.c = c
@@ -28,8 +28,8 @@ final class Chemistry: Culture {
                       zeal: c.param("zeal", 1.1), cost: c.param("cost", 0.04), strain: c.param("strain", 0.04), thrift: c.param("thrift", 0.1), ease: c.param("ease", 0.005),
                       girth: c.param("girth", 0.25), haste: c.param("haste", 0.08), flee: c.param("flee", 5.5),
                       season: c.param("season", 0.25), drift: c.param("drift", 0.0004), copy0: c.param("copy0", 0), girth0: c.param("girth0", 0), flee0: c.param("flee0", 0), spread: c.param("spread", 1), stale: c.param("stale", 0.11), crowd: c.param("crowd", 0.8), seed: c.seed)
-        mutation = c.param("mutation", 0.3); hue = c.param("hue", 0.05); radius = c.param("radius", 26)
         // A patch as wide as the spots grow, so that one changes whole and stays one flat colour.
+        mutation = c.param("mutation", 0.3); hue = c.param("hue", 0.05); radius = c.param("radius", 26)
         steps = Int(c.param("steps", 5))
         every = Int(c.param("every", 25))
         dice = SystemSeeded(UInt64(c.seed))

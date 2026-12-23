@@ -77,7 +77,7 @@ kernel void react(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[
 }
 
 struct Bump { float4 by; float2 at; float r; };
-// An imperfect copy: the genes of one small patch of V slide a little, over a second or two so that no colour jumps.
+// An imperfect copy: the genes of one patch of V slide a little, over a few seconds so that no colour jumps.
 kernel void bump(texture2d<float, access::read_write> gene [[texture(0)]], constant Bump& b [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
     int2 n = int2(gene.get_width(), gene.get_height());
     float2 o = float2(id) - b.r;
