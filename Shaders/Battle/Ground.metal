@@ -7,7 +7,7 @@ struct Look {
     float line;                 // a point of a 1728-point screen and a quarter, in picture pixels
     float part;                 // how far on from the last tick towards the next
     float time;                 // seconds since the battle began
-    float fade;                 // 1 in full light, 0 between battles
+    float dawn, dusk;           // how far the battle has come up out of the dark, and gone back into it, each 0 to 1
     float headroom;             // how many times white the screen can show, 1 if no more than white
     uint encoded;               // the target holds sRGB-encoded numbers, not linear light
     uint n;                     // the last tick

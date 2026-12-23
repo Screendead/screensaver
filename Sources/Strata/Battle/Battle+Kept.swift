@@ -14,7 +14,7 @@ package struct Truce: PutAway {
 
 extension Battle {
     /// What the next tick reads, with the last few ticks' posts and reports, which command has yet to hear.
-    var living: [MTLResource] { [men, shots, bursts, graves, heads, numbers, ground.relief] + posts + trails + musters }
+    var living: [MTLResource] { [men, shots, bursts, graves, heads, numbers, ground.relief, havoc.blaze] + posts + trails + musters }
 
     /// A battle put away after tick `n`; nil if `parts` are not its own.
     convenience init?(_ lab: Lab, _ command: Command, n: Int, _ parts: [Data]) {

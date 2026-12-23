@@ -21,7 +21,7 @@ package final class Battle {
     package let command: Command
     package internal(set) var n = 0
     private(set) var rules: Rules
-    let count: Int, ground: Ground
+    let count: Int, ground: Ground, havoc: Havoc
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
     private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer, senses: MTLBuffer, wounds: MTLBuffer
@@ -48,6 +48,7 @@ package final class Battle {
                       shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.05), shock: lab.number("shock", 0.22),
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0)
         ground = Ground(lab, field)
+        havoc = Havoc(lab, field)
         let cells = Int(rules.cells.x * rules.cells.y)
         men = lab.buffer(count * Battle.soldier)
         sorted = lab.buffer(count * Battle.soldier)
@@ -156,6 +157,7 @@ package final class Battle {
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
         p.run("move", all, textures: [ground.land, paths.shore],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands], rules)
+        havoc.tick(p, self)
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         flying[slot] = cb
@@ -195,7 +197,7 @@ package final class Trial {
     }
     package func draw(_ part: Float, into out: MTLTexture, fixed: (SIMD2<Double>, Double)? = nil) {
         let cb = queue.makeCommandBuffer()!
-        board.draw(cb, battle, part: part, into: out, headroom: 1, fade: 1, fixed: fixed)
+        board.draw(cb, battle, part: part, into: out, headroom: 1, fixed: fixed)
         cb.commit()
         cb.waitUntilCompleted()
     }
