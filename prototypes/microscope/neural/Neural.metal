@@ -2,7 +2,7 @@
 // neural network and climbs the slope of that network's output: nothing else moves it. Rules:
 //   1. matter flows toward what its own network scores higher (step 2), and cannot be squeezed past a limit
 //   2. it feeds on broth, and dissolves back into broth, faster where it is thin
-//   3. where matter mixes, a place takes the genome of one of the arrivals, in proportion to their mass
+//   3. where matter mixes, a place takes the genome of one of the arrivals, the larger the likelier
 //   4. now and then a patch's copy of its genome is imperfect
 // Total matter plus broth never changes.
 
@@ -22,21 +22,24 @@ struct Rules {
     float total;                           // matter + broth per grid cell at birth
     float mutation, hue, radius;           // weight noise, colour drift, radius of a mutated patch
     float scale;                           // birth: size of the random weights
+    float sigma;                           // the finest scale matter senses, in grid cells
     uint n, seed;
 };
 
 kernel void birth(texture2d<float, access::write> matter [[texture(0)]], texture2d<uint, access::write> ident [[texture(1)]],
                   constant Rules& r [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
+    // Half the stuff of the world starts as scattered drops, each with its own random genome, and half as broth.
     uint2 size = uint2(matter.get_width(), matter.get_height());
-    const uint tile = 48;
+    uint tile = uint(r.sigma * 15);
     uint2 t = id / tile;
-    float2 c = (float2(t) + 0.5) * tile + (rand3(uint3(t, r.seed)).xy - 0.5) * 12;
-    float d = length(float2(id) + 0.5 - c);
-    float3 k = rand3(uint3(id, r.seed + 1));
-    float on = smoothstep(18.0, 10.0, d);
-    float3 a = on * k * 0.9;
+    float R = r.sigma * 5.5;
+    float3 u = rand3(uint3(t, r.seed));
+    float2 c = (float2(t) + 0.5) * tile + (u.xy - 0.5) * (tile - 1.6 * R);
+    float each = 1.3 * M_PI_F * R * R * 0.72 / float(tile * tile);
+    float on = u.z < 0.5 * r.total / each ? smoothstep(R, 0.7 * R, length(float2(id) + 0.5 - c)) : 0;
+    float3 a = on * rand3(uint3(id, r.seed + 1)) * 0.87;
     uint across = (size.x + tile - 1) / tile;
-    matter.write(float4(a, max(r.total - dot(a, 1.0) * 0.6, 0.02)), id);
+    matter.write(float4(a, r.total * 0.5), id);
     ident.write(uint4(on > 0 ? 1 + t.y * across + t.x : 0), id);
 }
 
@@ -102,8 +105,9 @@ kernel void think(texture2d<float> matter [[texture(0)]], texture2d<uint> ident 
     }
     // Crowding: past the limit the slope of the total density takes over.
     float crowd = saturate(pow(dot(s[0].p.xyz, 1.0), 2.0) / (r.limit * r.limit));
-    float3 fx = ux * r.pull * (1 - crowd) - r.push * crowd * dot(s[0].dx.xyz, 1.0);
-    float3 fy = uy * r.pull * (1 - crowd) - r.push * crowd * dot(s[0].dy.xyz, 1.0);
+    float pull = r.pull * r.sigma / 1.6, push = r.push * r.sigma / 1.6;
+    float3 fx = ux * pull * (1 - crowd) - push * crowd * dot(s[0].dx.xyz, 1.0);
+    float3 fy = uy * pull * (1 - crowd) - push * crowd * dot(s[0].dy.xyz, 1.0);
     float3 l = sqrt(fx * fx + fy * fy) + 1e-6, k = min(1.0, r.most / l);
     vx.write(float4(fx * k, 0), id);
     vy.write(float4(fy * k, 0), id);
@@ -117,7 +121,7 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
                  const device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
     int2 n = int2(matter.get_width(), matter.get_height()), c = int2(id);
     float3 a = 0;
-    float best = 1e9;
+    float best = INFINITY;
     uint who = 0;
     float s = r.spread, area = 1 / (4 * s * s);
     for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
@@ -130,8 +134,8 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
         float m = dot(in, 1.0);
         if (m <= 0) continue;
         a += in;
-        // The first of exponential arrivals with rate m: chosen in proportion to mass.
-        float t = -log(max(rand3(uint3(id, r.n * 25 + uint((y + 2) * 5 + x + 2))).x, 1e-7)) / m;
+        // The first of exponential arrivals, at rate m cubed: nearly always the largest, so strains meet at a clean front.
+        float t = -log(max(rand3(uint3(id, r.n * 25 + uint((y + 2) * 5 + x + 2))).x, 1e-7)) / (m * m * m + 1e-20);
         if (t < best) { best = t; who = from; }
     }
     float b = matter.read(id).w;

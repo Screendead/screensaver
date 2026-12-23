@@ -22,11 +22,9 @@ extension Culture { var optics: String { "microscope" } }
 
 struct View {
     var center = SIMD2<Float>(), span = SIMD2<Float>(), grid = SIMD2<Float>(), out = SIMD2<Float>()
-    var time: Float = 0, gain: Float = 1
-    var mode: Int32 = 0
+    var time: Float = 0, line: Float = 1, fill: Float = 0, skin: Float = 0, core: Float = 0
     var seed: UInt32 = 0
 }
-struct Finish { var exposure: Float = 1.3, burn: Float = 0.30, grain: Float = 0.05, vignette: Float = 0.35, cells: Float = 0; var frame: UInt32 = 0 }
 
 final class Context {
     let device = MTLCreateSystemDefaultDevice()!
@@ -139,43 +137,35 @@ extension MTLComputeCommandEncoder {
 /// Draws a culture through the shared microscope.
 final class Scope {
     let c: Context
-    let hdr: MTLTexture
     let size: SIMD2<Int>
     var view = View()
-    var finish = Finish()
-    var zoom: Float, drift: Float, at: SIMD2<Float>?
+    let zoom: Float, drift: Float, at: SIMD2<Float>?
 
-    init(_ c: Context, size: SIMD2<Int>, mode: Int, zoom: Float, drift: Float, at: SIMD2<Float>?, dither: Bool) {
+    init(_ c: Context, size: SIMD2<Int>, zoom: Float, drift: Float, at: SIMD2<Float>?) {
         self.c = c
         self.size = size
         self.zoom = zoom
         self.drift = drift
         self.at = at
-        hdr = c.texture(.rgba16Float, size.x, size.y, mips: true)
-        view.mode = Int32(mode)
         view.seed = c.seed
         view.grid = SIMD2<Float>(c.grid)
         view.out = SIMD2<Float>(size)
-        view.gain = c.param("gain", 1)
-        finish.exposure = c.param("exposure", finish.exposure)
-        finish.burn = c.param("burn", finish.burn)
-        finish.grain = c.param("grain", finish.grain)
-        finish.vignette = c.param("vignette", finish.vignette)
-        finish.cells = dither ? 864 : 0
+        // In points of a 1728-point screen, whatever the picture's size.
+        view.line = max(c.param("line", 1.25) * Float(size.x) / 1728, 1)
+        view.fill = c.param("fill", 0.014)
+        view.skin = c.param("skin", 0.35)
+        view.core = c.param("core", 0.5)
     }
 
     func draw(_ cb: MTLCommandBuffer, _ culture: Culture, seconds t: Double, into out: MTLTexture) {
         culture.expose(cb)
         let across = view.grid.x * zoom, t = Float(t)
         view.span = SIMD2(across, across * view.out.y / view.out.x)
-        // The stage creeps along a slow, never-repeating curve.
-        let wander = SIMD2(sin(t * 0.021) + 0.6 * sin(t * 0.0131 + 1), cos(t * 0.0173) + 0.6 * sin(t * 0.0097 + 2)) * drift * 40
+        // The stage creeps on for ever; the world wraps.
+        let wander = SIMD2(t, 26 * sin(t * 0.017)) * drift
         view.center = (at ?? view.grid * 0.5) + wander
         view.time = t
-        finish.frame &+= 1
-        cb.run(c.pipeline(culture.optics), size.x, size.y, textures: [culture.body, culture.pigment, hdr]) { $0.set(self.view, 0) }
-        if finish.cells > 0 { cb.mips(hdr) }
-        cb.run(c.pipeline("finish"), size.x, size.y, textures: [hdr, out]) { $0.set(self.finish, 0) }
+        cb.run(c.pipeline(culture.optics), size.x, size.y, textures: [culture.body, culture.pigment, out]) { $0.set(self.view, 0) }
     }
 }
 
@@ -251,8 +241,8 @@ func png(_ bgra: [UInt8], _ w: Int, _ h: Int, _ path: String) {
 
 struct Arguments {
     var verb = "help", file = ""
-    var size = SIMD2(1728, 1116), across = 0, seed: UInt32 = 1, mode = 0
-    var zoom: Float = 1, drift: Float = 0, at: SIMD2<Float>?, dither = false
+    var size = SIMD2(1728, 1116), across = 0, seed: UInt32 = 1
+    var zoom: Float?, drift: Float?, at: SIMD2<Float>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, every = 60.0, speed = 1
     var set: [String: Float] = [:]
     var sweeps: [(String, [Float])] = []
@@ -266,11 +256,9 @@ struct Arguments {
             case "--size": let p = next().split(separator: "x").compactMap { Int($0) }; size = SIMD2(p[0], p[1])
             case "--grid": across = Int(next())!
             case "--seed": seed = UInt32(next())!
-            case "--mode": mode = Int(next())!
             case "--zoom": zoom = Float(next())!
             case "--drift": drift = Float(next())!
             case "--center": let p = next().split(separator: ",").compactMap { Float($0) }; at = SIMD2(p[0], p[1])
-            case "--dither": dither = true
             case "--at": times = next().split(separator: ",").compactMap { Double($0) }
             case "--from": from = Double(next())!
             case "--secs": secs = Double(next())!
@@ -294,18 +282,19 @@ let usage = """
   life  --from 60 --secs 60        how many bodies divide, merge and vanish a minute, looking every half second
   bench                            whole-frame GPU ms (run it under tools/vrgpu --time)
   live  [--secs n]                 full screen; any key or click closes it
-  all:  --seed n --size WxH --grid across --mode 0..3 --zoom z --center x,y --drift d --dither --set name=value,...
+  all:  --seed n --size WxH --grid across --zoom z --center x,y --drift d --set name=value,...
 """
 
-/// Runs the prototype named `name`; `across` is the grid's width unless --grid says otherwise.
-func prototype(_ name: String, across: Int, threshold: Float = 0.25, _ make: @escaping (Context) -> Culture) {
+/// Runs the prototype named `name`. What the flags don't say: the grid's width, how much of it the picture shows, and how fast
+/// the stage creeps (grid cells a second).
+func prototype(_ name: String, across: Int, zoom: Float = 1, drift: Float = 0, threshold: Float = 0.25, _ make: @escaping (Context) -> Culture) {
     let a = Arguments(CommandLine.arguments)
     setvbuf(stdout, nil, _IOLBF, 0)
 
     func bench(_ size: SIMD2<Int>, _ set: [String: Float]) -> (Context, Culture, Scope) {
         let c = Context(name: name, seed: a.seed, across: a.across > 0 ? a.across : across, aspect: Double(a.size.x) / Double(a.size.y), set: set)
         let culture = make(c)
-        let s = Scope(c, size: size, mode: a.mode, zoom: a.zoom, drift: a.drift, at: a.at, dither: a.dither)
+        let s = Scope(c, size: size, zoom: a.zoom ?? zoom, drift: a.drift ?? drift, at: a.at)
         for u in c.unknown { print("warning: nothing reads --set \(u)") }
         return (c, culture, s)
     }
@@ -461,6 +450,8 @@ final class Live: NSObject, MTKViewDelegate, NSApplicationDelegate {
         let v = MTKView(frame: CGRect(origin: .zero, size: screen.frame.size), device: p.0.device)
         v.framebufferOnly = false
         v.colorPixelFormat = .bgra8Unorm
+        // The same numbers read as Display P3: the neons reach the screen's own primaries.
+        v.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
         v.autoResizeDrawable = false
         v.drawableSize = CGSize(width: size.x, height: size.y)
         v.preferredFramesPerSecond = 60

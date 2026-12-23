@@ -3,13 +3,14 @@
 using namespace metal;
 
 struct View {
-    float2 center;  // grid cells
-    float2 span;    // grid cells across the picture
-    float2 grid;    // the world, which wraps
-    float2 out;     // picture pixels
-    float time;     // seconds of life
-    float gain;
-    int mode;       // microscope: 0 neon fluorescence, 1 phase contrast, 2 interference
+    float2 center;      // grid cells
+    float2 span;        // grid cells across the picture
+    float2 grid;        // the world, which wraps
+    float2 out;         // picture pixels
+    float time;         // seconds of life
+    float line;         // line width in picture pixels
+    float fill;         // brightness of the flat fill, linear
+    float skin, core;   // the levels of matter and of dense matter the lines follow
     uint seed;
 };
 
