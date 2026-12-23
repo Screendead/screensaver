@@ -20,7 +20,7 @@ static inline Row rowOf(uint k, const Post p) {
     return { row, row * files, files };
 }
 // Place k of n, from the unit's post: so far to its right, so far back from its front.
-static inline float2 station(uint k, uint n, uint self, const Post p) {
+static inline float2 station(uint k, uint n, const Post p) {
     const Row w = rowOf(k, p);
     const float men = clamp(int(n) - int(w.start), 1, int(w.full)), file = float(k - w.start);
     if (p.shape == RING) {
@@ -28,7 +28,7 @@ static inline float2 station(uint k, uint n, uint self, const Post p) {
         return float2(cos(a) * r, sin(a) * r + ringOf(p));
     }
     float2 at = float2(file - (men - 1) * 0.5, w.row) * p.gap;
-    if (p.shape == LOOSE) at += clamp(gauss2(uint3(self, p.first, 9)), -2.0, 2.0) * p.gap * 0.22;
+    if (p.shape == LOOSE) at += clamp(gauss2(uint3(k, p.first, 9)), -2.0, 2.0) * p.gap * 0.22;
     return at;
 }
 // The same on the ground: from a point on the unit's axis, off to the side and back. A column's axis is the way its post has come.

@@ -184,6 +184,7 @@ func clash() -> Stage {
 
 /// Plays a scene: into a film, or pictures at the times asked for, or a log.
 func play(scene name: String) {
+    if name == "fair" { return fair() }
     guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
     let stage = make(), t = stage.trial(), out = target(a.size), full = (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x)), view = fixed ?? full
     func tick() { stage.script(t.battle.command, t.battle.command.time); t.tick() }
@@ -216,4 +217,169 @@ func play(scene name: String) {
     }
 }
 
-func table() {}
+// The table.
+
+/// How each arm stands when it fights.
+let habit: [Arm: Shape] = [.foot: .line, .rifles: .line, .horse: .wedge, .guns: .line, .rangers: .loose, .raiders: .block]
+let short: [Arm: String] = [.foot: "foot", .rifles: "rifles", .horse: "horse", .guns: "guns", .rangers: "rangers", .raiders: "raiders"]
+
+/// Lanes one above another, each with a fight of its own, too far apart to disturb each other.
+final class Lanes {
+    private(set) var stage: Stage
+    private var next: Float = 0
+    private let high: Float, wide: Float, times = 3
+    private var bouts: [(name: String, units: [Int], act: (Command, [Int], Float) -> Void)] = []
+    init(_ bouts: Int, wide: Int, high: Int) {
+        stage = Stage(SIMD2(wide, bouts * times * high / 16 * 16))
+        (self.high, self.wide) = (Float(high), Float(wide))
+    }
+    /// Each bout is fought three times over. `set` places its units about the middle of a lane.
+    func add(_ name: String, set: (inout Stage, SIMD2<Float>) -> [Int], act: @escaping (Command, [Int], Float) -> Void) {
+        for _ in 0..<times {
+            let units = set(&stage, SIMD2(wide / 2, next + high / 2))
+            next += high
+            bouts.append((name, units, act))
+        }
+    }
+    /// Runs them all for so long; `watch` sees each bout after every tick, and its name.
+    func run(_ secs: Float, watch: (Int, String, [StrataCore.Unit], Float) -> Void) {
+        let bouts = bouts
+        stage.script = { c, t in for b in bouts { b.act(c, b.units, t) } }
+        let t = stage.trial(), c = t.battle.command
+        while c.time < secs { autoreleasepool {
+            stage.script(c, c.time)
+            t.tick()
+            for (i, b) in bouts.enumerated() { watch(i, b.name, b.units.map { c.units[$0] }, c.time) }
+        } }
+    }
+}
+
+/// What a unit does in a duel: those who shoot stand and shoot, the others go for their foe.
+func engage(_ c: Command, _ i: Int, _ foe: Int) {
+    if c.units[i].drill.range > 0 {
+        c.units[i].target = c.units[foe].report.men > 0 && simd_distance(c.units[i].report.at, c.units[foe].report.at) < c.units[i].drill.range ? foe : nil
+    } else { assault(c, i, foe, within: c.units[i].arm == .horse ? 200 : 90) }
+}
+
+enum Way: String { case head = "head-on", stand = "at a halt", flank = "flank", rear = "rear", uphill = "uphill" }
+
+typealias Pair = (a: Arm, stands: Shape, b: Arm, as: Shape, way: Way)
+func table() {
+    var list: [Pair] = [(.foot, .line, .foot, .line, .head), (.foot, .line, .foot, .line, .flank), (.foot, .line, .foot, .line, .rear), (.foot, .line, .foot, .line, .uphill),
+                        (.foot, .block, .foot, .line, .head), (.foot, .block, .foot, .block, .head), (.foot, .block, .foot, .block, .flank), (.foot, .block, .foot, .ring, .stand),
+                        (.horse, .wedge, .foot, .line, .stand), (.horse, .wedge, .foot, .line, .flank), (.horse, .wedge, .foot, .line, .rear), (.horse, .wedge, .foot, .block, .stand),
+                        (.horse, .wedge, .foot, .ring, .stand), (.horse, .wedge, .foot, .line, .uphill)]
+    let arms: [Arm] = [.foot, .rifles, .horse, .rangers, .raiders]
+    for (i, x) in arms.enumerated() { for y in arms[i...] where !(x == .foot && y == .foot) { list.append((x, habit[x]!, y, habit[y]!, .head)) } }
+    for x in [Arm.foot, .horse, .raiders] { list.append((x, habit[x]!, .guns, .line, .stand)) }
+    for x in [Arm.foot, .horse] { list.append((x, habit[x]!, .rifles, .line, .flank)) }
+    for w in [Way.stand, .rear] { list.append((.raiders, .block, .foot, .line, w)) }
+    print("A on B                                breaks: A  B  neither   after s   fallen then, % A   B   15 s on A   B")
+    let half = (list.count + 1) / 2
+    duels(Array(list[..<half]))
+    duels(Array(list[half...]))
+    fire()
+    nerve()
+}
+/// Fights each pair out, and prints how it went.
+private func duels(_ list: [Pair]) {
+    let lanes = Lanes(list.count, wide: 1000, high: 320)
+    for (x, p, y, q, w) in list {
+        lanes.add("\(short[x]!) \(p) on \(short[y]!) \(q), \(w.rawValue)") { s, at in
+            let gun = x.drill.range > 0 && y.drill.range > 0, a = s.add(0, x, p, at - SIMD2(gun ? 35 : 110, 0), east)
+            let b = s.add(1, y, q, at + SIMD2(gun ? 35 : 60, 0), w == .flank ? north : w == .rear ? east : west)
+            if w == .uphill {
+                for i in s.field.height.indices {
+                    let p = SIMD2<Float>(SIMD2(i % s.field.grid.x, i / s.field.grid.x)) * Float(Field.cell)
+                    if abs(p.y - at.y) < 150 { s.field.height[i] = min(max(p.x - at.x + 70, 0), 160) * 0.3 }
+                }
+            }
+            return [a, b]
+        } act: { c, u, t in
+            engage(c, u[0], u[1])
+            if w == .head || y.drill.range > 0 { engage(c, u[1], u[0]) }
+        }
+    }
+    struct Bout { var name = "", met: Float?, broke: Float?, loser = 0, lost = SIMD2<Float>(), after = SIMD2<Float>() }
+    var bouts = [Bout](repeating: Bout(), count: list.count * 3)
+    func fallen(_ u: StrataCore.Unit) -> Float { 100 * (1 - (u.report.men + u.report.broken) / Float(u.men)) }
+    lanes.run(150) { i, name, u, t in
+        bouts[i].name = name
+        let lost = SIMD2(fallen(u[0]), fallen(u[1]))
+        if bouts[i].met == nil, max(u[0].report.engaged, u[1].report.engaged) > 0.02 || max(lost.x, lost.y) > 1 { bouts[i].met = t }
+        if bouts[i].broke == nil, let k = (0..<2).first(where: { u[$0].report.broken > u[$0].report.men || u[$0].report.men < 0.1 * Float(u[$0].men) }) {
+            (bouts[i].broke, bouts[i].loser, bouts[i].lost) = (t, k, lost)
+        }
+        if let b = bouts[i].broke, t < b + 15 { bouts[i].after = lost }
+    }
+    for i in stride(from: 0, to: bouts.count, by: 3) {
+        let b = bouts[i..<(i + 3)], done = b.filter { $0.broke != nil }, n = Float(max(done.count, 1))
+        func mean(_ f: (Bout) -> Float) -> Float { done.reduce(0) { $0 + f($1) } / n }
+        print(String(format: "%@ %6d %2d %6d %11.0f %15.0f %5.0f %9.0f %5.0f", b.first!.name.padding(toLength: 40, withPad: " ", startingAt: 0), done.filter { $0.loser == 0 }.count,
+                     done.filter { $0.loser == 1 }.count, 3 - done.count, mean { $0.broke! - ($0.met ?? $0.broke!) }, mean { $0.lost.x }, mean { $0.lost.y }, mean { $0.after.x }, mean { $0.after.y }))
+    }
+}
+
+func fair() {
+    for kind in 0..<4 {
+        let lanes = Lanes(6, wide: 700, high: 320)
+        for _ in 0..<6 { lanes.add("") { s, at in
+            let left = kind & 1, first = kind >> 1
+            var u = [0, 0]
+            for k in 0..<2 { let e = k ^ first; u[e] = s.add(e == 0 ? left : 1 - left, .foot, .block, at + SIMD2(e == 0 ? -85 : 85, 0), e == 0 ? east : west) }
+            return u
+        } act: { c, u, t in assault(c, u[0], u[1]); assault(c, u[1], u[0]) } }
+        var broke = [Int](repeating: -1, count: 18), when = [Float](repeating: 0, count: 18), lost = SIMD2<Float>()
+        lanes.run(60) { i, _, u, t in
+            if broke[i] < 0, let k = (0..<2).first(where: { u[$0].report.broken > u[$0].report.men }) { broke[i] = k; when[i] = t; lost += SIMD2(u[0].report.men + u[0].report.broken, u[1].report.men + u[1].report.broken) / 18 }
+        }
+        print("left is side \(kind & 1), \(kind >> 1 == 0 ? "left" : "right") first: left broke \(broke.filter { $0 == 0 }.count), right \(broke.filter { $0 == 1 }.count), at \(when.reduce(0, +) / 18) s, left on \(lost)")
+    }
+}
+
+/// What fire does to each shape, at each distance.
+func fire() {
+    let shapes = Shape.allCases, far: [(Arm, [Float])] = [(.rifles, [40, 80, 120]), (.rangers, [40, 80]), (.guns, [200, 400, 600])]
+    print("\nfoot who fall a minute to 100 men shooting (to a shell, for guns), standing / on the move across")
+    print("              " + shapes.map { "\($0)".padding(toLength: 11, withPad: " ", startingAt: 0) }.joined())
+    for (arm, distances) in far {
+        for d in distances {
+        let lanes = Lanes(shapes.count * 2, wide: 1400, high: 640)
+        for x in shapes { for moves in [false, true] {
+            lanes.add("") { s, at in
+                let a = s.add(0, arm, arm == .rangers ? .loose : .line, at - SIMD2(d / 2, 0), east)
+                return [a, s.add(1, .foot, x, at + SIMD2(d / 2, moves ? 100 : 0), moves ? north : west)]
+            } act: { c, u, t in
+                c.units[u[0]].target = u[1]
+                if moves { c.units[u[1]].way = [c.units[u[1]].at + north * 200] }
+            }
+        } }
+        var sum = [Float](repeating: 0, count: shapes.count * 2)
+        let secs: Float = arm == .guns ? 27 : 14
+        lanes.run(secs) { i, _, u, t in if t > secs - 0.02 { sum[i / 3] += (Float(u[1].men) - u[1].report.men - u[1].report.broken) / 3 } }
+            print(String(format: "%@ at %3.0f  ", short[arm]!.padding(toLength: 7, withPad: " ", startingAt: 0), d) + shapes.indices.map { x in
+                let each = (0..<2).map { m -> Float in
+                    let fell = sum[x * 2 + m]
+                    return arm == .guns ? fell / (secs - 2) * arm.drill.load / 30 / arm.drill.men / 0.9 : fell * 60 / secs * 100 / arm.drill.men
+                }
+                return String(format: "%4.1f /%4.1f ", each[0], each[1])
+            }.joined())
+        }
+    }
+}
+
+/// How a unit's nerve goes under two batteries for half a minute, and comes back after.
+func nerve() {
+    let lanes = Lanes(2, wide: 1000, high: 320)
+    for x in [Shape.block, .loose] {
+        lanes.add("\(x)") { s, at in [s.add(0, .guns, .line, at - SIMD2(300, 80), east), s.add(0, .guns, .line, at - SIMD2(300, -80), east), s.add(1, .foot, x, at + SIMD2(150, 0), west)] }
+        act: { c, u, t in for k in 0..<2 { c.units[u[k]].target = t < 30 ? u[2] : nil } }
+    }
+    var log = [String](repeating: "", count: 2), due = [Float](repeating: 0, count: 6)
+    lanes.run(75) { i, _, u, t in
+        guard t >= due[i] else { return }
+        due[i] += 5
+        if i % 3 == 0 { log[i / 3] += String(format: "%4.2f %3.0f+%-3.0f ", u[2].report.nerve, u[2].report.men, u[2].report.broken) }
+    }
+    print("\na battalion under two batteries for 30 s, then left alone, every 5 s: nerve, in hand + running\nblock  " + log[0] + "\nloose  " + log[1])
+}

@@ -9,7 +9,8 @@ extension Ways {
         var out = [UInt16](repeating: .max, count: n * goals.count)
         out.withUnsafeMutableBufferPointer { out in cost.withUnsafeBufferPointer { cost in
             nonisolated(unsafe) let out = out, cost = cost
-            DispatchQueue.concurrentPerform(iterations: goals.count) { g in
+            // On four threads at most: this runs while someone may be at work on the Mac.
+            DispatchQueue.concurrentPerform(iterations: 4) { part in for g in stride(from: part, to: goals.count, by: 4) {
                 // Squares wait in rings four units wide, taken from the innermost out.
                 let rings = 512, wide: Float = 4
                 var far = [Float](repeating: .infinity, count: n), waiting = [[Int32]](repeating: [], count: rings), left = 0, k = 0
@@ -30,7 +31,7 @@ extension Ways {
                     k += 1
                 }
                 for s in 0..<n where far[s] < .infinity { out[g * n + s] = UInt16(min(far[s] * 8, 65534)) }
-            }
+            } }
         } }
         return out
     }

@@ -44,8 +44,8 @@ package final class Battle {
         count = command.soldiers
         paths = Paths(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
-                      fear: lab.number("fear", 0.10), calm: lab.number("calm", 0.08), dread: lab.number("dread", 1.5),
-                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.05), shock: lab.number("shock", 0.15),
+                      fear: lab.number("fear", 0.085), calm: lab.number("calm", 0.08), dread: lab.number("dread", 1.5),
+                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.05), shock: lab.number("shock", 0.22),
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0)
         ground = Ground(lab, field)
         let cells = Int(rules.cells.x * rules.cells.y)

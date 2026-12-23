@@ -30,17 +30,17 @@ package struct Drill {
     package var sight: Float, hides: Float
 
     package static let of: [Drill] = [
-        Drill(pace: 14, rush: 21, reach: 2.6, blow: 0.17, beat: 24, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
+        Drill(pace: 14, rush: 21, reach: 2.6, blow: 0.09, beat: 38, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
               health: 1.0, weight: 1, gap: 2.1, men: 500, sight: 190, hides: 55),
-        Drill(pace: 14, rush: 18, reach: 2.2, blow: 0.09, beat: 26, range: 130, shot: 0.6, load: 105, flight: 420, stray: 0.035, burst: 0,
+        Drill(pace: 14, rush: 18, reach: 2.2, blow: 0.08, beat: 40, range: 130, shot: 0.4, load: 210, flight: 420, stray: 0.06, burst: 0,
               health: 0.8, weight: 1, gap: 2.3, men: 400, sight: 200, hides: 55),
-        Drill(pace: 30, rush: 52, reach: 3.0, blow: 0.30, beat: 24, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
+        Drill(pace: 30, rush: 52, reach: 3.0, blow: 0.20, beat: 34, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
               health: 1.6, weight: 3, gap: 3.4, men: 180, sight: 240, hides: 90),
-        Drill(pace: 9, rush: 9, reach: 2.0, blow: 0.06, beat: 30, range: 620, shot: 1.5, load: 200, flight: 260, stray: 0.03, burst: 9,
+        Drill(pace: 9, rush: 9, reach: 2.0, blow: 0.06, beat: 30, range: 620, shot: 1.2, load: 400, flight: 260, stray: 0.03, burst: 7,
               health: 1.5, weight: 8, gap: 9.0, men: 14, sight: 200, hides: 60),
-        Drill(pace: 21, rush: 27, reach: 2.2, blow: 0.12, beat: 24, range: 100, shot: 0.5, load: 75, flight: 420, stray: 0.03, burst: 0,
+        Drill(pace: 21, rush: 27, reach: 2.2, blow: 0.10, beat: 38, range: 100, shot: 0.45, load: 150, flight: 420, stray: 0.035, burst: 0,
               health: 0.8, weight: 1, gap: 5.0, men: 90, sight: 330, hides: 32),
-        Drill(pace: 19, rush: 25, reach: 2.4, blow: 0.40, beat: 18, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
+        Drill(pace: 19, rush: 25, reach: 2.4, blow: 0.36, beat: 30, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
               health: 1.2, weight: 1, gap: 3.0, men: 24, sight: 200, hides: 16),
     ]
 }

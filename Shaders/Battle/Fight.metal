@@ -3,7 +3,7 @@
 
 // How well an arm's blows tell on another's: pikes stop horse, horse rides down whoever has none.
 constant float VERSUS[6][6] = {
-    { 1.0, 1.3, 1.5, 1.5, 1.2, 1.0 },
+    { 1.0, 1.3, 1.3, 1.5, 1.2, 1.0 },
     { 0.8, 1.0, 0.7, 1.0, 1.0, 1.0 },
     { 0.8, 1.7, 1.0, 2.0, 1.6, 1.4 },
     { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 },
@@ -88,9 +88,12 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                 const float behind = ring ? 0 : runs ? 1 : smoothstep(-0.35, 0.75, dot(q.face, to));
                 blow *= 1 + 1.2 * behind;
                 if (arm == HORSE) blow *= 1 + (ring ? 0 : r.wrath) * max(dot(speed, to) - 16, 0.0);
-                if (his == HORSE && arm == FOOT && p.shape == RING) blow *= 2.2;
-                blow *= clamp(1 + 0.12 * (relief.sample(ground, a.at / r.size, level(0)).r - relief.sample(ground, men[mark].at / r.size, level(0)).r), 0.6, 1.5);
-                atomic_fetch_add_explicit(&wounds[mark], wound(blow, 0.35 * behind * (arm == HORSE ? 1.6 : 1)), memory_order_relaxed);
+                if (his == HORSE && p.shape == RING) blow *= 2.4;
+                else if (his == HORSE && length_squared(float2(men[mark].speed)) > GALLOP * GALLOP) blow *= 0.4;
+                // A man in close order fights to his front.
+                if (p.shape != RING && p.shape != LOOSE && arm != HORSE) blow *= mix(0.45, 1.0, smoothstep(-0.5, 0.3, dot(p.face, to)));
+                blow *= clamp(1 + 0.2 * (relief.sample(ground, a.at / r.size, level(0)).r - relief.sample(ground, men[mark].at / r.size, level(0)).r), 0.6, 1.5);
+                atomic_fetch_add_explicit(&wounds[mark], wound(blow, 0.35 * behind * (arm == HORSE ? 3 : 1)), memory_order_relaxed);
                 s.did = 1;
             }
         } else if (d.range > 0 && p.aim.x >= 0 && !(p.flags & HOLD_FIRE) && best > 5) {
@@ -107,7 +110,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                     const uint n = max(numbers[t - 1], 1u), wide = max(uint(q.files), 1u), row = uint(rand3(uint3(who, r.n, 7)).x * n) / wide;
                     const float across = saturate(1 - (rank % files + 0.5) / files + g.x * 0.12);
                     const uint k = q.shape == WEDGE || q.shape == RING ? uint(rand3(uint3(who, r.n, 7)).y * n) : min(row * wide + uint(across * wide), n - 1);
-                    const Stand stand = standOf(station(k, n, 0, q), q, trails + (t - 1) * TRAIL);
+                    const Stand stand = standOf(station(k, n, q), q, trails + (t - 1) * TRAIL);
                     to = stand.from + stand.off;
                 }
                 const float far = distance(to, a.at);
@@ -149,7 +152,7 @@ kernel void land(device Shot* shots [[buffer(0)]], const device Figure* men [[bu
     }
     const int2 c = clamp(int2(s.to / CELL), int2(0), r.cells - 1);
     const uint mine = (s.side & 3) << 13;
-    float best = 1.7;
+    float best = 1.1;
     uint hit = ~0u;
     for (int y = max(c.y - 1, 0); y <= min(c.y + 1, r.cells.y - 1); y++) {
         const uint from = start[y * r.cells.x + max(c.x - 1, 0)], to = start[y * r.cells.x + min(c.x + 1, r.cells.x - 1) + 1];

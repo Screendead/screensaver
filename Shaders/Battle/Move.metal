@@ -72,6 +72,9 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     const float shelter = 1 - 0.5 * land.sample(ground, a.at / r.size, level(0)).g;
     float hurt = (wounds[i] & 0xffff) / 1024.0 / d.health, shock = (wounds[i] >> 16) / 1024.0;
     float2 thrown = float2(s.thrown);
+    // Trodden down by horse.
+    hurt += length(thrown) * 0.003 / d.health;
+    shock += length(thrown) * 0.0015;
     for (uint k = 0; k < r.bursts; k++) {
         const device Burst& b = bursts[(r.n % BURST_TICKS) * r.bursts + k];
         if (b.size <= 0) break;
@@ -97,7 +100,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     // friends run; it comes back in quiet. Some men stand longer than others, and some never come back.
     const float lost = lostOf(p.orders), running = runningOf(p.orders), crowd = s.friends + 1;
     const float grit = 0.55 + 0.9 * unit(pcg3(uint3(self, a.unit, 11)).x), rout = s.fleeing / crowd;
-    float drain = hurt * 0.4 + shock + DT * r.dread * max(rout - 0.08, 0.0);
+    float drain = hurt * 0.4 + shock * (1 + 3 * lost) + DT * r.dread * max(rout - 0.08, 0.0);
     if (s.foes > 0) drain += DT * r.fear * (max(s.foes / crowd - 1, 0.0) + 4 * smoothstep(0.12, 0.55, lost));
     drain += DT * r.fear * smoothstep(0.25, 0.8, running) * (broken ? 0 : 1);
     a.nerve = min(a.nerve - drain / grit + (s.foes == 0 && rout < 0.4 ? DT * r.calm : 0), 1.0);
@@ -122,7 +125,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         want *= d.pace * (1.2 + 0.4 * unit(pcg3(uint3(self, a.unit, 12)).x));
     } else {
         // His place in the ranks. Those who waver give ground.
-        float2 o = station(a.rank, max(numbers[a.unit], 1u), self | a.unit << 8, p);
+        float2 o = station(a.rank, max(numbers[a.unit], 1u), p);
         if (s.foes > 0 || a.nerve < 0.35) o.y += 14 * max(0.45 - a.nerve, 0.0);
         const Stand stand = standOf(o, p, trails + a.unit * TRAIL);
         const float2 from = stand.from, place = stand.off;
@@ -199,7 +202,7 @@ kernel void enlist(device Soldier* men [[buffer(0)]], const device uint* unitOf 
     const uint u = unitOf[i], self = pcg3(uint3(i, r.seed, 2)).x & 255;
     constant Post& p = posts[u];
     const uint rank = i - p.first;
-    const float2 o = station(rank, p.men, self | u << 8, p);
+    const float2 o = station(rank, p.men, p);
     Soldier a = {};
     a.at = clamp(p.at + float2(-p.face.y, p.face.x) * o.x - p.face * o.y, float2(3), r.size - 3);
     a.health = 1;
