@@ -22,7 +22,7 @@ vertex Blast blastVertex(const device Burst* bursts [[buffer(0)]], constant Look
     const Burst b = bursts[i];
     const Heat h = heatOf(b, v);
     if (h.x < 0) return noBlast();
-    const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * (max(h.ring, b.size * 1.6) + 3 * v.line / pixelsPerUnit(v));
+    const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * (max(h.ring * 1.12, b.size * 2.2) + 3 * v.line / pixelsPerUnit(v));
     return { float4(onScreen(b.at + o, v), 0, 1), o, float4(inkOf(b.side, inks), 1), b.size, h.age, h.x, h.ring, h.kind, b.seed * 8191 + b.born };
 }
 fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0)]]) {
@@ -30,28 +30,41 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
     const float3 own = rand3(uint3(in.seed, 3, 5));
     const float2 u = in.from / in.size;
     float4 c = 0;
-    // Fire: hot in the middle, eaten away by its own unevenness, in flat steps of heat with nothing between them.
-    const float open = 1 - exp(-in.age * 14), wide = in.kind == 3 ? 0.7 : in.kind == 2 ? 1.35 : 1.0;
-    if (length(u) < 1.6) {
-        const float2 p = u * (2.0 + own.x) / (0.6 + 0.6 * in.x);
-        const float rough = 0.62 * lattice(p + own.yz * 40, in.seed) + 0.38 * lattice(p * 2.3 - float2(0, in.age * 3), in.seed + 1);
-        const float hot = 1.15 - length(u) / (wide * open) * 0.8 + (rough - 0.5) * 1.7 - in.x * 2.1, sharp = 1 / max(fwidth(hot), 1e-4);
+    const float2 dir = in.from / max(far, 1e-3);
+    // Fire: hot in the middle, thrown out in jets, eaten away by its own unevenness, in flat steps of heat with nothing between them.
+    const float open = (1 - exp(-in.age * 14)) * (1 + 0.45 * in.x), wide = in.kind == 3 ? 0.7 : in.kind == 2 ? 1.3 : 1.0;
+    if (length(u) < 2.1 && in.x < 0.95) {
+        const float jets = lattice(dir * (2.2 + 1.6 * own.y) + own.zx * 60, in.seed + 2);
+        const float grain = 3.6 + 0.045 * in.size;
+        const float2 p = in.from / grain * (1 - 0.45 * in.x);
+        const float rough = 0.5 * lattice(p + own.yz * 40, in.seed) + 0.32 * lattice(p * 2.1 + float2(0, in.age * 3), in.seed + 1) + 0.18 * lattice(p * 4.3, in.seed + 3);
+        const float hot = 1.1 - length(u) / (wide * open * (0.55 + 0.9 * jets)) * 0.72 + (rough - 0.5) * (1.7 + 2.0 * in.x) - in.x * 2.2, sharp = grain * px / (1.7 + 2.0 * in.x);
         const bool earth = in.kind == 1;
-        const float3 steps[4] = { earth ? float3(0.12, 0.05, 0.035) : float3(0.40, 0.02, 0.03), earth ? float3(0.42, 0.13, 0.04) : float3(2.2, 0.22, 0.02),
-                                  float3(4.0, 1.15, 0.05), float3(4.0, 2.9, 0.9) };
-        const float at[4] = { 0.0, 0.16, 0.42, 0.78 };
+        const float3 steps[4] = { earth ? float3(0.10, 0.045, 0.035) : float3(0.34, 0.012, 0.03), earth ? float3(0.36, 0.10, 0.03) : float3(1.5, 0.12, 0.01), float3(2.9, 0.62, 0.02), float3(4.0, 2.5, 0.5) };
+        const float at[4] = { 0.0, earth ? 0.22 : 0.14, earth ? 0.6 : 0.40, earth ? 0.95 : 0.78 };
         for (int k = 0; k < 4; k++) { const float in_ = saturate((hot - at[k]) * sharp + 0.5); c = mix(c, float4(steps[k], 1), in_); }
     }
     // The flash: three frames of a star with uneven points.
-    const float flash = in.kind == 1 || in.kind == 2 ? 0.13 : 0.075;
+    const bool big = in.kind == 1 || in.kind == 2;
+    const float flash = big ? 0.11 : 0.075;
     if (in.age < flash) {
-        const float n = 5 + floor(own.y * 5), saw = abs(fract(a / 6.2831853 * n + own.z) - 0.5) * 2, long_ = unit(pcg3(uint3(uint(floor(a / 6.2831853 * n + own.z) + n) % uint(n), in.seed, 2)).x);
-        const float edge = in.size * (0.45 + (0.5 + 1.5 * long_) * pow(saw, 3)) * (0.55 + 0.45 * smoothstep(0, 0.03, in.age)) * (in.kind == 2 ? 1.4 : 1.0);
+        const float n = big ? 13 + floor(own.y * 9) : 5 + floor(own.y * 5), saw = abs(fract(a / 6.2831853 * n + own.z) - 0.5) * 2, long_ = unit(pcg3(uint3(uint(floor(a / 6.2831853 * n + own.z) + n) % uint(n), in.seed, 2)).x);
+        const float edge = in.size * (0.45 + (big ? 0.2 + 1.7 * long_ * long_ : 0.5 + 1.4 * long_) * pow(saw, big ? 1.6 : 3.0)) * (0.55 + 0.45 * smoothstep(0, 0.03, in.age)) * (big ? 0.95 : 1.0);
         c = mix(c, float4(4.0, 3.3, 1.8, 1), saturate((edge - far) * px * 0.7 + 0.5));
     }
-    // The ring, in the colour of whoever fired; it tears as it thins.
-    const float torn = lattice(float2(a * 3 + own.x * 50, 0), in.seed + 5) - in.x * 1.25;
-    const float line = v.line * mix(1.0, 0.35, in.x) * (in.kind == 3 ? 0.5 : in.kind == 0 ? 0.8 : 1.3), on = saturate(line * 0.5 + 0.5 - abs(far - in.ring) * px) * step(-0.15, torn);
+    // A magazine goes on going up, a barrel at a time.
+    if (in.kind == 2) for (uint k = 0; k < 9; k++) {
+        const float3 w = rand3(uint3(in.seed, k, 41));
+        const float t = (in.age - 0.12 - 1.1 * w.z) / (0.12 + 0.14 * w.x);
+        if (t < 0 || t > 1) continue;
+        const float2 o = in.from - turned(6.2831853 * (k + w.x) / 9) * in.size * (0.35 + 1.1 * w.y);
+        const float d = length(o), edge = in.size * (0.16 + 0.22 * w.x) * (1 - t * t) * (0.5 + 0.9 * lattice(o / max(d, 1e-3) * 2.7 + 30 * w.yz, in.seed + k));
+        c = mix(c, float4(t < 0.35 ? float3(4.0, 3.2, 1.6) : t < 0.7 ? float3(4.0, 1.5, 0.08) : float3(1.8, 0.16, 0.01), 1), saturate((edge - d) * px + 0.5));
+    }
+    // The ring, in the colour of whoever fired: uneven, and torn as it thins.
+    const float uneven = lattice(dir * 3.1 + own.xy * 50, in.seed + 5), fine = lattice(dir * 11 + own.yz * 50, in.seed + 6);
+    const float line = v.line * mix(1.0, 0.4, in.x) * (in.kind == 3 ? 0.5 : in.kind == 0 ? 0.8 : 1.2) * (0.35 + 1.5 * fine);
+    const float on = saturate(line * 0.5 + 0.5 - abs(far - in.ring * (0.93 + 0.12 * uneven + 0.035 * fine)) * px) * step(in.x * 1.5 - 0.12, 0.6 * uneven + 0.4 * fine);
     c = mix(c, float4(mix(in.ink.rgb * 3.4, in.ink.rgb * 0.8, in.x), 1), on * step(in.x, 0.8));
     return float4(c.rgb * c.a, c.a);
 }

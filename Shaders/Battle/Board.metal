@@ -119,7 +119,7 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
     if (s.burst == 0) return strokeAt(mix(s.from, s.to, back), mix(s.from, s.to, t), v.line * 0.42, v.line * (wake ? 0.42 : 0.1), c * (wake ? 0.20 : 3.6), corner, v);
     if (s.burst >> 10 == 3) return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.4, wake ? float3(0.9, 0.16, 0.02) : float3(4.0, 2.6, 0.8), corner, v);
     const float up = 4 * t * (1 - t);
-    return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.7 + 1.5 * up), v.line * (wake ? 0.42 : 0.3 + 0.5 * up), c * (wake ? 0.22 : 3.4), corner, v);
+    return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.7 + 1.2 * up), v.line * (wake ? 0.42 : 0.45 + 0.8 * up), c * (wake ? 0.22 : 3.4), corner, v);
 }
 
 // The trails, cooling where they lie.

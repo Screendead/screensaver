@@ -3,8 +3,8 @@
 
 struct Mote { float2 at, speed; uint born, side; float size; ushort life, kind; };     // life in ticks; size in points of `line`; 32 bytes
 constant uint MOTES = 65536;
-constant ushort SPARK = 0, DIRT = 1, SMOKE = 2, FLAME = 3, EMBER = 4, INK = 5, POP = 6;
-constant float DRAG[7] = { 4.5, 6.0, 0.35, 1.5, 9.0, 6.0, 1.0 };
+constant ushort SPARK = 0, DIRT = 1, SMOKE = 2, FLAME = 3, EMBER = 4, INK = 5;
+constant float DRAG[6] = { 4.5, 6.0, 0.35, 1.5, 9.0, 6.0 };
 
 static inline void throwMote(device Mote* motes, device atomic_uint* head, Mote m) { motes[atomic_fetch_add_explicit(head, 1, memory_order_relaxed) % MOTES] = m; }
 static inline float2 turned(float a) { return float2(cos(a), sin(a)); }
@@ -31,17 +31,17 @@ kernel void shatter(const device Burst* bursts [[buffer(0)]], device Mote* motes
     const Burst b = bursts[(r.n % BURST_TICKS) * r.bursts + id.x];
     const uint k = id.y, kind = min(b.kind, 3u);
     if (b.size <= 0) return;
-    // Sparks, earth, smoke, embers, sparks in the colour of whoever fired, pops.
-    const uint counts[4][6] = { { 34, 16, 5, 7, 8, 0 }, { 170, 300, 60, 90, 0, 0 }, { 300, 60, 50, 60, 30, 12 }, { 10, 4, 2, 2, 14, 0 } };
+    // Sparks, earth, smoke, embers, sparks in the colour of whoever fired.
+    const uint counts[4][5] = { { 34, 16, 5, 7, 8 }, { 170, 300, 60, 90, 0 }, { 300, 60, 50, 60, 30 }, { 10, 4, 2, 2, 14 } };
     const float3 own = rand3(uint3(b.seed, b.born, 1));
     const float rich = 0.55 + 0.9 * own.x;
     uint left = k, what = 0;
-    for (; what < 6; what++) {
+    for (; what < 5; what++) {
         const uint n = uint(counts[kind][what] * (what == 0 ? rich : what == 1 ? 1.9 - rich : 1.0));
         if (left < n) break;
         left -= n;
     }
-    if (what == 6) return;
+    if (what == 5) return;
     const float3 u = rand3(uint3(b.seed, k, b.born)), w = rand3(uint3(b.seed, k, b.born + 7));
     const uint jets = 3 + uint(own.y * (kind == 1 ? 9 : 4));
     const uint jet = k % jets;
@@ -77,17 +77,11 @@ kernel void shatter(const device Burst* bursts [[buffer(0)]], device Mote* motes
         m.life = ushort(60 + 170 * w.x * w.x);
         m.size = 0.28 + 0.2 * w.z;
         m.kind = EMBER;
-    } else if (what == 4) {
+    } else {
         m.speed = dir * b.size * strong * (1.2 + 2.2 * u.y) * DRAG[INK];
         m.life = ushort(8 + 16 * w.x);
         m.size = 0.34;
         m.kind = INK;
-    } else {
-        m.at += dir * b.size * (0.4 + 1.5 * u.y);
-        m.born += 5 + uint(40 * u.z);
-        m.life = ushort(4 + 4 * w.x);
-        m.size = b.size * (0.16 + 0.24 * w.z);
-        m.kind = POP;
     }
     throwMote(motes, head, m);
 }
@@ -161,10 +155,9 @@ vertex Stroke moteVertex(const device Mote* motes [[buffer(0)]], constant Look& 
             return strokeAt(at + lean, at + lean * 0.25 * x, max(m.size * 0.27 * (1 - x) * pixelsPerUnit(v), 1.2), 0,
                             u.y + x < 0.5 ? float3(4.0, 2.5, 0.45) : u.y + x < 1.05 ? float3(3.8, 0.95, 0.03) : float3(1.7, 0.10, 0.03), corner, v);
         }
-        case EMBER: {
+        default: {
             const float glow = 0.55 + 0.45 * sin(v.time * (5 + 9 * u.x) + 40 * u.y);
             return strokeAt(at - near, at, dot_ * 2, dot_ * 2, mix(float3(2.6, 0.75, 0.06), float3(0.35, 0.02, 0.02), saturate(x * 1.3)) * glow, corner, v);
         }
-        default: { const float s = m.size * pixelsPerUnit(v) * (1 - x * x); return strokeAt(at - float2(s, 0) / pixelsPerUnit(v), at + float2(s, 0) / pixelsPerUnit(v), s * 1.4, 0, x < 0.4 ? float3(4.0, 3.0, 1.2) : float3(4.0, 1.1, 0.08), corner, v); }
     }
 }

@@ -48,7 +48,7 @@ vertex Stroke orderVertex(const device Order* orders [[buffer(0)]], constant Loo
     const float head = t * t * (3 - 2 * min(t, 1.0)), h = min(head, 1.0);
     #define ALONG(s) (mix(o.from, o.to, s) + float2(-way.y, way.x) * bow * 4 * (s) * (1 - (s)))
     if (piece == ORDER_STEPS - 1) {
-        if (t < 1) return strokeAt(ALONG(max(h - 0.05 - 5 / far, 0.0)), ALONG(h), v.line * (o.rank == 0 ? 1.7 : 1.2), 0, inkOf(o.side, inks) * 4, k, v);
+        if (t < 1) return strokeAt(ALONG(max(h - 0.03 - 5 / far, 0.0)), ALONG(h), v.line * (o.rank == 0 ? 0.95 : 0.7), 0, inkOf(o.side, inks) * 4, k, v);
         // It is heard.
         const float2 e = float2(1.6 * v.line * (1.5 - t) * 2 / pixelsPerUnit(v), 0);
         return strokeAt(o.to - e, o.to + e, v.line * 0.4, v.line * 0.4, inkOf(o.side, inks) * 4, k, v);
