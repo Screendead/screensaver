@@ -7,17 +7,17 @@ struct Man { float4 at [[position]]; float box [[point_size]]; float reach [[fla
 static inline Man noMan() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0 }; }
 // Half as long and half as wide, in points of `line`, either way of two bars that cross; the second is for guns and saboteurs.
 constant float4 BUILD[6] = { float4(0.44, 0.44, 0, 0), float4(0.68, 0.27, 0, 0), float4(1.02, 0.38, 0, 0), float4(2.0, 0.42, 0.42, 1.25), float4(0.46, 0.46, 0, 0), float4(0.78, 0.24, 0.24, 0.78) };
-constant float ROUND[6] = { 0.40, 0, 0.36, 0, 0, 0 };
+constant float SOFT[6] = { 0.40, 0, 0.36, 0, 0, 0 };
 
 // The fallen lie as they fell, small and dark, in their own colour.
 vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint i [[vertex_id]]) {
     const Grave g = graves[i];
     const float3 u = rand3(uint3(i, g.born, 2));
-    if (v.dusk > 0 && 0.35 + 0.6 * u.x < v.dusk) return noMan();
+    if ((v.dusk > 0 && 0.35 + 0.6 * u.x < v.dusk) || 0.5 + 0.5 * u.x > v.dawn) return noMan();
     const float age = (float(v.n) - 1 + v.part - float(g.born)) / 30;
     const float2 bar = max(float2(0.62, 0.24) * v.line, 0.5);
     return { float4(onScreen(g.at, v), 0, 1), 2 * length(bar) + 2, length(bar) + 1, turned(6.2831853 * u.y), float4(bar, 0, 0), 0,
-             float4(inkOf(g.side, inks) * mix(0.10 + 0.06 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)) };
+             float4(inkOf(g.side, inks) * mix(0.065 + 0.05 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)) };
 }
 
 vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
@@ -41,7 +41,7 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     else if ((arm == GUNS || arm == RIFLES) && p.aim.x >= 0) along = normalize(p.aim - a.at + 1e-3);
     // One under false colours shows his own for a moment, now and then, as it runs down the ranks.
     if (p.colours != p.side && fract(v.time / 7 + hue - a.rank * 0.0002) < 0.022) { ink = inkOf(p.side, inks); light = 2.6; }
-    if (p.flags & HIDDEN) light *= 0.2;
+    if (p.flags & HIDDEN) light *= 0.45;
     if (p.flags & PHANTOM) {
         // A bad signal: bands of the ranks slip sideways or drop out.
         const uint beat = uint(v.time * 11);
@@ -86,7 +86,7 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     // What is thinner than the pixels is fainter instead.
     const float4 drawn = select(max(bar, float4(0.5)), float4(0), bar <= 0);
     const float thin = bar.x * bar.y / (drawn.x * drawn.y), reach = max(max(length(drawn.xy), length(drawn.zw)), 1.0) + 1;
-    return { float4(onScreen(at, v), 0, 1), 2 * reach, reach, along * float2(1, -1), drawn, ROUND[arm] * v.line * (broken ? 0.86 : 1.0), float4(c, thin) };
+    return { float4(onScreen(at, v), 0, 1), 2 * reach, reach, along, drawn, SOFT[arm] * v.line * (broken ? 0.86 : 1.0), float4(c, thin) };
 }
 static inline float inBar(float2 q, float2 half_, float round_) {
     const float2 d = abs(q) - half_ + round_;
@@ -133,6 +133,9 @@ fragment float4 trailFragment(Whole in [[stage_in]], texture2d<float> trail [[te
 kernel void present(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> out [[texture(1)]], texture2d<float> bend [[texture(2)]], constant Look& v [[buffer(0)]],
                     uint2 id [[thread_position_in_grid]]) {
     const float2 push = bend.sample(ground, (float2(id) + 0.5) / v.out).xy;
-    const float3 c = shown(picture.read(uint2(clamp(int2(id) - int2(round(push)), int2(0), int2(v.out) - 1))).rgb, v.headroom);
+    float3 c = picture.read(uint2(clamp(int2(id) - int2(round(push)), int2(0), int2(v.out) - 1))).rgb;
+    // `shown` turns what will not fit towards white; the less room there is, the sooner a flash is held down to keep its hue instead.
+    c *= min(1.0, mix(1.9, BRIGHTEST, saturate((v.headroom - 1) / 3)) / max(max(c.r, max(c.g, c.b)), 1e-3));
+    c = shown(c, v.headroom);
     out.write(float4(v.encoded ? linearToSRGB(saturate(c)) : c, 1), id);
 }

@@ -10,7 +10,7 @@ using namespace metal;
 #include "Fight.metal"
 #include "Move.metal"
 #include "Ground.metal"
-#include "Motes.metal"
+#include "Cinders.metal"
 #include "Blaze.metal"
 #include "Blast.metal"
 #include "Banner.metal"

@@ -49,7 +49,6 @@ vertex Stroke orderVertex(const device Order* orders [[buffer(0)]], constant Loo
     #define ALONG(s) (mix(o.from, o.to, s) + float2(-way.y, way.x) * bow * 4 * (s) * (1 - (s)))
     if (piece == ORDER_STEPS - 1) {
         if (t < 1) return strokeAt(ALONG(max(h - 0.03 - 5 / far, 0.0)), ALONG(h), v.line * (o.rank == 0 ? 0.95 : 0.7), 0, inkOf(o.side, inks) * 4, k, v);
-        // It is heard.
         const float2 e = float2(1.6 * v.line * (1.5 - t) * 2 / pixelsPerUnit(v), 0);
         return strokeAt(o.to - e, o.to + e, v.line * 0.4, v.line * 0.4, inkOf(o.side, inks) * 4, k, v);
     }
@@ -71,10 +70,9 @@ vertex Knell knellVertex(constant Tale& tale [[buffer(0)]], constant Look& v [[b
 }
 fragment float4 knellFragment(Knell in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float px = pixelsPerUnit(v), far = length(in.from), a = atan2(in.from.y, in.from.x) / 6.2831853;
-    // Twelve rays of cloth, flung out and gone.
     const float ray = abs(fract(a * 12 + in.seed) - 0.5) * 2 * far * 0.26, out_ = 46 * (1 - exp(-in.x * 14)), in_ = 46 * smoothstep(0.02, 0.3, in.x);
     const float shard = far > in_ && far < out_ ? saturate((1.6 * (1 - in.x * 3) - ray) * px + 0.5) : 0;
-    const float torn = step(0.8 * in.x + 0.12, lattice(float2(abs(a) * 60, in.seed), 7)), one = saturate(v.line * 0.9 * (1 - in.x) + 0.5 - abs(far - in.ring) * px) * torn;
+    const float torn = step(0.8 * in.x + 0.12, lattice(in.from / max(far, 1e-3) * 14 + in.seed, 7)), one = saturate(v.line * 0.9 * (1 - in.x) + 0.5 - abs(far - in.ring) * px) * torn;
     const float on = max(shard, one);
     return float4(in.ink.rgb * mix(4.0, 0.6, in.x) * on, on);
 }

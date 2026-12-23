@@ -3,8 +3,10 @@ BIN      := $(APP)/Contents/MacOS/voxelreverie
 RES      := $(APP)/Contents/Resources
 SOURCES  := $(shell find Sources -name '*.swift') Package.swift
 SCOPE    := $(shell find Shaders/Microscope -name '*.metal')
-WAR      := $(shell find Shaders/Battle -name '*.metal') Shaders/Common/Random.metal Shaders/Common/Light.metal
-SHADERS  := $(filter-out $(SCOPE) $(WAR),$(shell find Shaders -name '*.metal'))
+WAR      := $(shell find Shaders/Battle -name '*.metal')
+# What the two of them share, with each other and with the flight.
+SHARED   := Shaders/Common/Random.metal Shaders/Common/Light.metal Shaders/Common/Color.metal Shaders/Passes/Capture.metal
+SHADERS  := $(filter-out $(SCOPE) $(WAR) Shaders/Common/Random.metal Shaders/Common/Light.metal,$(shell find Shaders -name '*.metal'))
 
 all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(APP)/Contents/Info.plist
 
@@ -19,12 +21,12 @@ $(RES)/Saver.metallib: $(SHADERS)
 	@mkdir -p "$(RES)"
 	xcrun metal -O3 -std=metal3.1 Shaders/Saver.metal -o "$@"
 
-# With the two files it shares with the flight. The workbench has one of its own: the app's must match the app's binary.
-$(RES)/Microscope.metallib build/microscope/Microscope.metallib: $(SCOPE) Shaders/Common/Color.metal Shaders/Passes/Capture.metal
+# The workbench has one of its own: the app's must match the app's binary.
+$(RES)/Microscope.metallib build/microscope/Microscope.metallib: $(SCOPE) $(SHARED)
 	@mkdir -p "$(dir $@)"
 	xcrun metal -O3 -std=metal3.1 Shaders/Microscope/Microscope.metal -o "$@"
 
-$(RES)/Battle.metallib build/battle/Battle.metallib: $(WAR) Shaders/Common/Color.metal Shaders/Passes/Capture.metal
+$(RES)/Battle.metallib build/battle/Battle.metallib: $(WAR) $(SHARED)
 	@mkdir -p "$(dir $@)"
 	xcrun metal -O3 -std=metal3.1 Shaders/Battle/Battle.metal -o "$@"
 

@@ -1,12 +1,12 @@
-// The small things that fly: sparks, earth, smoke, flames, embers. Each is thrown once and never touched again; where it is and what it
+// The small things that fly: sparks, earth, smoke, embers. Each is thrown once and never touched again; where it is and what it
 // looks like follow from its age alone.
 
-struct Mote { float2 at, speed; uint born, side; float size; ushort life, kind; };     // life in ticks; size in points of `line`; 32 bytes
-constant uint MOTES = 65536;
-constant ushort SPARK = 0, DIRT = 1, SMOKE = 2, FLAME = 3, EMBER = 4, INK = 5;
-constant float DRAG[6] = { 4.5, 6.0, 0.35, 1.5, 9.0, 6.0 };
+struct Cinder { float2 at, speed; uint born, side; float size; ushort life, kind; };   // life in ticks; size in points of `line`; 32 bytes
+constant uint CINDERS = 65536;
+constant ushort SPARK = 0, DIRT = 1, SMOKE = 2, EMBER = 3, INK = 4;
+constant float DRAG[5] = { 4.5, 6.0, 0.35, 9.0, 6.0 };
 
-static inline void throwMote(device Mote* motes, device atomic_uint* head, Mote m) { motes[atomic_fetch_add_explicit(head, 1, memory_order_relaxed) % MOTES] = m; }
+static inline void fling(device Cinder* cinders, device atomic_uint* head, Cinder m) { cinders[atomic_fetch_add_explicit(head, 1, memory_order_relaxed) % CINDERS] = m; }
 static inline float2 turned(float a) { return float2(cos(a), sin(a)); }
 
 // Where a shot is, `t` of its way: a shell climbs up the picture and falls back to it, and a rocket wanders, but both land where they should.
@@ -26,7 +26,7 @@ static inline float2 aloft(Shot s, float t) {
 static inline bool flies(Shot s) { return s.burst == 0 || distance(s.from, s.to) > 4; }
 
 // What a burst throws out. No two alike: each has a few jets of its own, and its own share of fire and earth.
-kernel void shatter(const device Burst* bursts [[buffer(0)]], device Mote* motes [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
+kernel void shatter(const device Burst* bursts [[buffer(0)]], device Cinder* cinders [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
                     constant float2& wind [[buffer(4)]], uint2 id [[thread_position_in_grid]]) {
     const Burst b = bursts[(r.n % BURST_TICKS) * r.bursts + id.x];
     const uint k = id.y, kind = min(b.kind, 3u);
@@ -49,7 +49,7 @@ kernel void shatter(const device Burst* bursts [[buffer(0)]], device Mote* motes
     const bool stray = w.y < (what == 1 ? 0.35 : 0.45);
     const float2 dir = turned(stray ? 6.2831853 * u.x : 6.2831853 * ((jet + aim.x * 0.8) / jets + own.z) + 0.22 * (u.x - 0.5));
     const float strong = stray ? 0.7 : 0.6 + 0.8 * aim.y;
-    Mote m = { b.at, 0, r.n, b.side, 1, 30, 0 };
+    Cinder m = { b.at, 0, r.n, b.side, 1, 30, 0 };
     if (what == 0) {
         const float far = b.size * strong * (0.35 + 3.0 * u.y * u.y);
         m.speed = dir * far * DRAG[SPARK];
@@ -83,27 +83,27 @@ kernel void shatter(const device Burst* bursts [[buffer(0)]], device Mote* motes
         m.size = 0.34;
         m.kind = INK;
     }
-    throwMote(motes, head, m);
+    fling(cinders, head, m);
 }
 // A rocket burns as it flies.
-kernel void trail(const device Shot* shots [[buffer(0)]], device Mote* motes [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
+kernel void trail(const device Shot* shots [[buffer(0)]], device Cinder* cinders [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
                   uint i [[thread_position_in_grid]]) {
     const Shot s = shots[i];
     if (s.burst >> 10 != 3 || s.lands <= r.n || s.born >= r.n || !flies(s)) return;
     const float3 u = rand3(uint3(i, r.n, 5));
     const float t = float(r.n - s.born) / float(s.lands - s.born), d = 1.0 / float(s.lands - s.born);
     const float2 at = aloft(s, t), on = (at - aloft(s, max(t - d, 0.0))) * 30;
-    throwMote(motes, head, { at, on * 0.25 + 26 * (u.xy - 0.5), r.n, s.side & 3, 0.3f + 0.25f * u.z, ushort(5 + 14 * u.z), SPARK });
+    fling(cinders, head, { at, on * 0.25 + 26 * (u.xy - 0.5), r.n, s.side & 3, 0.3f + 0.25f * u.z, ushort(5 + 14 * u.z), SPARK });
 }
 // A man's end, in his own colour; an illusion's is a pop. What `move` leaves of the dead is there for one tick only, so it is told once.
-kernel void mourn(device Soldier* men [[buffer(0)]], constant Post* posts [[buffer(1)]], device Mote* motes [[buffer(2)]], device atomic_uint* head [[buffer(3)]],
+kernel void mourn(device Soldier* men [[buffer(0)]], constant Post* posts [[buffer(1)]], device Cinder* cinders [[buffer(2)]], device atomic_uint* head [[buffer(3)]],
                   constant Rules& r [[buffer(4)]], uint i [[thread_position_in_grid]]) {
     if (men[i].mood & LIVING || men[i].health > 0) return;
     men[i].health = 1;
     const bool phantom = posts[men[i].unit].flags & PHANTOM;
     for (uint k = 0; k < (phantom ? 5 : 2); k++) {
         const float3 u = rand3(uint3(i, k, r.n));
-        throwMote(motes, head, { men[i].at, turned(6.2831853 * (phantom ? (k + 0.3 * u.x) / 5 : u.x)) * (phantom ? 34 : 14 + 30 * u.y), r.n, posts[men[i].unit].side, 0.3, ushort(phantom ? 6 : 6 + 8 * u.z), INK });
+        fling(cinders, head, { men[i].at, turned(6.2831853 * (phantom ? (k + 0.3 * u.x) / 5 : u.x)) * (phantom ? 34 : 14 + 30 * u.y), r.n, posts[men[i].unit].side, 0.3, ushort(phantom ? 6 : 6 + 8 * u.z), INK });
     }
 }
 
@@ -125,8 +125,8 @@ fragment float4 strokeFragment(Stroke in [[stage_in]]) {
     return float4(in.ink.rgb * a, a);
 }
 
-// What part of its time a thing that is over soon still has, once the dusk is well on.
-static inline float lingers(constant Look& v) { return 1 - smoothstep(0.5, 0.95, v.dusk); }
+// What part of its time a thing that is soon over has, before the dawn is out and once the dusk is well on.
+static inline float lingers(constant Look& v) { return smoothstep(0.5, 1.0, v.dawn) * (1 - smoothstep(0.5, 0.95, v.dusk)); }
 static inline float3 inkOf(uint side, constant float4* inks) { return inks[side].rgb; }
 // White heat to nothing, as it cools: x 0 to 1.
 static inline float3 ember(float x) {
@@ -134,12 +134,12 @@ static inline float3 ember(float x) {
     return mix(a, mix(float3(1.3, 0.12, 0.02), float3(0.10, 0.0, 0.02), smoothstep(0.55, 1.0, x)), smoothstep(0.2, 0.6, x));
 }
 
-vertex Stroke moteVertex(const device Mote* motes [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
-    const Mote m = motes[i];
+vertex Stroke cinderVertex(const device Cinder* cinders [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const Cinder m = cinders[i];
     const float age = (float(v.n) - 1 + v.part - float(m.born)) / 30, life = m.life / 30.0, x = age / life;
-    if (m.life == 0 || age < 0 || x >= 1) return noStroke();
+    if (m.life == 0 || age < 0) return noStroke();
     const float3 u = rand3(uint3(i, m.born, 17));
-    if (v.dusk > 0 && u.z < v.dusk * 1.6) return noStroke();
+    if (u.z < v.dusk * 1.6 || x >= lingers(v)) return noStroke();
     const float drag = DRAG[m.kind], gone = exp(-drag * age), dot_ = m.size * v.line;
     const float2 at = m.at + m.speed * (1 - gone) / drag, now = m.speed * gone;
     // A dot is as long as it is wide; what is fast is drawn as far as it goes in a sixtieth.
@@ -148,15 +148,8 @@ vertex Stroke moteVertex(const device Mote* motes [[buffer(0)]], constant Look& 
     switch (m.kind) {
         case SPARK: return strokeAt(at - streak * 1.4, at, dot_ * 2 * mix(1.0, 0.6, x), dot_ * 0.4, ember(x), corner, v);
         case INK: return strokeAt(at - streak, at, dot_ * 2, dot_, inkOf(m.side, inks) * mix(3.6, 0.5, x), corner, v);
-        case DIRT: return strokeAt(at - streak, at, dot_ * 2 * min(1.0, 3 * (1 - x)), dot_ * 2 * min(1.0, 3 * (1 - x)), mix(float3(0.55, 0.20, 0.07), float3(0.13, 0.07, 0.06), saturate(age * 2)), corner, v);
+        case DIRT: return strokeAt(at - streak, at, dot_ * 2 * min(1.0, 3 * (1 - x)), dot_ * 2 * min(1.0, 3 * (1 - x)), mix(float3(0.62, 0.11, 0.05), float3(0.13, 0.045, 0.085), saturate(age * 2)), corner, v);
         case SMOKE: { const float s = dot_ * min(1.0, 6 * x) * min(1.0, 2.5 * (1 - x)); return strokeAt(at - near, at, s * 2, s * 2, mix(float3(0.10, 0.075, 0.13), float3(0.045, 0.045, 0.075), x), corner, v); }
-        case FLAME: {
-            // A tongue that leans with the wind, broad at its foot.
-            const float tall = m.size * (0.35 + 1.1 * x) * (1 - x * x);
-            const float2 lean = normalize(m.speed + float2(14 * (u.x - 0.5), -15)) * tall;
-            return strokeAt(at + lean, at + lean * 0.25 * x, max(m.size * 0.27 * (1 - x) * pixelsPerUnit(v), 1.2), 0,
-                            u.y + x < 0.5 ? float3(4.0, 2.5, 0.45) : u.y + x < 1.05 ? float3(3.8, 0.95, 0.03) : float3(1.7, 0.10, 0.03), corner, v);
-        }
         default: {
             const float glow = 0.55 + 0.45 * sin(v.time * (5 + 9 * u.x) + 40 * u.y);
             return strokeAt(at - near, at, dot_ * 2, dot_ * 2, mix(float3(2.6, 0.75, 0.06), float3(0.35, 0.02, 0.02), saturate(x * 1.3)) * glow, corner, v);

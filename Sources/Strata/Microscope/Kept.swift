@@ -4,17 +4,11 @@ import Metal
 import simd
 import StrataCore
 
-/// A world put away: all that its next tick starts from. Taken up by the same build it grows on exactly as if it had never been away.
-package struct Kept: Codable {
-    var build: String, slide: Slide, seed: UInt32, tick: Int, grid: SIMD2<Int>
-    /// What the culture holds outside the GPU, and each of its `living` parts, compressed.
-    var aside: Data, parts: [Data]
-
-    init(build: String, slide: Slide, seed: UInt32, tick: Int, grid: SIMD2<Int>, aside: Data, parts: [Data]) {
-        (self.build, self.slide, self.seed, self.tick, self.grid, self.aside, self.parts) = (build, slide, seed, tick, grid, aside, parts)
-    }
+/// Something put away between showings, as one property list.
+package protocol PutAway: Codable {}
+extension PutAway {
     package init?(_ data: Data) {
-        guard let k = try? PropertyListDecoder().decode(Kept.self, from: data) else { return nil }
+        guard let k = try? PropertyListDecoder().decode(Self.self, from: data) else { return nil }
         self = k
     }
     package var data: Data? {
@@ -22,6 +16,13 @@ package struct Kept: Codable {
         e.outputFormat = .binary
         return try? e.encode(self)
     }
+}
+
+/// A world put away: all that its next tick starts from. Taken up by the same build it grows on exactly as if it had never been away.
+package struct Kept: PutAway {
+    var build: String, slide: Slide, seed: UInt32, tick: Int, grid: SIMD2<Int>
+    /// What the culture holds outside the GPU, and each of its `living` parts, compressed.
+    var aside: Data, parts: [Data]
 }
 
 extension GPU {
@@ -36,7 +37,7 @@ extension Lab {
         switch t.pixelFormat {
         case .rgba32Float: texel = 16
         case .rgba16Float: texel = 8
-        case .r32Uint, .rg16Float: texel = 4
+        case .r32Uint, .r32Float, .rg16Float: texel = 4
         default: fatalError("no size known for \(t.pixelFormat)")
         }
         return (t.width * texel, t.width * texel * t.height)

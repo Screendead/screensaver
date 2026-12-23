@@ -64,17 +64,24 @@ final class MenuController: NSObject, NSMenuDelegate {
         section("Show")
         for s in Scene.allCases { add(s.title, #selector(setScene(_:)), on: s == scene, value: s.rawValue) }
         // Each view has settings of its own, here only while that view can come up.
-        if scene != .microscope {
+        let views = scene.next(after: Prefs.lastShown)
+        if views.contains(.flight) {
             section(Scene.flight.title)
             pick("Biome", #selector(setBiome(_:)), now: Prefs.biome == 0 ? nil : Biome.names[Prefs.biome - 1], whole: "All", Biome.names.map { ($0, $0) })
             pick("Time of Day", #selector(setTime(_:)), now: Prefs.timeOfDay, whole: "Day Cycle", MenuController.times)
             add("Dithering", #selector(toggleDither), on: Prefs.dither)
             add("Begin a New Flight", #selector(startNow(_:)), value: Scene.flight.rawValue)
         }
-        if scene != .flight {
+        if views.contains(.microscope) {
             section(Scene.microscope.title)
             pick("Slide", #selector(setSlide(_:)), now: Prefs.slide?.rawValue, whole: "Any", Slide.allCases.map { ($0.title, $0.rawValue) })
             add("Begin a New World", #selector(startNow(_:)), value: Scene.microscope.rawValue)
+        }
+        if views.contains(.battle) {
+            section(Scene.battle.title)
+            pick("Terrain", #selector(setTerrain(_:)), now: Prefs.terrain?.rawValue, whole: "Any", Landform.allCases.map { ($0.title, $0.rawValue) })
+            pick("Armies", #selector(setArmies(_:)), now: Prefs.armies, whole: "Any", [("Two", 2), ("Three", 3), ("Four", 4)])
+            add("Begin a New Battle", #selector(startNow(_:)), value: Scene.battle.rawValue)
         }
         section("Starting")
         add("Start Automatically", #selector(toggleAuto), on: Prefs.autoStart)
@@ -106,6 +113,8 @@ final class MenuController: NSObject, NSMenuDelegate {
     @objc private func setBiome(_ sender: NSMenuItem) { Prefs.set("biome", sender.representedObject as? String) }
     @objc private func setScene(_ sender: NSMenuItem) { Prefs.set("scene", sender.representedObject as? String) }
     @objc private func setSlide(_ sender: NSMenuItem) { Prefs.set("slide", sender.representedObject as? String) }
+    @objc private func setTerrain(_ sender: NSMenuItem) { Prefs.set("terrain", sender.representedObject as? String) }
+    @objc private func setArmies(_ sender: NSMenuItem) { Prefs.set("armies", sender.representedObject as? Int) }
     @objc private func setTime(_ sender: NSMenuItem) { Prefs.set("timeOfDay", sender.representedObject as? Double) }
     @objc private func openBugReports() {
         try? FileManager.default.createDirectory(at: BugReport.folder, withIntermediateDirectories: true)

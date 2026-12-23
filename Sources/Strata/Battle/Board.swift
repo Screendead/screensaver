@@ -52,14 +52,19 @@ final class Board {
             e.setVertexBytes(&tail, length: 4, index: 3)
             strips(e, shots)
         }
-        func list<T>(_ values: [T]) -> [MTLBuffer] { values.isEmpty ? [havoc.motes] : values.withUnsafeBytes { [gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)!] } }
+        func list<T>(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ values: [T], each: Int = 1) {
+            guard !values.isEmpty, let b = values.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
+            bind(e, vertex, fragment, [b])
+            e.setVertexBytes(&tale, length: MemoryLayout<Havoc.Tale>.stride, index: 3)
+            strips(e, values.count * each)
+        }
 
         // A moment drawn twice leaves its trails as they were.
         if fresh || ticks > 0 {
             let e = target(cb, trail, fresh ? .clear : .load), t = Float(ticks)
             var lost = 0.004 * t
             bind(e, "wholeVertex", "coolFragment", [], .cooling)
-            e.setBlendColor(red: pow(lab.number("red", 0.80), t), green: pow(lab.number("green", 0.80), t), blue: pow(lab.number("blue", 0.82), t), alpha: 1)
+            e.setBlendColor(red: pow(0.80, t), green: pow(0.80, t), blue: pow(0.82, t), alpha: 1)
             e.setFragmentBytes(&lost, length: 4, index: 0)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             if ticks > 0, dawn >= 1, dusk <= 0 {
@@ -75,15 +80,16 @@ final class Board {
 
         e = target(cb, picture, .dontCare)
         battle.ground.draw(e, gpu, look, battle.rules)
-        if let trees = havoc.trees {
+        if let trees = battle.ground.trees {
             bind(e, "charVertex", "charFragment", [trees], points: true)
             e.setVertexTexture(havoc.blaze, index: 0)
-            e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: havoc.treeCount)
+            e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.ground.treeCount)
         }
         if dawn < 1 || dusk > 0 {
-            var rules = battle.rules
+            var rules = battle.rules, tint = battle.ground.tint
             bind(e, "wholeVertex", "veilFragment", [], .veil)
             e.setFragmentBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
+            e.setFragmentBytes(&tint, length: MemoryLayout<Ground.Tint>.stride, index: 2)
             e.setFragmentTexture(battle.ground.relief, index: 0)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
@@ -94,18 +100,18 @@ final class Board {
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         men(e, "soldierVertex", "soldierFragment")
         fire(e, tail: 0.6)
+        var wind = havoc.wind, cells = UInt32(havoc.blaze.width)
+        bind(e, "flameVertex", "strokeFragment", [havoc.hearths])
+        e.setVertexBytes(&wind, length: 8, index: 3)
+        e.setVertexBytes(&cells, length: 4, index: 4)
+        e.drawPrimitives(type: .triangleStrip, indirectBuffer: havoc.lit, indirectBufferOffset: 0)
         bind(e, "blastVertex", "blastFragment", [battle.bursts])
         strips(e, bursts)
-        bind(e, "moteVertex", "strokeFragment", [havoc.motes])
-        strips(e, Havoc.motes)
-        bind(e, "knellVertex", "knellFragment", list([tale]))
-        strips(e, 4)
-        bind(e, "orderVertex", "strokeFragment", list(havoc.orders))
-        strips(e, havoc.orders.count * Havoc.orderSteps)
-        let officers = havoc.officers(part)
-        bind(e, "bannerVertex", "bannerFragment", list(officers))
-        e.setVertexBytes(&tale, length: MemoryLayout<Havoc.Tale>.stride, index: 3)
-        strips(e, officers.count)
+        bind(e, "cinderVertex", "strokeFragment", [havoc.cinders])
+        strips(e, Havoc.cinders)
+        list(e, "knellVertex", "knellFragment", [tale], each: 4)
+        list(e, "orderVertex", "strokeFragment", havoc.orders, each: Havoc.orderSteps)
+        list(e, "bannerVertex", "bannerFragment", havoc.officers(part))
         e.endEncoding()
 
         let last = cb.makeComputeCommandEncoder()!

@@ -2,7 +2,7 @@ import Foundation
 import Metal
 import XCTest
 
-// A probe file (ShaderProbes.metal for the flight, MicroscopeProbes.metal for the microscope) built against the repo's
+// A probe file (ShaderProbes.metal for the flight, MicroscopeProbes.metal for the microscope, BattleProbes.metal for the battlefield) built against the repo's
 // Shaders/, the shader as the app ships it, and run one dispatch at a time. Each is built once per test run.
 final class ShaderProbes {
     let device: MTLDevice

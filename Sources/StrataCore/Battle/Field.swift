@@ -11,16 +11,25 @@ package struct Field {
     /// Of each cell, row by row: how high it lies, in units; how fast men cross it, 1 on open ground and 0 where none can; trees, 0 to 1,
     /// which hide and shelter; how deep it is under water, in units.
     package var height: [Float], going: [Float], cover: [Float], water: [Float]
+    /// Of each cell, in units: how far inside water it is, below 0 on land, to 64 either way; and likewise lava, empty if there is none.
+    package var shore: [Float], lava: [Float] = []
     /// What is drawn on it, and what is worth holding.
-    package var strokes: [Stroke] = [], trees: [Tree] = [], places: [Place] = []
+    package var strokes: [Stroke] = [], trees: [Tree] = [], places: [Place] = [], streams: [Stream] = []
+    /// The way the wind blows.
+    package var wind = SIMD2<Float>(1, 0)
     /// Where each side draws up. There are always four, the first two farthest apart.
     package var camps: [Camp] = []
     package var ways: Ways
 
     package struct Stroke {
-        package enum Kind: UInt32 { case road, bridge, wall }
+        package enum Kind: UInt32 { case road, bridge, ford, wall, house, ruin }
         package var a: SIMD2<Float>, b: SIMD2<Float>, width: Float, kind: Kind
+        /// How far along its road it begins.
+        package var from: Float = 0
+        package init(a: SIMD2<Float>, b: SIMD2<Float>, width: Float, kind: Kind, from: Float = 0) { (self.a, self.b, self.width, self.kind, self.from) = (a, b, width, kind, from) }
     }
+    /// Running water, or lava, from its head down: its middle, and half its width there.
+    package struct Stream { package var course: [SIMD2<Float>], half: [Float], lava = false }
     package struct Tree { package var at: SIMD2<Float>, size: Float, shade: Float }
     package struct Place {
         package enum Kind: Int { case crossing, height, town, pass }
@@ -32,6 +41,13 @@ package struct Field {
         package var at: SIMD2<Float>, face: SIMD2<Float>
         /// Along its front and back from it.
         package var width: Float, depth: Float
+        /// The way its width runs.
+        package var along: SIMD2<Float> { SIMD2(-face.y, face.x) }
+        /// How far outside its ground a place is, below 0 inside.
+        package func off(_ p: SIMD2<Float>) -> Float {
+            let d = SIMD2(abs(simd_dot(p - at, along)) - width / 2, abs(simd_dot(p - at, face)) - depth / 2)
+            return simd_length(simd_max(d, .zero)) + min(max(d.x, d.y), 0)
+        }
     }
 
     package func index(_ p: SIMD2<Float>) -> Int {
@@ -53,7 +69,32 @@ package struct Field {
 }
 
 package enum Landform: String, CaseIterable, Codable {
-    case rivers
+    case rivers, ranges, mesas, islands, craters, volcano, city, fortress, dunes, fjords, basalt, delta, lakes
+
+    /// Seeds in a row go through them all before any comes again.
+    package init(drawnBy seed: UInt32) {
+        let all = Landform.allCases, n = UInt32(all.count)
+        var d = Dice(seed / n, 5), deck = all
+        for i in stride(from: deck.count - 1, to: 0, by: -1) { deck.swapAt(i, d.below(i + 1)) }
+        self = deck[Int(seed % n)]
+    }
+    package var title: String {
+        switch self {
+        case .rivers: return "Braided River"
+        case .ranges: return "Mountain Passes"
+        case .mesas: return "Canyonlands"
+        case .islands: return "Archipelago"
+        case .craters: return "Crater Field"
+        case .volcano: return "Caldera"
+        case .city: return "Ruined City"
+        case .fortress: return "Star Fort"
+        case .dunes: return "Dune Sea"
+        case .fjords: return "Fjords"
+        case .basalt: return "Broken Plates"
+        case .delta: return "Great Delta"
+        case .lakes: return "Lake Country"
+        }
+    }
 }
 
 /// The ways over a field: from square to square of the staff's map, where a body of men can go and how long it takes them.
@@ -111,8 +152,8 @@ package struct Ways {
         if stand[s].x >= 0 { return s }
         return stand.indices.filter { stand[$0].x >= 0 }.min { simd_distance_squared(stand[$0], p) < simd_distance_squared(stand[$1], p) } ?? s
     }
-    /// How far each square is from the places given, the way men must go; infinite where they cannot come from.
-    package func distances(to places: [SIMD2<Float>]) -> [Float] {
+    /// How far each square is from the places given, the way men must go; infinite where they cannot come from. No way goes into a square that is `shut`.
+    package func distances(to places: [SIMD2<Float>], shut: [Bool]? = nil) -> [Float] {
         var far = [Float](repeating: .infinity, count: stand.count), heap: [(Float, Int32)] = []
         func push(_ d: Float, _ s: Int) {
             var i = heap.count
@@ -137,7 +178,7 @@ package struct Ways {
             guard d <= far[s] else { continue }
             for i in 0..<8 where cost[s * 8 + i] < .infinity {
                 let o = Ways.steps[i], q = s + o.y * squares.x + o.x, e = d + cost[s * 8 + i]
-                if e < far[q] { far[q] = e; push(e, q) }
+                if e < far[q], shut?[q] != true { far[q] = e; push(e, q) }
             }
         }
         return far
@@ -152,5 +193,26 @@ package struct Ways {
             way.append(stand[s])
         }
         return way
+    }
+    /// Up to two ways from one camp to the other, the shorter first, that stay `apart` units from each other all the way between the camps.
+    package func routes(from a: Field.Camp, to b: Field.Camp, apart: Float) -> [[SIMD2<Float>]] {
+        let one = way(from: a.at, down: distances(to: [b.at]))
+        guard let end = one.last, square(end) == footing(b.at) else { return [] }
+        let two = way(from: a.at, down: distances(to: [b.at], shut: shut(near: one, apart, but: [a, b])))
+        guard let end = two.last, square(end) == footing(b.at) else { return [one] }
+        return [one, two]
+    }
+    /// The squares within `far` of a way, but for those in the camps it joins.
+    func shut(near way: [SIMD2<Float>], _ far: Float, but camps: [Field.Camp]) -> [Bool] {
+        var shut = [Bool](repeating: false, count: stand.count)
+        let r = Int((far / Float(Field.square)).rounded(.up))
+        for p in way {
+            let c = SIMD2<Int>(p) / Field.square
+            for y in max(c.y - r, 0)...min(c.y + r, squares.y - 1) { for x in max(c.x - r, 0)...min(c.x + r, squares.x - 1) {
+                let q = (SIMD2(Float(x), Float(y)) + 0.5) * Float(Field.square)
+                if simd_distance_squared(p, q) < far * far, !camps.contains(where: { $0.off(q) < 0 }) { shut[y * squares.x + x] = true }
+            } }
+        }
+        return shut
     }
 }

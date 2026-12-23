@@ -38,18 +38,18 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
         const float grain = 3.6 + 0.045 * in.size;
         const float2 p = in.from / grain * (1 - 0.45 * in.x);
         const float rough = 0.5 * lattice(p + own.yz * 40, in.seed) + 0.32 * lattice(p * 2.1 + float2(0, in.age * 3), in.seed + 1) + 0.18 * lattice(p * 4.3, in.seed + 3);
-        const float hot = 1.1 - length(u) / (wide * open * (0.55 + 0.9 * jets)) * 0.72 + (rough - 0.5) * (1.7 + 2.0 * in.x) - in.x * 2.2, sharp = grain * px / (1.7 + 2.0 * in.x);
+        const float hot = 1.1 - length(u) / (wide * max(open, 1e-3) * (0.55 + 0.9 * jets)) * 0.72 + (rough - 0.5) * (1.7 + 2.0 * in.x) - in.x * 2.2 - 4 * smoothstep(1.7, 2.1, length(u)), sharp = grain * px / (1.7 + 2.0 * in.x);
         const bool earth = in.kind == 1;
-        const float3 steps[4] = { earth ? float3(0.10, 0.045, 0.035) : float3(0.34, 0.012, 0.03), earth ? float3(0.36, 0.10, 0.03) : float3(1.5, 0.12, 0.01), float3(2.9, 0.62, 0.02), float3(4.0, 2.5, 0.5) };
+        const float3 steps[4] = { earth ? float3(0.10, 0.012, 0.055) : float3(0.34, 0.012, 0.03), earth ? float3(0.55, 0.05, 0.05) : float3(1.5, 0.12, 0.01), float3(2.9, 0.62, 0.02), float3(4.0, 2.5, 0.5) };
         const float at[4] = { 0.0, earth ? 0.22 : 0.14, earth ? 0.6 : 0.40, earth ? 0.95 : 0.78 };
         for (int k = 0; k < 4; k++) { const float in_ = saturate((hot - at[k]) * sharp + 0.5); c = mix(c, float4(steps[k], 1), in_); }
     }
-    // The flash: three frames of a star with uneven points.
+    // The flash: a star with uneven points.
     const bool big = in.kind == 1 || in.kind == 2;
     const float flash = big ? 0.11 : 0.075;
     if (in.age < flash) {
         const float n = big ? 13 + floor(own.y * 9) : 5 + floor(own.y * 5), saw = abs(fract(a / 6.2831853 * n + own.z) - 0.5) * 2, long_ = unit(pcg3(uint3(uint(floor(a / 6.2831853 * n + own.z) + n) % uint(n), in.seed, 2)).x);
-        const float edge = in.size * (0.45 + (big ? 0.2 + 1.7 * long_ * long_ : 0.5 + 1.4 * long_) * pow(saw, big ? 1.6 : 3.0)) * (0.55 + 0.45 * smoothstep(0, 0.03, in.age)) * (big ? 0.95 : 1.0);
+        const float edge = in.size * ((big ? 0.40 : 0.30) + (big ? 0.2 + 1.7 * long_ * long_ : 0.3 + 1.3 * long_) * pow(saw, big ? 1.6 : 3.4)) * (0.55 + 0.45 * smoothstep(0, 0.03, in.age)) * (big ? 0.95 : 1.0);
         c = mix(c, float4(4.0, 2.8, 0.8, 1), saturate((edge - far) * px * 0.7 + 0.5));
     }
     // A magazine goes on going up, a barrel at a time.
@@ -61,12 +61,12 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
         const float d = length(o), edge = in.size * (0.16 + 0.22 * w.x) * (1 - t * t) * (0.5 + 0.9 * lattice(o / max(d, 1e-3) * 2.7 + 30 * w.yz, in.seed + k));
         c = mix(c, float4(t < 0.35 ? float3(4.0, 2.8, 0.8) : t < 0.7 ? float3(4.0, 1.5, 0.08) : float3(1.8, 0.16, 0.01), 1), saturate((edge - d) * px + 0.5));
     }
-    // The ring, in the colour of whoever fired: uneven, and torn as it thins.
+    // The ring, in the colour of whoever fired. It keeps inside the circle that bends the picture, where nothing is pushed.
     const float uneven = lattice(dir * 3.1 + own.xy * 50, in.seed + 5), fine = lattice(dir * 11 + own.yz * 50, in.seed + 6);
     const float line = v.line * mix(1.0, 0.4, in.x) * (in.kind == 3 ? 0.5 : in.kind == 0 ? 0.8 : 1.2) * (0.35 + 1.5 * fine);
-    const float on = saturate(line * 0.5 + 0.5 - abs(far - in.ring * (0.93 + 0.12 * uneven + 0.035 * fine)) * px) * step(in.x * 1.5 - 0.12, 0.6 * uneven + 0.4 * fine);
+    const float on = saturate(line * 0.5 + 0.5 - abs(far - in.ring * (0.87 + 0.10 * uneven + 0.03 * fine)) * px) * step(in.x * 1.5 - 0.12, 0.6 * uneven + 0.4 * fine);
     c = mix(c, float4(mix(in.ink.rgb * 3.4, in.ink.rgb * 0.8, in.x), 1), on * step(in.x, 0.8) * step(flash, in.age));
-    return float4(c.rgb * c.a, c.a);
+    return c;
 }
 
 // How far the picture is pushed aside there, in its own pixels.
@@ -76,7 +76,7 @@ vertex Bend bendVertex(const device Burst* bursts [[buffer(0)]], constant Look& 
     const Heat h = heatOf(b, v);
     if (h.x < 0) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0 };
     const float wide = b.size * 1.4, px = pixelsPerUnit(v);
-    const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * (max(h.ring, b.size) + wide * 2.2);
+    const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * (max(h.ring, b.size) + wide * 2.8);
     return { float4(onScreen(b.at + o, v), 0, 1), o, h.ring, wide, b.size * BENDS[h.kind] * px * (1 - h.x) * (1 - h.x), h.kind == 1 ? b.size * 0.22 * px * sin(M_PI_F * min(1.0, h.x * 1.6)) : 0, b.size };
 }
 fragment float2 bendFragment(Bend in [[stage_in]]) {

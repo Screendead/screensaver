@@ -1,18 +1,11 @@
 // What a culture is seen as: specks, hundreds of thousands of them, that ride its currents and leave trails. Nothing glows: a
 // trail does not spread as light does, it cools from its own neon towards blue and goes out.
 
-// A flat round point `radius` pixels wide either side, solid, so it hides what it lies on and nothing mixes; one too small for the
-// pixels is thinner instead, or it would wink as it crossed them.
-struct Speck { float4 at [[position]]; float box [[point_size]]; float radius [[flat]]; float4 ink [[flat]]; };
 static inline Speck speck(float2 at, float radius, float3 ink, constant View& v) {
     float2 o = at - v.center;
     o -= v.grid * round(o / v.grid);
     const float drawn = max(radius, 0.8);
     return { float4(o / v.span * float2(2, -2), radius > 0 ? 0 : -9, 1), 2 * drawn + 2, drawn, float4(ink, pow(radius / drawn, 2)) };
-}
-fragment float4 speckFragment(Speck in [[stage_in]], float2 p [[point_coord]]) {
-    const float a = in.ink.a * saturate(in.radius + 0.5 - length(p - 0.5) * (2 * in.radius + 2));
-    return float4(in.ink.rgb * a, a);
 }
 
 // A speck of a culture's matter. It is born where there is matter, the likelier the more there is, goes where the matter goes,
