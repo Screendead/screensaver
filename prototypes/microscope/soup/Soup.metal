@@ -1,6 +1,6 @@
 // Primordial soup. A fixed number of molecules drift in black water. Each living one carries a strain's genome. Rules:
 //   1. living molecules push each other off at close range and pull a little further out, as strongly as one role's genes say
-//      it is drawn to the other's; the pull need not be returned, so a cluster can drive itself along
+//      it is drawn to the other's; each has only so many bonds to share out, and the pull need not be returned, so a cluster can drive itself along
 //   2. each has a badge, a point on a colour wheel. Near badges hold as kin, others count as strangers, and a badge can digest
 //      those a quarter turn ahead of it: a digested molecule is rebuilt as its eater's strain
 //   3. living molecules leak a scent that spreads and fades. Each role climbs or shuns the scents of the crowd, of prey and of
@@ -30,7 +30,7 @@ struct Laws {
     float reach, core, push, pull, drag, stir, heat, wander;
     float touch, take, die, lone, rest, digest, eat, spark;
     float shy, nose, hunger, leak, spread, fade;
-    float mutation, hue, slip, top, room, drive, own, fang;
+    float mutation, hue, slip, top, room, drive, own, fang, bonds;
     int cellsX, cellsY;
     uint count, n, seed, slots;
 };
@@ -44,7 +44,7 @@ static inline float2 apart(float2 o, constant Laws& l) { return o - l.world * ro
 static void invent(device Strain& x, thread Dice& d) {
     for (int a = 0; a < ROLES; a++) {
         for (int b = 0; b < ROLES; b++) x.pull[a][b] = 1 + 0.55 * d.normal() + (a == b ? 0.15 : 0.0);
-        x.strange[a] = 0.4 * d.normal();
+        x.strange[a] = 0.4 * d.normal() - 0.25;
         x.shy[a] = 1 + 0.5 * d.normal();
         x.nose[a] = 0.5 * d.normal();
         x.hunger[a] = 0.5 * d.normal();
@@ -66,7 +66,7 @@ kernel void seedStrains(device Strain* s [[buffer(0)]], constant Laws& l [[buffe
 
 static void become(thread Molecule& a, uint strain, uint role, const device Strain* s) {
     a.strain = ushort(strain); a.role = ushort(role);
-    a.badge = half(s[strain].badge); a.size = half(clamp(s[strain].size[role], 0.6, 1.8));
+    a.badge = half(s[strain].badge); a.size = half(clamp(s[strain].size[role], 0.7, 1.5));
 }
 static uint recipe(const device Strain& x, float u) {
     float sum = 0;
@@ -112,6 +112,7 @@ kernel void interact(const device Molecule* m [[buffer(0)]], device Molecule* ou
     const bool alive = a.strain != 0;
     const device Strain& me = s[a.strain];
     const int2 n = int2(l.cellsX, l.cellsY), c = int2(a.at / l.world * float2(n));
+    const float pull = l.pull * min(1.0, l.bonds / max(float(a.near), 1.0));
     const float far = alive ? l.reach : l.touch;
     float2 f = 0, flow = 0;
     float kin = 0, weight = 1e-4, best = 1e9, threat = 0, worst = 0;
@@ -133,7 +134,7 @@ kernel void interact(const device Molecule* m [[buffer(0)]], device Molecule* ou
             if (r < core) g = -l.push * (1 - r / core);
             else {
                 float t = (r - core) / (l.reach - core);
-                g = l.pull * 4 * t * (1 - t) * mix(clamp(me.strange[a.role], -1.0, 1.0), clamp(me.pull[a.role][m[j].role], -1.0, 2.0), same);
+                g = pull * 4 * t * (1 - t) * mix(clamp(me.strange[a.role], -1.0, 1.0), clamp(me.pull[a.role][m[j].role], -1.0, 2.0), same);
             }
             f += o / r * g;
             float w = (1 - r / l.reach) * same;
@@ -274,7 +275,7 @@ fragment Maps dotFragment(Dot in [[stage_in]], float2 p [[point_coord]]) {
     float2 q = p * 2 - 1;
     float r2 = dot(q, q), wide = max(1 - r2, 0.0), bead = max(1 - 8 * r2, 0.0);
     wide *= wide; bead *= bead;
-    return { float4(in.body.x * wide * float2(1, in.body.y), in.pigment.a * bead * in.body.y, 0), in.pigment * bead };
+    return { float4(in.body.x * wide * float2(1, 1.15 * in.body.y), in.pigment.a * bead * in.body.y, 0), in.pigment * bead };
 }
 
 // Flat line art on black: one thin line where the thickness of matter crosses a level, one in the neon across the wheel where
@@ -282,7 +283,9 @@ fragment Maps dotFragment(Dot in [[stage_in]], float2 p [[point_coord]]) {
 constant float BEAD = 0.55, SOFT = 2;
 static inline float3 saturated(float3 c) {
     float low = min(c.r, min(c.g, c.b)), high = max(c.r, max(c.g, c.b));
-    return (c - low) / max(high - low, 1e-4);
+    c = (c - low) / max(high - low, 1e-4);
+    c.g += 0.2 * c.b * pow(1 - c.r, 3) * (1 - c.g);   // pure blue is too dark for a thin line on black
+    return c;
 }
 kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> pigment [[texture(1)]],
                     texture2d<float, access::write> out [[texture(2)]], constant View& v [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
