@@ -23,7 +23,6 @@ struct Tint {
     float4 low, mid, high, shore, water, road, wall, tree, mote;
     float bottom, top;          // units of height
     float interval;             // units of height between lines
-    float still;                // how much of the water stands, and has waves
 };
 constexpr sampler texels(filter::nearest, address::clamp_to_edge);
 
@@ -75,7 +74,7 @@ fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(
         const float deep = max(in_.x, 0.0), wave = 2 * (sqrt(1 + deep / 3) - 1), grow = 3 * (1 + wave / 2), beat = wave + v.time * 0.12;
         const float glint = 0.35 + 0.65 * smoothstep(-0.4, 0.8, sin(at.x * 0.071 + sin(at.y * 0.053 + v.time * 0.10) * 2.1) * sin(at.y * 0.083 - at.x * 0.021 + v.time * 0.07));
         c += t.shore.rgb * inked(in_.x * px, v.line * 0.34);
-        c += t.water.rgb * inked((beat - round(beat)) * grow * px, v.line * 0.1) * smoothstep(0.35, 1.0, wave) * exp(-wave * 0.34) * glint * t.still;
+        c += t.water.rgb * inked((beat - round(beat)) * grow * px, v.line * 0.1) * smoothstep(0.35, 1.0, wave) * exp(-wave * 0.34) * glint;
     }
     // Lava, likewise, but slow, and hottest inside.
     if (in_.y > -2) {

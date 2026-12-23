@@ -7,7 +7,7 @@ package final class Ground {
     /// How a landform is drawn: the colours of its lines from the lowest ground to the highest, in linear light, and of all that lies on it.
     struct Tint {
         var low: SIMD4<Float>, mid: SIMD4<Float>, high: SIMD4<Float>, shore: SIMD4<Float>, water: SIMD4<Float>, road: SIMD4<Float>, wall: SIMD4<Float>, tree: SIMD4<Float>, mote: SIMD4<Float>
-        var bottom: Float = 0, top: Float = 1, interval: Float, still: Float
+        var bottom: Float = 0, top: Float = 1, interval: Float = 5
         /// Motes on the wind, over the whole field.
         var drift = 300
 
@@ -19,7 +19,6 @@ package final class Ground {
             wall = ink(0.26, 0.24, 0.22)
             tree = ink(0.015, 0.10, 0.03)
             mote = ink(0.03, 0.20, 0.36)
-            (interval, still) = (5, 1)
             switch l {
             case .rivers: (low, mid, high) = (ink(0.02, 0.09, 0.12), ink(0.04, 0.12, 0.13), ink(0.13, 0.20, 0.16))
             case .ranges:
