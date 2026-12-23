@@ -50,10 +50,9 @@ The flight runs at twice its old speed (11-30 voxels/s by height, Jack's call 20
 
 Run the microscope in the app on the Mac (PR #61); it has run only on the offline workbench (`make culture`), which grows the app's own cultures but has no windows, menu, keys or power switching.
 
-1. `make test`: the GPU tests (three are new, in `MicroscopeTests`) and the golden renders, which should not have changed.
-2. `tools/mutants.py MicroscopeTests`: shows those three tests bite.
-3. The saver itself, on every display: start, dismiss, the Scene and Slide menus, B, S, and unplugging the power.
-4. Merge the PR if all of that holds.
+1. The golden renders, the GPU tests' mutants and a still of each slide from the app: queued for the Mac render box as issue #62. CI ran all 31 unit tests, the GPU ones included, and they pass.
+2. The saver itself, on every display, by Jack: start, dismiss, the Scene and Slide menus, B, S, and unplugging the power.
+3. Merge the PR if both hold.
 
 These need the GPU, which agents' sandboxed commands reach only through `tools/vrgpu -- build/microscope/*` (Jack's `sandbox.excludedCommands`), given for the workbench alone.
 
