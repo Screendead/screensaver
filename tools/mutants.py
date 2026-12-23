@@ -40,6 +40,7 @@ MUTANTS = [
     ('SkyClockTests/testNothingStepsThroughADay', S + 'Sky/SkyClock.swift', '< 0.25 ? n - 1 : n', '< 0.25 ? n : n'),
     ('SkyClockTests/testNothingStepsThroughADay', S + 'Sky/SkyClock.swift', 'return ph < 0.25 ?', 'return ph < 0.15 ?'),
     # Settings.
+    ('SettingsTests/testTheViewsTakeTurns', S + 'Config/Scene.swift', 'Scene.views[(i + 1)...]', 'Scene.views[i...]'),
     ('SettingsTests/testParsesASnapshotCommand', S + 'Config/Settings.swift', 'CGSize(width: p[0], height: p[1])', 'CGSize(width: p[1], height: p[0])'),
     ('SettingsTests/testDefaultsLeaveTheSaversChoices', S + 'Config/Settings.swift', 'package var phase: Double?', 'package var phase: Double? = 0'),
     ('SettingsTests/testDefaultsLeaveTheSaversChoices', S + 'Config/Settings.swift', 'if p.count == 2 {', 'if p.count >= 1, p.count <= 2 {'),
@@ -52,6 +53,10 @@ MUTANTS = [
     ('MicroscopeTests/testAWorldGrowsTheSameFromItsSeed', C + 'Microscope/DividingCulture.swift', 'dice = Dice(lab.seed)', 'dice = Dice(.random(in: 1...9999))'),
     ('MicroscopeTests/testAWorldPutAwayGrowsOnAsIfItHadStayed', C + 'Microscope/SoupCulture.swift', '[molecules[0], scent[0], strains, freed, copy]', '[molecules[0], strains, freed, copy]'),
     ('MicroscopeTests/testTheSlideChangesAtTheEndOfAWorld', C + 'Microscope/Dish.swift', 'n >= lifetime { change() }', 'n > lifetime + 40 { change() }'),
+    # The battlefield.
+    ('BattleTests/testLayoutsMatchTheShader', C + 'Battle/Battle.swift', 'soldier = 48', 'soldier = 64'),
+    ('BattleTests/testABattlePutAwayGoesOnAsIfItHadStayed', C + 'Battle/Battle+Kept.swift', 'heads, rolls, ground.relief]', 'heads, ground.relief]'),
+    ('BattleTests/testANewBattleFollowsAWonOne', C + 'Battle/Theatre.swift', '            league.settle(contenders, victor: won.side, seed: seed)\n', ''),
     # Table decoders.
     ('MapTablesTests/testSitesDecodeWithTheirLamps', S + 'World/MapTables.swift', 'code / 32 - 16', 'code / 32 - 15'),
     ('MapTablesTests/testGiantsAndCavesDecodeFromTheirSharedBuffer', S + 'World/MapTables.swift', 'p[$0].flags & 1 != 0', 'p[$0].flags & 2 != 0'),
@@ -73,7 +78,7 @@ MUTANTS = [
     ('TerrainTests/testLooksUpTheColumnUnderAPoint', S + 'World/Terrain.swift', 'u < 4000 ? u : nil', 'u < 5000 ? u : nil'),
 ]
 
-GPU = ('ShaderFunctionTests', 'ShaderLayoutTests')
+GPU = ('ShaderFunctionTests', 'ShaderLayoutTests', 'MicroscopeTests', 'BattleTests')
 
 
 def main():

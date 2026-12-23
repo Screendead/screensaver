@@ -10,20 +10,6 @@ struct View {
     uint encoded;       // the target holds sRGB-encoded numbers, not linear light
 };
 
-static inline uint3 pcg3(uint3 v) {
-    v = v * 1664525u + 1013904223u;
-    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-    v ^= v >> 16u;
-    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-    return v;
-}
-static inline float unit(uint v) { return float(v >> 8) * (1.0 / 16777216.0); }
-static inline float3 rand3(uint3 v) { uint3 r = pcg3(v); return float3(unit(r.x), unit(r.y), unit(r.z)); }
-// Two independent normals.
-static inline float2 gauss2(uint3 v) {
-    float3 r = rand3(v);
-    return sqrt(-2.0 * log(max(r.x, 1e-7))) * float2(cos(6.2831853 * r.y), sin(6.2831853 * r.y));
-}
 // A stream of random numbers from one seed.
 struct Dice {
     uint a, b, k;
@@ -102,13 +88,3 @@ static inline float2 water(float2 at, float2 grid, float t, float speed) {
     return v * speed * (grid.y * (13.0 / 56));
 }
 
-// Light as the screen can show it: as it is up to nearly white, and beyond that pressed into what room the screen has above white,
-// its hue kept. What will not fit turns towards white instead.
-constant float BRIGHTEST = 4;
-static inline float3 shown(float3 c, float room) {
-    const float most = max(c.r, max(c.g, c.b)), knee = 0.8;
-    if (most <= knee) return c;
-    const float x = (min(most, BRIGHTEST) - knee) / (room - knee), X = (BRIGHTEST - knee) / (room - knee);
-    const float to = knee + (room - knee) * x * (1 + x / (X * X)) / (1 + x);
-    return mix(c * to / most, to, 0.6 * smoothstep(1.6, BRIGHTEST, most) * (1 - to / most));
-}

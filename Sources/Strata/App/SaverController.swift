@@ -9,24 +9,34 @@ final class SaverController {
     func prefsChanged() {
         let phase = Prefs.timeOfDay
         for (s, _) in shows { (s as? Renderer)?.pinnedPhase = phase }
-        // Another view, slide or biome is another world: fade out and come up in it.
+        // Another view, or another choice within it, is another world: fade out and come up in it.
         if isShowing, !dismissing, let shown, !choices.contains(shown) {
             restartAfterDismiss = true
             dismiss()
         }
     }
-    /// One of the two views with its own settings, and none of the other's.
-    private enum Choice: Equatable { case flight(biome: Int), microscope(Slide?) }
-    /// What the menu and the flags let come up, the next first: one of the views, or both by turns.
-    private var choices: [Choice] {
-        let flight = Choice.flight(biome: settings.biome ?? Prefs.biome), microscope = Choice.microscope(settings.slide ?? Prefs.slide)
-        switch settings.scene ?? Prefs.scene {
-        case .flight: return [flight]
-        case .microscope: return [microscope]
-        case .both: return Prefs.lastWasMicroscope ? [flight, microscope] : [microscope, flight]
+    /// One of the views with its own settings, and none of the others'.
+    private enum Choice: Equatable {
+        case flight(biome: Int), microscope(Slide?), battle(Landform?, armies: Int?)
+        var scene: Scene {
+            switch self {
+            case .flight: return .flight
+            case .microscope: return .microscope
+            case .battle: return .battle
+            }
         }
     }
-    private var shown: Choice?, dish: Dish?
+    /// What the menu and the flags let come up, the next first: one of the views, or all by turns.
+    private var choices: [Choice] {
+        (settings.scene ?? Prefs.scene).next(after: Prefs.lastShown).map {
+            switch $0 {
+            case .microscope: return .microscope(settings.slide ?? Prefs.slide)
+            case .battle: return .battle(settings.terrain ?? Prefs.terrain, armies: settings.armies ?? Prefs.armies)
+            default: return .flight(biome: settings.biome ?? Prefs.biome)
+            }
+        }
+    }
+    private var shown: Choice?, dish: Dish?, theatre: Theatre?
     private var restartAfterDismiss = false
     private var watchTimer: Timer?
     private var shownAt: TimeInterval = 0 // monotonic
@@ -64,28 +74,33 @@ final class SaverController {
         let front = NSWorkspace.shared.frontmostApplication
         previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
         battery = settings.forceBattery || SystemState.onBattery()
-        let choice = choices.first { if case .flight = $0 { return anew != .microscope } else { return anew != .flight } } ?? choices[0]
+        let choices = choices, choice = choices.first { $0.scene == anew } ?? choices[0], aspect = screens[0].frame.width / screens[0].frame.height
         shown = choice
         // A seed on the command line is a world to look at, not one to go on with.
         let goesOn = settings.seed == 0 && anew == nil
         let base = settings.seed != 0 ? settings.seed : UInt32.random(in: 1...Biome.maxSeed)
-        let gpu: GPU?, voyage: Voyage?, sessionSeed: UInt32, microscope: Bool
+        let gpu: GPU?, sessionSeed: UInt32
+        var voyage: Voyage?
         switch choice {
         case .flight(let biome):
             gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0) }
             voyage = goesOn ? Resume.voyage(biome: biome)?.onward() : nil
             sessionSeed = voyage?.seed ?? Biome.seed(base, biome: biome)
-            microscope = false
         case .microscope(let slide):
             gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Microscope") }
-            voyage = nil
             // One world for every display.
-            dish = gpu.flatMap { Dish(gpu: $0, slide: slide, seed: base, aspect: screens[0].frame.width / screens[0].frame.height,
+            dish = gpu.flatMap { Dish(gpu: $0, slide: slide, seed: base, aspect: aspect,
                                       lifetime: 20 * 60 * 60, kept: goesOn ? Resume.world(slide) : nil) }
             sessionSeed = dish?.seed ?? base
-            microscope = true
+        case .battle(let terrain, let armies):
+            gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Battle") }
+            // One war for every display.
+            theatre = gpu.flatMap { Theatre(gpu: $0, seed: base, aspect: aspect, terrain: terrain, armies: armies,
+                                            league: settings.league.flatMap { League(contentsOf: URL(fileURLWithPath: $0)) } ?? Resume.league, truce: goesOn ? Resume.truce : nil) }
+            if settings.seed == 0, settings.league == nil { theatre?.settled = { Resume.keep($0) } }
+            sessionSeed = theatre?.seed ?? base
         }
-        if (settings.scene ?? Prefs.scene) == .both { Prefs.set("lastWasMicroscope", microscope) }
+        if (settings.scene ?? Prefs.scene) == .turns { Prefs.set("lastShown", choice.scene.rawValue) }
 
         screenFrames = screens.map(\.frame)
         for (index, screen) in screens.enumerated() {
@@ -109,7 +124,10 @@ final class SaverController {
                 if let dish {
                     show = Microscope(view: view, dish: dish, index: index, screen: screen, battery: battery)
                     pixels = view.drawableSize
-                } else if !microscope, let renderer = Renderer(view: view, gpu: gpu, screen: screen, seed: sessionSeed, screenIndex: index,
+                } else if let theatre {
+                    show = Battlefield(view: view, theatre: theatre, index: index, screen: screen, battery: battery)
+                    pixels = view.drawableSize
+                } else if choice.scene == .flight, let renderer = Renderer(view: view, gpu: gpu, screen: screen, seed: sessionSeed, screenIndex: index,
                                                                battery: battery, dither: !settings.noDither && Prefs.dither, voyage: voyage) {
                     renderer.timeScale = settings.timeScale
                     renderer.pinnedPhase = settings.phase ?? Prefs.timeOfDay
@@ -122,8 +140,8 @@ final class SaverController {
                     let ds = view.drawableSize
                     // The recorder and the S key read the first screen's drawable.
                     if index == 0 { view.framebufferOnly = false }
-                    // The flight draws on its dither grid; the microscope draws every pixel, and half of them each way tell a report enough.
-                    let shrink = microscope ? 2 : 1
+                    // The flight draws on its dither grid; the others draw every pixel, and half of them each way tell a report enough.
+                    let shrink = choice.scene == .flight ? 1 : 2
                     if index == 0, let rec = BugRecorder(gpu: gpu, width: Int(ds.width) / shrink, height: Int(ds.height) / shrink, info: [
                         "seed": sessionSeed, "screenIndex": index, "screenCount": screens.count, "screenName": screen.localizedName,
                         "screenPoints": [Int(screen.frame.width), Int(screen.frame.height)], "backingScale": screen.backingScaleFactor,
@@ -146,7 +164,7 @@ final class SaverController {
         NSCursor.hide()
         NSApp.presentationOptions = [.hideDock, .hideMenuBar]
 
-        BugLog.note("show: seed \(sessionSeed), screens \(screens.count), scene \(microscope ? dish?.slide.rawValue ?? "microscope" : "flight"), \(voyage.map { "on from \(Int($0.time)) s" } ?? dish.map { "at tick \($0.n)" } ?? "new"), renderers \(shows.count), battery \(battery), manual \(manual), active \(NSApp.isActive)")
+        BugLog.note("show: seed \(sessionSeed), screens \(screens.count), scene \(choice.scene.rawValue)\(dish.map { " \($0.slide.rawValue)" } ?? theatre.map { " \($0.battle.command.field.landform.rawValue)" } ?? ""), \(voyage.map { "on from \(Int($0.time)) s" } ?? (dish?.n ?? theatre?.battle.n).map { "at tick \($0)" } ?? "new"), renderers \(shows.count), battery \(battery), manual \(manual), active \(NSApp.isActive)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { dlog("show+1s: active=\(NSApp.isActive) keyWindow=\(NSApp.keyWindow != nil)") }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 2.0
@@ -260,6 +278,8 @@ final class SaverController {
     private func keep() {
         guard settings.seed == 0 else { return }
         if let world = dish?.keep() { Resume.keep(world) }
+        if let truce = theatre?.keep() { Resume.keep(truce) }
+        Resume.settle()
         let flights = shows.compactMap { $0.0 as? Renderer }
         guard case .flight(let biome) = shown, let r = flights.first else { return }
         // A display that is away keeps its place in the same world.
@@ -288,7 +308,7 @@ final class SaverController {
             self.keep()
             self.windows.removeAll()
             self.shows.removeAll()
-            self.dish = nil
+            (self.dish, self.theatre) = (nil, nil)
             NSApp.presentationOptions = []
             self.dismissing = false
             self.recorder?.discard()
