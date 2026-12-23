@@ -8,7 +8,7 @@
 //   4. a free molecule touching a living one may be taken up as a copy, but not where the crowd's scent is thick, its own
 //      kind's above all; living ones break down, sooner when alone, when they live fast or too slowly to mend, and what is left
 //      of them is no use to anyone for a while
-//   5. a copy is now and then imperfect
+//   5. a copy is now and then imperfect; its badge moves a hair, or now and then anywhere on the wheel, and so may prey on its parents
 // Lengths are in world units (740 across), rates per tick of its own, two to a sixtieth of a second.
 
 constant int ROLES = 5;
@@ -33,7 +33,7 @@ struct Laws {
     float reach, core, push, pull, drag, stir, heat, wander;
     float touch, take, die, lone, rest, digest, eat, spark;
     float shy, nose, hunger, leak, spread, fade;
-    float mutation, hue, slip, top, room, drive, own, fang, bonds, settle, cool;
+    float mutation, hue, leap, slip, top, room, drive, own, fang, bonds, settle, cool;
     int cellsX, cellsY;
     uint count, n, seed, slots;
 };
@@ -270,7 +270,7 @@ kernel void miscopy(const device Molecule* m [[buffer(0)]], device Strain* s [[b
     }
     x.haste += d.normal() * l.mutation;
     x.bite += d.normal() * l.mutation;
-    x.badge = fract(x.badge + d.normal() * l.hue);
+    x.badge = fract(x.badge + d.normal() * l.hue + (d.uniform() < l.leap ? d.uniform() : 0.0));
 }
 kernel void adopt(device Molecule* m [[buffer(0)]], const device Copy& c [[buffer(1)]], const device Strain* s [[buffer(2)]], constant Laws& l [[buffer(3)]], uint i [[thread_position_in_grid]]) {
     if (c.child == 0 || m[i].strain != c.parent || length(apart(m[i].at - c.at, l)) > l.slip) return;
