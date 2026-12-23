@@ -83,6 +83,10 @@ package final class Command {
         trails = Array(repeating: .zero, count: all.count * Command.trail)
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.arm.worth }
         for s in staffs { deploy(s) }
+        // Everyone makes up his mind once before the battle begins, while nobody is waiting for a frame.
+        for s in staffs { look(s); gather(s); chart(s) }
+        for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); marshal(s, c); for i in s.corps[c].units { captain(s, c, i) } } }
+        signals = []
         settle()
     }
     deinit { units.deallocate() }
@@ -143,14 +147,14 @@ package final class Command {
         func due(_ every: Float, _ phase: Int) -> Bool { let p = Float(phase) * 0.618; return ((time / every + p).rounded(.down)) != ((was / every + p).rounded(.down)) }
         if victor == nil {
             for s in staffs where !beaten[s.side] {
-                if due(0.5, s.side) || was == 0 { look(s); gather(s); chart(s) }
+                if due(0.5, s.side) { look(s); gather(s); chart(s) }
                 lead(s, dt)
                 for c in s.corps.indices where !s.corps[c].units.isEmpty {
                     bear(s, c, dt, look: due(0.7, c + 3 * s.side))
-                    if due(9, c + 7 * s.side) || was == 0 { general(s, c) }
-                    if due(6, c + 5 * s.side) || was == 0 { marshal(s, c) }
+                    if due(9, c + 7 * s.side) { general(s, c) }
+                    if due(6, c + 5 * s.side) { marshal(s, c) }
                     for i in s.corps[c].units where units[i].report.men >= 1 {
-                        if due(1.6, i) || was == 0 { captain(s, c, i) }
+                        if due(1.6, i) { captain(s, c, i) }
                         if units[i].drill.range > 0, due(0.5, i) { aim(s, i) }
                     }
                 }
