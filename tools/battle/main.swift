@@ -20,6 +20,8 @@ let usage = """
   graduate <House+Schooled.swift> --against <folder>   writes the houses' genomes into the source that ships them (no GPU)
   duel  [<out.mp4|out.png>] [--scene name]
                                    trials of units on made-up ground: with no scene, the table of who beats whom (tools/battle/Duel.swift)
+  lesson <a.genome> --against <b.genome> --secs 150   what a beaten house learns while the next battle is on, and whether it holds (no GPU)
+  tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
   reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
@@ -172,6 +174,8 @@ case "school": school()
 case "trial": trial()
 case "graduate": graduate()
 case "reckon": reckon()
+case "tricks": tricks()
+case "lesson": lesson()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map":
     let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform), g = field.grid
