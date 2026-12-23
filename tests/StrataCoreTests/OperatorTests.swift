@@ -56,12 +56,14 @@ final class OperatorTests: XCTestCase {
         XCTAssertNotEqual(a, fly(Self.busy, seed: 2).path)
     }
 
-    // The limit is on the fastest corner of the picture, in its widths a second.
+    // Limits on the fastest corner of the picture, in its widths a second, and on how fast its velocity changes.
     func testNoFrameMovesTooFast() {
         for (name, film) in [("busy", Self.busy), ("pair", Self.pair)] {
             let path = fly(film, seed: 1).path
-            let fastest = zip(path, path.dropFirst()).map { Operator.motion((Point($0.x, $0.y), $0.z), (Point($1.x, $1.y), $1.z), Self.aspect) * 60 }.max()!
-            XCTAssertLessThan(fastest, 0.16, name)
+            let v = zip(path, path.dropFirst()).map { a, b in SIMD3((b.x - a.x) / a.z, (b.y - a.y) / a.z, log(b.z / a.z)) * 60 }
+            func corner(_ m: SIMD3<Double>) -> Double { simd_length(SIMD2(abs(m.x) + abs(m.z) / 2, abs(m.y) + abs(m.z) / 2 * Self.aspect)) }
+            XCTAssertLessThan(v.map(corner).max()!, 0.16, name)
+            XCTAssertLessThan(zip(v, v.dropFirst()).map { corner(($1 - $0) * 60) }.max()!, 0.07, name)
         }
     }
 

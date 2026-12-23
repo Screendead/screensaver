@@ -42,7 +42,7 @@ package final class Operator {
         state = UInt64(seed) &* 0x9E3779B97F4A7C15 &+ 77
         shot = Shot(.border, at: grid / 2, span: usual)
         center = grid / 2; span = usual
-        shot = choose(opening: true) ?? shot
+        shot = choose(opening: true) ?? young()
         shot.hold = 13 + 5 * chance()
         shot.born = n; landed = n
         center = shot.center; span = shot.span
@@ -255,7 +255,7 @@ package final class Operator {
 
     /// Where in the picture the subject sits best, and how good a picture that is: some life, some black, and the open side
     /// of the picture towards whatever else there is.
-    private func compose(_ s: Shot) -> (Point, Double)? {
+    private func compose(_ s: Shot, least: Double = 0.08) -> (Point, Double)? {
         let f = frame(s.span), lift = min(0.09, max(0.3 - s.reach / s.span, 0))
         var best: (Point, Double)?
         for oy in [0, -lift, lift] { for ox in [0, -0.13, 0.13] {
@@ -268,7 +268,7 @@ package final class Operator {
                 rest += q - o
             }
             let cover = n / 260
-            let q = ramp(cover, 0.08, 0.16) * (1 - ramp(cover, 0.26, 0.46)) * (1 - 0.5 * ramp(edge / 105, 0.25, 0.6))
+            let q = ramp(cover, least, 2 * least) * (1 - ramp(cover, 0.26, 0.46)) * (1 - 0.5 * ramp(edge / 105, 0.25, 0.6))
             let lead = n > 0 ? -simd_dot(rest / n, o) * 6 : 0
             let v = q * (1 + min(max(lead, -0.2), 0.25) + (ox == 0 && oy == 0 ? 0 : 0.03))
             if v > (best?.1 ?? 0) { best = (o, v) }
@@ -276,6 +276,18 @@ package final class Operator {
         return best
     }
 
+    /// The best middling view of a world too young to have subjects.
+    private func young() -> Shot {
+        var best = (shot, 0.0)
+        for y in stride(from: 0.0, to: grid.y, by: 48) { for x in stride(from: 0.0, to: grid.x, by: 48) {
+            var s = Shot(.border, at: Point(x, y), span: unit * 290)
+            guard let (o, q) = compose(s, least: 0.02), q > best.1 else { continue }
+            s.offset = o
+            s.settle()
+            best = (s, q)
+        } }
+        return best.0
+    }
     /// Back a little, to see where the last subject lives.
     private func around() -> Shot {
         var s = Shot(.around, at: center, span: unit * (240 + 50 * chance()), hold: 9 + 5 * chance())
