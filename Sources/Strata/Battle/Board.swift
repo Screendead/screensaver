@@ -137,7 +137,7 @@ extension GPU {
     enum Laying { case over, sum, veil, cooling }
 
     func shape(_ vertex: String, _ fragment: String, _ target: MTLPixelFormat, points: Bool = false, _ laying: Laying = .over) -> MTLRenderPipelineState {
-        pipeline("shape \(vertex) \(fragment) \(target.rawValue)") {
+        pipeline("shape \(vertex) \(fragment) \(target.rawValue) \(laying)") {
             let d = MTLRenderPipelineDescriptor(), a = d.colorAttachments[0]!
             d.vertexFunction = library.makeFunction(name: vertex)
             d.fragmentFunction = library.makeFunction(name: fragment)
