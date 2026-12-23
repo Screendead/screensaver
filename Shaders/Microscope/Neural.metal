@@ -86,20 +86,17 @@ kernel void founders(device Genome* g [[buffer(0)]], constant Rules& r [[buffer(
     found(g[i], d, r);
 }
 
-struct Blur { float2 step; float sigma; int radius; };
-// One axis of a Gaussian, two taps a sample.
+struct Blur { float2 step; int pairs; float middle; };
+// One axis of a Gaussian, two texels a tap: how far each tap lies either side of the middle, and what it weighs.
 kernel void blur(texture2d<float> src [[texture(0)]], texture2d<float, access::write> dst [[texture(1)]],
-                 constant Blur& b [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
-    float2 n = float2(dst.get_width(), dst.get_height()), uv = (float2(id) + 0.5) / n;
-    float4 sum = src.sample(wrap, uv, level(0));
-    float w = 1, k = -0.5 / (b.sigma * b.sigma);
-    for (int i = 1; i <= b.radius; i += 2) {
-        float a = exp(k * i * i), c = exp(k * (i + 1) * (i + 1)), t = a + c;
-        float2 o = b.step * (i + c / t);
-        sum += t * (src.sample(wrap, uv + o, level(0)) + src.sample(wrap, uv - o, level(0)));
-        w += 2 * t;
+                 constant float2* taps [[buffer(0)]], constant Blur& b [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
+    float2 uv = (float2(id) + 0.5) / float2(dst.get_width(), dst.get_height());
+    float4 sum = b.middle * src.sample(wrap, uv, level(0));
+    for (int i = 0; i < b.pairs; i++) {
+        float2 o = b.step * taps[i].x;
+        sum += taps[i].y * (src.sample(wrap, uv + o, level(0)) + src.sample(wrap, uv - o, level(0)));
     }
-    dst.write(sum / w, id);
+    dst.write(sum, id);
 }
 
 struct Sense { float4 p, dx, dy; };
@@ -310,22 +307,28 @@ kernel void showNeural(texture2d<float> matter [[texture(0)]], texture2d<uint> i
 kernel void families(texture2d<float> hues [[texture(0)]], texture2d<float> matter [[texture(1)]], texture2d<float, access::write> tone [[texture(2)]],
                      uint2 id [[thread_position_in_grid]]) {
     int2 n = int2(hues.get_width(), hues.get_height()), c = int2(id);
-    float hue[25], held[25], low = INFINITY, high = -INFINITY;
-    int k = 0;
+    float tint = 0, low = INFINITY, high = -INFINITY;
     for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
         float2 t = hues.read(onto(c + int2(x, y), n)).xy;
         if (t.y <= 0) continue;
-        hue[k] = t.x;
+        if (low == INFINITY) tint = t.x;
         low = min(low, t.x);
         high = max(high, t.x);
-        held[k++] = t.y * exp(-0.2 * float(x * x + y * y));
     }
-    // One family all round, as nearly everywhere, needs no count.
-    float best = 0, tint = k > 0 ? hue[0] : 0;
-    for (int i = 0; i < k && high - low >= 0.05; i++) {
-        float sum = 0;
-        for (int j = 0; j < k; j++) sum += abs(hue[i] - hue[j]) < 0.05 ? held[j] : 0;
-        if (sum > best) { best = sum; tint = hue[i]; }
+    // One family all round, as nearly everywhere, is settled by now: keeping the 25 costs more than reading them twice.
+    if (high - low >= 0.05) {
+        float hue[25], held[25], best = 0;
+        for (int k = 0; k < 25; k++) {
+            const int2 o = int2(k % 5, k / 5) - 2;
+            float2 t = hues.read(onto(c + o, n)).xy;
+            hue[k] = t.x;
+            held[k] = t.y * exp(-0.2 * float(o.x * o.x + o.y * o.y));
+        }
+        for (int i = 0; i < 25; i++) {
+            float sum = 0;
+            for (int j = 0; j < 25; j++) sum += abs(hue[i] - hue[j]) < 0.05 ? held[j] : 0;
+            if (held[i] > 0 && sum > best) { best = sum; tint = hue[i]; }
+        }
     }
-    tone.write(float4(tint, k > 0 ? 1 : 0, matter.read(id).w, 0), id);
+    tone.write(float4(tint, low < INFINITY ? 1 : 0, matter.read(id).w, 0), id);
 }
