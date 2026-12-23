@@ -36,10 +36,10 @@ final class MicroscopeTests: XCTestCase {
 
     // A bug report names a world by its slide, seed and tick: grown twice from the same seed it must be the same world.
     func testAWorldGrowsTheSameFromItsSeed() throws {
-        let probes = try ShaderProbes.get("MicroscopeProbes")
+        let probes = try ShaderProbes.get("MicroscopeProbes"), queue = try XCTUnwrap(probes.device.makeCommandQueue())
         for slide in Slide.allCases {
             func grown() throws -> [SIMD4<Float16>] {
-                let lab = try XCTUnwrap(Lab(gpu: GPU(device: probes.device, library: probes.library), seed: 7, across: 192, aspect: 1.5))
+                let lab = try XCTUnwrap(Lab(gpu: GPU(device: probes.device, library: probes.library), queue: queue, seed: 7, across: 192, aspect: 1.5))
                 let culture = slide.culture(on: lab)
                 for first in stride(from: 0, to: 192, by: 16) { lab.now { p in for n in first..<(first + 16) { culture.tick(p, n) } } }
                 lab.now(culture.expose)
@@ -49,5 +49,16 @@ final class MicroscopeTests: XCTestCase {
             XCTAssertTrue(once.contains { $0.x > 0.35 }, "\(slide): nothing grew")
             XCTAssertEqual(once, again, "\(slide)")
         }
+    }
+    // A world that has had its time gives way to another from a new seed, on the same command queue.
+    func testTheSlideChangesAtTheEndOfAWorld() throws {
+        let probes = try ShaderProbes.get("MicroscopeProbes")
+        let dish = try XCTUnwrap(Dish(gpu: GPU(device: probes.device, library: probes.library), slide: .dividing, seed: 7, aspects: [0.65], lifetime: 40, patient: true))
+        dish.run(to: 40)
+        XCTAssertEqual(dish.seed, 7)
+        dish.run(to: 64)
+        XCTAssertEqual(dish.n, 24)
+        XCTAssertNotEqual(dish.seed, 7)
+        XCTAssertTrue(dish.culture.lab.read(dish.culture.body, as: SIMD4<Float16>()).contains { $0.x > 0.35 }, "nothing grew on the new slide")
     }
 }

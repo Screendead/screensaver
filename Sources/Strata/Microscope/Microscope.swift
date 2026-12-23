@@ -4,7 +4,7 @@ import StrataCore
 
 /// One display's look down the microscope at a dish it may share with others.
 final class Microscope: NSObject, Show {
-    private let dish: Dish, eye: Int
+    private let dish: Dish, eye: Int, pixels: CGSize
     private var battery: Bool
     var recorder: BugRecorder?
     var shotPath: String?
@@ -13,13 +13,14 @@ final class Microscope: NSObject, Show {
         self.dish = dish
         self.eye = eye
         self.battery = battery
+        pixels = CGSize(width: view.bounds.width * screen.backingScaleFactor, height: view.bounds.height * screen.backingScaleFactor)
         super.init()
         view.colorPixelFormat = .bgra8Unorm
         // The drawing's numbers read as Display P3, so the neons are the screen's own primaries.
         view.colorspace = CGColorSpace(name: CGColorSpace.displayP3)
         view.framebufferOnly = false
         view.autoResizeDrawable = false
-        view.drawableSize = CGSize(width: view.bounds.width * screen.backingScaleFactor, height: view.bounds.height * screen.backingScaleFactor)
+        view.drawableSize = pixels
         view.preferredFramesPerSecond = battery ? 30 : 60
         view.delegate = self
     }
@@ -33,7 +34,7 @@ final class Microscope: NSObject, Show {
 
     func draw(in view: MTKView) {
         let now = CACurrentMediaTime()
-        guard let drawable = view.currentDrawable, let cb = dish.culture.lab.queue.makeCommandBuffer() else { return }
+        guard let drawable = view.currentDrawable, let cb = dish.queue.makeCommandBuffer() else { return }
         dish.advance(cb, to: now)
         dish.draw(cb, eye: eye, into: drawable.texture)
         recorder?.capture(into: cb, source: drawable.texture, time: now)
@@ -46,7 +47,7 @@ final class Microscope: NSObject, Show {
     }
 
     func drain() {
-        guard let cb = dish.culture.lab.queue.makeCommandBuffer() else { return }
+        guard let cb = dish.queue.makeCommandBuffer() else { return }
         cb.commit()
         cb.waitUntilCompleted()
     }
@@ -73,15 +74,20 @@ final class Microscope: NSObject, Show {
         if let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: dir.appendingPathComponent("state.json"))
         }
+        let world = "--slide \(dish.slide.rawValue) --seed \(dish.seed) --size \(Int(pixels.width))x\(Int(pixels.height))", seconds = Double(dish.n) / 60
         let text = """
             STRATA bug report \(dir.lastPathComponent), at the microscope
 
-            clip.mp4: about the last 6 s. state.json: the slide, its seed and tick, where the view was, and the event log. note.txt,
-            if present: what the user saw.
+            clip.mp4: about the last 6 s, at half size. state.json: the slide, its seed and tick, where the view was, and the event log.
+            note.txt, if present: what the user saw.
 
-            # The same moment of the same world, through the first display's operator. Only in the build that grew it: another
-            # build's shader rounds differently somewhere, and a living world magnifies that.
-            '\(binary)' --scene microscope --slide \(dish.slide.rawValue) --seed \(dish.seed) --times \(Double(dish.n) / 60) --size \(g.x * 3)x\(g.y * 3) --screenshot '\(dir.appendingPathComponent("replay.png").path)'
+            Both lines grow the same world to the same moment, but only in the build that grew it: another build's shader rounds
+            differently somewhere, and a living world magnifies that.
+
+            # As the operator would see it, whose path is worked out again: on screen a survey that came late was skipped.
+            '\(binary)' --scene microscope \(world) --times \(seconds) --screenshot '\(dir.appendingPathComponent("replay.png").path)'
+            # The view as it was, with that build's workbench (make culture), from the repository.
+            tools/vrgpu -- build/microscope/culture still build/microscope/replay.png \(world) --at \(seconds) --span \(o.span) --center \(o.center.x),\(o.center.y)
 
             """
         try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)
@@ -98,13 +104,13 @@ extension Snapshot {
             return false
         }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: false)
-        d.usage = [.shaderRead, .shaderWrite]
+        d.usage = [.shaderRead, .shaderWrite, .renderTarget]
         d.storageMode = .shared
         let out = device.makeTexture(descriptor: d)!
         var ok = true
         for t in settings.screenshotTimes.sorted() {
-            dish.run(to: Int(t * settings.timeScale * 60))
-            let cb = dish.culture.lab.queue.makeCommandBuffer()!
+            dish.run(to: Int((t * settings.timeScale * 60).rounded()))
+            let cb = dish.queue.makeCommandBuffer()!
             dish.draw(cb, eye: 0, into: out)
             cb.commit()
             cb.waitUntilCompleted()
@@ -117,13 +123,14 @@ extension Snapshot {
 }
 
 extension Dish {
-    /// Runs offline to tick `end`, a few ticks a command buffer: one each would spend longer in the driver than on the GPU.
+    /// Runs offline until `end` ticks since the first world began, a few a command buffer: one each would spend longer in the
+    /// driver than on the GPU.
     package func run(to end: Int) {
-        while n < end { autoreleasepool {
+        while age < end { autoreleasepool {
             let cb = culture.lab.queue.makeCommandBuffer()!
-            advance(cb, ticks: min(8, end - n))
+            advance(cb, ticks: min(8, end - age))
             cb.commit()
-            if n % 64 < 8 || n >= end { cb.waitUntilCompleted() }
+            if age % 64 < 8 || age >= end { cb.waitUntilCompleted() }
         } }
     }
 }

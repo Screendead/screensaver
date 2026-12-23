@@ -18,7 +18,8 @@ $(RES)/Saver.metallib: $(SHADERS)
 	@mkdir -p "$(RES)"
 	xcrun metal -O3 -std=metal3.1 Shaders/Saver.metal -o "$@"
 
-$(RES)/Microscope.metallib: $(SCOPE)
+# With the two files it shares with the flight.
+$(RES)/Microscope.metallib: $(SCOPE) Shaders/Common/Color.metal Shaders/Passes/Capture.metal
 	@mkdir -p "$(RES)"
 	xcrun metal -O3 -std=metal3.1 Shaders/Microscope/Microscope.metal -o "$@"
 

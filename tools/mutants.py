@@ -45,6 +45,11 @@ MUTANTS = [
     ('SettingsTests/testDefaultsLeaveTheSaversChoices', S + 'Config/Settings.swift', 'if p.count == 2 {', 'if p.count >= 1, p.count <= 2 {'),
     ('SettingsTests/testBiomeByNameOrNumber', S + 'Config/Biome.swift', '$0.caseInsensitiveCompare(name) == .orderedSame', '$0 == name'),
     ('SettingsTests/testBiomeRoundTripsThroughTheSeed', S + 'Config/Biome.swift', 'UInt32(biome) << 20', 'UInt32(biome) << 19'),
+    ('SettingsTests/testSceneAndSlide', S + 'Config/Settings.swift', 's.scene = Scene(rawValue: next())', 's.scene = Scene(rawValue: next()) ?? .flight'),
+    # The microscope.
+    ('MicroscopeTests/testLayoutsMatchTheShader', C + 'Microscope/NeuralCulture.swift', 'excite = 300', 'excite = 304'),
+    ('MicroscopeTests/testAWorldGrowsTheSameFromItsSeed', C + 'Microscope/DividingCulture.swift', 'dice = Dice(lab.seed)', 'dice = Dice(.random(in: 1...9999))'),
+    ('MicroscopeTests/testTheSlideChangesAtTheEndOfAWorld', C + 'Microscope/Dish.swift', 'n >= lifetime { change() }', 'n > lifetime + 40 { change() }'),
     # Table decoders.
     ('MapTablesTests/testSitesDecodeWithTheirLamps', S + 'World/MapTables.swift', 'code / 32 - 16', 'code / 32 - 15'),
     ('MapTablesTests/testGiantsAndCavesDecodeFromTheirSharedBuffer', S + 'World/MapTables.swift', 'p[$0].flags & 1 != 0', 'p[$0].flags & 2 != 0'),

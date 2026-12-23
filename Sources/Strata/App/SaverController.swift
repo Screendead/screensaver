@@ -64,7 +64,7 @@ final class SaverController {
         let sessionSeed = microscope ? base : Biome.seed(base, biome: shown.biome)
         let gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: microscope ? "Microscope" : "Saver") }
         // One world for every display, each looking at its own part of it.
-        let dish = microscope ? gpu.flatMap { Dish(gpu: $0, slide: shown.slide, seed: sessionSeed, aspects: screens.map { $0.frame.height / $0.frame.width }) } : nil
+        let dish = microscope ? gpu.flatMap { Dish(gpu: $0, slide: shown.slide, seed: sessionSeed, aspects: screens.map { $0.frame.height / $0.frame.width }, lifetime: 20 * 60 * 60) } : nil
 
         screenFrames = screens.map(\.frame)
         for (index, screen) in screens.enumerated() {
@@ -101,7 +101,9 @@ final class SaverController {
                     let ds = view.drawableSize
                     // The recorder and the S key read the first screen's drawable.
                     if index == 0 { view.framebufferOnly = false }
-                    if index == 0, let rec = BugRecorder(gpu: gpu, width: Int(ds.width), height: Int(ds.height), info: [
+                    // The flight draws on its dither grid; the microscope draws every pixel, and half of them each way tell a report enough.
+                    let shrink = microscope ? 2 : 1
+                    if index == 0, let rec = BugRecorder(gpu: gpu, width: Int(ds.width) / shrink, height: Int(ds.height) / shrink, info: [
                         "seed": sessionSeed, "screenIndex": index, "screenCount": screens.count, "screenName": screen.localizedName,
                         "screenPoints": [Int(screen.frame.width), Int(screen.frame.height)], "backingScale": screen.backingScaleFactor,
                         "screenPixels": [Int(pixels.width), Int(pixels.height)],

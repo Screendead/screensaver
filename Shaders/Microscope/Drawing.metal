@@ -16,12 +16,18 @@ static inline float lineage(texture2d<float> tone, float2 at, int2 n) {
     float2 p = at - 0.5, i = floor(p), f = p - i, w[4];
     w[0] = (1 - f) * (1 - f) * (1 - f) / 6; w[1] = (4 - 6 * f * f + 3 * f * f * f) / 6;
     w[3] = f * f * f / 6; w[2] = 1 - w[0] - w[1] - w[3];
-    float gene[16], held[16];
+    float gene[16], held[16], low = INFINITY, high = -INFINITY, first = 0;
     for (int k = 0; k < 16; k++) {
         float2 t = tone.read(uint2(((int2(i) - 1 + int2(k & 3, k >> 2)) % n + n) % n)).xy;
         gene[k] = t.x;
         held[k] = t.y * w[k & 3].x * w[k >> 2].y;
+        if (held[k] <= 0) continue;
+        if (low == INFINITY) first = t.x;
+        low = min(low, t.x);
+        high = max(high, t.x);
     }
+    // One family all round, as nearly everywhere.
+    if (high - low < 0.05) return first;
     float best = -1, tint = 0;
     for (int k = 0; k < 16; k++) {
         float sum = 0;
@@ -31,7 +37,7 @@ static inline float lineage(texture2d<float> tone, float2 at, int2 n) {
     return tint;
 }
 
-// Lines are contours of matter; a firing place has a brighter flat fill; broth is a stipple that thins as it is eaten.
+// Lines are contours of matter; a firing place has a brighter flat fill.
 kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> tone [[texture(1)]],
                     texture2d<float, access::write> out [[texture(2)]], constant View& v [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
     float2 at = v.center + ((float2(id) + 0.5) / v.out - 0.5) * v.span, w = at / v.grid, e = 0.5 / v.grid;
@@ -39,22 +45,6 @@ kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> tone 
     float4 b = cubic(body, wrap, w);
     int2 n = int2(v.grid);
     float3 c = 0;
-    if (b.r < v.skin * 0.9) {
-        // One grain of food to a square of water, as large as there is broth, carried by the water for a few seconds at a time.
-        const float life = 9;
-        const float2 per = round(v.grid / 8), square = v.grid / per;
-        for (int k = 0; k < 4; k++) {
-            float2 q = floor(at / square - 0.5) + float2(k & 1, k >> 1);
-            float2 home = q - per * floor(q / per);
-            float3 u = rand3(uint3(uint2(home), v.seed + 41));
-            float age = fract(v.time / life + u.z * 7.13);
-            float2 from = (q + 0.5 + (u.xy - 0.5) * 0.7) * square;
-            float2 p = from + water(from, v.grid, v.time * 60, v.swirl) * (age - 0.5) * life * 60;
-            float broth = tone.read(uint2((int2(floor(p)) % n + n) % n)).z;
-            float size = 0.9 * v.line * sqrt(saturate((broth - 0.10 - 0.16 * u.z) * 3.2)) * saturate(4 * min(age, 1 - age));
-            c = max(c, v.food * saturate(size + 0.5 - length(at - p) / perPixel) * float3(0.62, 0.70, 1.0));
-        }
-    }
     if (b.r > 0.02) {
         float4 x1 = cubic(body, wrap, w + float2(e.x, 0)), x0 = cubic(body, wrap, w - float2(e.x, 0));
         float4 y1 = cubic(body, wrap, w + float2(0, e.y)), y0 = cubic(body, wrap, w - float2(0, e.y));
@@ -78,4 +68,30 @@ kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> tone 
         c = mix(c, skin, edge.line);
     }
     out.write(float4(v.encoded ? linearToSRGB(c * v.fade) : c * v.fade, 1), id);
+}
+
+// Broth is a stipple that thins as it is eaten: one grain to each 8x8 square of water, as large as there is broth, carried by the
+// water for a few seconds at a time.
+struct Grain { float4 at [[position]]; float box [[point_size]]; float radius [[flat]]; float4 ink [[flat]]; };
+vertex Grain grainVertex(texture2d<float> body [[texture(0)]], texture2d<float> tone [[texture(1)]], constant View& v [[buffer(0)]], uint i [[vertex_id]]) {
+    const float life = 9;
+    uint across = uint(v.grid.x) / 8;
+    uint2 home = uint2(i % across, i / across);
+    float3 u = rand3(uint3(home, v.seed + 41));
+    float age = fract(v.time / life + u.z * 7.13);
+    float2 from = (float2(home) + 0.5 + (u.xy - 0.5) * 0.7) * 8;
+    float2 p = from + water(from, v.grid, v.time * 60, v.swirl) * (age - 0.5) * life * 60, o = p - v.center;
+    o -= v.grid * round(o / v.grid);
+    float broth = tone.sample(wrap, p / v.grid, level(0)).z;
+    bool hidden = body.sample(wrap, p / v.grid, level(0)).r > v.skin * 0.9;
+    Grain g;
+    g.radius = hidden ? 0 : 0.9 * v.line * sqrt(saturate((broth - 0.10 - 0.16 * u.z) * 3.2)) * saturate(4 * min(age, 1 - age));
+    g.box = 2 * g.radius + 2;
+    g.at = float4(o / v.span * float2(2, -2), g.radius > 0 ? 0 : -9, 1);
+    g.ink = float4(float3(0.62, 0.70, 1.0) * v.food * v.fade, float(v.encoded));
+    return g;
+}
+fragment float4 grainFragment(Grain in [[stage_in]], float2 p [[point_coord]]) {
+    float3 c = in.ink.rgb * saturate(in.radius + 0.5 - length(p - 0.5) * (2 * in.radius + 2));
+    return float4(in.ink.w > 0 ? linearToSRGB(c) : c, 0);
 }

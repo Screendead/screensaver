@@ -12,7 +12,7 @@ let package = Package(
         .target(name: "Strata", dependencies: ["StrataCore"]),
         .executableTarget(name: "voxelreverie", dependencies: ["Strata", "StrataCore"]),
         // Grows the microscope's cultures offline, for tuning and trials.
-        .executableTarget(name: "culture", dependencies: ["Strata", "StrataCore"], path: "tools/microscope"),
+        .executableTarget(name: "culture", dependencies: ["Strata", "StrataCore"], path: "tools/microscope", exclude: ["operator_check.py"]),
         .testTarget(name: "StrataCoreTests", dependencies: ["StrataCore"], path: "tests/StrataCoreTests"),
         // The shader's contracts with the CPU (built from Shaders/Saver.metal at test time) and the bug report's state.
         .testTarget(name: "StrataTests", dependencies: ["Strata", "StrataCore"], path: "tests/StrataTests", exclude: ["Shader/ShaderProbes.metal", "Shader/MicroscopeProbes.metal"]),

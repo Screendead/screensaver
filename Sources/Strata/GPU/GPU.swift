@@ -42,7 +42,7 @@ package final class GPU {
 
     // Points added together into `targets`.
     func points(_ vertex: String, _ fragment: String, into targets: [MTLPixelFormat]) -> MTLRenderPipelineState {
-        pipeline("points \(vertex)") {
+        pipeline("points \(vertex) \(targets.map(\.rawValue))") {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = library.makeFunction(name: vertex)
             d.fragmentFunction = library.makeFunction(name: fragment)

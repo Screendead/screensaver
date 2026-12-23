@@ -4,31 +4,38 @@ import StrataCore
 import simd
 
 /// What is under the microscope: one culture and its clock, shared by every display that looks at it, each through an operator
-/// of its own. Every twenty minutes the slide is changed for a new world.
+/// of its own. At the end of a world's lifetime the slide is changed for a new one.
 package final class Dish {
     // A survey of the whole world every half second, read a third of a second later: long after the GPU has finished it.
     private static let every = 30, lag = 20
-    private static let lifetime = 20 * 60 * 60, fade = 150
+    // The ticks the light takes to fall before a change of slide, and to rise after it.
+    private static let fade = 150
 
-    private let gpu: GPU, chosen: Slide?, aspects: [Double], patient: Bool, overrides: [String: Float]
+    /// Every slide's work goes through one queue: the frame that changes slides is begun on the old one and ends on the new.
+    package let queue: MTLCommandQueue
+    private let gpu: GPU, chosen: Slide?, aspects: [Double], lifetime: Int?, patient: Bool, overrides: [String: Float]
     package private(set) var slide: Slide, seed: UInt32, culture: Culture
-    package private(set) var n = 0
+    /// Ticks since this world began, and since the first one did.
+    package private(set) var n = 0, age = 0
     package private(set) var eyes: [Operator] = []
     private var map: MTLBuffer, blocks: SIMD2<Int>, sight: Survey?
     private var pending: MTLCommandBuffer?
     private var debt = 0.0, last: CFTimeInterval?, changed = false
 
-    /// An eye for each of `aspects` (a display's height over its width). Offline (`patient`) a survey that is late is waited
-    /// for, so a seed always gives the same path; live it is skipped.
-    package init?(gpu: GPU, slide: Slide?, seed: UInt32, aspects: [Double], patient: Bool = false, overrides: [String: Float] = [:]) {
+    /// An eye for each of `aspects` (a display's height over its width). A world lasts `lifetime` ticks, or for ever if nil.
+    /// Offline (`patient`) a survey that is late is waited for, so a seed always gives the same path; live it is skipped.
+    package init?(gpu: GPU, slide: Slide?, seed: UInt32, aspects: [Double], lifetime: Int? = nil, patient: Bool = false, overrides: [String: Float] = [:]) {
+        guard let queue = gpu.device.makeCommandQueue() else { return nil }
+        self.queue = queue
         self.gpu = gpu
+        self.lifetime = lifetime
         chosen = slide
         self.aspects = aspects
         self.patient = patient
         self.overrides = overrides
         self.seed = seed
         self.slide = slide ?? .drawn(by: seed)
-        guard let aspect = aspects.first, let culture = self.slide.culture(gpu, seed: seed, aspect: 1 / aspect, overrides: overrides) else { return nil }
+        guard let aspect = aspects.first, let culture = self.slide.culture(gpu, queue, seed: seed, aspect: 1 / aspect, overrides: overrides) else { return nil }
         self.culture = culture
         blocks = culture.lab.grid / Survey.block
         map = culture.lab.buffer(blocks.x * blocks.y * MemoryLayout<Survey.Block>.stride, shared: true)
@@ -44,7 +51,7 @@ package final class Dish {
 
     private func change() {
         let next = seed &* 1_664_525 &+ 1_013_904_223, slide = chosen ?? .drawn(by: next)
-        guard let new = slide.culture(gpu, seed: next, aspect: 1 / aspects[0], overrides: overrides) else { return }
+        guard let new = slide.culture(gpu, queue, seed: next, aspect: 1 / aspects[0], overrides: overrides) else { return }
         (seed, self.slide, culture) = (next, slide, new)
         blocks = new.lab.grid / Survey.block
         map = new.lab.buffer(blocks.x * blocks.y * MemoryLayout<Survey.Block>.stride, shared: true)
@@ -55,8 +62,11 @@ package final class Dish {
         open()
     }
 
-    /// 1 in full light; falls to 0 round a change of slide.
-    private var light: Float { patient ? 1 : Float(min(1, Double(min(changed ? n : .max, Dish.lifetime - n)) / Double(Dish.fade))) }
+    /// 1 in full light; 0 at a change of slide.
+    private var light: Float {
+        let left = lifetime.map { max($0 - n, 0) } ?? .max, up = changed ? n : .max
+        return Float(min(Double(min(left, up)) / Double(Dish.fade), 1))
+    }
 
     private func survey(_ p: Pass) {
         culture.expose(p)
@@ -77,7 +87,7 @@ package final class Dish {
     }
 
     package func advance(_ cb: MTLCommandBuffer, ticks: Int) {
-        if n >= Dish.lifetime, !patient { change() }
+        if let lifetime, n >= lifetime { change() }
         guard ticks > 0 else { return }
         let pass = Pass(cb, culture.lab.gpu)
         for _ in 0..<ticks {
@@ -97,6 +107,7 @@ package final class Dish {
             for e in eyes { e.step(n) }
             culture.tick(pass, n)
             n += 1
+            age += 1
         }
         culture.expose(pass)
         pass.end()
@@ -118,7 +129,7 @@ package final class Dish {
         v.encoded = out.pixelFormat == .rgba16Float ? 0 : 1
         v.seed = seed
         let pass = Pass(cb, culture.lab.gpu)
-        pass.run(culture.drawing, out.size, textures: [culture.body, culture.tone, out], v)
+        culture.draw(pass, v, into: out)
         pass.end()
     }
 }

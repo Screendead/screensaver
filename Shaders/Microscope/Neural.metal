@@ -305,17 +305,20 @@ kernel void showNeural(texture2d<float> matter [[texture(0)]], texture2d<uint> i
     float4 a = matter.read(id);
     float m = dot(a.xyz, 1.0);
     body.write(float4(m, a.y, mind.read(id).x * m, a.z), id);
-    float hue[25], held[25];
+    float hue[25], held[25], low = INFINITY, high = -INFINITY;
     int k = 0;
     for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
         uint2 q = uint2((c + int2(x, y) + n) % n);
         uint who = ident.read(q).r;
         if (who == 0) continue;
         hue[k] = g[who].make.w;
+        low = min(low, hue[k]);
+        high = max(high, hue[k]);
         held[k++] = dot(matter.read(q).xyz, 1.0) * exp(-0.2 * float(x * x + y * y));
     }
-    float best = 0, tint = 0;
-    for (int i = 0; i < k; i++) {
+    // One family all round, as nearly everywhere, needs no count.
+    float best = 0, tint = k > 0 ? hue[0] : 0;
+    for (int i = 0; i < k && high - low >= 0.05; i++) {
         float sum = 0;
         for (int j = 0; j < k; j++) sum += abs(hue[i] - hue[j]) < 0.05 ? held[j] : 0;
         if (sum > best) { best = sum; tint = hue[i]; }

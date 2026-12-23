@@ -13,9 +13,9 @@ package protocol Culture: AnyObject {
     var tone: MTLTexture { get }
     /// The world in small, for the operator (Survey in StrataCore), from what expose() left.
     func survey(_ pass: Pass, _ blocks: SIMD2<Int>, into map: MTLBuffer)
-    /// The kernel that draws it, and the levels, fills and water it is drawn with.
-    var drawing: String { get }
+    /// The levels, fills and water this culture is drawn with, and the drawing.
     func dress(_ view: inout View)
+    func draw(_ pass: Pass, _ view: View, into out: MTLTexture)
     /// How much of the grid an ordinary view shows across.
     var usualSpan: Double { get }
     /// Measurements for the microscope tool's log.
@@ -24,8 +24,13 @@ package protocol Culture: AnyObject {
 
 extension Culture {
     func survey(_ p: Pass, _ blocks: SIMD2<Int>, into map: MTLBuffer) { p.run("survey", blocks, textures: [body, tone], buffers: [map]) }
-    var drawing: String { "drawing" }
     func dress(_ v: inout View) {}
+    func draw(_ p: Pass, _ v: View, into out: MTLTexture) {
+        p.run("drawing", out.size, textures: [body, tone, out], v)
+        // One grain of broth to each 8x8 square of the grid.
+        p.add(lab.gpu.points("grainVertex", "grainFragment", into: [out.pixelFormat]), lab.grid.x / 8 * (lab.grid.y / 8), into: [out], clearing: false,
+              textures: [body, tone], v)
+    }
 }
 
 /// View in Shaders/Microscope/Common.metal.
@@ -55,7 +60,7 @@ extension Slide {
         case .soup: return SoupCulture(lab)
         }
     }
-    func culture(_ gpu: GPU, seed: UInt32, aspect: Double, overrides: [String: Float] = [:]) -> Culture? {
-        Lab(gpu: gpu, seed: seed, across: across, aspect: aspect, overrides: overrides).map(culture(on:))
+    func culture(_ gpu: GPU, _ queue: MTLCommandQueue, seed: UInt32, aspect: Double, overrides: [String: Float]) -> Culture? {
+        Lab(gpu: gpu, queue: queue, seed: seed, across: across, aspect: aspect, overrides: overrides).map(culture(on:))
     }
 }

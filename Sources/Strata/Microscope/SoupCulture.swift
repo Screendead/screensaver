@@ -25,7 +25,7 @@ final class SoupCulture: Culture {
     private let tally: MTLBuffer, start: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
     private let dots: MTLRenderPipelineState, puffs: MTLRenderPipelineState
     let body: MTLTexture, tone: MTLTexture
-    let usualSpan = 1000.0, drawing = "drawSoup"
+    let usualSpan = 1000.0
 
     init(_ lab: Lab) {
         self.lab = lab
@@ -61,7 +61,7 @@ final class SoupCulture: Culture {
         lab.now {
             $0.run("seedStrains", SIMD2(SoupCulture.slots, 1), buffers: [strains], laws)
             $0.run("seedSoup", SIMD2(count, 1), buffers: [molecules[0], strains], laws)
-            $0.add(puffs, count, into: [scent[0]], clearing: true, buffer: molecules[0], laws)
+            $0.add(puffs, count, into: [scent[0]], clearing: true, buffers: [molecules[0]], laws)
             count($0)
         }
     }
@@ -80,7 +80,7 @@ final class SoupCulture: Culture {
             p.run("miscopy", SIMD2(1, 1), buffers: [molecules[0], strains, freed, copy], laws)
             p.run("adopt", all, buffers: [molecules[0], copy, strains], laws)
         }
-        p.add(puffs, count, into: [scent[0]], clearing: false, buffer: molecules[0], laws)
+        p.add(puffs, count, into: [scent[0]], clearing: false, buffers: [molecules[0]], laws)
         p.run("spread", scent[0].size, textures: scent, laws)
         scent.swapAt(0, 1)
     }
@@ -93,9 +93,11 @@ final class SoupCulture: Culture {
     }
 
     func expose(_ p: Pass) {
-        p.add(dots, count, into: [body, tone], clearing: true, buffer: molecules[0], laws, look)
+        p.add(dots, count, into: [body, tone], clearing: true, buffers: [molecules[0]], laws, look)
         p.mips(body, tone)
     }
+
+    func draw(_ p: Pass, _ v: View, into out: MTLTexture) { p.run("drawSoup", out.size, textures: [body, tone, out], v) }
 
     func survey(_ p: Pass, _ blocks: SIMD2<Int>, into map: MTLBuffer) {
         p.run("surveySoup", blocks, textures: [body, tone, scent[0]], buffers: [map])

@@ -13,10 +13,12 @@ let usage = """
   clip  <out.mp4> --from 30 --secs 10 [--speed 1] [--fps 60]          the operator's path is written beside it, a line a tick
   soak  <out dir> --at 10,60,600,3600 --every 60   a long run: a line of measurements every so often, pictures at the times
   life  --from 60 --secs 60        how many bodies divide, merge and vanish a minute, looking every half second
-  bench --from 30                  GPU ms of a whole frame, and of its two halves, for --slide or for all of them in turn
-                                   (run it under tools/vrgpu --time)
+  bench --at 60,300                GPU ms of a whole frame and of its two halves at each time, then of a tick's kernels, for --slide
+                                   or for all of them in turn (run it under tools/vrgpu --time)
   all:  --slide \(Slide.allCases.map(\.rawValue).joined(separator: "|")) --seed n --size WxH --set name=value,...
         --span s [--center x,y]    a fixed view, s grid cells across, in place of the operator's
+        --change s                 change the slide after s seconds of each world, as the saver does after twenty minutes; with no
+                                   --slide the next one is drawn from the seed
         --set duel=600 (wild)      evolve that long, then set the descendants against their ancestors
 """
 
@@ -24,7 +26,7 @@ struct Sweep { var name = "", values: [Float] = [0] }
 
 struct Arguments {
     var verb = "help", file = "", slide: Slide?, size = SIMD2(1728, 1116), seed: UInt32 = 1
-    var span: Double?, center: Point?
+    var span: Double?, center: Point?, change: Double?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, every = 60.0, speed = 1
     var set: [String: Float] = [:], sweeps: [Sweep] = []
 
@@ -40,6 +42,7 @@ struct Arguments {
             case "--seed": seed = UInt32(next()) ?? 1
             case "--span": span = Double(next())
             case "--center": let p = numbers(next()); center = Point(p[0], p[1])
+            case "--change": change = Double(next())
             case "--at": times = numbers(next())
             case "--from": from = Double(next()) ?? 30
             case "--secs": secs = Double(next()) ?? 10
@@ -60,20 +63,20 @@ setvbuf(stdout, nil, _IOLBF, 0)
 guard ["still", "sheet", "clip", "soak", "life", "bench"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
 guard let device = MTLCreateSystemDefaultDevice(), let gpu = GPU(device: device, library: "Microscope") else { print("no GPU, or no Microscope.metallib beside me"); exit(1) }
 
-func dish(_ slide: Slide = a.slide ?? .wild, seed: UInt32 = a.seed, _ set: [String: Float] = a.set) -> Dish {
-    guard let d = Dish(gpu: gpu, slide: slide, seed: seed, aspects: [Double(a.size.y) / Double(a.size.x)], patient: true, overrides: set) else { print("the culture failed to start"); exit(1) }
+func dish(_ slide: Slide? = a.slide ?? (a.change == nil ? .wild : nil), seed: UInt32 = a.seed, _ set: [String: Float] = a.set) -> Dish {
+    guard let d = Dish(gpu: gpu, slide: slide, seed: seed, aspects: [Double(a.size.y) / Double(a.size.x)], lifetime: a.change.map { Int($0 * 60) }, patient: true, overrides: set) else { print("the culture failed to start"); exit(1) }
     for u in d.culture.lab.unread { print("warning: nothing reads --set \(u)") }
     return d
 }
 func target(_ size: SIMD2<Int>) -> MTLTexture {
     let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: size.x, height: size.y, mipmapped: false)
-    d.usage = [.shaderRead, .shaderWrite]
+    d.usage = [.shaderRead, .shaderWrite, .renderTarget]
     d.storageMode = .shared
     return device.makeTexture(descriptor: d)!
 }
 var fixed: (Point, Double)? { a.span.map { (a.center ?? .zero, $0) } }
 func picture(_ d: Dish, _ out: MTLTexture) -> [UInt8] {
-    let cb = d.culture.lab.queue.makeCommandBuffer()!
+    let cb = d.queue.makeCommandBuffer()!
     d.draw(cb, eye: 0, into: out, fixed: fixed)
     cb.commit()
     cb.waitUntilCompleted()
@@ -137,7 +140,7 @@ func measure(_ d: Dish) -> String {
     // How much of the matter is somewhere else than at the last line: 0 is frozen.
     let moved = before.count == b.matter.count ? zip(before, b.matter).reduce(0) { $0 + abs($1.0 - $1.1) } / max(before.reduce(0, +) + b.matter.reduce(0, +), 1e-6) : 0
     before = b.matter
-    return String(format: "%6.0f s  bodies %4d  cover %4.1f%%  median area %5d  largest %4.1f%%  moved %.2f  ", Double(d.n) / 60, b.count, b.cover * 100, b.median, b.largest * 100, moved)
+    return String(format: "%6.0f s  bodies %4d  cover %4.1f%%  median area %5d  largest %4.1f%%  moved %.2f  ", Double(d.age) / 60, b.count, b.cover * 100, b.median, b.largest * 100, moved)
         + d.culture.census().map { String(format: "%@ %.4g", $0.0, $0.1) }.joined(separator: "  ")
 }
 
@@ -145,7 +148,7 @@ switch a.verb {
 case "still":
     let d = dish(), out = target(a.size)
     for t in a.times.sorted() {
-        d.run(to: Int(t * 60))
+        d.run(to: Int((t * 60).rounded()))
         png(picture(d, out), a.size, a.times.count == 1 ? a.file : a.file.replacingOccurrences(of: ".png", with: "_\(Int(t)).png"))
         print(measure(d))
     }
@@ -182,7 +185,7 @@ case "clip":
     d.eyes[0].onShot = { n, shot, move in print(String(format: "%7.1f s  %@  span %.0f  move %.1f s  hold %.0f s", Double(n) / 60, shot.kind.rawValue, shot.span, move, shot.hold)) }
     for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         d.run(to: Int(a.from * 60) + (f + 1) * a.speed * 60 / a.fps)
-        path += "\(d.n) \(d.eyes[0].center.x) \(d.eyes[0].center.y) \(d.eyes[0].span)\n"
+        path += "\(d.age) \(d.eyes[0].center.x) \(d.eyes[0].center.y) \(d.eyes[0].span)\n"
         pipe.fileHandleForWriting.write(Data(picture(d, out)))
     } }
     try? path.write(toFile: a.file + ".path", atomically: true, encoding: .utf8)
@@ -193,7 +196,7 @@ case "soak":
     try? FileManager.default.createDirectory(atPath: a.file, withIntermediateDirectories: true)
     var log = ""
     for t in Set(stride(from: a.every, through: a.times.max()!, by: a.every)).union(a.times).sorted() { autoreleasepool {
-        d.run(to: Int(t * 60))
+        d.run(to: Int((t * 60).rounded()))
         let line = measure(d)
         print(line)
         log += line + "\n"
@@ -205,7 +208,7 @@ case "life":
     d.run(to: Int(a.from * 60))
     var last = Bodies(d), sum = SIMD3<Int>(), bodies = 0
     for _ in 0..<Int(a.secs * 2) { autoreleasepool {
-        d.run(to: d.n + 30)
+        d.run(to: d.age + 30)
         let now = Bodies(d)
         sum &+= last.became(now)
         bodies += now.count
@@ -215,21 +218,36 @@ case "life":
     print(String(format: "%@ seed %d from %.0f s: %.0f bodies on average; a minute: %.0f divide, %.0f merge, %.0f vanish", d.slide.rawValue, a.seed, a.from, Double(bodies) / (a.secs * 2), rate.x, rate.y, rate.z))
 case "bench": for slide in a.slide.map({ [$0] }) ?? Slide.allCases {
     let d = dish(slide), out = target(a.size)
-    d.run(to: Int(a.from * 60))
-    var ticks: [Double] = [], draws: [Double] = [], wholes: [Double] = []
-    for _ in 0..<240 { autoreleasepool {
-        let q = d.culture.lab.queue, one = q.makeCommandBuffer()!, two = q.makeCommandBuffer()!
-        d.advance(one, ticks: 1)
-        d.draw(two, eye: 0, into: out, fixed: fixed)
-        one.commit()
-        two.commit()
-        two.waitUntilCompleted()
-        ticks.append((one.gpuEndTime - one.gpuStartTime) * 1000)
-        draws.append((two.gpuEndTime - two.gpuStartTime) * 1000)
-        wholes.append(ticks.last! + draws.last!)
-    } }
-    func line(_ v: [Double]) -> String { let s = v.sorted(); return String(format: "median %.2f  p95 %.2f  worst %.2f", s[120], s[228], s[239]) }
-    print("\(slide.rawValue) at \(a.size.x)x\(a.size.y), GPU ms: life \(line(ticks)); picture \(line(draws)); frame \(line(wholes))")
+    for t in a.times.sorted() {
+        d.run(to: Int((t * 60).rounded()))
+        var life: [Double] = [], picture: [Double] = []
+        for _ in 0..<240 { autoreleasepool {
+            let one = d.queue.makeCommandBuffer()!, two = d.queue.makeCommandBuffer()!
+            d.advance(one, ticks: 1)
+            d.draw(two, eye: 0, into: out, fixed: fixed)
+            one.commit()
+            two.commit()
+            two.waitUntilCompleted()
+            life.append((one.gpuEndTime - one.gpuStartTime) * 1000)
+            picture.append((two.gpuEndTime - two.gpuStartTime) * 1000)
+        } }
+        func line(_ v: [Double]) -> String { let s = v.sorted(); return String(format: "median %.2f  p95 %.2f  worst %.2f", s[120], s[228], s[239]) }
+        print("\(slide.rawValue) at \(Int(t)) s, \(a.size.x)x\(a.size.y), GPU ms: life \(line(life)); picture \(line(picture));",
+              "frame \(line(zip(life, picture).map(+))); battery's frame, two ticks and a picture, \(line(zip(life, picture).map { 2 * $0 + $1 }))")
+        // Each kernel alone, so they add up to more than the tick: nothing overlaps, and every buffer has its own overhead.
+        var kernels: [String: Double] = [:], alone: [(String, MTLCommandBuffer)] = []
+        for _ in 0..<60 { autoreleasepool {
+            Pass.each = { alone.append(($0, $1)) }
+            let cb = d.queue.makeCommandBuffer()!
+            d.advance(cb, ticks: 1)
+            Pass.each = nil
+            cb.commit()
+            cb.waitUntilCompleted()
+            for (name, b) in alone { kernels[name, default: 0] += (b.gpuEndTime - b.gpuStartTime) * 1000 / 60 }
+            alone.removeAll()
+        } }
+        print("  " + kernels.sorted { $0.value > $1.value }.prefix(8).map { String(format: "%@ %.2f", $0.key, $0.value) }.joined(separator: "  "))
+    }
 }
 default: break
 }
