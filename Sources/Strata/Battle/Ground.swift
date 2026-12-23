@@ -137,7 +137,8 @@ package final class Ground {
         let (center, across) = fixed ?? (all / 2, min(all.x, all.y * shape))
         var look = Board.Look(center: SIMD2<Float>(center), span: SIMD2(Float(across), Float(across / shape)), out: SIMD2<Float>(size), line: max(1.25 * Float(size.x) / 1728, 1), part: 0,
                               time: Float(seconds), fade: 1, headroom: 1, encoded: out.pixelFormat == .rgba16Float ? 0 : 1, n: 0)
-        let rules = Battle.Rules(size: SIMD2<Float>(field.size), cells: SIMD2(1, 1), seed: 0, shots: 0, bursts: 0, units: 0, fear: 0, calm: 0, dread: 0, shove: 0, blast: 0, wrath: 0)
+        let rules = Battle.Rules(size: SIMD2<Float>(field.size), cells: SIMD2(1, 1), seed: 0, shots: 0, bursts: 0, units: 0, fear: 0, calm: 0, dread: 0, shove: 0, blast: 0, wrath: 0, shock: 0,
+                                 squares: SIMD2(1, 1), goals: SIMD2(1, 1), open: 1)
         var least = Double.infinity
         for _ in 0..<times {
             let cb = queue.makeCommandBuffer()!, d = MTLRenderPassDescriptor()

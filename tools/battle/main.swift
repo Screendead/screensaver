@@ -11,13 +11,15 @@ let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of battle (one file per time)
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
   map   <out.png>                  the ground alone, with its camps and places (no GPU)
-  play  --secs 300                 fights it out and logs the armies every ten seconds, or --every 1
+  play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
   live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
   school <out.genome> --secs 600   schools a genome against itself on the staff's table, from --against or from noise (no GPU)
         --house Rosalind           within that house's leaning among the arms
   graduate <House+Schooled.swift> --against <folder>   writes the houses' genomes into the source that ships them (no GPU)
+  duel  [<out.mp4|out.png>] [--scene name]
+                                   trials of units on made-up ground: with no scene, the table of who beats whom (tools/battle/Duel.swift)
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200               makes that many fields and says which fall short, and how long they take (no GPU)
@@ -31,7 +33,7 @@ let usage = """
 
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
-    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, away: Double?, every = 10.0, set: [String: Float] = [:]
+    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
     var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 8, count = 200, marks = false
 
     init(_ a: [String]) {
@@ -54,6 +56,7 @@ struct Arguments {
             case "--minds": minds = next().split(separator: ",").map(String.init)
             case "--threads": threads = Int(next()) ?? 8
             case "--every": every = Double(next()) ?? 10
+            case "--scene": scene = next()
             case "--away": away = Double(next())
             case "--terrain", "--landform": landform = Landform(rawValue: next())
             case "--armies": armies = Int(next())
@@ -86,19 +89,13 @@ case "still":
         print(measure(t.battle.command))
     }
 case "clip":
-    let t = theatre(), out = target(a.size), ff = Process(), pipe = Pipe()
+    let t = theatre(), out = target(a.size), film = Film(a.file, a.size, fps: a.fps)
     t.picture(at: a.from, into: out, fixed: fixed)
-    ff.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
-    ff.arguments = ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(a.size.x)x\(a.size.y)", "-r", "\(a.fps)", "-i", "-",
-                    "-c:v", "libx264", "-preset", "medium", "-tune", "animation", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", a.file]
-    ff.standardInput = pipe
-    try! ff.run()
     for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         t.picture(at: a.from + Double(f + 1) * a.speed / Double(a.fps), into: out, lead: 0, fixed: fixed)
-        pipe.fileHandleForWriting.write(Data(pixels(out)))
+        film.add(pixels(out))
     } }
-    try! pipe.fileHandleForWriting.close()
-    ff.waitUntilExit()
+    film.end()
     print(measure(t.battle.command))
 case "play":
     var t = theatre(), s = 0.0
@@ -106,10 +103,10 @@ case "play":
     while s < a.secs {
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
-        print(measure(t.battle.command), t.battle.likeness)
+        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
         s += a.every
     }
-    print(measure(t.battle.command), t.battle.likeness)
+    print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
     print(String(format: "%.1f s of battle in %.1f s", t.battle.command.time, CACurrentMediaTime() - start))
 case "war":
     var t = theatre(), s = 0.0, slow = 0.0, fought = t.seed
@@ -173,6 +170,7 @@ case "bench":
 case "school": school()
 case "trial": trial()
 case "graduate": graduate()
+case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map":
     let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform), g = field.grid
     var px = [UInt8](repeating: 0, count: g.x * g.y * 4)

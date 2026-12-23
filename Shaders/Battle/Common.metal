@@ -3,7 +3,12 @@ constant uint FOOT = 0, RIFLES = 1, HORSE = 2, GUNS = 3, RANGERS = 4;
 constant uint COLUMN = 0, WEDGE = 3, RING = 4, LOOSE = 5;
 constant uint CHARGE = 1, HOLD_FIRE = 2, HIDDEN = 4, PHANTOM = 8, BEATEN = 16, VICTOR = 32;
 struct Drill { float pace, rush, reach, blow, beat, range, shot, load, flight, stray, burst, health, weight, gap, men, sight, hides; };
-struct Post { float2 at, face, aim; float around, files, gap, pace; uint side, arm, shape, flags, men, first, colours, spare; };
+// orders is for the soldiers alone (Battle.orders): 1 if the unit dresses its ranks in this tick; how much of it is lost, and how much of it
+// runs, each of 127; and the unit its men shoot at, counted from 1.
+struct Post { float2 at, face, aim; float around, files, gap, pace; uint side, arm, shape, flags, men, first, colours, orders; };
+static inline float lostOf(uint orders) { return ((orders >> 1) & 127) / 127.0; }
+static inline float runningOf(uint orders) { return ((orders >> 8) & 127) / 127.0; }
+static inline uint targetOf(uint orders) { return orders >> 15; }
 
 // What every kernel of a battle is told (Battle.Rules).
 struct Rules {
@@ -14,6 +19,9 @@ struct Rules {
     uint units;
     float fear, calm, dread;        // how fast nerve goes as foes crowd in, how fast it comes back, how catching a rout is
     float shove, blast, wrath;      // how hard men push apart, how far a burst throws them, how much a charge adds to a blow
+    float shock;                    // what a burst close by does to nerve
+    int2 squares, goals;            // the staff's squares, and the goals the roads lead to (Paths.swift)
+    uint open;                      // nothing on the field stops a man: there are no roads
 };
 constant float CELL = 4, DT = 1.0 / 30;
 constant uint TRAIL = 32;
@@ -26,20 +34,30 @@ struct Soldier {
     float2 speed;                   // units a second
     float health, nerve;            // each 1 when whole
     uint unit, rank;                // his place in his unit, counted from its front
-    uint wait;                      // ticks until he can strike again
-    uint mood;                      // LIVING, BROKEN, his side and arm, and the ticks left of a flash and of a wound
+    uint wait;                      // ticks until he can strike again, and from bit 8 the way he is going (Move.metal)
+    uint mood;                      // LIVING, BROKEN, his side and arm, the ticks left of a flash and of a wound, and from bit 24 who he is
 };
 constant uint LIVING = 1, BROKEN = 2;
 static inline uint sideOf(uint mood) { return (mood >> 2) & 7; }
 static inline uint armOf(uint mood) { return (mood >> 5) & 7; }
 static inline uint flashOf(uint mood) { return (mood >> 8) & 255; }
 static inline uint hurtOf(uint mood) { return (mood >> 16) & 255; }
+static inline uint selfOf(uint mood) { return mood >> 24; }
 
-// What he sees about him.
-struct Sense { float2 push, foe; float near; ushort friends, foes, fleeing, did; };   // near: how far the foe is; did: 1 struck, 2 fired
+// A man as those near him see him. 16 bytes.
+struct Figure { float2 at; half2 speed; uint tag; };                // tag: his unit, arm, side, whose man he seems, and what follows
+constant uint RUNS = 1 << 19, UNREAL = 1 << 20, UNSEEN = 1 << 21, BRACED = 1 << 22, COVERT = 1 << 23;
+static inline uint unitIn(uint tag) { return tag & 1023; }
+static inline uint armIn(uint tag) { return (tag >> 10) & 7; }
+static inline uint sideIn(uint tag) { return (tag >> 13) & 7; }
+// Whether one man takes another for an enemy. A man in false colours is no one's enemy until he charges.
+static inline bool against(uint a, uint b) { return sideIn(a) != sideIn(b) && sideIn(a) != ((b >> 16) & 7) && !(a & COVERT); }
+
+// What he sees about him. near: how far the nearest foe is; did: 1 struck, 2 fired, and from bit 2 the weight of foes he runs into.
+struct Sense { float2 push, foe; half2 thrown; float near; ushort friends, foes, fleeing, did; };
 
 // A shot or a shell on its way.
-struct Shot { float2 from, to; uint born, lands, side, burst; };    // burst: 0, or the units it bursts over, with 1024 for each kind
+struct Shot { float2 from, to; uint born, lands, side, burst; };    // side: also his arm, from bit 2, and from bit 5 who fired; burst: 0, or the units it bursts over, with 1024 for each kind
 // A burst. 32 bytes.
 struct Burst { float2 at; float size, hurt; uint born, side, seed, kind; };
 struct Grave { float2 at; uint born, side; };
