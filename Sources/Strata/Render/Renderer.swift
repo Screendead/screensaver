@@ -3,7 +3,7 @@ import MetalKit
 import StrataCore
 import simd
 
-final class Renderer: NSObject, MTKViewDelegate {
+final class Renderer: NSObject, Show {
     let device: MTLDevice
     let queue: MTLCommandQueue
     // sceneFragment specialised by [sea][towers][GPU.sceneVariants]: constant 8 the sea of cloud, constant 1 the towers (only frames

@@ -1,23 +1,29 @@
 import Foundation
 import Metal
 
-// The shader library and its pipeline states, shared by the renderers of one activation (a screen each).
-final class GPU {
-    let device: MTLDevice
+// A shader library and its pipeline states, shared by the renderers of one activation (a screen each): the flight's Saver
+// or the Microscope.
+package final class GPU {
+    package let device: MTLDevice
     let library: MTLLibrary
     private var compute: [String: MTLComputePipelineState] = [:]
     private var render: [String: MTLRenderPipelineState] = [:]
 
-    init?(device: MTLDevice) {
+    package init?(device: MTLDevice, library name: String = "Saver") {
         self.device = device
-        if let url = Bundle.main.url(forResource: "Saver", withExtension: "metallib"), let lib = try? device.makeLibrary(URL: url) {
+        if let url = Bundle.main.url(forResource: name, withExtension: "metallib"), let lib = try? device.makeLibrary(URL: url) {
             library = lib
             return
         }
         // Loose build: metallib next to the binary.
         let exe = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-        guard let lib = try? device.makeLibrary(URL: exe.appendingPathComponent("Saver.metallib")) else { return nil }
+        guard let lib = try? device.makeLibrary(URL: exe.appendingPathComponent(name + ".metallib")) else { return nil }
         library = lib
+    }
+
+    init(device: MTLDevice, library: MTLLibrary) {
+        self.device = device
+        self.library = library
     }
 
     func pipeline(_ name: String) -> MTLComputePipelineState? {
@@ -32,6 +38,21 @@ final class GPU {
         let p = try? device.makeRenderPipelineState(descriptor: descriptor())
         render[key] = p
         return p
+    }
+
+    // Points added together into a target of format `target`; `solid` ones cover what they lie on, as far as their alpha says.
+    func points(_ vertex: String, _ fragment: String, into target: MTLPixelFormat, solid: Bool = false) -> MTLRenderPipelineState {
+        pipeline("points \(vertex) \(target.rawValue)") {
+            let d = MTLRenderPipelineDescriptor(), a = d.colorAttachments[0]!, rest: MTLBlendFactor = solid ? .oneMinusSourceAlpha : .one
+            d.vertexFunction = library.makeFunction(name: vertex)
+            d.fragmentFunction = library.makeFunction(name: fragment)
+            d.inputPrimitiveTopology = .point
+            a.pixelFormat = target
+            a.isBlendingEnabled = true
+            (a.sourceRGBBlendFactor, a.destinationRGBBlendFactor) = (.one, rest)
+            (a.sourceAlphaBlendFactor, a.destinationAlphaBlendFactor) = (.one, rest)
+            return d
+        }!
     }
 
     func fullscreen(_ fragment: MTLFunction?, _ format: MTLPixelFormat) -> MTLRenderPipelineDescriptor {
@@ -127,8 +148,7 @@ final class GPU {
     // edit) creating them one by one takes ~17 s; the compiler service builds concurrent requests in parallel.
     func prewarm(output: MTLPixelFormat) {
         let group = DispatchGroup(), lock = NSLock()
-        var kernels: [String: MTLComputePipelineState] = [:], renders: [String: MTLRenderPipelineState] = [:]
-        let functions = library.functionNames.filter { compute[$0] == nil }.compactMap { library.makeFunction(name: $0) }
+        var renders: [String: MTLRenderPipelineState] = [:]
         var descriptors = ["taa": taaDescriptor(false), "taa star": taaDescriptor(true),
                            "bio": bioDescriptor(),
                            GPU.postKey(output, true): postDescriptor(output, true)]
@@ -138,13 +158,7 @@ final class GPU {
             }
             descriptors["vine \(s)"] = vineDescriptor(s)
         }
-        for f in functions where f.functionType == .kernel {
-            group.enter()
-            device.makeComputePipelineState(function: f) { p, _ in
-                lock.lock(); kernels[f.name] = p; lock.unlock()
-                group.leave()
-            }
-        }
+        let kernels = requestKernels(group)
         for (key, d) in descriptors where render[key] == nil {
             group.enter()
             device.makeRenderPipelineState(descriptor: d) { p, _ in
@@ -153,7 +167,29 @@ final class GPU {
             }
         }
         group.wait()
-        compute.merge(kernels) { a, _ in a }
+        compute.merge(kernels.made) { a, _ in a }
         render.merge(renders) { a, _ in a }
+    }
+
+    private final class Kernels { let lock = NSLock(); var made: [String: MTLComputePipelineState] = [:] }
+    // Asks for every kernel's pipeline not made yet; `group` leaves as each arrives.
+    private func requestKernels(_ group: DispatchGroup) -> Kernels {
+        let kernels = Kernels()
+        for f in library.functionNames.filter({ compute[$0] == nil }).compactMap({ library.makeFunction(name: $0) }) where f.functionType == .kernel {
+            group.enter()
+            device.makeComputePipelineState(function: f) { p, _ in
+                kernels.lock.lock(); kernels.made[f.name] = p; kernels.lock.unlock()
+                group.leave()
+            }
+        }
+        return kernels
+    }
+
+    // Makes every kernel's pipeline at once; false if one failed.
+    func makeKernels() -> Bool {
+        let group = DispatchGroup(), kernels = requestKernels(group)
+        group.wait()
+        compute.merge(kernels.made) { a, _ in a }
+        return library.functionNames.allSatisfy { compute[$0] != nil || library.makeFunction(name: $0)?.functionType != .kernel }
     }
 }

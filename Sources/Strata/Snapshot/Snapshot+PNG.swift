@@ -13,15 +13,15 @@ extension Snapshot {
     }
 
     // `tex` is rgba8Unorm and CPU-readable.
-    static func save(_ tex: MTLTexture, to path: String) -> Bool {
+    static func save(_ tex: MTLTexture, to path: String, space: CFString = CGColorSpace.sRGB) -> Bool {
         let w = tex.width, h = tex.height
         var bytes = [UInt8](repeating: 0, count: w * h * 4)
         tex.getBytes(&bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
-        return write(bytes: bytes, width: w, height: h, to: path)
+        return write(bytes: bytes, width: w, height: h, to: path, space: space)
     }
 
-    static func write(bytes: [UInt8], width: Int, height: Int, to path: String) -> Bool {
-        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+    static func write(bytes: [UInt8], width: Int, height: Int, to path: String, space: CFString = CGColorSpace.sRGB) -> Bool {
+        let cs = CGColorSpace(name: space)!
         let provider = CGDataProvider(data: Data(bytes) as CFData)!
         let img = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: cs,
                           bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider,

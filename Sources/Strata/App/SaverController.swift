@@ -4,18 +4,23 @@ import StrataCore
 
 final class SaverController {
     private var windows: [SaverWindow] = []
-    private var renderers: [(Renderer, MTKView)] = []
+    private var shows: [(any Show, MTKView)] = []
 
     func prefsChanged() {
         let phase = Prefs.timeOfDay
-        for (r, _) in renderers { r.pinnedPhase = phase }
-        // A new biome is a new world: fade out and start again in it.
-        if isShowing, !dismissing, settings.biome == nil, Prefs.biome != shownBiome {
+        for (s, _) in shows { (s as? Renderer)?.pinnedPhase = phase }
+        // A new scene, slide or biome is a new world: fade out and start again in it.
+        if isShowing, !dismissing, wanted != shown {
             restartAfterDismiss = true
             dismiss()
         }
     }
-    private var shownBiome = 0
+    // What the menu and the flags ask for, and what was asked for when the saver came up.
+    private struct Wanted: Equatable { var scene: Scene, slide: Slide?, biome: Int }
+    private var wanted: Wanted {
+        Wanted(scene: settings.scene ?? Prefs.scene, slide: settings.slide ?? Prefs.slide, biome: settings.biome ?? Prefs.biome)
+    }
+    private var shown = Wanted(scene: .flight, slide: nil, biome: 0)
     private var restartAfterDismiss = false
     private var watchTimer: Timer?
     private var shownAt: TimeInterval = 0 // monotonic
@@ -52,9 +57,14 @@ final class SaverController {
         let front = NSWorkspace.shared.frontmostApplication
         previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
         battery = settings.forceBattery || SystemState.onBattery()
-        shownBiome = settings.biome ?? Prefs.biome
-        let sessionSeed = Biome.seed(settings.seed != 0 ? settings.seed : UInt32.random(in: 1...Biome.maxSeed), biome: shownBiome)
-        let gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0) }
+        shown = wanted
+        let microscope = shown.scene == .microscope || (shown.scene == .both && !Prefs.lastWasMicroscope)
+        if shown.scene == .both { Prefs.set("lastWasMicroscope", microscope) }
+        let base = settings.seed != 0 ? settings.seed : UInt32.random(in: 1...Biome.maxSeed)
+        let sessionSeed = microscope ? base : Biome.seed(base, biome: shown.biome)
+        let gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: microscope ? "Microscope" : "Saver") }
+        // One world for every display.
+        let dish = microscope ? gpu.flatMap { Dish(gpu: $0, slide: shown.slide, seed: sessionSeed, aspect: screens[0].frame.width / screens[0].frame.height, lifetime: 20 * 60 * 60) } : nil
 
         screenFrames = screens.map(\.frame)
         for (index, screen) in screens.enumerated() {
@@ -74,22 +84,33 @@ final class SaverController {
             // A screen whose renderer can't start still gets covered, in black.
             if let gpu {
                 let view = MTKView(frame: CGRect(origin: .zero, size: screen.frame.size), device: gpu.device)
-                if let renderer = Renderer(view: view, gpu: gpu, screen: screen, seed: sessionSeed, screenIndex: index, battery: battery, dither: !settings.noDither && Prefs.dither) {
+                var show: (any Show)?, pixels = CGSize.zero
+                if let dish {
+                    show = Microscope(view: view, dish: dish, index: index, screen: screen, battery: battery)
+                    pixels = view.drawableSize
+                } else if !microscope, let renderer = Renderer(view: view, gpu: gpu, screen: screen, seed: sessionSeed, screenIndex: index,
+                                                               battery: battery, dither: !settings.noDither && Prefs.dither) {
                     renderer.timeScale = settings.timeScale
                     renderer.pinnedPhase = settings.phase ?? Prefs.timeOfDay
+                    show = renderer
+                    pixels = renderer.screenPixels
+                }
+                if let show {
                     window.contentView = view
-                    renderers.append((renderer, view))
+                    shows.append((show, view))
                     let ds = view.drawableSize
                     // The recorder and the S key read the first screen's drawable.
                     if index == 0 { view.framebufferOnly = false }
-                    if index == 0, let rec = BugRecorder(gpu: gpu, width: Int(ds.width), height: Int(ds.height), info: [
+                    // The flight draws on its dither grid; the microscope draws every pixel, and half of them each way tell a report enough.
+                    let shrink = microscope ? 2 : 1
+                    if index == 0, let rec = BugRecorder(gpu: gpu, width: Int(ds.width) / shrink, height: Int(ds.height) / shrink, info: [
                         "seed": sessionSeed, "screenIndex": index, "screenCount": screens.count, "screenName": screen.localizedName,
                         "screenPoints": [Int(screen.frame.width), Int(screen.frame.height)], "backingScale": screen.backingScaleFactor,
-                        "screenPixels": [Int(renderer.screenPixels.width), Int(renderer.screenPixels.height)],
+                        "screenPixels": [Int(pixels.width), Int(pixels.height)],
                         "drawable": [Int(ds.width), Int(ds.height)], "edr": view.colorPixelFormat == .rgba16Float,
                         "dither": !settings.noDither && Prefs.dither, "manualStart": manual,
                     ]) {
-                        renderer.recorder = rec
+                        show.recorder = rec
                         recorder = rec
                     }
                 }
@@ -104,7 +125,7 @@ final class SaverController {
         NSCursor.hide()
         NSApp.presentationOptions = [.hideDock, .hideMenuBar]
 
-        BugLog.note("show: seed \(sessionSeed), screens \(screens.count), renderers \(renderers.count), battery \(battery), manual \(manual), active \(NSApp.isActive)")
+        BugLog.note("show: seed \(sessionSeed), screens \(screens.count), scene \(microscope ? dish?.slide.rawValue ?? "microscope" : "flight"), renderers \(shows.count), battery \(battery), manual \(manual), active \(NSApp.isActive)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { dlog("show+1s: active=\(NSApp.isActive) keyWindow=\(NSApp.keyWindow != nil)") }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 2.0
@@ -140,7 +161,7 @@ final class SaverController {
                 if b != self.battery {
                     BugLog.note("power: battery \(b)")
                     self.battery = b
-                    for (r, v) in self.renderers { r.setBattery(b, view: v) }
+                    for (s, v) in self.shows { s.setBattery(b, view: v) }
                 }
             }
         }
@@ -160,21 +181,21 @@ final class SaverController {
     private func screenshot() {
         let now = SaverController.now
         inputFloor = now
-        guard isShowing, !dismissing, now - lastShot > 0.5, let r = renderers.first?.0 else { return }
+        guard isShowing, !dismissing, now - lastShot > 0.5, let show = shows.first?.0 else { return }
         lastShot = now
         let dir = SaverController.shotFolder
         guard (try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)) != nil else { return }
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        r.shotPath = dir.appendingPathComponent("STRATA \(f.string(from: Date())).png").path
+        show.shotPath = dir.appendingPathComponent("STRATA \(f.string(from: Date())).png").path
     }
 
     // B: writes the report's state now, finishes the clip in the background, and asks for a note once the saver is gone.
     private func reportBug() {
         guard isShowing, !dismissing else { return }
-        guard let rec = recorder, let r = renderers.first?.0, let dir = BugReport.makeDirectory() else { dismiss(); return }
+        guard let rec = recorder, let show = shows.first?.0, let dir = BugReport.makeDirectory() else { dismiss(); return }
         BugLog.note("bug report: B pressed, \(dir.lastPathComponent)")
-        BugReport.write(to: dir, renderer: r, recorder: rec, binary: Bundle.main.executablePath ?? CommandLine.arguments[0])
+        show.report(to: dir, binary: Bundle.main.executablePath ?? CommandLine.arguments[0])
         recorder = nil
         pendingReport = dir
         awaitingReport = true
@@ -229,11 +250,11 @@ final class SaverController {
         NSCursor.unhide()
         let finish = { [weak self] in
             guard let self else { return }
-            for (_, v) in self.renderers { v.isPaused = true; v.delegate = nil }
+            for (_, v) in self.shows { v.isPaused = true; v.delegate = nil }
             for w in closing { w.orderOut(nil); w.contentView = nil; w.close() }
-            for (r, _) in self.renderers { r.drain() }
+            for (s, _) in self.shows { s.drain() }
             self.windows.removeAll()
-            self.renderers.removeAll()
+            self.shows.removeAll()
             NSApp.presentationOptions = []
             self.dismissing = false
             self.recorder?.discard()

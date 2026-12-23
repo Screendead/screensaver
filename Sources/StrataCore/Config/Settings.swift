@@ -20,6 +20,8 @@ package struct Settings {
     package var pitch: Double?
     package var headroom: Float?
     package var servePath: String?
+    package var scene: Scene?
+    package var slide: Slide?
 
     package static func parse(_ args: [String]) -> Settings {
         var s = Settings()
@@ -47,6 +49,8 @@ package struct Settings {
             case "--pitch": s.pitch = Double(next())
             case "--headroom": s.headroom = Float(next())
             case "--serve": s.servePath = next()
+            case "--scene": s.scene = Scene(rawValue: next())
+            case "--slide": s.slide = Slide(rawValue: next())
             default: break
             }
             i += 1

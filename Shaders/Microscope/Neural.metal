@@ -1,0 +1,309 @@
+// Neural matter. Three kinds of matter and a broth on a wrapping grid. Every speck of matter carries the weights of a small
+// recurrent neural network and climbs the slope of that network's output: nothing else moves it. Rules:
+//   1. a speck senses matter, signal and broth around it at several distances; its network says where to go and whether to fire
+//   2. matter flows where its own network scores higher, and cannot be squeezed past a limit
+//   3. a firing speck pulls harder and drinks faster: a pulse contracts a body and feeds it
+//   4. it feeds on broth and wears away, faster where it is thin; how greedily it feeds is a gene, and greed costs upkeep
+//   5. where matter mixes, a place takes the genome of one of the arrivals, the larger the likelier
+//   6. now and then a patch's copy of its genome is imperfect, and now and then a stranger drifts in
+//   7. matter also carries a dye, which does nothing: sooner or later a place takes that of the thickest place beside it
+// Broth wells up in open water, in pools that drift across the slide, and half of what wears away is lost. A body feeds
+// through its surface, which is why bodies stay small.
+
+constant int IN = 5, HIDDEN = 12;
+constant float CRUMB = 2e-3;               // less matter than this belongs to nobody, and goes back to broth
+struct Genome {
+    float4 w1[HIDDEN][IN];                 // inputs: matter x3 and signal at four scales; broth at two, own signal, own recovery
+    float4 w2[HIDDEN];                     // outputs: the pull on each kind of matter, and on the signal
+    float bias[HIDDEN];
+    float4 mind;                           // the signal's self-excitation, damping by recovery, resting level, and pull of the body round it
+    float4 make;                           // what new matter is made of (xyz, summing to 1); w: the neutral colour gene
+    float appetite;                        // how fast it feeds, as a power of e; upkeep rises with its square
+    float quick, slow;                     // ticks the signal and its recovery take, as powers of e
+    float hears;                           // pull of the signals of the neighbourhood, other bodies' too
+};
+// A place's strain, and above it the dye its matter carries: a colour gene, on its loop.
+static inline uint strain(uint i) { return i & 8191; }
+static inline float dye(uint i) { return float(i >> 13) / 262144.0; }
+static inline uint dyed(uint strain, float gene) { return strain | uint(fract(gene * 0.5) * 524288.0) << 13; }
+
+struct Rules {
+    float pull, push, limit, most;         // affinity gain, crowding pressure, crowding density, fastest step
+    float spread;                          // half-width a speck is spread over when it lands
+    float eat, half_, die, thin, thinAt;   // feeding rate, broth at half rate, wear, extra when thin, and how thin
+    float broth;                           // diffusion of broth
+    float total;                           // matter + broth per grid cell at birth
+    float feed, keep;                      // broth welling up a tick, and the share of worn matter that returns to it
+    float mutation, hue, leap, radius;     // weight noise, colour drift, how often a colour leaps instead, radius of a mutated patch
+    float scale;                           // birth: size of the random weights
+    float sigma;                           // the finest scale matter senses, in grid cells
+    float season;                          // how far the supply swings between pool and desert
+    float current;                         // how fast the pools drift
+    float swirl;                           // speed of the water's eddies, in grid cells a tick
+    float tempo;                           // speeds every signal up or down together
+    float squeeze, pump;                   // how much harder a firing speck pulls, and how much faster it drinks, than at rest
+    uint n, seed;
+};
+
+kernel void birth(texture2d<float, access::write> matter [[texture(0)]], texture2d<uint, access::write> ident [[texture(1)]],
+                  texture2d<float, access::write> mind [[texture(2)]], texture2d<float, access::write> felt [[texture(3)]],
+                  const device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
+    // Half the stuff of the world starts as scattered drops, each with its own random genome, and half as broth.
+    uint2 size = uint2(matter.get_width(), matter.get_height());
+    uint tile = uint(r.sigma * 15);
+    uint2 t = id / tile;
+    float R = r.sigma * 5.5;
+    float3 u = rand3(uint3(t, r.seed));
+    float2 c = (float2(t) + 0.5) * tile + (u.xy - 0.5) * (tile - 1.6 * R);
+    float each = 1.3 * M_PI_F * R * R * 0.72 / float(tile * tile);
+    float on = u.z < 0.5 * r.total / each ? smoothstep(R, 0.7 * R, length(float2(id) + 0.5 - c)) : 0;
+    float3 a = on * rand3(uint3(id, r.seed + 1)) * 0.87;
+    if (dot(a, 1.0) < CRUMB) { a = 0; on = 0; }
+    uint across = (size.x + tile - 1) / tile;
+    float2 s = on > 0 ? rand3(uint3(t, r.seed + 2)).xy * 2 - 1 : float2(0);
+    matter.write(float4(a, r.total * 0.5), id);
+    uint who = 1 + t.y * across + t.x;
+    ident.write(uint4(on > 0 ? dyed(who, g[who].make.w) : 0), id);
+    mind.write(float4(s, 0, 0), id);
+    felt.write(float4(a, s.x * dot(a, 1.0)), id);
+}
+
+// A genome out of nowhere: random weights and a restless signal.
+static inline void found(device Genome& x, thread Dice& d, constant Rules& r) {
+    for (int h = 0; h < HIDDEN; h++) {
+        for (int j = 0; j < IN; j++) {
+            float4 keep = float4(d.uniform(), d.uniform(), d.uniform(), d.uniform());
+            float4 size = j < 4 ? float4(1, 1, 1, 0.6) : float4(1.5, 1.5, 0.5, 0.3);
+            x.w1[h][j] = d.normal4() * size * step(0.45, keep) * r.scale;
+        }
+        x.bias[h] = d.normal() * 1.4;
+        x.w2[h] = d.normal4() * float4(0.82, 0.82, 0.82, 0.4);
+    }
+    x.mind = float4(3.2, 2.3, -0.64, 1.3) + d.normal4() * float4(0.3, 0.3, 0.08, 0.5);
+    x.hears = 0.7 + d.normal() * 0.5;
+    float3 m = float3(d.uniform(), d.uniform(), d.uniform()) + 0.15;
+    x.make = float4(m / dot(m, 1.0), palette(r.seed, d));
+    x.appetite = d.normal() * 0.5;
+    x.quick = log(9.0) + d.normal() * 0.3;
+    x.slow = clamp(log(62.0) + d.normal() * 0.4, 3.6, 4.7);
+}
+
+kernel void founders(device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint i [[thread_position_in_grid]]) {
+    Dice d(i, r.seed * 7919 + 13);
+    found(g[i], d, r);
+}
+
+struct Sense { float4 p, dx, dy; };
+static inline Sense sense(texture2d<float> t, float2 uv, float2 e) {
+    return { t.sample(wrap, uv, level(0)),
+             (t.sample(wrap, uv + float2(e.x, 0), level(0)) - t.sample(wrap, uv - float2(e.x, 0), level(0))) * 0.5,
+             (t.sample(wrap, uv + float2(0, e.y), level(0)) - t.sample(wrap, uv - float2(0, e.y), level(0))) * 0.5 };
+}
+
+// 1. The network runs forward along x and y as well (the chain rule), so it is asked where its score rises, not merely what it
+//    is. The step each kind of matter wants to take, with the new signal and recovery in w.
+kernel void think(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]], texture2d<float> mind [[texture(2)]],
+                  texture2d<float> s0 [[texture(3)]], texture2d<float> s1 [[texture(4)]], texture2d<float> s2 [[texture(5)]], texture2d<float> s3 [[texture(6)]],
+                  texture2d<float> b0 [[texture(7)]], texture2d<float> b1 [[texture(8)]],
+                  texture2d<float, access::write> vx [[texture(9)]], texture2d<float, access::write> vy [[texture(10)]],
+                  const device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
+    uint who = strain(ident.read(id).r);
+    if (who == 0) { vx.write(0, id); vy.write(0, id); return; }
+    float2 n = float2(matter.get_width(), matter.get_height()), uv = (float2(id) + 0.5) / n, e = 1 / n;
+    float2 own = mind.read(id).xy;
+    Sense near = sense(b0, uv, e), far = sense(b1, uv, e);
+    Sense s[IN] = { sense(s0, uv, e), sense(s1, uv, e), sense(s2, uv, e), sense(s3, uv, e),
+                    { float4(near.p.w, far.p.w, own), float4(near.dx.w, far.dx.w, 0, 0), float4(near.dy.w, far.dy.w, 0, 0) } };
+    const device Genome& x = g[who];
+    float3 ux = 0, uy = 0;
+    float drive = 0;
+    for (int h = 0; h < HIDDEN; h++) {
+        float z = x.bias[h], zx = 0, zy = 0;
+        for (int j = 0; j < IN; j++) { float4 w = x.w1[h][j]; z += dot(w, s[j].p); zx += dot(w, s[j].dx); zy += dot(w, s[j].dy); }
+        float bump = exp(-0.5 * z * z), slope = -z * bump;
+        ux += x.w2[h].xyz * slope * zx;
+        uy += x.w2[h].xyz * slope * zy;
+        drive += x.w2[h].w * bump;
+    }
+    // Crowding: past the limit the slope of the total density takes over.
+    float crowd = saturate(pow(dot(s[0].p.xyz, 1.0), 2.0) / (r.limit * r.limit));
+    float pull = r.pull * r.sigma / 1.6 * (1 + r.squeeze * (own.x + 0.64)), push = r.push * r.sigma / 1.6;
+    float3 fx = ux * pull * (1 - crowd) - push * crowd * dot(s[0].dx.xyz, 1.0);
+    float3 fy = uy * pull * (1 - crowd) - push * crowd * dot(s[0].dy.xyz, 1.0);
+    float3 l = sqrt(fx * fx + fy * fy) + 1e-6, k = min(1.0, r.most / l);
+    float2 swept = water(float2(id), n, float(r.n), r.swirl);
+    // The signal excites itself and spreads; recovery builds for as long as it is above rest, so whatever sets it off it always
+    // goes out again: single flashes, heartbeats, or waves where a body is large enough.
+    float body = s[1].p.w / max(dot(s[1].p.xyz, 1.0), 0.05), crowdsay = s[3].p.w / max(dot(s[3].p.xyz, 1.0), 0.05);
+    float to = tanh(x.mind.x * own.x - x.mind.y * own.y + x.mind.w * (body - own.x) + x.hears * (crowdsay - own.x) + drive);
+    float signal = own.x + (to - own.x) * min(r.tempo * exp(-x.quick), 0.5);
+    float recovery = clamp(own.y + (own.x - x.mind.z - 0.05 * own.y) * min(r.tempo * exp(-x.slow), 0.5), -3.0, 3.0);
+    vx.write(float4(fx * k + swept.x, signal), id);
+    vy.write(float4(fy * k + swept.y, recovery), id);
+}
+
+// 2 to 5. Matter lands spread over a box about where it was heading (reintegration tracking), its signal with it; one arrival
+// gives the place its genome; then it feeds and wears away.
+kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]],
+                 texture2d<float> vx [[texture(2)]], texture2d<float> vy [[texture(3)]],
+                 texture2d<float, access::write> outMatter [[texture(4)]], texture2d<uint, access::write> outIdent [[texture(5)]],
+                 texture2d<float, access::write> outMind [[texture(6)]], texture2d<float, access::write> outFelt [[texture(7)]],
+                 texture2d<float> near [[texture(8)]],
+                 const device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
+    int2 n = int2(matter.get_width(), matter.get_height()), c = int2(id);
+    float3 a = 0;
+    float2 mind = 0;
+    float best = INFINITY, arrived = 0, thickest = 0;
+    uint who = 0, colour = 0;
+    float s = r.spread, area = 1 / (4 * s * s);
+    // The finest sense reaches further than matter can step, so where it finds nothing nothing can arrive.
+    bool open = all(near.read(id).xyz == 0), washed = rand3(uint3(id, r.n * 25 + 25)).y < 0.25;
+    for (int y = open ? 3 : -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+        uint2 q = onto(c + int2(x, y), n);
+        uint from = ident.read(q).r;
+        if (from == 0) continue;
+        if (abs(x) < 2 && abs(y) < 2) {
+            // One colour washes out from the core of each body, and two families meet in the valley between them.
+            float thick = x == 0 && y == 0 && !washed ? INFINITY : dot(near.read(q).xyz, 1.0);
+            if (thick > thickest) { thickest = thick; colour = from; }
+        }
+        float4 wx = vx.read(q), wy = vy.read(q);
+        float3 dx = float(x) + wx.xyz, dy = float(y) + wy.xyz;
+        float3 ox = max(0.0, min(dx + s, 0.5) - max(dx - s, -0.5)), oy = max(0.0, min(dy + s, 0.5) - max(dy - s, -0.5));
+        float3 in = matter.read(q).xyz * ox * oy * area;
+        float m = dot(in, 1.0);
+        if (m <= 0) continue;
+        a += in;
+        mind += m * float2(wx.w, wy.w);
+        arrived += m;
+        // The first of exponential arrivals, at rate m cubed: nearly always the largest, so strains meet at a clean front.
+        float t = -log(max(rand3(uint3(id, r.n * 25 + uint((y + 2) * 5 + x + 2))).x, 1e-7)) / (m * m * m + 1e-20);
+        if (t < best) { best = t; who = strain(from); }
+    }
+    mind /= max(arrived, 1e-6);
+    float4 here = matter.read(id);
+    float b = matter.sample(wrap, (float2(id) + 0.5 - water(float2(id), float2(n), float(r.n), r.swirl)) / float2(n), level(0)).w;
+    b += r.broth * (matter.read(onto(c + int2(1, 0), n)).w + matter.read(onto(c + int2(-1, 0), n)).w
+                    + matter.read(onto(c + int2(0, 1), n)).w + matter.read(onto(c + int2(0, -1), n)).w - 4 * here.w);
+    // Three slow waves cross to make the pools; whole numbers of them fit the wrapping world. Only open water is fed.
+    float2 u = float2(id) / float2(n);
+    float t = float(r.n) * r.current, w = 6.2831853;
+    float pool = sin(w * (2 * u.x + u.y) - 3 * t) + sin(w * (u.y * 2 - u.x) + 2 * t) + sin(w * (3 * u.x - u.y) + 1.3 * t);
+    b += r.feed * max(1 + r.season * pool * 0.55, 0.0) * saturate(1 - 2 * dot(here.xyz, 1.0));
+    float m = dot(a, 1.0);
+    if (who != 0) {
+        // A big appetite wins where broth is plentiful and starves where it is not; a pulse pumps.
+        float hunger = exp(g[who].appetite);
+        float fed = min(b * 0.5, r.eat * hunger * (1 + r.pump * (mind.x + 0.64)) * m * b / (b + r.half_));
+        float3 gone = a * min(0.5, r.die * (0.4 + 0.6 * hunger * hunger + r.thin * exp(-m / r.thinAt)));
+        a += fed * g[who].make.xyz - gone;
+        b += r.keep * dot(gone, 1.0) - fed;
+        m = dot(a, 1.0);
+    }
+    if (m < CRUMB) { b += m; a = 0; who = 0; m = 0; mind = 0; }
+    outMatter.write(float4(a, b), id);
+    outIdent.write(uint4(who | (colour & ~8191u) * uint(who != 0)), id);
+    outMind.write(float4(mind, 0, 0), id);
+    outFelt.write(float4(a, mind.x * m), id);
+}
+
+// The strains still alive, and so which genome slots are free.
+kernel void wipe(device uint* count [[buffer(0)]], uint i [[thread_position_in_grid]]) { count[i] = 0; }
+kernel void census(texture2d<uint> ident [[texture(0)]], device atomic_uint* count [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
+    atomic_fetch_add_explicit(&count[strain(ident.read(id).r)], 1, memory_order_relaxed);
+}
+kernel void recycle(device uint* count [[buffer(0)]], device uint* freed [[buffer(1)]], constant uint& slots [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+    uint n = 0;
+    for (uint s = 1; s < slots; s++) if (count[s] == 0) freed[1 + n++] = s;
+    freed[0] = n;
+}
+
+struct Slip { uint2 at; uint parent, child; };
+// 6. One imperfect copy at a random place, if there is matter there.
+kernel void slip(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]],
+                 device Genome* g [[buffer(0)]], device uint* freed [[buffer(1)]], device Slip& s [[buffer(2)]], constant Rules& r [[buffer(3)]], uint i [[thread_position_in_grid]]) {
+    s.parent = 0;
+    float3 u = rand3(uint3(r.n, r.seed, 5));
+    uint2 at = uint2(u.xy * float2(matter.get_width(), matter.get_height()));
+    uint who = strain(ident.read(at).r);
+    if (who == 0 || dot(matter.read(at).xyz, 1.0) < 0.15 || freed[0] == 0) return;
+    uint to = freed[freed[0]--];
+    s = { at, who, to };
+    Dice d(r.n, r.seed * 31 + 7);
+    device Genome& x = g[to];
+    x = g[who];
+    for (int h = 0; h < HIDDEN; h++) {
+        for (int j = 0; j < IN; j++) x.w1[h][j] += d.normal4() * r.mutation;
+        x.w2[h] += d.normal4() * r.mutation;
+        x.bias[h] += d.normal() * r.mutation;
+    }
+    x.mind += d.normal4() * r.mutation * float4(0.5, 0.5, 0.15, 0.5);
+    x.hears += d.normal() * r.mutation * 0.5;
+    float3 m = max(x.make.xyz + d.normal3() * r.mutation * 0.3, 0.02);
+    x.make = float4(m / dot(m, 1.0), x.make.w + d.normal() * r.hue);
+    x.appetite = clamp(x.appetite + d.normal() * r.mutation * 0.6, -2.5, 2.5);
+    x.quick = clamp(x.quick + d.normal() * r.mutation * 0.4, 1.2, 5.0);
+    x.slow += d.normal() * r.mutation * 0.4;
+    // Every speck has a beat: its rhythm can evolve, its silence cannot.
+    x.mind = clamp(x.mind, float4(2.9, 1.8, -0.74, 0.3), float4(4.2, 3.0, -0.5, 2.5));
+    x.hears = clamp(x.hears, -0.6, 1.0);
+    x.slow = clamp(x.slow, 3.6, 4.7);
+    if (d.uniform() < r.leap) x.make.w += d.normal() * 0.5;
+}
+struct Spore { uint2 at; uint child, spare; };
+// 7. A stranger drifts in: a genome out of nowhere, for the emptiest of a dozen random places.
+kernel void arrive(texture2d<float> around [[texture(0)]], device Genome* g [[buffer(0)]], device uint* freed [[buffer(1)]],
+                   device Spore& s [[buffer(2)]], constant Rules& r [[buffer(3)]], constant float2& grid [[buffer(4)]], uint i [[thread_position_in_grid]]) {
+    s.child = 0;
+    if (freed[0] == 0) return;
+    Dice d(r.n, r.seed * 17 + 3);
+    float least = INFINITY;
+    for (int k = 0; k < 12; k++) {
+        float2 u = float2(d.uniform(), d.uniform());
+        float m = dot(around.sample(wrap, u, level(0)).xyz, 1.0);
+        if (m < least) { least = m; s.at = uint2(u * grid); }
+    }
+    s.child = freed[freed[0]--];
+    found(g[s.child], d, r);
+}
+// It germinates over a few seconds: a little matter a tick, wherever nobody else is.
+kernel void germinate(texture2d<float, access::read_write> matter [[texture(0)]], texture2d<uint, access::read_write> ident [[texture(1)]],
+                      texture2d<float, access::read_write> felt [[texture(2)]], const device Spore& s [[buffer(0)]], const device Genome* g [[buffer(1)]],
+                      constant Rules& r [[buffer(2)]], constant float2& growth [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
+    if (s.child == 0) return;
+    float R = growth.x;
+    float2 o = float2(id) - floor(R);
+    float on = smoothstep(R, 0.6 * R, length(o));
+    int2 n = int2(ident.get_width(), ident.get_height());
+    uint2 q = onto(int2(s.at) + int2(o), n);
+    uint who = strain(ident.read(q).r);
+    if (on <= 0 || (who != 0 && who != s.child)) return;
+    float4 more = float4(on * growth.y * rand3(uint3(q, r.seed + r.n)), 0);
+    matter.write(matter.read(q) + more, q);
+    felt.write(felt.read(q) + float4(more.xyz, -0.64 * dot(more.xyz, 1.0)), q);
+    ident.write(uint4(dyed(s.child, g[s.child].make.w)), q);
+}
+
+// The patch's dye shifts by as much as its genome's colour did.
+kernel void stamp(texture2d<uint, access::read_write> ident [[texture(0)]], const device Slip& s [[buffer(0)]], const device Genome* g [[buffer(1)]],
+                  constant Rules& r [[buffer(2)]], uint2 id [[thread_position_in_grid]]) {
+    if (s.parent == 0) return;
+    int R = int(ceil(r.radius));
+    int2 o = int2(id) - R, n = int2(ident.get_width(), ident.get_height());
+    if (length(float2(o)) > r.radius) return;
+    uint2 q = onto(int2(s.at) + o, n);
+    uint i = ident.read(q).r;
+    if (strain(i) == s.parent) ident.write(uint4(dyed(s.child, dye(i) + g[s.child].make.w - g[s.parent].make.w)), q);
+}
+
+// For the picture (Mote in Specks.metal): what the finest sense made of the matter and its signal, whose dye it carries, and where it
+// went in the last tick, in grid cells.
+kernel void showNeural(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]], texture2d<float> near [[texture(2)]],
+                       texture2d<float> vx [[texture(3)]], texture2d<float> vy [[texture(4)]],
+                       texture2d<float, access::write> body [[texture(5)]], texture2d<float, access::write> flow [[texture(6)]], uint2 id [[thread_position_in_grid]]) {
+    const float3 a = matter.read(id).xyz;
+    const float4 b = near.read(id);
+    const uint who = ident.read(id).r;
+    body.write(float4(dot(b.xyz, 1.0), b.y, b.w, who != 0 ? dye(who) : -1), id);
+    flow.write(float4(float2(dot(a, vx.read(id).xyz), dot(a, vy.read(id).xyz)) / max(dot(a, 1.0), 1e-3), 0, 0), id);
+}

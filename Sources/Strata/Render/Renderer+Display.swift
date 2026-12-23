@@ -33,6 +33,11 @@ extension Renderer {
         view.preferredFramesPerSecond = b ? 30 : 60
     }
 
+    func report(to dir: URL, binary: String) {
+        guard let recorder else { return }
+        BugReport.write(to: dir, renderer: self, recorder: recorder, binary: binary)
+    }
+
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {

@@ -9,6 +9,20 @@ A generative screensaver for macOS. An endless, slow flight over Perlin-noise te
 
 Everything is procedural, including terrain, mesas and arches, rock strata, water, stepped voxel clouds, sky, stars and the blocky moon. Nothing is loaded from disk except the compiled shader.
 
+## The microscope
+
+A second scene, chosen from the menu bar item (Scene: Flight, Microscope or Take Turns; Slide pins one culture). It is a look down a microscope at life that nobody drew: each slide runs a compute shader of local rules, and cells, nuclei, colonies and division are what the rules turn out to do. No code holds a cell, a size or a rule to divide. Nearly the whole slide is in view, so a cell is a few pixels wide and there are thousands of them.
+
+- **Wild Culture.** A fluid in which every speck carries the weights of a small recurrent neural network, inherited with errors. The network says where to go and when to fire; a firing patch contracts, feeds faster and burns. Food wells up in drifting pools of open water, so a body feeds through its surface, and strains that find food and hold together are the ones still there. Every forty seconds a stranger with a random network germinates in the emptiest water.
+- **Dividing Cells.** Three chemicals that react and diffuse, their rates inherited with errors. Spots of the living one swell and pinch in two, and burn where they copy themselves fastest.
+- **Primordial Soup.** Tens of thousands of molecules with inherited attractions, which gather into colonies that swim, eat each other and split. A molecule burns for a moment when it comes to life or is taken by another strain.
+
+What is seen is specks, hundreds of thousands of them, that ride the living matter over pure black. Each leaves a trail that cools from its own neon towards blue and goes out. On a screen with room above white (HDR), resting colours are about half as strong again as an ordinary screen can show and burning ones four times as strong, each in its own hue; on one without, what burns turns towards white instead. Nothing blooms: light never spreads past the speck that gives it off.
+
+Over the slide lies water. What moves displaces it, and its swell bends the light of what lies beneath. It is loose only in a few wide pockets, about a quarter of the slide, which drift; everywhere else it is dead still.
+
+Every display shows the same slide. Each start is a new world with its own palette, and the slide changes every twenty minutes. Colour is inherited, drifts and now and then leaps, so a colour spreading is a family winning; in the soup it is also how molecules tell kin from prey.
+
 ## How it runs
 
 `install.sh` builds the app, copies it to `~/Applications/VoxelReverie.app` and registers a login agent (`com.jacklusher.voxelreverie`). The agent watches HID idle time:
@@ -42,6 +56,8 @@ It replaces the system screensaver. If you like, set System Settings › Lock Sc
 | `--speed X` | Time multiplier (soak testing). Snapshots honour it too: `--times 60 --speed 20` simulates 1200 s |
 | `--battery` | Force the battery-quality path |
 | `--biome N` | Pin the biome, by number (1 to 9) or name; 0 or unset: the seed's own |
+| `--scene S` | `flight`, `microscope` or `both` (take turns); overrides the menu's choice |
+| `--slide S` | The microscope's slide: `wild`, `dividing` or `soup`; unset, each world draws one |
 | `--headroom X` | Snapshots: EDR headroom to render with (default 0, none) |
 | `--serve path` | Serve `--screenshot` jobs on a Unix socket (what `tools/vrr` starts) |
 | `--screenshot out.png --times 10,60 --size WxH --scale S` | Render offscreen PNGs after simulating to each time |
@@ -76,11 +92,13 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   - `Wildlife/`: the flocks (species, spawning, flight, upload), `Sight` (what a frame can show of a bird) and `PopLog`.
   - `World/`: `Terrain` (the shown map's CPU copy and what stands on it), `FarHeights`, the map's table layouts and decoders, `Provinces`, sites, giants and towers.
   - `Islands/`: floating islands' records, bounds and shading table. `Sky/`: the day clock and the key light. `Render/`: scene tiles.
+  - `Microscope/`: the slides.
   - `Config/`: command-line `Settings`, the `Knobs` (every VR_* switch), biomes. `Diagnostics/`: the event log. `Math/`: smoothstep.
 - `Sources/Strata/`: the GPU and the app.
   - `GPU/`: the shader library and pipelines, and the uniform layouts the shader shares (`Frame`, `ShadowBake`, `VineBake`).
   - `World/`: the 1-voxel map (`World`: async double-buffered regeneration in pieces, landing a finished map), the LOD rings (`Clipmap`), towers and the giants' strands.
   - `Render/`: `Renderer` (simulation and frame setup) and its passes: bakes, scene, resolve and post, lamps, shadows, clouds, far heights, display.
+  - `Microscope/`: the cultures (`Culture` and its three kinds, on a `Lab`), the `Dish` every display shares, what it is seen as (`Specks`, `Water`, and a `Plate` of trails for each display), and `Microscope`, one display's look at it.
   - `Snapshot/`: `--screenshot` runs and their test modes (poses, listings, the VR_FLIGHT soak, VR_PATH replay, PNG).
   - `App/`: the idle agent, power and lock probes, fullscreen windows, dismissal, prefs and the menu bar item. `BugReport/`: the B-key report. `Server/`: `--serve`.
 - `Sources/voxelreverie/main.swift`: the executable's entry point.
@@ -89,6 +107,8 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   jungle, giants, vines, birds), `Sites` (hamlets, lamps), `Maps` (coarse rings, mips), `Trace` (the quadtree voxel DDA),
   `Surface`, `Shade`, `Light`, `Sky`, `Atmos` (fog, mist, smoke, sea of cloud), `Water`, and `Passes` (the scene, vine,
   mote, TAA, post and capture entry points).
+- `Shaders/Microscope/`: a second library, `Microscope.metallib`, for the cultures and the specks and water they are seen through, so neither scene's shaders weigh on the other's.
 - `tests/StrataTests/`: the shader's contracts with the CPU (`Shader/`: probe kernels built against `Shaders/` at test time) and the bug report's `state.json` against `bugclip.sh`.
 - `tools/golden.sh`: output regression check; renders a fixed set and compares sha256s with `tests/golden/manifest.sha256` (`tests/fixtures/golden_path.txt` is its recorded-path replay).
+- `tools/microscope/`: the workbench (`make culture`), which grows the saver's own cultures offline: stills, contact sheets over a number or a seed, clips, hour-long soaks with a census, division counts and frame times.
 - `tools/`: `vrgpu` (the shared GPU lock) and `vrr` (the warm render server), the render sets `render.sh` and `golden.sh`, `mutants.py` (shows each unit test bites), `lint.sh` (unused shader code, `make lint`); `perf/` GPU and battery timing (`bench.sh`, `soak.sh`, `powersoak`); `frames/` measures and stacks rendered frame sequences; `sky/` mirrors the sky clock (VR_PATH files, the meteor schedule).

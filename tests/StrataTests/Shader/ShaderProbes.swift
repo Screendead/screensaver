@@ -2,30 +2,32 @@ import Foundation
 import Metal
 import XCTest
 
-// ShaderProbes.metal built against the repo's Shaders/ (the shader as the app ships it, its includes resolved there),
-// run one dispatch at a time. Built once per test run.
+// A probe file (ShaderProbes.metal for the flight, MicroscopeProbes.metal for the microscope) built against the repo's
+// Shaders/, the shader as the app ships it, and run one dispatch at a time. Each is built once per test run.
 final class ShaderProbes {
     let device: MTLDevice
     let library: MTLLibrary
     private let queue: MTLCommandQueue
 
-    private static let shared: Result<ShaderProbes, Error> = Result { try ShaderProbes() }
+    private static var built: [String: Result<ShaderProbes, Error>] = [:]
 
     // Skips the test without a GPU; fails it when the probes don't build.
-    static func get() throws -> ShaderProbes {
+    static func get(_ file: String = "ShaderProbes") throws -> ShaderProbes {
         guard MTLCreateSystemDefaultDevice() != nil else { throw XCTSkip("no Metal device") }
-        return try shared.get()
+        let probes = built[file] ?? Result { try ShaderProbes(file) }
+        built[file] = probes
+        return try probes.get()
     }
 
-    private init() throws {
+    private init(_ file: String) throws {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { throw XCTSkip("no Metal device") }
         let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let shaders = here.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Shaders")
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent("strata-probes-\(getpid()).metallib")
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("strata-\(file)-\(getpid()).metallib")
         let xcrun = Process()
         xcrun.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
         // The app builds with -O3; -O0 compiles in a second, and every comparison allows float rounding.
-        xcrun.arguments = ["metal", "-O0", "-std=metal3.1", "-w", "-I", shaders.path, here.appendingPathComponent("ShaderProbes.metal").path, "-o", out.path]
+        xcrun.arguments = ["metal", "-O0", "-std=metal3.1", "-w", "-I", shaders.path, here.appendingPathComponent(file + ".metal").path, "-o", out.path]
         let errors = Pipe()
         xcrun.standardError = errors
         try xcrun.run()
