@@ -29,7 +29,7 @@ final class SoupCulture: Culture {
     private let tally: MTLBuffer, start: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
     private let dots: MTLRenderPipelineState, puffs: MTLRenderPipelineState
     let body: MTLTexture
-    let heave: Float = 0.06
+    let heave: Float = 0.045
 
     init(_ lab: Lab) {
         self.lab = lab
