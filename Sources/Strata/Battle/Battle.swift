@@ -18,16 +18,18 @@ package final class Battle {
 
     let lab: Lab
     package let command: Command
-    package private(set) var n = 0
+    package internal(set) var n = 0
     private(set) var rules: Rules
     let count: Int, ground: Ground
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
-    private let sorted: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer, senses: MTLBuffer, wounds: MTLBuffer, rolls: MTLBuffer
+    private let sorted: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer, senses: MTLBuffer, wounds: MTLBuffer
+    let rolls: MTLBuffer
     let shots: MTLBuffer, bursts: MTLBuffer, graves: MTLBuffer, heads: MTLBuffer
     private let drills: MTLBuffer, homes: MTLBuffer
     /// For each tick not yet reported: what command told the men, what they report, and the work that reports it.
-    private var posts: [MTLBuffer], trails: [MTLBuffer], musters: [MTLBuffer], flying: [MTLCommandBuffer?]
+    var posts: [MTLBuffer], trails: [MTLBuffer], musters: [MTLBuffer]
+    private var flying: [MTLCommandBuffer?]
     package private(set) var reports: [Report]
 
     package init(_ lab: Lab, _ command: Command) {
