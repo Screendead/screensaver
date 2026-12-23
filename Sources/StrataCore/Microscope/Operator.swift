@@ -222,7 +222,8 @@ package final class Operator {
         }
         let ranked = found.map { ($0.0, $0.1 * fresh($0.0)) }.sorted { $0.1 > $1.1 }
         var best: (Shot, Double)?
-        let least = shot.kind == .world ? 0.01 : 0.05
+        // The whole world is worth more than a poor shot, but not twice in a row.
+        let least = sinceWorld < 3 ? 0.01 : 0.05
         for (s, value) in ranked.filter({ !due || $0.0.span * Operator.stretch > 0.86 * grid.x }).prefix(90) where value > (best?.1 ?? least) {
             var t = s
             // From the whole world, as close as one move can come: closer to what is near the middle.
