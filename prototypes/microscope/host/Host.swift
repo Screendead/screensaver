@@ -17,8 +17,13 @@ protocol Culture: AnyObject {
     func stats() -> [(String, Double)]
     /// The kernel that draws it: the shared microscope, or the culture's own with the same bindings.
     var optics: String { get }
+    /// Anything more that kernel reads, from buffer 1 up.
+    func dress(_ e: MTLComputeCommandEncoder)
 }
-extension Culture { var optics: String { "microscope" } }
+extension Culture {
+    var optics: String { "microscope" }
+    func dress(_ e: MTLComputeCommandEncoder) {}
+}
 
 struct View {
     var center = SIMD2<Float>(), span = SIMD2<Float>(), grid = SIMD2<Float>(), out = SIMD2<Float>()
@@ -165,7 +170,7 @@ final class Scope {
         let wander = SIMD2(t, 26 * sin(t * 0.017)) * drift
         view.center = (at ?? view.grid * 0.5) + wander
         view.time = t
-        cb.run(c.pipeline(culture.optics), size.x, size.y, textures: [culture.body, culture.pigment, out]) { $0.set(self.view, 0) }
+        cb.run(c.pipeline(culture.optics), size.x, size.y, textures: [culture.body, culture.pigment, out]) { $0.set(self.view, 0); culture.dress($0) }
     }
 }
 

@@ -39,7 +39,6 @@ struct Dice {
 };
 
 constexpr sampler wrap(filter::linear, mip_filter::linear, address::repeat);
-constexpr sampler edge(filter::linear, mip_filter::linear, address::clamp_to_edge);
 
 // Cubic B-spline in four bilinear taps: C2, so its slopes show no grid at any magnification.
 static inline float4 cubic(texture2d<float> t, sampler s, float2 uv, float lod = 0) {
@@ -70,12 +69,4 @@ static inline float3 counterstain(float3 c) {
     float3 k = max(2 * y - c, 0.0);
     k += 0.25 * k.gbr;
     return k / max(max(k.r, max(k.g, k.b)), 1e-3);
-}
-
-static inline float smoothNoise(float2 p, uint seed) {
-    float2 i = floor(p), f = p - i; f = f * f * f * (f * (f * 6 - 15) + 10);
-    int2 c = int2(i);
-    uint3 k = uint3(uint2(c + 4096), seed);
-    float4 v = float4(unit(pcg3(k).x), unit(pcg3(k + uint3(1, 0, 0)).x), unit(pcg3(k + uint3(0, 1, 0)).x), unit(pcg3(k + uint3(1, 1, 0)).x));
-    return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
 }
