@@ -10,7 +10,7 @@ final class SoupCulture: Culture {
         var reach: Float, core: Float, push: Float, pull: Float, drag: Float, stir: Float, heat: Float, wander: Float
         var touch: Float, take: Float, die: Float, lone: Float, rest: Float, digest: Float, eat: Float, spark: Float
         var shy: Float, nose: Float, hunger: Float, leak: Float, spread: Float, fade: Float
-        var mutation: Float, hue: Float, leap: Float, slip: Float, top: Float, room: Float, drive: Float, own: Float, fang: Float, bonds: Float, settle: Float, cool: Float
+        var mutation: Float, hue: Float, leap: Float, slip: Float, top: Float, room: Float, drive: Float, own: Float, fang: Float, bonds: Float, settle: Float, cool: Float, jostle: Float
         var cellsX: Int32, cellsY: Int32
         var count: UInt32, n: UInt32 = 0, seed: UInt32, slots: UInt32
     }
@@ -24,9 +24,10 @@ final class SoupCulture: Culture {
     let lab: Lab
     private(set) var laws: Laws
     private let count: Int, cells: Int, every: Int, look: SIMD2<Float>
-    private var molecules: [MTLBuffer], scent: [MTLTexture]
-    let strains: MTLBuffer, held: MTLBuffer
-    private let tally: MTLBuffer, row: MTLBuffer, start: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
+    private var molecules: [MTLBuffer]
+    private(set) var scent: [MTLTexture]
+    let strains: MTLBuffer, held: MTLBuffer, start: MTLBuffer
+    private let tally: MTLBuffer, row: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
     private let dots: MTLRenderPipelineState, puffs: MTLRenderPipelineState
     let body: MTLTexture
     let heave: Float = 0.045
@@ -43,7 +44,7 @@ final class SoupCulture: Culture {
                     nose: lab.number("nose", 0.3), hunger: lab.number("hunger", 0.15), leak: fade * 0.35, spread: lab.number("spread", 0.1), fade: fade,
                     mutation: lab.number("mutation", 0.1), hue: lab.number("hue", 0.012), leap: lab.number("leap", 0.15), slip: lab.number("slip", 9), top: lab.number("top", 0.8),
                     room: lab.number("room", 0.3), drive: lab.number("drive", 0.01), own: lab.number("own", 1), fang: lab.number("fang", 0.08),
-                    bonds: lab.number("bonds", 20), settle: lab.number("settle", 0.15), cool: lab.number("cool", 0.965), cellsX: Int32(world.x / reach), cellsY: Int32(world.y / reach),
+                    bonds: lab.number("bonds", 20), settle: lab.number("settle", 0.15), cool: lab.number("cool", 0.965), jostle: lab.number("jostle", 3), cellsX: Int32(world.x / reach), cellsY: Int32(world.y / reach),
                     count: UInt32(count), seed: lab.seed, slots: UInt32(SoupCulture.slots))
         cells = Int(laws.cellsX * laws.cellsY)
         // One molecule of all is miscopied at a time, so in a small soup more seldom.
@@ -82,8 +83,9 @@ final class SoupCulture: Culture {
         p.run("rowTotals", rows, buffers: [tally, row], laws)
         p.run("offsets", rows, buffers: [tally, start, row], laws)
         p.run("place", all, buffers: [molecules[0], molecules[1], tally], laws)
-        p.run("order", SIMD2(cells, 1), buffers: [molecules[1], start])
-        p.run("interact", all, textures: [scent[0]], buffers: [molecules[1], molecules[0], start, strains], laws)
+        p.run("order", all, buffers: [molecules[1], molecules[0], start], laws)
+        p.run("interact", all, textures: [scent[0]], buffers: [molecules[0], molecules[1], start, strains], laws)
+        molecules.swapAt(0, 1)
         if n % 64 == 0 { count(p) }
         if n % every == 0, laws.mutation > 0 {
             p.run("miscopy", SIMD2(1, 1), buffers: [molecules[0], strains, freed, copy], laws)

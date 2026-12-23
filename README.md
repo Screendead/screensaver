@@ -39,7 +39,7 @@ Every display shows the same slide. A world is on show for twenty minutes in all
 It comes back where it was. As it goes it puts away what it was showing, in `~/Library/Application Support/STRATA/Resume/`, and goes on from there the next time:
 
 - the flight's world, its place in it for each display, its hour and its weather: one flight for each biome the menu can pin, and one for all of them;
-- each slide's living world, which grows on exactly as if it had never been away (4 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules.
+- each slide's living world, which grows on exactly as if it had never been away (13 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules.
 
 It replaces the system screensaver. If you like, set System Settings › Lock Screen › "Start Screen Saver when inactive" to Never, so the two don't compete.
 

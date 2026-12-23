@@ -7,7 +7,7 @@
 //      free matter as its genes say, and pushes along with, or against, the way its kin around it are already moving
 //   4. a free molecule touching a living one may be taken up as a copy, but not where the crowd's scent is thick, its own
 //      kind's above all; living ones break down, sooner when alone, when they live fast or too slowly to mend, and what is left
-//      of them is no use to anyone for a while
+//      of them is no use to anyone for a while. Free matter drifts faster where it lies thick
 //   5. a copy is now and then imperfect; its badge moves a hair, or now and then anywhere on the wheel, and so may prey on its parents
 // Lengths are in world units (1480 across), rates per tick of its own, two to a sixtieth of a second.
 
@@ -33,7 +33,7 @@ struct Laws {
     float reach, core, push, pull, drag, stir, heat, wander;
     float touch, take, die, lone, rest, digest, eat, spark;
     float shy, nose, hunger, leak, spread, fade;
-    float mutation, hue, leap, slip, top, room, drive, own, fang, bonds, settle, cool;
+    float mutation, hue, leap, slip, top, room, drive, own, fang, bonds, settle, cool, jostle;
     int cellsX, cellsY;
     uint count, n, seed, slots;
 };
@@ -121,14 +121,13 @@ kernel void place(const device Molecule* m [[buffer(0)]], device Molecule* out [
 }
 
 // Molecules land in a cell in whatever order the GPU ran; forces add up differently in another order, and a living world magnifies
-// that. Listed by id, a seed grows the same world every time.
-kernel void order(device Molecule* m [[buffer(0)]], const device uint* start [[buffer(1)]], uint cell [[thread_position_in_grid]]) {
-    for (uint i = start[cell] + 1; i < start[cell + 1]; i++) {
-        Molecule a = m[i];
-        uint j = i;
-        for (; j > start[cell] && m[j - 1].id > a.id; j--) m[j] = m[j - 1];
-        m[j] = a;
-    }
+// that. Listed by id, a seed grows the same world every time. Each finds its own place, as cells can fill up: one thread sorting
+// the fullest would hold up all the rest.
+kernel void order(const device Molecule* m [[buffer(0)]], device Molecule* out [[buffer(1)]], const device uint* start [[buffer(2)]], constant Laws& l [[buffer(3)]], uint i [[thread_position_in_grid]]) {
+    const uint cell = cellOf(m[i].at, l), id = m[i].id;
+    uint at = start[cell];
+    for (uint j = start[cell]; j < start[cell + 1]; j++) at += m[j].id < id;
+    out[at] = m[i];
 }
 
 kernel void interact(const device Molecule* m [[buffer(0)]], device Molecule* out [[buffer(1)]], const device uint* start [[buffer(2)]],
@@ -187,7 +186,12 @@ kernel void interact(const device Molecule* m [[buffer(0)]], device Molecule* ou
         f += float2(d.normal(), d.normal()) * l.heat;
         a.v = mix(a.v, flow, l.stir * weight / (weight + 0.5)) * l.drag + f;
         a.v *= min(1.0, l.top / max(length(a.v), 1e-6));
-    } else a.v = float2(d.normal(), d.normal()) * l.wander;
+    } else {
+        // Creatures climb the scent of free matter and shed more where they crowd and die: unless a heap of it scattered by itself,
+        // it would draw in ever more of them.
+        const float heap = max(scent.sample(wrap, a.at / l.world).a - 1, 0.0);
+        a.v = float2(d.normal(), d.normal()) * l.wander * (1 + l.jostle * heap);
+    }
     a.at += a.v;
     a.at -= l.world * floor(a.at / l.world);
     a.seen += apart(a.at - a.seen, l) * follows(a, l);
