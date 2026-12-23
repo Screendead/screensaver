@@ -18,8 +18,6 @@ struct Rates {
 // gene: x copying, y girth (how fast V spreads), z neutral colour, w flight from waste.
 // Expression saturates, as an enzyme does: tanh of the gene.
 
-static inline uint2 around(int2 p, int2 n) { return uint2((p + n) % n); }
-
 kernel void sow(texture2d<float, access::write> chem [[texture(0)]], texture2d<float, access::write> gene [[texture(1)]],
                      constant Rates& r [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
     const uint tile = 72;
@@ -49,7 +47,7 @@ kernel void react(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
         if (x == 0 && y == 0) continue;
         float w = x == 0 || y == 0 ? 0.2 : 0.05;
-        uint2 q = around(p + int2(x, y), n);
+        uint2 q = onto(p + int2(x, y), n);
         float4 o = chem.read(q), h = gene.read(q);
         lap += w * o;
         gone += w * max(0.0, spread + flee * (c.z - o.z));
@@ -84,7 +82,7 @@ kernel void bump(texture2d<float, access::read_write> gene [[texture(0)]], const
     float2 o = float2(id) - b.r;
     float w = smoothstep(b.r, b.r * 0.6, length(o));
     if (w <= 0) return;
-    uint2 q = around(int2(b.at + o), n);
+    uint2 q = onto(int2(b.at + o), n);
     gene.write(gene.read(q) + b.by * w, q);
 }
 

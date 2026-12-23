@@ -220,20 +220,22 @@ case "bench": for slide in a.slide.map({ [$0] }) ?? Slide.allCases {
     let d = dish(slide), out = target(a.size)
     for t in a.times.sorted() {
         d.run(to: Int((t * 60).rounded()))
-        var life: [Double] = [], picture: [Double] = []
-        for _ in 0..<240 { autoreleasepool {
-            let one = d.queue.makeCommandBuffer()!, two = d.queue.makeCommandBuffer()!
-            d.advance(one, ticks: 1)
-            d.draw(two, eye: 0, into: out, fixed: fixed)
-            one.commit()
-            two.commit()
-            two.waitUntilCompleted()
-            life.append((one.gpuEndTime - one.gpuStartTime) * 1000)
-            picture.append((two.gpuEndTime - two.gpuStartTime) * 1000)
-        } }
-        func line(_ v: [Double]) -> String { let s = v.sorted(); return String(format: "median %.2f  p95 %.2f  worst %.2f", s[120], s[228], s[239]) }
-        print("\(slide.rawValue) at \(Int(t)) s, \(a.size.x)x\(a.size.y), GPU ms: life \(line(life)); picture \(line(picture));",
-              "frame \(line(zip(life, picture).map(+))); battery's frame, two ticks and a picture, \(line(zip(life, picture).map { 2 * $0 + $1 }))")
+        func line(_ v: [Double]) -> String { let s = v.sorted(); return String(format: "median %.2f  p95 %.2f  worst %.2f", s[s.count / 2], s[s.count * 95 / 100], s.last!) }
+        // A tick a frame on mains, two at 30 frames a second on battery.
+        for ticks in [1, 2] {
+            var life: [Double] = [], picture: [Double] = []
+            for _ in 0..<240 / ticks { autoreleasepool {
+                let one = d.queue.makeCommandBuffer()!, two = d.queue.makeCommandBuffer()!
+                d.advance(one, ticks: ticks)
+                d.draw(two, eye: 0, into: out, fixed: fixed)
+                one.commit()
+                two.commit()
+                two.waitUntilCompleted()
+                life.append((one.gpuEndTime - one.gpuStartTime) * 1000)
+                picture.append((two.gpuEndTime - two.gpuStartTime) * 1000)
+            } }
+            print("\(slide.rawValue) at \(Int(t)) s, \(a.size.x)x\(a.size.y), \(ticks) tick\(ticks == 1 ? "" : "s") a frame, GPU ms: life \(line(life)); picture \(line(picture)); frame \(line(zip(life, picture).map(+)))")
+        }
         // Each kernel alone, so they add up to more than the tick: nothing overlaps, and every buffer has its own overhead.
         var kernels: [String: Double] = [:], alone: [(String, MTLCommandBuffer)] = []
         for _ in 0..<60 { autoreleasepool {

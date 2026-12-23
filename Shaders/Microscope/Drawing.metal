@@ -12,19 +12,28 @@ static inline Contour contour(float h, float2 slope, float level, float width) {
 
 // The colour gene holding most of the sixteen places round a point, weighted as a cubic spline: one flat colour, and a curve
 // rather than the grid's steps where two families meet.
-static inline float lineage(texture2d<float> tone, float2 at, int2 n) {
+static inline float lineage(texture2d<float> tone, float2 at, float2 n) {
+    constexpr sampler nearest(filter::nearest, address::repeat);
     float2 p = at - 0.5, i = floor(p), f = p - i, w[4];
     w[0] = (1 - f) * (1 - f) * (1 - f) / 6; w[1] = (4 - 6 * f * f + 3 * f * f * f) / 6;
     w[3] = f * f * f / 6; w[2] = 1 - w[0] - w[1] - w[3];
     float gene[16], held[16], low = INFINITY, high = -INFINITY, first = 0;
-    for (int k = 0; k < 16; k++) {
-        float2 t = tone.read(uint2(((int2(i) - 1 + int2(k & 3, k >> 2)) % n + n) % n)).xy;
-        gene[k] = t.x;
-        held[k] = t.y * w[k & 3].x * w[k >> 2].y;
-        if (held[k] <= 0) continue;
-        if (low == INFINITY) first = t.x;
-        low = min(low, t.x);
-        high = max(high, t.x);
+    // Four at a time, round the corner they meet at; a gather runs anticlockwise from the lower left.
+    const int2 corner[4] = { int2(0, 1), int2(1, 1), int2(1, 0), int2(0, 0) };
+    for (int q = 0; q < 4; q++) {
+        const int2 four = int2(q & 1, q >> 1) * 2;
+        const float2 meet = (i + float2(four)) / n;
+        const float4 x = tone.gather(nearest, meet, int2(0), component::x), y = tone.gather(nearest, meet, int2(0), component::y);
+        for (int j = 0; j < 4; j++) {
+            const int k = q * 4 + j;
+            const int2 o = four + corner[j];
+            gene[k] = x[j];
+            held[k] = y[j] * w[o.x].x * w[o.y].y;
+            if (held[k] <= 0) continue;
+            if (low == INFINITY) first = x[j];
+            low = min(low, x[j]);
+            high = max(high, x[j]);
+        }
     }
     // One family all round, as nearly everywhere.
     if (high - low < 0.05) return first;
@@ -43,26 +52,30 @@ kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> tone 
     float2 at = v.center + ((float2(id) + 0.5) / v.out - 0.5) * v.span, w = at / v.grid, e = 0.5 / v.grid;
     float perPixel = v.span.x / v.out.x;
     float4 b = cubic(body, wrap, w);
-    int2 n = int2(v.grid);
     float3 c = 0;
-    if (b.r > 0.02) {
-        float4 x1 = cubic(body, wrap, w + float2(e.x, 0)), x0 = cubic(body, wrap, w - float2(e.x, 0));
-        float4 y1 = cubic(body, wrap, w + float2(0, e.y)), y0 = cubic(body, wrap, w - float2(0, e.y));
-        float4 dx = (x1 - x0) * perPixel, dy = (y1 - y0) * perPixel;
-        Contour edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line);
-        Contour heart = contour(b.g, float2(dx.g, dy.g), v.core, v.line);
-        Contour organ = contour(b.a, float2(dx.a, dy.a), v.organ, v.line * 0.7);
+    // How far from a level a line can still reach: nothing changes by much more than 1 in a grid cell.
+    const float reach = (0.5 * v.line + 0.5) * perPixel;
+    if (b.r > max(v.skin - reach, 0.02)) {
         // The signal itself, not signal times matter.
-        float s = b.b / max(b.r, 0.05);
-        float2 ds = float2(x1.b / max(x1.r, 0.05) - x0.b / max(x0.r, 0.05), y1.b / max(y1.r, 0.05) - y0.b / max(y0.r, 0.05)) * perPixel;
-        float fires = saturate((s - v.firing) / max(length(ds), 1e-4) + 0.5);
-
-        float tint = lineage(tone, at, n);
+        const float s = b.b / max(b.r, 0.05);
+        Contour edge = { 0, float(b.r > v.skin) }, heart = { 0, float(b.g > v.core) }, organ = { 0, 0 };
+        float fires = s > v.firing;
+        if (min(min(abs(b.r - v.skin), abs(b.g - v.core)), min(v.organ > 0 ? abs(b.a - v.organ) : INFINITY, abs(s - v.firing))) < reach) {
+            float4 x1 = cubic(body, wrap, w + float2(e.x, 0)), x0 = cubic(body, wrap, w - float2(e.x, 0));
+            float4 y1 = cubic(body, wrap, w + float2(0, e.y)), y0 = cubic(body, wrap, w - float2(0, e.y));
+            float4 dx = (x1 - x0) * perPixel, dy = (y1 - y0) * perPixel;
+            edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line);
+            heart = contour(b.g, float2(dx.g, dy.g), v.core, v.line);
+            if (v.organ > 0) organ = contour(b.a, float2(dx.a, dy.a), v.organ, v.line * 0.7);
+            float2 ds = float2(x1.b / max(x1.r, 0.05) - x0.b / max(x0.r, 0.05), y1.b / max(y1.r, 0.05) - y0.b / max(y0.r, 0.05)) * perPixel;
+            fires = saturate((s - v.firing) / max(length(ds), 1e-4) + 0.5);
+        }
+        float tint = lineage(tone, at, v.grid);
         float3 skin = lineageColor(tint), core = counterstain(skin), third = lineageColor(tint + 0.62);
         float fill = mix(v.fill, v.lit, fires);
         float3 in = skin * fill;
         in = mix(in, core * fill * 1.5, heart.inside);
-        in = mix(in, third * 0.55, organ.line * (1 - heart.inside) * step(0.001, v.organ));
+        in = mix(in, third * 0.55, organ.line * (1 - heart.inside));
         in = mix(in, core, heart.line);
         c = mix(c, in, edge.inside);
         c = mix(c, skin, edge.line);

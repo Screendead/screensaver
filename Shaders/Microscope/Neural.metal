@@ -168,7 +168,7 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     // The finest sense reaches further than matter can step, so where it finds nothing nothing can arrive.
     bool open = all(near.read(id).xyz == 0);
     for (int y = open ? 3 : -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
-        uint2 q = uint2((c + int2(x, y) + n) % n);
+        uint2 q = onto(c + int2(x, y), n);
         uint from = ident.read(q).r;
         if (from == 0) continue;
         float4 wx = vx.read(q), wy = vy.read(q);
@@ -187,8 +187,8 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     mind /= max(arrived, 1e-6);
     float4 here = matter.read(id);
     float b = matter.sample(wrap, (float2(id) + 0.5 - water(float2(id), float2(n), float(r.n), r.swirl)) / float2(n), level(0)).w;
-    b += r.broth * (matter.read(uint2((c + int2(1, 0)) % n)).w + matter.read(uint2((c + int2(-1, 0) + n) % n)).w
-                    + matter.read(uint2((c + int2(0, 1)) % n)).w + matter.read(uint2((c + int2(0, -1) + n) % n)).w - 4 * here.w);
+    b += r.broth * (matter.read(onto(c + int2(1, 0), n)).w + matter.read(onto(c + int2(-1, 0), n)).w
+                    + matter.read(onto(c + int2(0, 1), n)).w + matter.read(onto(c + int2(0, -1), n)).w - 4 * here.w);
     // Three slow waves cross to make the pools; whole numbers of them fit the wrapping world. Only open water is fed.
     float2 u = float2(id) / float2(n);
     float t = float(r.n) * r.current, w = 6.2831853;
@@ -278,7 +278,7 @@ kernel void germinate(texture2d<float, access::read_write> matter [[texture(0)]]
     float2 o = float2(id) - floor(R);
     float on = smoothstep(R, 0.6 * R, length(o));
     int2 n = int2(ident.get_width(), ident.get_height());
-    uint2 q = uint2((int2(s.at) + int2(o) + n) % n);
+    uint2 q = onto(int2(s.at) + int2(o), n);
     uint who = ident.read(q).r;
     if (on <= 0 || (who != 0 && who != s.child)) return;
     float4 more = float4(on * growth.y * rand3(uint3(q, r.seed + r.n)), 0);
@@ -292,29 +292,33 @@ kernel void stamp(texture2d<uint, access::read_write> ident [[texture(0)]], cons
     int R = int(ceil(r.radius));
     int2 o = int2(id) - R, n = int2(ident.get_width(), ident.get_height());
     if (length(float2(o)) > r.radius) return;
-    uint2 q = uint2((int2(s.at) + o + n) % n);
+    uint2 q = onto(int2(s.at) + o, n);
     if (ident.read(q).r == s.parent) ident.write(uint4(s.child), q);
 }
 
-// For the picture. The colour gene is the one holding most of the matter round each place, so lineages sharing a body meet at a
-// clean edge.
+// For the picture, in two steps. First each place by itself: its matter, and its lineage's colour gene beside how much it holds.
 kernel void showNeural(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]], texture2d<float> mind [[texture(2)]],
-                 texture2d<float, access::write> body [[texture(3)]], texture2d<float, access::write> tone [[texture(4)]],
-                 const device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
-    int2 n = int2(matter.get_width(), matter.get_height()), c = int2(id);
+                       texture2d<float, access::write> body [[texture(3)]], texture2d<float, access::write> hues [[texture(4)]],
+                       const device Genome* g [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
     float4 a = matter.read(id);
     float m = dot(a.xyz, 1.0);
+    uint who = ident.read(id).r;
     body.write(float4(m, a.y, mind.read(id).x * m, a.z), id);
+    hues.write(float4(who != 0 ? g[who].make.w : 0, m, 0, 0), id);
+}
+// Then the colour gene that holds most of the matter round each place, so lineages sharing a body meet at a clean edge.
+kernel void families(texture2d<float> hues [[texture(0)]], texture2d<float> matter [[texture(1)]], texture2d<float, access::write> tone [[texture(2)]],
+                     uint2 id [[thread_position_in_grid]]) {
+    int2 n = int2(hues.get_width(), hues.get_height()), c = int2(id);
     float hue[25], held[25], low = INFINITY, high = -INFINITY;
     int k = 0;
     for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
-        uint2 q = uint2((c + int2(x, y) + n) % n);
-        uint who = ident.read(q).r;
-        if (who == 0) continue;
-        hue[k] = g[who].make.w;
-        low = min(low, hue[k]);
-        high = max(high, hue[k]);
-        held[k++] = dot(matter.read(q).xyz, 1.0) * exp(-0.2 * float(x * x + y * y));
+        float2 t = hues.read(onto(c + int2(x, y), n)).xy;
+        if (t.y <= 0) continue;
+        hue[k] = t.x;
+        low = min(low, t.x);
+        high = max(high, t.x);
+        held[k++] = t.y * exp(-0.2 * float(x * x + y * y));
     }
     // One family all round, as nearly everywhere, needs no count.
     float best = 0, tint = k > 0 ? hue[0] : 0;
@@ -323,5 +327,5 @@ kernel void showNeural(texture2d<float> matter [[texture(0)]], texture2d<uint> i
         for (int j = 0; j < k; j++) sum += abs(hue[i] - hue[j]) < 0.05 ? held[j] : 0;
         if (sum > best) { best = sum; tint = hue[i]; }
     }
-    tone.write(float4(tint, k > 0 ? 1 : 0, a.w, 0), id);
+    tone.write(float4(tint, k > 0 ? 1 : 0, matter.read(id).w, 0), id);
 }

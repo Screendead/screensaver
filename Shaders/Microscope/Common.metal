@@ -84,6 +84,9 @@ static inline float3 counterstain(float3 c) {
     return k / max(max(k.r, max(k.g, k.b)), 1e-3);
 }
 
+// A place up to a world off the grid's edge, brought onto it: the world wraps. (A remainder costs far more.)
+static inline uint2 onto(int2 q, int2 n) { return uint2(q + select(int2(0), n, q < 0) - select(int2(0), n, q >= n)); }
+
 // The water's own slow motion at a place: four crossing eddies, whole numbers of them round the wrapping world, so what flows
 // in flows out.
 static inline float2 water(float2 at, float2 grid, float t, float speed) {

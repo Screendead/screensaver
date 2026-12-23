@@ -85,7 +85,7 @@ kernel void seedSoup(device Molecule* m [[buffer(0)]], const device Strain* s [[
     x.at = x.seen = float2(d.uniform(), d.uniform()) * l.world;
     int2 n = int2(l.world / 110), t = int2(x.at / l.world * float2(n));
     for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
-        int2 q = t + int2(b, a), w = (q + n) % n;
+        int2 q = t + int2(b, a), w = int2(onto(q, n));
         float3 r = rand3(uint3(uint2(w), l.seed)), k = rand3(uint3(uint2(w), l.seed + 999));
         uint strain = 1 + uint(w.y * n.x + w.x) % (l.slots - 1);
         if (k.x < 0.75 && length(apart((float2(q) + r.xy) * l.world / float2(n) - x.at, l)) < 16 + 26 * r.z)
@@ -131,7 +131,7 @@ kernel void interact(const device Molecule* m [[buffer(0)]], device Molecule* ou
     float kin = 0, weight = 1e-4, best = 1e9, threat = 0, worst = 0;
     uint donor = 0, eater = 0;
     if (alive || a.rest <= 0) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-        int2 q = (c + int2(x, y) + n) % n;
+        int2 q = int2(onto(c + int2(x, y), n));
         uint k = uint(q.y * n.x + q.x);
         for (uint j = start[k]; j < start[k + 1]; j++) {
             if (m[j].strain == 0 || j == i) continue;
@@ -220,8 +220,8 @@ kernel void spread(texture2d<float> a [[texture(0)]], texture2d<float, access::w
     float4 c = a.read(id), side = 0, corner = 0;
     for (int k = 0; k < 4; k++) {
         int2 o = k == 0 ? int2(1, 0) : k == 1 ? int2(-1, 0) : k == 2 ? int2(0, 1) : int2(0, -1);
-        side += a.read(uint2((p + o + n) % n));
-        corner += a.read(uint2((p + int2(o.x - o.y, o.x + o.y) + n) % n));
+        side += a.read(onto(p + o, n));
+        corner += a.read(onto(p + int2(o.x - o.y, o.x + o.y), n));
     }
     b.write((c + l.spread * (side * 4 + corner - 20 * c) / 6) * (1 - l.fade), id);
 }

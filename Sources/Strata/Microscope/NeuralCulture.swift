@@ -24,7 +24,7 @@ final class NeuralCulture: Culture {
     private(set) var matter: [MTLTexture], ident: [MTLTexture]
     let mind: MTLTexture, felt: MTLTexture               // the signal and its recovery; matter with the signal it carries
     private let senses: [MTLTexture], mids: [MTLTexture], broths: [MTLTexture], brothMid: MTLTexture
-    private let vx: MTLTexture, vy: MTLTexture, raw: MTLTexture, mid: MTLTexture
+    private let vx: MTLTexture, vy: MTLTexture, raw: MTLTexture, mid: MTLTexture, hues: MTLTexture
     let body: MTLTexture, tone: MTLTexture
     let genomes: MTLBuffer, living: MTLBuffer            // the places each strain holds
     private let freed: MTLBuffer, slip: MTLBuffer, spore: MTLBuffer
@@ -62,6 +62,7 @@ final class NeuralCulture: Culture {
         vy = lab.texture(.rgba16Float)
         raw = lab.texture(.rgba16Float)
         mid = lab.texture(.rgba16Float)
+        hues = lab.texture(.rg16Float)
         body = lab.texture(.rgba16Float)
         tone = lab.texture(.rgba16Float)
         genomes = lab.buffer(NeuralCulture.slots * NeuralCulture.genes * 4)
@@ -120,7 +121,8 @@ final class NeuralCulture: Culture {
     }
 
     func expose(_ p: Pass) {
-        p.run("showNeural", lab.grid, textures: [matter[0], ident[0], mind, raw, tone], buffers: [genomes], rules)
+        p.run("showNeural", lab.grid, textures: [matter[0], ident[0], mind, raw, hues], buffers: [genomes])
+        p.run("families", lab.grid, textures: [hues, matter[0], tone])
         // Lines follow the matter as a lens would resolve it, not every grain of the grid.
         blur(p, raw, mid, body, 1.6)
     }
