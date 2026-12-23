@@ -53,14 +53,14 @@ extension Maker {
             lay(s, bank: 0.3)
         }
         let turn = atan2(plan.axis.y, plan.axis.x) + (dice.uniform() < 0.5 ? 0 : dice.uniform(-0.5, 0.5)), way = SIMD2(cos(turn), sin(turn)), side = SIMD2(-way.y, way.x)
-        /// Streets: where each block begins and ends. Every third is an avenue.
+        /// Streets: where each block begins and ends. Every fourth is an avenue.
         func cuts() -> [(Float, Float)] {
             let far = simd_length(extent) * 0.62
-            var at = -far, all: [(Float, Float)] = [], i = dice.below(3)
-            while at < far { let l = dice.uniform(48, 92) * k; all.append((at, at + l)); i += 1; at += l + (i % 3 == 0 ? dice.uniform(38, 46) : dice.uniform(23, 28)) }
+            var at = -far, all: [(Float, Float)] = [], i = dice.below(4)
+            while at < far { let l = dice.uniform(46, 88) * k; all.append((at, at + l)); i += 1; at += l + (i % 4 == 0 ? dice.uniform(34, 40) : dice.uniform(20, 22)) }
             return all
         }
-        let columns = cuts(), rows = cuts(), long = 0.5 * extent.y / max(abs(plan.cross.y), 0.6), reachY = dice.uniform(0.7, 1.05) * long, reachX = plan.gap * 0.5 + 150 * k
+        let columns = cuts(), rows = cuts(), long = max(plan.edge(plan.cross, extent), plan.edge(-plan.cross, extent)), reachY = dice.uniform(0.75, 1.15) * long, reachX = plan.gap * 0.5 + dice.uniform(170, 420) * k
         // Squares are left open, the greatest near the middle.
         let squares = (0..<4).map { i in (plan.world(SIMD2(dice.uniform(-0.3, 0.3) * plan.gap, (i == 0 ? 0 : dice.uniform(-0.75, 0.75)) * reachY)), dice.uniform(44, 74) * k) }
         for q in squares { places.append(Field.Place(at: q.0, kind: .town, worth: 0.9)) }
@@ -68,10 +68,10 @@ extension Maker {
             let half = SIMD2(b - a, d - c) / 2, at = plan.mid + way * ((a + b) / 2) + side * ((c + d) / 2), q = plan.local(at), r = simd_length(half)
             guard at.x > -r, at.y > -r, at.x < extent.x + r, at.y < extent.y + r else { continue }
             let out = simd_length(SIMD2(q.x / reachX, q.y / reachY)) + 0.16 * n.at(at / (120 * k)), off = plan.camps.map { $0.off(at) }.min()!
-            guard out < 1, off > 12 + min(half.x, half.y) * 1.25, !squares.contains(where: { simd_distance($0.0, at) < $0.1 }) else { continue }
-            if wet, abs(q.x - course(q.y)) < r * 0.95 + 15 * k { continue }
-            let lot = dice.uniform() + 0.55 * out * out
-            if lot > 1.25 { continue }
+            guard out < 1, off > 10 + min(half.x, half.y), !squares.contains(where: { simd_distance($0.0, at) < $0.1 }) else { continue }
+            if wet, abs(q.x - course(q.y)) < (half.x + half.y) * 0.5 + 27 * k { continue }
+            let lot = dice.uniform() + 0.4 * out * out
+            if lot > 1.28 { continue }
             if dice.uniform() < 0.06 { plot(at, way, half) { c in self.cover[c] = 1 }; outline(at, way, half, .ruin); continue }
             // A shell or two has gone through some that stand, and what they left is a corner.
             block(at, way, half, standing: lot < 0.72)

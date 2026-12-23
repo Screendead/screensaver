@@ -24,11 +24,12 @@ extension Maker {
 
     // MARK: tools
 
-    /// 1 where an army camps, and 0 from about `soft` units off.
-    @inline(__always) func yard(_ p: SIMD2<Float>, _ soft: Float) -> Float {
+    /// 1 where an army camps, and 0 from about `soft` units off; its edge wanders, up to `spill` units out. Or only where the lesser armies camp.
+    @inline(__always) func yard(_ p: SIMD2<Float>, _ soft: Float, spill: Float = 52, lesser: Bool = false) -> Float {
         var off = Float.infinity
-        for c in plan.camps { off = min(off, c.off(p)) }
-        return off > soft * 1.4 ? 0 : 1 - swell(0, soft, off + soft * 0.3 * noise.at(p / 70 + 31))
+        for i in (lesser ? 2 : 0)..<4 { off = min(off, plan.camps[i].off(p)) }
+        let spill = spill * max(reach, 0.6)
+        return off > soft + spill ? 0 : 1 - swell(0, soft, off - spill * min(max(0.42 + 1.1 * noise.fractal(p / (2.3 * spill) + 31, 2), 0), 1))
     }
     /// A map at the field's own scale of something so smooth that every fourth cell will do.
     func broad(_ to: Sheet<Float>, _ f: (SIMD2<Float>) -> Float) {
@@ -45,8 +46,8 @@ extension Maker {
     }
     /// Woods over about `part` of the land, in patches some `wide` units across, never where an army camps.
     func grow(_ part: Float, _ wide: Float, _ f: ((SIMD2<Float>) -> Float)? = nil) {
-        let t = 0.42 - 0.75 * part
-        broad(cover) { p in swell(t, t + 0.16, noise.fractal(p / wide + 700, 3) + (f?(p) ?? 0)) * (1 - yard(p, 50)) }
+        let t = 0.3 - 0.75 * part
+        broad(cover) { p in swell(t, t + 0.1, noise.fractal(p / wide + 700, 3) + (f?(p) ?? 0)) * (1 - yard(p, 50)) }
     }
     /// A line across the whole field at right angles to the axis, `f(y)` along the axis at each y.
     func across(_ half: (Float) -> Float, lava: Bool = false, _ f: (Float) -> Float) -> Field.Stream {
@@ -90,7 +91,7 @@ extension Maker {
         let k = reach, spread = min(plan.gap * 0.27, dice.uniform(70, 115) * k), course = winding(plan.gap * 0.16), high = dice.uniform(34, 60)
         begin { p in
             let q = plan.local(p), d = abs(q.x - course(q.y)) + 34 * k * noise.at(p / (120 * k)), vale = swell(spread * 0.9, spread + 190 * k, d), camp = yard(p, 90 * k)
-            return 12 + q.y * 0.012 + vale * (24 + downs(p, high) * (1 - 0.6 * camp)) + 3.4 * noise.at(p / 34) * (1 - vale)
+            return 12 + q.y * 0.012 + vale * (24 + downs(p, high) * (1 - 0.35 * camp)) + 3.4 * noise.at(p / 34) * (1 - vale)
         }
         weather((6, 4, 1), 0.02)
         for i in 0..<(3 + dice.below(3)) {
@@ -106,19 +107,23 @@ extension Maker {
     }
 
     private func ranges() {
-        let k = reach, two = plan.gap > 500 * k && dice.uniform() < 0.6, high = dice.uniform(135, 195) * max(k, 0.55), a = winding(plan.gap * (two ? 0.07 : 0.14)), b = winding(plan.gap * 0.07)
-        let wide = (two ? 0.17 : 0.24) * plan.gap, off = two ? 0.27 * plan.gap : 0
+        let k = reach, two = plan.gap > 500 * k && dice.uniform() < 0.6, high = dice.uniform(125, 175) * max(k, 0.55), a = winding(plan.gap * (two ? 0.05 : 0.11)), b = winding(plan.gap * 0.07)
+        let wide = (two ? 0.19 : 0.29) * plan.gap, off = two ? 0.27 * plan.gap : 0
+        let half = plan.edge(plan.cross, extent), many = 2 + dice.below(3), passes = (0..<many).map { ((Float($0) + dice.uniform(0.25, 0.75)) / Float(many) * 2 - 1) * half * 0.9 }, low = dice.uniform(0.12, 0.3)
         func crest(_ p: SIMD2<Float>) -> Float {
-            let w = p + 46 * k * SIMD2(noise.at(p / (150 * k) + 3), noise.at(p / (150 * k) + 60)), q = plan.local(w), one = (q.x - a(q.y) + off) / wide, other = two ? (q.x - b(q.y) - off) / wide : 9
-            return (exp(-one * one * 1.3) + exp(-other * other * 1.3)) * (0.85 + 0.35 * noise.at(SIMD2(q.y / (190 * k), q.x / 900))) * (1 - yard(p, 60 * k))
+            let w = p + 60 * k * SIMD2(noise.at(p / (190 * k) + 3), noise.at(p / (190 * k) + 60)), q = plan.local(w), one = (q.x - a(q.y) + off) / wide, other = two ? (q.x - b(q.y) - off) / wide : 9
+            var up = exp(-one * one * 1.3) + exp(-other * other * 1.3)
+            for (i, y) in passes.enumerated() { let d = (q.y - y - (two && q.x > 0 ? 40 * k * Float(i % 2 * 2 - 1) : 0)) / (62 * k); up *= 1 - (1 - low) * exp(-d * d) }
+            return up * (0.85 + 0.35 * noise.at(SIMD2(q.y / (190 * k), q.x / 900))) * (1 - yard(p, 120 * k, spill: 90, lesser: true))
         }
-        begin { p in 10 + downs(p, 34) * (1 - 0.6 * yard(p, 90 * k)) + crest(p) * high * 0.55 }
-        erode(12, 0.03, lift: { crest($0) * high * 0.11 }, repose: 1.25)
+        begin { p in let c = crest(p); return 10 + downs(p, 46) * (1 - 0.3 * yard(p, 90 * k)) + c * high * 0.35 + 26 * noise.fractal(p / (90 * k) + 7, 3) * min(c * 1.5, 1) }
+        erode(16, 0.09, lift: { crest($0) * high * 0.06 }, repose: 1.25)
         finer()
-        erode(5, 0.022, lift: { crest($0) * high * 0.03 }, repose: 1.3)
+        change { p, z in z + 4 * noise.fractal(p / 24, 2) * min(max(z - 24, 0) / 60, 1) }
+        erode(5, 0.08, lift: { crest($0) * high * 0.04 }, repose: 1.3)
         finer()
-        erode(2, 0.016, repose: 1.35)
-        settle(1)
+        erode(2, 0.05, repose: 1.4)
+        settle(3)
         trace(30_000 * k)
         grow(0.2, 110) { p in -1.1 * max(self.crest(p, wide, a, off) - 0.35, 0) }
     }
@@ -128,8 +133,8 @@ extension Maker {
         let k = reach, course = winding(plan.gap * 0.2), wide = dice.uniform(300, 420) * max(k, 0.6), wet = dice.uniform() < 0.75, floor = dice.uniform() < 0.5
         begin { p in
             let q = plan.local(p), d = (q.x - course(q.y)) / (74 * k)
-            let raw = 78 + 74 * noise.fractal(p / wide, 4) - 74 * exp(-d * d), camp = yard(p, 70 * k), low: Float = floor && q.x < 0 ? 46 : 78
-            return raw + (low + 0.12 * (raw - 78) - raw) * camp
+            let raw = 78 + 74 * noise.fractal(p / wide, 4) - 74 * exp(-d * d), camp = yard(p, 60 * k, spill: 130), low: Float = floor && q.x < 0 ? 46 : 78
+            return raw + (low + 0.2 * (raw - 78) - raw) * camp
         }
         erode(9, 0.05, hard: { p, _ in 1 - 0.95 * self.yard(p, 40 * k) })
         finer()
@@ -165,7 +170,7 @@ extension Maker {
         for _ in 0..<7 { isles.append((SIMD2(dice.uniform(), dice.uniform()) * extent, dice.uniform(40, 110) * k)) }
         begin { p in
             let w = p + 30 * k * SIMD2(noise.at(p / (90 * k) + 5), noise.at(p / (90 * k) + 45)), rough = noise.fractal(p / (210 * k), 5)
-            var up = yard(p, 80 * k)
+            var up = yard(p, 90 * k, spill: 170)
             for (at, r) in isles { up = max(up, 1 - swell(0.45, 1.25, simd_distance(w, at) / r)) }
             return sea - 40 + 58 * up + rough * (34 + 40 * up) * (1 - 0.72 * yard(p, 50 * k))
         }
@@ -189,18 +194,18 @@ extension Maker {
 
     private func craters() {
         let k = reach
-        var pits: [(at: SIMD2<Float>, r: Float, seed: Float)] = []
-        for _ in 0..<(1 + dice.below(3)) { pits.append((plan.world(SIMD2(dice.uniform(-0.18, 0.18) * plan.gap, dice.uniform(-0.45, 0.45) * extent.y)), dice.uniform(0.3, 0.46) * plan.gap, dice.uniform(0, 99))) }
-        for _ in 0..<150 {
-            let r = 15 * pow(dice.uniform(0.012, 1), -0.55) * k, at = SIMD2(dice.uniform(), dice.uniform()) * extent, off = plan.camps.map { $0.off(at) }.min()!
-            if r > 24 * k, off < r * 1.05 { continue }
-            pits.append((at, r, dice.uniform(0, 99)))
+        var pits: [(at: SIMD2<Float>, r: Float, seed: Float, worn: Float)] = []
+        for _ in 0..<(1 + dice.below(3)) { pits.append((plan.world(SIMD2(dice.uniform(-0.18, 0.18) * plan.gap, dice.uniform(-0.45, 0.45) * extent.y)), dice.uniform(0.3, 0.46) * plan.gap, dice.uniform(0, 99), 1)) }
+        // Where an army camps they are old and worn down, and nothing stops men.
+        for _ in 0..<230 {
+            let r = 16 * pow(dice.uniform(0.01, 1), -0.52) * k, at = SIMD2(dice.uniform(), dice.uniform()) * extent, off = plan.camps.map { $0.off(at) }.min()!
+            pits.append((at, r, dice.uniform(0, 99), 0.26 + 0.74 * swell(0, 0.6, (off - r * 0.7) / r)))
         }
         pits.sort { $0.r > $1.r }
         begin { p in 60 + 24 * noise.fractal(p / (420 * k), 4) }
         finer()
         for pit in pits {
-            let n = noise, reach = pit.r * 2.1, low = simd_max((pit.at - reach) / cell, .zero), high = simd_min((pit.at + reach) / cell, SIMD2<Float>(g &- 1)), h = h, deep = min(0.34 * pit.r, 26 + 0.1 * pit.r)
+            let n = noise, reach = pit.r * 2.1, low = simd_max((pit.at - reach) / cell, .zero), high = simd_min((pit.at + reach) / cell, SIMD2<Float>(g &- 1)), h = h, deep = min(0.34 * pit.r, 26 + 0.1 * pit.r) * pit.worn
             guard low.x < high.x, low.y < high.y else { continue }
             let mid = height(pit.at)
             for y in Int(low.y)...Int(high.y) { for x in Int(low.x)...Int(high.x) {
@@ -219,16 +224,16 @@ extension Maker {
     private func volcano() {
         let k = reach, n = noise
         struct Cone { var at: SIMD2<Float>, r: Float, high: Float, mouth: Float }
-        let r = dice.uniform(0.56, 0.7) * max(plan.gap, 420 * k)
+        let r = dice.uniform(0.46, 0.54) * plan.gap
         var cones = [Cone(at: plan.world(SIMD2(dice.uniform(-0.05, 0.05) * plan.gap, dice.uniform(-0.12, 0.12) * extent.y)), r: r, high: dice.uniform(150, 200) * max(k, 0.5), mouth: r * dice.uniform(0.2, 0.3))]
         for _ in 0..<(1 + dice.below(3)) { let r = dice.uniform(70, 130) * k; cones.append(Cone(at: plan.world(SIMD2(dice.uniform(-0.3, 0.3) * plan.gap, (dice.uniform() < 0.5 ? -1 : 1) * dice.uniform(0.32, 0.5) * extent.y)), r: r, high: r * 0.75, mouth: r * 0.22)) }
         begin { p in
-            let w = p + 16 * k * SIMD2(n.at(p / (80 * k) + 5), n.at(p / (80 * k) + 45)), camp = yard(p, 70 * k)
-            var z = 16 + downs(p, 34) * (1 - 0.5 * camp)
-            for c in cones { let x = simd_distance(w, c.at) / c.r; if x < 1.5 { z += c.high * pow(max(1 - x / 1.5, 0), 2.3) * (1.35 + 0.16 * n.at(simd_normalize(w - c.at + 0.01) * 5)) * (1 - 0.85 * camp) } }
-            return z
+            let w = p + 16 * k * SIMD2(n.at(p / (80 * k) + 5), n.at(p / (80 * k) + 45)), camp = yard(p, 40 * k)
+            var z = 16 + downs(p, 34) * (1 - 0.4 * camp)
+            for c in cones { let x = simd_distance(w, c.at) / c.r; if x < 1.5 { z += c.high * pow(max(1 - x / 1.5, 0), 2.3) * (1.35 + 0.16 * n.at(simd_normalize(w - c.at + 0.01) * 5)) } }
+            return z + 5 * n.fractal(p / 40, 2)
         }
-        weather((7, 4, 2), 0.026)
+        weather((9, 4, 2), 0.05, repose: 2)
         let top = cones[0]
         // The mouths, after the rain has cut the flanks.
         for c in cones {
@@ -246,16 +251,17 @@ extension Maker {
         } }
         molten = true
         // Lava comes out under the rim and goes the way the ground falls, more or less.
-        for i in 0..<(3 + dice.below(3)) {
-            let a = (Float(i) + dice.uniform(0.1, 0.9)) * 2 * .pi / 4.2, start = top.at + SIMD2(cos(a), sin(a)) * top.mouth * 1.12
+        let mouths = 2 + dice.below(3), first = dice.uniform(0, 6.28)
+        for i in 0..<mouths {
+            let a = first + (Float(i) + dice.uniform(-0.3, 0.3)) * 2 * .pi / Float(mouths), start = top.at + SIMD2(cos(a), sin(a)) * top.mouth * 1.12
             var p = start, way = simd_normalize(start - top.at), s = Field.Stream(course: [], half: [], lava: true)
-            let long = dice.uniform(0.62, 1.05) * top.r, wide = dice.uniform(5, 9) * max(k, 0.7)
+            let long = dice.uniform(0.9, 1.9) * top.r, wide = dice.uniform(3.2, 5.5) * max(k, 0.7), bend = dice.uniform(0, 99)
             while Float(s.course.count) * 5 < long, plan.camps.allSatisfy({ $0.off(p) > 30 * k }) {
                 s.course.append(p)
                 let t = Float(s.course.count) * 5 / long
-                s.half.append(wide * (0.8 + 1.5 * t * t) * (1 + 0.3 * n.at(p / 34)) * (1 - swell(0.93, 1, t) * 0.8))
+                s.half.append(wide * (0.9 + 1.7 * t * t) * (1 + 0.4 * n.at(p / 22)) * (1 - swell(0.93, 1, t) * 0.8))
                 let e: Float = 9, fall = SIMD2(height(p - SIMD2(e, 0)) - height(p + SIMD2(e, 0)), height(p - SIMD2(0, e)) - height(p + SIMD2(0, e)))
-                way = simd_normalize(way * 1.6 + (simd_length(fall) > 0.01 ? simd_normalize(fall) : way) + 0.9 * SIMD2(n.at(p / 60 + 20), n.at(p / 60 + 80)))
+                way = simd_normalize(way * 1.6 + (simd_length(fall) > 0.01 ? simd_normalize(fall) : way) + 1.2 * SIMD2(n.at(p / 42 + bend), n.at(p / 42 + bend + 60)))
                 p += way * 5
                 guard p.x > 0, p.y > 0, p.x < extent.x, p.y < extent.y else { break }
             }
@@ -295,7 +301,7 @@ extension Maker {
     }
 
     private func fjords() {
-        let k = reach, n = noise, main = winding(plan.gap * 0.13), up: Float = dice.uniform() < 0.5 ? 1 : -1, long = 0.5 * extent.y / max(abs(plan.cross.y), 0.6), end = dice.uniform(0.35, 0.75) * long
+        let k = reach, n = noise, main = winding(plan.gap * 0.13), up: Float = dice.uniform() < 0.5 ? 1 : -1, long = plan.edge(plan.cross * up, extent), end = dice.uniform(0.35, 0.75) * long
         sea = 0
         var arms: [(line: [SIMD2<Float>], half: Float)] = []
         arms.append((stride(from: -long * 1.5, through: end, by: 26 * k).map { plan.world(SIMD2(main($0), $0 * up)) }, dice.uniform(34, 50) * k))
@@ -308,7 +314,7 @@ extension Maker {
         let high = dice.uniform(84, 120)
         begin { p in
             let camp = yard(p, 60 * k), w = p + 12 * k * SIMD2(n.at(p / (60 * k) + 5), n.at(p / (60 * k) + 45))
-            var z = high * (0.62 + (0.9 - 0.72 * camp) * n.fractal(p / (300 * k), 5) + 0.3 * n.ridged(p / (210 * k) + 60, 3) * (1 - camp))
+            var z = high * (0.62 + (0.9 - 0.62 * camp) * n.fractal(p / (300 * k), 5) + 0.3 * n.ridged(p / (210 * k) + 60, 3) * (1 - camp))
             for arm in arms {
                 var d = Float.infinity
                 for i in 1..<arm.line.count { let a = arm.line[i - 1], ab = arm.line[i] - a, t = min(max(simd_dot(w - a, ab) / max(simd_length_squared(ab), 1), 0), 1); d = min(d, simd_distance_squared(w, a + ab * t)) }
@@ -350,11 +356,11 @@ extension Maker {
     }
 
     private func delta() {
-        let k = reach, n = noise, up: Float = dice.uniform() < 0.5 ? 1 : -1, long = 0.5 * extent.y / max(abs(plan.cross.y), 0.6), coast = dice.uniform(0.42, 0.62) * long, lean = dice.uniform(-0.3, 0.3)
+        let k = reach, n = noise, up: Float = dice.uniform() < 0.5 ? 1 : -1, back = plan.edge(plan.cross * -up, extent), long = plan.edge(plan.cross * up, extent), coast = dice.uniform(0.4, 0.66) * long, lean = dice.uniform(-0.3, 0.3)
         sea = 8
         func local(_ p: SIMD2<Float>) -> SIMD2<Float> { let q = plan.local(p); return SIMD2(q.x, q.y * up) }
         begin { p in
-            let q = local(p), camp = yard(p, 60 * k), out = q.y - coast - lean * q.x - 80 * k * n.fractal(p / (150 * k), 4) - 60 * k * max(1 - abs(q.x) / (200 * k), 0)
+            let q = local(p), camp = yard(p, 70 * k, spill: 110), out = q.y - coast - (long * 0.9 - coast) * swell(0.36, 0.62, abs(q.x) / plan.gap) - 0.4 * lean * q.x - 70 * k * n.fractal(p / (150 * k), 4) - 60 * k * max(1 - abs(q.x) / (200 * k), 0)
             let land = 13 + max(-out, 0) * 0.03 + 7 * n.fractal(p / (170 * k), 4) + (abs(q.x) > plan.gap * 0.5 ? 9 * swell(0.5, 0.8, abs(q.x) / plan.gap) : 0)
             return max(land, 12) + 5 * camp - 26 * swell(-20 * k, 90 * k, out) * (1 - camp)
         }
@@ -383,7 +389,7 @@ extension Maker {
             arm(p, a - part, half * dice.uniform(0.66, 0.85), depth + 1)
             arm(p, a + part, half * dice.uniform(0.66, 0.85), depth + 1)
         }
-        arm(SIMD2(dice.uniform(-0.1, 0.1) * plan.gap, -long * 1.08), 0, dice.uniform(13, 18) * max(k, 0.7), 0)
+        arm(SIMD2(dice.uniform(-0.1, 0.1) * plan.gap, -back - 6), 0, dice.uniform(13, 18) * max(k, 0.7), 0)
         for s in streams { var at = 12 + dice.below(20); while at < s.course.count - 8 { riffle(s, at); at += 30 + dice.below(40) } }
         broad(bog) { p in let q = local(p); return 0.42 * swell(coast - 330 * k, coast, q.y) * swell(-0.15, 0.25, n.at(p / (80 * k) + 200)) * (1 - yard(p, 40 * k)) }
         grow(0.26, 70) { p in 0.3 * swell(coast - 300 * k, coast, local(p).y) }

@@ -11,6 +11,11 @@ struct Plan {
     @inline(__always) func local(_ p: SIMD2<Float>) -> SIMD2<Float> { let d = p - mid; return SIMD2(simd_dot(d, axis), simd_dot(d, cross)) }
     @inline(__always) func world(_ q: SIMD2<Float>) -> SIMD2<Float> { mid + axis * q.x + cross * q.y }
 
+    /// How far it is from the middle to the edge of a field, that way.
+    func edge(_ way: SIMD2<Float>, _ size: SIMD2<Float>) -> Float {
+        min(((way.x > 0 ? size.x : 0) - mid.x) / (abs(way.x) < 1e-5 ? 1e-5 * (way.x > 0 ? 1 : -1) : way.x), ((way.y > 0 ? size.y : 0) - mid.y) / (abs(way.y) < 1e-5 ? 1e-5 * (way.y > 0 ? 1 : -1) : way.y))
+    }
+
     private static func corners(_ c: Field.Camp) -> [SIMD2<Float>] {
         [(-1, -1), (-1, 1), (1, 1), (1, -1)].map { (x: Float, y: Float) in c.at + c.along * (x * c.width / 2) + c.face * (y * c.depth / 2) }
     }
@@ -27,33 +32,40 @@ struct Plan {
         return least
     }
 
-    init(size: SIMD2<Float>, dice d: inout Dice) {
+    /// `wide`: what lies between them needs room.
+    init(size: SIMD2<Float>, wide apart: Bool, dice d: inout Dice) {
         let whole = size.x / 1728, room = 226_000 * whole * whole, middle = size / 2
         (mid, axis, gap, camps) = (middle, SIMD2(1, 0), 480 * whole, [])
+        // Side to side, corner to corner or top to bottom; if that will not fit, whatever does.
+        let first = d.uniform()
         for tries in 0..<400 {
-            let lot = d.uniform(), turn: Float, wide: Float
-            if lot < 0.45 { (turn, wide) = (d.uniform(-0.2, 0.2), d.uniform(700, 1060)) }
-            else if lot < 0.8 { (turn, wide) = ((d.uniform() < 0.5 ? -1 : 1) * d.uniform(0.42, 0.85), d.uniform(620, 900)) }
+            let lot = tries < 200 ? first : d.uniform(), turn: Float, wide: Float
+            if lot < 0.42 { (turn, wide) = (d.uniform(-0.2, 0.2), d.uniform(700, 1060)) }
+            else if lot < 0.78 { (turn, wide) = ((d.uniform() < 0.5 ? -1 : 1) * d.uniform(0.45, 0.8), d.uniform(620, 860)) }
             else { (turn, wide) = (.pi / 2 + d.uniform(-0.12, 0.12), d.uniform(860, 1400)) }
             let flip: Float = d.uniform() < 0.5 ? 0 : .pi, width = tries < 399 ? wide * whole : min(size.y - 24, 900 * whole), deep = room / width
             axis = tries < 399 ? SIMD2(cos(turn + flip), sin(turn + flip)) : SIMD2(1, 0)
-            gap = tries < 399 ? d.uniform(360, 600) * whole : min(480 * whole, size.x - 2 * deep - 24)
+            gap = tries < 399 ? d.uniform(apart ? 490 : 360, 598) * whole : min(480 * whole, size.x - 2 * deep - 24)
             mid = tries < 399 ? middle + SIMD2(d.uniform(-60, 60), d.uniform(-50, 50)) * whole : middle
-            let lean = tries < 399 ? d.uniform(-60, 60) * whole : 0
+            // Two armies in opposite corners do not stand quite opposite each other.
+            let lean = tries == 399 ? 0 : (lot >= 0.42 && lot < 0.78 ? -d.uniform(40, 170) * (axis.x * axis.y > 0 ? 1 : -1) : d.uniform(-60, 60)) * whole
             camps = [-1, 1].map { (s: Float) in Field.Camp(at: mid + axis * (s * (gap + deep) / 2) + cross * (s * lean), face: axis * -s, width: width, depth: deep) }
             if camps.allSatisfy({ Plan.fits($0, size) }) { break }
         }
-        // The others have what the first two leave them.
+        // The others have what the first two leave them, but not the middle, where the land is at its best.
+        let q0 = gap * 0.5, q1 = (abs(cross.x) * size.x + abs(cross.y) * size.y) * 0.29
         while camps.count < 4 {
             var best: Field.Camp?, most = -Float.infinity
             for k in 0..<700 {
                 let p = SIMD2(d.uniform(), d.uniform()) * size, to = mid - p + SIMD2(d.uniform(-160, 160), d.uniform(-160, 160)) * whole
-                let r = room * d.uniform(0.22, 0.75), w = r.squareRoot() * d.uniform(1.15, 2.1), a = (atan2(to.y, to.x) / (.pi / 8)).rounded() * (.pi / 8)
+                let r = room * d.uniform(0.2, 0.62), w = r.squareRoot() * d.uniform(1.15, 2.1), a = (atan2(to.y, to.x) / (.pi / 8)).rounded() * (.pi / 8)
                 let turn = k % 2 == 0 ? a : atan2(to.y, to.x), c = Field.Camp(at: p, face: SIMD2(cos(turn), sin(turn)), width: w, depth: r / w)
                 guard Plan.fits(c, size) else { continue }
                 let off = camps.map { Plan.apart(c, $0) }.min()!
                 guard off > 18 * whole else { continue }
-                let score = r / room + 0.45 * min(off / whole, 160) / 160
+                var inside: Float = 0
+                for y: Float in [-0.5, -0.17, 0.17, 0.5] { for x: Float in [-0.5, -0.17, 0.17, 0.5] { let q = local(c.at + c.along * (x * w) + c.face * (y * c.depth)); if abs(q.x) < q0, abs(q.y) < q1 { inside += 1 / 16 } } }
+                let score = r / room + 0.45 * min(off / whole, 160) / 160 - 3 * inside
                 if score > most { (best, most) = (c, score) }
             }
             camps.append(best ?? Field.Camp(at: mid + cross * ((camps.count == 2 ? -0.3 : 0.3) * size.y), face: cross * (camps.count == 2 ? 1 : -1), width: 260 * whole, depth: 120 * whole))
@@ -90,7 +102,7 @@ struct Plan {
                 c.at += (was.face * d.uniform(-70, 30) + was.along * d.uniform(-60, 60)) * whole
                 guard Plan.fits(c, m.extent), others.allSatisfy({ Plan.apart(c, $0) > (i < 2 && camps[1 - i].at == $0.at ? 340 : 18) * whole }) else { continue }
                 if i < 2 {
-                    let o = camps[1 - i], between = simd_distance(c.at + c.face * c.depth / 2, o.at + o.face * o.depth / 2)
+                    let o = camps[1 - i], between = abs(simd_dot(c.at + c.face * c.depth / 2 - o.at - o.face * o.depth / 2, axis))
                     guard between < 600 * whole, between > 350 * whole else { continue }
                 }
                 let w = worth(c)

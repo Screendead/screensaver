@@ -95,7 +95,10 @@ extension Maker {
                 half.append(min(0.3 + 0.0062 * flow[c].squareRoot(), 9))
             }
             guard Float(course.count) * cell > 90 else { continue }
-            let s = Field.Stream(course: Maker.eased(course, 14), half: half).even(4)
+            // It winds a little, most where the land gives it no direction.
+            let l = Float(course.count)
+            for i in course.indices { let p = course[i], e = min(Float(i), l - 1 - Float(i)); course[i] += SIMD2(noise.at(p / 58 + 60), noise.at(p / 58 + 15)) * 17 * swell(0, 30, e) }
+            let s = Field.Stream(course: Maker.eased(course, 24), half: half).even(4)
             streams.append(s)
             lay(s)
         }

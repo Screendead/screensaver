@@ -97,7 +97,7 @@ final class Maker {
         noise = Noise(seed: seed &* 0x9E37_79B1 ^ 0x5BD1_E995)
         reach = Float(min(size.x, size.y)) / 1120
         dice = Dice(seed, 3)
-        plan = Plan(size: extent, dice: &dice)
+        plan = Plan(size: extent, wide: [.ranges, .volcano, .fortress, .city, .fjords, .delta].contains(landform), dice: &dice)
         let n = grid.x * grid.y
         (g, cell, h) = (grid, Float(Field.cell), Sheet(1, 0))
         (shore, lava, cover, bog, works, going) = (Sheet(n, -64), Sheet(n, -64), Sheet(n, 0), Sheet(n, 0), Sheet(n, 0), Sheet(n, 0))
@@ -192,11 +192,21 @@ extension Field {
         (seed, landform, size, grid) = (m.seed, m.landform, m.size, m.grid)
         (height, going, cover, shore, lava) = (m.h.list, m.going.list, m.cover.list, m.shore.list, m.molten ? m.lava.list : [])
         water = shore.map { $0 > 0 ? min(0.6 + $0 * 0.4, 12) : 0 }
-        (strokes, places, camps, streams, wind) = (m.strokes, m.places, m.plan.camps, m.streams, m.wind)
+        (strokes, places, camps, wind) = (m.strokes, m.places, m.plan.camps, m.wind)
         ways = m.ways ?? Ways(size: m.size, grid: m.grid, going: going)
+        // A stream stops where something has been put in its way since.
+        for s in m.streams {
+            var part = Stream(course: [], half: [], lava: s.lava)
+            for (p, half) in zip(s.course, s.half) {
+                if (s.lava ? m.lava : m.shore)[index(p)] > 0 || p.x < 0 || p.y < 0 || p.x > Float(size.x) || p.y > Float(size.y) { part.course.append(p); part.half.append(half); continue }
+                if part.course.count > 5 { streams.append(part) }
+                (part.course, part.half) = ([], [])
+            }
+            if part.course.count > 5 { streams.append(part) }
+        }
         var d = Dice(seed, 2)
         let s = SIMD2<Float>(size)
-        for _ in 0..<(grid.x * grid.y / 7) {
+        for _ in 0..<(grid.x * grid.y / 6) {
             let p = SIMD2(d.uniform(), d.uniform()) * s, i = index(p)
             if d.uniform() < cover[i] * 0.9, shore[i] < -1.5, m.works[i] == Maker.Work.none { trees.append(Tree(at: p, size: d.uniform(0.8, 2.0), shade: d.uniform())) }
         }

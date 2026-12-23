@@ -130,7 +130,7 @@ extension Maker {
     func carve(_ way: [SIMD2<Float>], road: Bool, _ d: inout Dice) {
         // Rounded off, but not into anything that it went round.
         var line = Field.Stream(course: way, half: way.map { _ in 0 }).even(8).course
-        for _ in 0..<10 {
+        for _ in 0..<24 {
             for i in 1..<max(line.count - 1, 1) {
                 let to = line[i] * 0.5 + (line[i - 1] + line[i + 1]) * 0.25
                 if going[index(to)] > 0 || going[index(line[i])] <= 0 { line[i] = to }
@@ -178,14 +178,17 @@ extension Maker {
         var up = z, down = z
         for i in 1..<n { up[i] = min(up[i], up[i - 1] + grade); down[i] = max(down[i], down[i - 1] - grade) }
         for i in stride(from: n - 2, through: 0, by: -1) { up[i] = min(up[i], up[i + 1] + grade); down[i] = max(down[i], down[i + 1] - grade) }
-        let level = zip(up, down).map { ($0 + $1) / 2 }, cut = zip(level, z).map { abs($0 - $1) }
+        let level = zip(up, down).map { $0 * 0.8 + $1 * 0.2 }, cut = zip(level, z).map { abs($0 - $1) }
+        // Where it is no trouble the land is left as it is.
+        let work = cut.indices.map { i in swell(1.5, 5, cut[max(i - 5, 0)...min(i + 5, n - 1)].max()!) }
         var pass = 0
         for i in 0..<n where !over[i] && cut[i] > 9 && cut[i] >= cut[pass] { pass = i }
         if cut[pass] > 9 { places.append(Field.Place(at: line[pass], kind: .pass, worth: 0.75)) }
         for i in 0..<(n - 1) where !(over[i] && over[i + 1]) {
-            along(line[i], line[i + 1], wide + 34) { c, d, t in
-                let z = level[i] + (level[i + 1] - level[i]) * t, e = max(d - wide, 0) * 1.15, w = self.works[c]
-                if w != Work.deck, self.shore[c] <= 0 || self.works[c] == Work.road { h[c] = min(max(h[c], z - e), z + e) }
+            let part = max(work[i], work[i + 1])
+            along(line[i], line[i + 1], wide + 52) { c, d, t in
+                let z = level[i] + (level[i + 1] - level[i]) * t, e = max(d - wide, 0) * 1.3 + max(d - wide - 30, 0) * 3, w = self.works[c]
+                if w != Work.deck, self.shore[c] <= 0 || self.works[c] == Work.road { h[c] += (min(max(h[c], z - e), z + e) - h[c]) * part }
                 if w == Work.solid, d < wide { self.works[c] = Work.none }
             }
         }

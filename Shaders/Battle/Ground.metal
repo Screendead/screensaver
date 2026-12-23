@@ -66,7 +66,7 @@ fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(
         if (!fifth) ink *= smoothstep(1.2, 3.2, apart / v.line * 2);
         // The light is low and comes from the upper left; a line whose slope faces it is bright, one in the lee almost gone.
         const float facing = dot(h.yz / slope, normalize(float2(0.6, 0.8)));
-        ink *= (fifth ? 1.7 : 1.0) * mix(0.13, 1.0, smoothstep(-0.75, 0.9, facing));
+        ink *= (fifth ? 2.1 : 1.25) * mix(0.14, 1.0, smoothstep(-0.75, 0.9, facing));
         const float high = saturate((h.x - t.bottom) / (t.top - t.bottom));
         c = mix(mix(t.low.rgb, t.mid.rgb, smoothstep(0.0, 0.5, high)), t.high.rgb, smoothstep(0.5, 1.0, high)) * ink * saturate(1 - max(in_.x, in_.y));
     }

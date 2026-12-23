@@ -40,7 +40,7 @@ func survey() {
         let far = f.ways.distances(to: [f.camps[0].at])
         for p in f.places where f.going[f.index(p.at)] <= 0 || far[f.ways.footing(p.at)] == .infinity { wrong.append("nobody can stand at the \(p.kind) at \(Int(p.at.x)),\(Int(p.at.y))") }
         if f.places.count < 3 { wrong.append("only \(f.places.count) places") }
-        let (one, two) = (f.camps[0], f.camps[1]), front = simd_distance(one.at + one.face * one.depth / 2, two.at + two.face * two.depth / 2)
+        let (one, two) = (f.camps[0], f.camps[1]), front = abs(simd_dot(one.at + one.face * one.depth / 2 - two.at - two.face * two.depth / 2, simd_normalize(one.face - two.face)))
         fronts.append(front)
         let turn = abs(atan2(one.face.y, abs(one.face.x)))
         turns[turn < 0.35 ? 0 : turn < 1.1 ? 1 : 2] += 1
