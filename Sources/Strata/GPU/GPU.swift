@@ -40,6 +40,24 @@ package final class GPU {
         return p
     }
 
+    // Points added together into `targets`.
+    func points(_ vertex: String, _ fragment: String, into targets: [MTLPixelFormat]) -> MTLRenderPipelineState {
+        pipeline("points \(vertex)") {
+            let d = MTLRenderPipelineDescriptor()
+            d.vertexFunction = library.makeFunction(name: vertex)
+            d.fragmentFunction = library.makeFunction(name: fragment)
+            d.inputPrimitiveTopology = .point
+            for (i, format) in targets.enumerated() {
+                let a = d.colorAttachments[i]!
+                a.pixelFormat = format
+                a.isBlendingEnabled = true
+                (a.sourceRGBBlendFactor, a.destinationRGBBlendFactor) = (.one, .one)
+                (a.sourceAlphaBlendFactor, a.destinationAlphaBlendFactor) = (.one, .one)
+            }
+            return d
+        }!
+    }
+
     func fullscreen(_ fragment: MTLFunction?, _ format: MTLPixelFormat) -> MTLRenderPipelineDescriptor {
         let d = MTLRenderPipelineDescriptor()
         d.vertexFunction = library.makeFunction(name: "fullscreenVertex")

@@ -60,7 +60,7 @@ package final class Dish {
 
     private func survey(_ p: Pass) {
         culture.expose(p)
-        p.run("survey", blocks, textures: [culture.body, culture.tone], buffers: [map])
+        culture.survey(p, blocks, into: map)
     }
     private func look() -> Survey {
         let n = blocks.x * blocks.y
@@ -118,7 +118,7 @@ package final class Dish {
         v.encoded = out.pixelFormat == .rgba16Float ? 0 : 1
         v.seed = seed
         let pass = Pass(cb, culture.lab.gpu)
-        pass.run("drawing", out.size, textures: [culture.body, culture.tone, out], v)
+        pass.run(culture.drawing, out.size, textures: [culture.body, culture.tone, out], v)
         pass.end()
     }
 }

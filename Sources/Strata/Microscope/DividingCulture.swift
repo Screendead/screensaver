@@ -71,8 +71,6 @@ final class DividingCulture: Culture {
     }
 
     func expose(_ p: Pass) { p.run("showDividing", lab.grid, textures: [chem[0], gene[0], body, tone]) }
-
-    func dress(_ v: inout View) {}
 }
 
 /// A stream of random numbers from one seed.

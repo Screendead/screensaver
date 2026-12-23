@@ -28,9 +28,11 @@ package final class Lab {
     /// Overrides nothing asked for: a misspelt --set.
     package var unread: [String] { overrides.keys.filter { !used.contains($0) } }
 
-    func texture(_ format: MTLPixelFormat, _ size: SIMD2<Int>? = nil) -> MTLTexture {
-        let s = size ?? grid
-        return gpu.device.makeTexture(descriptor: .kernel(format, width: s.x, height: s.y))!
+    /// `drawn`: points are added into it as well.
+    func texture(_ format: MTLPixelFormat, _ size: SIMD2<Int>? = nil, mipmapped: Bool = false, drawn: Bool = false) -> MTLTexture {
+        let s = size ?? grid, d = MTLTextureDescriptor.kernel(format, width: s.x, height: s.y, mipmapped: mipmapped)
+        if drawn { d.usage.insert(.renderTarget) }
+        return gpu.device.makeTexture(descriptor: d)!
     }
     func buffer(_ length: Int, shared: Bool = false) -> MTLBuffer {
         gpu.device.makeBuffer(length: length, options: shared ? .storageModeShared : .storageModePrivate)!
@@ -47,32 +49,66 @@ package final class Lab {
     }
 }
 
-/// A run of kernels in one encoder, each seeing what those before it wrote.
+/// A run of kernels and draws, each seeing what those before it wrote. Kernels in a row share an encoder.
 package final class Pass {
-    private let e: MTLComputeCommandEncoder
-    private let gpu: GPU
+    private let cb: MTLCommandBuffer, gpu: GPU
+    private var kernels: MTLComputeCommandEncoder?
 
     package init(_ cb: MTLCommandBuffer, _ gpu: GPU) {
-        e = cb.makeComputeCommandEncoder()!
+        self.cb = cb
         self.gpu = gpu
     }
-    package func end() { e.endEncoding() }
+    package func end() {
+        kernels?.endEncoding()
+        kernels = nil
+    }
 
     /// One kernel over `size`. Textures and buffers bind in the order given, then `constants` from the next buffer index on.
     func run<each C>(_ kernel: String, _ size: SIMD2<Int>, textures: [MTLTexture] = [], buffers: [MTLBuffer] = [], _ constants: repeat each C) {
-        let p = gpu.pipeline(kernel)!
+        let p = gpu.pipeline(kernel)!, e = kernels ?? cb.makeComputeCommandEncoder()!
+        kernels = e
         e.setComputePipelineState(p)
         e.setTextures(textures, range: 0..<textures.count)
         e.setBuffers(buffers, offsets: buffers.map { _ in 0 }, range: 0..<buffers.count)
         var i = buffers.count
-        repeat bind(each constants, at: &i)
+        repeat bind(each constants, to: e, at: &i)
         e.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1),
                           threadsPerThreadgroup: size.y == 1 ? MTLSize(width: min(size.x, p.maxTotalThreadsPerThreadgroup), height: 1, depth: 1)
                                                              : MTLSize(width: 16, height: 16, depth: 1))
     }
-    private func bind<T>(_ value: T, at i: inout Int) {
+    private func bind<T>(_ value: T, to e: MTLComputeCommandEncoder, at i: inout Int) {
         withUnsafeBytes(of: value) { e.setBytes($0.baseAddress!, length: $0.count, index: i) }
         i += 1
+    }
+
+    /// `count` points added into `targets`. The buffer and then `constants` go to the vertex function.
+    func add<each C>(_ points: MTLRenderPipelineState, _ count: Int, into targets: [MTLTexture], clearing: Bool, buffer: MTLBuffer, _ constants: repeat each C) {
+        end()
+        let d = MTLRenderPassDescriptor()
+        for (i, t) in targets.enumerated() {
+            d.colorAttachments[i].texture = t
+            d.colorAttachments[i].loadAction = clearing ? .clear : .load
+            d.colorAttachments[i].clearColor = MTLClearColorMake(0, 0, 0, 0)
+            d.colorAttachments[i].storeAction = .store
+        }
+        let e = cb.makeRenderCommandEncoder(descriptor: d)!
+        e.setRenderPipelineState(points)
+        e.setVertexBuffer(buffer, offset: 0, index: 0)
+        var i = 1
+        func bind<T>(_ value: T) {
+            withUnsafeBytes(of: value) { e.setVertexBytes($0.baseAddress!, length: $0.count, index: i) }
+            i += 1
+        }
+        repeat bind(each constants)
+        e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
+        e.endEncoding()
+    }
+
+    func mips(_ textures: MTLTexture...) {
+        end()
+        let e = cb.makeBlitCommandEncoder()!
+        for t in textures { e.generateMipmaps(for: t) }
+        e.endEncoding()
     }
 }
 

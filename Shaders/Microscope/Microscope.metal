@@ -9,4 +9,5 @@ using namespace metal;
 #include "Survey.metal"
 #include "Neural.metal"
 #include "Dividing.metal"
+#include "Soup.metal"
 #include "../Passes/Capture.metal"

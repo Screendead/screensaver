@@ -81,7 +81,7 @@ static inline void found(device Genome& x, thread Dice& d, constant Rules& r) {
     x.make = float4(m / dot(m, 1.0), palette(r.seed, d));
     x.appetite = d.normal() * 0.5;
     x.quick = log(9.0) + d.normal() * 0.3;
-    x.slow = log(62.0) + d.normal() * 0.4;
+    x.slow = clamp(log(62.0) + d.normal() * 0.4, 3.6, 4.7);
 }
 
 kernel void founders(device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint i [[thread_position_in_grid]]) {
@@ -259,13 +259,16 @@ kernel void slip(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
         x.bias[h] += d.normal() * r.mutation;
     }
     x.mind += d.normal4() * r.mutation * float4(0.5, 0.5, 0.15, 0.5);
-    x.mind.z = clamp(x.mind.z, -0.92, -0.35);
     x.hears += d.normal() * r.mutation * 0.5;
     float3 m = max(x.make.xyz + d.normal3() * r.mutation * 0.3, 0.02);
     x.make = float4(m / dot(m, 1.0), x.make.w + d.normal() * r.hue);
     x.appetite = clamp(x.appetite + d.normal() * r.mutation * 0.6, -2.5, 2.5);
     x.quick = clamp(x.quick + d.normal() * r.mutation * 0.4, 1.2, 5.0);
-    x.slow = clamp(x.slow + d.normal() * r.mutation * 0.4, 3.6, 6.0);
+    x.slow += d.normal() * r.mutation * 0.4;
+    // Every speck has a beat: its rhythm can evolve, its silence cannot.
+    x.mind = clamp(x.mind, float4(2.9, 1.8, -0.74, 0.3), float4(4.2, 3.0, -0.5, 2.5));
+    x.hears = clamp(x.hears, -0.6, 1.0);
+    x.slow = clamp(x.slow, 3.6, 4.7);
 }
 struct Spore { uint2 at; uint child, spare; };
 // 7. A stranger drifts in: a genome out of nowhere, for the emptiest of a dozen random places.

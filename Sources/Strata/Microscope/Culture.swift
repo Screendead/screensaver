@@ -11,12 +11,21 @@ package protocol Culture: AnyObject {
     func expose(_ pass: Pass)
     var body: MTLTexture { get }
     var tone: MTLTexture { get }
-    /// The levels, fills and water this culture is drawn with.
+    /// The world in small, for the operator (Survey in StrataCore), from what expose() left.
+    func survey(_ pass: Pass, _ blocks: SIMD2<Int>, into map: MTLBuffer)
+    /// The kernel that draws it, and the levels, fills and water it is drawn with.
+    var drawing: String { get }
     func dress(_ view: inout View)
     /// How much of the grid an ordinary view shows across.
     var usualSpan: Double { get }
     /// Measurements for the microscope tool's log.
     func census() -> [(String, Double)]
+}
+
+extension Culture {
+    func survey(_ p: Pass, _ blocks: SIMD2<Int>, into map: MTLBuffer) { p.run("survey", blocks, textures: [body, tone], buffers: [map]) }
+    var drawing: String { "drawing" }
+    func dress(_ v: inout View) {}
 }
 
 /// View in Shaders/Microscope/Common.metal.
@@ -31,12 +40,19 @@ package struct View {
 
 extension Slide {
     /// How many grid cells wide each culture's world is.
-    private var across: Int { self == .wild ? 1152 : 576 }
+    private var across: Int {
+        switch self {
+        case .wild: return 1152
+        case .dividing: return 576
+        case .soup: return 1728
+        }
+    }
 
     func culture(on lab: Lab) -> Culture {
         switch self {
         case .wild: return NeuralCulture(lab)
         case .dividing: return DividingCulture(lab)
+        case .soup: return SoupCulture(lab)
         }
     }
     func culture(_ gpu: GPU, seed: UInt32, aspect: Double, overrides: [String: Float] = [:]) -> Culture? {

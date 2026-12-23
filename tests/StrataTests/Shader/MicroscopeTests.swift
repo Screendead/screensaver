@@ -7,6 +7,7 @@ final class MicroscopeTests: XCTestCase {
     // Each size or field offset (in probeLayouts' order) beside the CPU's; the genome's are in floats.
     private var layouts: [(String, Int)] {
         let v = MemoryLayout<View>.self, r = MemoryLayout<NeuralCulture.Rules>.self, c = MemoryLayout<DividingCulture.Rates>.self, b = MemoryLayout<DividingCulture.Bump>.self
+        let l = MemoryLayout<SoupCulture.Laws>.self
         return [
             ("View", v.stride), ("View.out", v.offset(of: \.out)!), ("View.time", v.offset(of: \.time)!), ("View.skin", v.offset(of: \.skin)!),
             ("View.fill", v.offset(of: \.fill)!), ("View.firing", v.offset(of: \.firing)!), ("View.swirl", v.offset(of: \.swirl)!),
@@ -18,6 +19,9 @@ final class MicroscopeTests: XCTestCase {
             ("Genome.appetite", NeuralCulture.appetite), ("Genome.hears", NeuralCulture.hears),
             ("Rates", c.stride), ("Rates.feed", c.offset(of: \.feed)!), ("Rates.zeal", c.offset(of: \.zeal)!), ("Rates.girth", c.offset(of: \.girth)!),
             ("Rates.copy0", c.offset(of: \.copy0)!), ("Rates.crowd", c.offset(of: \.crowd)!), ("Rates.seed", c.offset(of: \.seed)!),
+            ("Laws", l.stride), ("Laws.touch", l.offset(of: \.touch)!), ("Laws.shy", l.offset(of: \.shy)!), ("Laws.mutation", l.offset(of: \.mutation)!),
+            ("Laws.settle", l.offset(of: \.settle)!), ("Laws.cellsX", l.offset(of: \.cellsX)!), ("Laws.seed", l.offset(of: \.seed)!),
+            ("Molecule", SoupCulture.molecule), ("Strain", SoupCulture.genes), ("Strain.badge", SoupCulture.badge), ("Strain.haste", SoupCulture.haste), ("Strain.bite", SoupCulture.bite),
             ("Blur", MemoryLayout<NeuralCulture.Blur>.stride), ("Bump", b.stride), ("Bump.at", b.offset(of: \.at)!), ("Bump.r", b.offset(of: \.r)!),
             // Buffers only the shader writes: NeuralCulture allocates 16 bytes for each.
             ("Slip", 16), ("Spore", 16),

@@ -44,14 +44,18 @@ extension NeuralCulture {
         let m = lab.read(matter[0], as: SIMD4<Float>()), s = lab.read(mind, as: SIMD2<Float16>())
         var firing = 0, inside = 0
         for i in m.indices where m[i].x + m[i].y + m[i].z > 0.35 { inside += 1; if s[i].x > 0.3 { firing += 1 } }
-        var colours = [Double](repeating: 0, count: 12)
-        for i in held.indices.dropFirst() {
-            let g = Double(table[i * NeuralCulture.genes + NeuralCulture.make + 3]) / 2
-            colours[Int((g - g.rounded(.down)) * 12) % 12] += Double(held[i])
-        }
         // How many equally common kinds would be this diverse (Simpson's index).
-        func alike(_ v: [Double]) -> Double { all > 0 ? 1 / v.map { ($0 / all) * ($0 / all) }.reduce(0, +) : 0 }
-        return [("strains", Double(n.count)), ("alike", alike(n)), ("colours", alike(colours)),
+        func alike(_ v: [Double]) -> Double { let t = v.reduce(0, +); return t > 0 ? 1 / v.map { ($0 / t) * ($0 / t) }.reduce(0, +) : 0 }
+        // The colours, twelve round the loop, in the world and in an ordinary view of it (six windows, by the life in each).
+        let shade = held.indices.map { i in let g = table[i * NeuralCulture.genes + NeuralCulture.make + 3] / 2; return min(Int((g - g.rounded(.down)) * 12), 11) }
+        let who = lab.read(ident[0], as: UInt16()), g = lab.grid
+        var windows = [[Double]](repeating: [Double](repeating: 0, count: 12), count: 6)
+        for i in stride(from: 0, to: who.count, by: 5) where who[i] != 0 {
+            windows[i % g.x * 3 / g.x + 3 * (i / g.x * 2 / g.y)][shade[Int(who[i])]] += 1
+        }
+        let life = windows.map { $0.reduce(0, +) }, world = (0..<12).map { c in windows.reduce(0) { $0 + $1[c] } }
+        let view = zip(windows, life).reduce(0) { $0 + alike($1.0) * $1.1 } / max(life.reduce(0, +), 1)
+        return [("strains", Double(n.count)), ("alike", alike(n)), ("colours", alike(world)), ("in view", view),
                 ("firing", Double(firing) / Double(max(inside, 1))), ("appetite", exp(mean(NeuralCulture.appetite))),
                 ("dense", mean(NeuralCulture.make + 1)), ("hears", mean(NeuralCulture.hears))]
     }
@@ -90,5 +94,19 @@ extension DividingCulture {
         s = s / w - m * m
         func sd(_ i: Int) -> Double { max(s[i], 0).squareRoot() }
         return [("copy", m.x), ("±", sd(0)), ("girth", m.y), ("±", sd(1)), ("flee", m.w), ("±", sd(3))]
+    }
+}
+
+extension SoupCulture {
+    func census() -> [(String, Double)] {
+        lab.now(count)
+        let held = lab.read(living, SoupCulture.slots, as: UInt32()).map(Double.init), all = max(held.dropFirst().reduce(0, +), 1)
+        let table = lab.read(strains, SoupCulture.slots * SoupCulture.genes, as: Float())
+        func mean(_ gene: Int) -> Double { held.indices.dropFirst().reduce(0) { held[$1] > 0 ? $0 + held[$1] * Double(table[$1 * SoupCulture.genes + gene]) : $0 } / all }
+        var colours = [Double](repeating: 0, count: 12)
+        for i in held.indices.dropFirst() where held[i] > 0 { colours[min(Int(table[i * SoupCulture.genes + SoupCulture.badge] * 12), 11)] += held[i] }
+        func alike(_ v: [Double]) -> Double { 1 / max(v.map { ($0 / all) * ($0 / all) }.reduce(0, +), 1e-9) }
+        return [("free", held[0] / (held[0] + all)), ("strains", Double(held.dropFirst().filter { $0 > 0 }.count)), ("alike", alike(Array(held.dropFirst()))),
+                ("colours", alike(colours)), ("haste", mean(SoupCulture.haste)), ("bite", mean(SoupCulture.bite))]
     }
 }
