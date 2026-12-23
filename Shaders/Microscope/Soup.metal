@@ -305,7 +305,7 @@ kernel void showSoup(texture2d<float> body [[texture(0)]], texture2d<float> shad
     }
     const float2 way = float2(cospi(gene), sinpi(gene));
     for (int i = 0; i < 9; i++) {
-        if (genes[i] < 0 || kin(gene, genes[i]) > 0.8) continue;
+        if (genes[i] < 0 || kin(turn(gene, genes[i])) > 0.8) continue;
         const float2 other = float2(cospi(genes[i]), sinpi(genes[i]));
         held = min(held, dot(here.xy, way - other) / max(1 - dot(way, other), 1e-3));
     }

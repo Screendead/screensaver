@@ -41,7 +41,7 @@ final class NeuralCulture: Culture {
                       spread: 0.5 / (1 - 0.2308 * pace), eat: lab.number("eat", 0.012) * pace, half: lab.number("half", 0.15),
                       die: lab.number("die", 0.002) * pace, thin: lab.number("thin", 12), thinAt: lab.number("thinAt", 0.28),
                       broth: lab.number("broth", 0.2) * pace, total: lab.number("total", 0.34), feed: lab.number("feed", 0.0012) * pace, keep: lab.number("keep", 0.5),
-                      mutation: lab.number("mutation", 0.2), hue: lab.number("hue", 0.035), leap: lab.number("leap", 0.1), radius: lab.number("radius", 8), scale: lab.number("scale", 2.2),
+                      mutation: lab.number("mutation", 0.2), hue: lab.number("hue", 0.035), leap: lab.number("leap", 0.5), radius: lab.number("radius", 8), scale: lab.number("scale", 2.2),
                       sigma: lab.number("sigma", 3.2), season: lab.number("season", 0.8), current: lab.number("current", 0.0002) * pace,
                       swirl: lab.number("swirl", 0.045), tempo: lab.number("tempo", 1), squeeze: lab.number("squeeze", 0.4), pump: lab.number("pump", 0.5), seed: lab.seed)
         every = max(1, Int(lab.number("every", 1.2) / pace))

@@ -13,11 +13,12 @@ static inline float both(float a, float b, float round) {
     return min(a, b) - 0.25 * h * h * round;
 }
 
-// Sixteen places of `tone` from `first`, at the lower left, on: the colour gene of each (negative: nobody's), four at a time round
-// the corner they meet at, one of the genes, and whether the others are the same, kin, or strangers.
+// Sixteen places of `tone` from `first`, at the lower left, on, in four quads, each gathered round the corner it meets at: the
+// colour gene of each (negative: nobody's), one of the genes, and whether the others are the same, kin, or strangers.
 constexpr sampler nearest(filter::nearest, address::repeat);
 struct Company { float4 gene[4]; float one; bool same, strange; };
-static inline float2 meeting(int four) { return 1 + 2 * float2(four & 1, four >> 1); }
+static inline float2 meeting(int quad) { return 1 + 2 * float2(quad & 1, quad >> 1); }
+static inline float largest(float4 v) { return max(max(v.x, v.y), max(v.z, v.w)); }
 static inline Company company(texture2d<float> tone, float2 n, float2 first) {
     Company c;
     for (int q = 0; q < 4; q++) c.gene[q] = tone.gather(nearest, (first + meeting(q)) / n, int2(0), component::x);
@@ -25,54 +26,47 @@ static inline Company company(texture2d<float> tone, float2 n, float2 first) {
     c.same = all(c.gene[0] == c.one) && all(c.gene[1] == c.one) && all(c.gene[2] == c.one) && all(c.gene[3] == c.one);
     c.strange = false;
     if (c.same) return c;
-    for (int i = 0; i < 16; i++) {
-        const float g = c.gene[i / 4][i % 4];
-        if (g < 0) continue;
-        if (c.one < 0) c.one = g;
-        c.strange |= abs(turn(g, c.one)) > 0.035;
-    }
+    for (int q = 0; q < 4; q++) c.one = max(c.one, largest(c.gene[q]));
+    for (int q = 0; q < 4; q++) c.strange |= any(c.gene[q] >= 0 && abs(turn(c.gene[q], float4(c.one))) > 0.035);
     return c;
 }
-// Where the i-th of them lies from the first; a gather runs anticlockwise from the lower left.
-static inline int2 seat(int i) { const int j = i % 4; return int2((i / 4 & 1) * 2 + int(j == 1 || j == 2), i / 8 * 2 + int(j < 2)); }
+// What the places of a quad weigh, from its two columns and its two rows; a gather runs anticlockwise from the lower left.
+static inline float4 weigh(float2 column, float2 row) { return column.xyyx * row.yyxx; }
 
 // The shade kin have between them, each place counting by its weight.
-static inline float shade(thread const Company& c, thread const float (&weight)[16]) {
+static inline float shade(thread const Company& c, thread const float4 (&weight)[4]) {
     float sum = 0, all = 1e-6;
-    for (int i = 0; i < 16; i++) {
-        const float g = c.gene[i / 4][i % 4], w = g < 0 ? 0 : weight[i];
-        sum += w * turn(g, c.one);
-        all += w;
+    for (int q = 0; q < 4; q++) {
+        const float4 w = select(weight[q], 0, c.gene[q] < 0);
+        sum += dot(w, turn(c.gene[q], float4(c.one)));
+        all += dot(w, 1);
     }
     return c.one + sum / all;
 }
-// The family with most of the matter there and the one with next most, each with its matter and that matter's slope.
+// The family with most of the matter there and the one with next most, each with its matter and that matter's slope. Genes near one
+// another are one family.
+struct Held { float4 matter, dx, dy; };
 struct Vote { float gene, rival; float3 most, next; };
-static inline Vote vote(thread const Company& c, thread const float3 (&held)[16]) {
-    float who[4];
-    int n = 0;
-    for (int i = 0; i < 16 && n < 4; i++) {
-        const float g = c.gene[i / 4][i % 4];
-        bool met = g < 0;
-        for (int k = 0; k < n; k++) met |= abs(turn(g, who[k])) < 0.035;
-        if (!met) who[n++] = g;
-    }
+static inline Vote vote(thread const Company& c, thread const Held (&held)[4]) {
     Vote v = { c.one, c.one, 0, 0 };
-    for (int k = 0; k < n; k++) {
+    float4 left[4] = { c.gene[0], c.gene[1], c.gene[2], c.gene[3] };
+    float g = c.one;
+    for (int k = 0; k < 4 && g >= 0; k++) {
         float3 sum = 0;
-        float off = 0;
-        for (int j = 0; j < 16; j++) {
-            const float o = c.gene[j / 4][j % 4];
-            const float3 w = o < 0 ? 0 : kin(who[k], o) * held[j];
-            sum += w;
-            off += w.x * turn(o, who[k]);
+        float off = 0, next = -1;
+        for (int q = 0; q < 4; q++) {
+            const float4 t = turn(left[q], float4(g));
+            const bool4 mine = left[q] >= 0 && abs(t) < 0.1;
+            const float4 m = select(0, held[q].matter, mine);
+            sum += float3(dot(m, 1), dot(select(0, held[q].dx, mine), 1), dot(select(0, held[q].dy, mine), 1));
+            off += dot(m, t);
+            left[q] = select(left[q], -1, mine);
+            next = max(next, largest(left[q]));
         }
-        if (sum.x > v.most.x) { v.most = sum; v.gene = who[k] + off / sum.x; }
-    }
-    for (int k = 0; k < n; k++) {
-        float3 sum = 0;
-        for (int j = 0; j < 16; j++) { const float o = c.gene[j / 4][j % 4]; sum += o < 0 ? 0 : kin(who[k], o) * (1 - kin(v.gene, o)) * held[j]; }
-        if (sum.x > v.next.x) { v.next = sum; v.rival = who[k]; }
+        const float gene = g + off / max(sum.x, 1e-9);
+        if (sum.x > v.most.x) { v.next = v.most; v.rival = v.gene; v.most = sum; v.gene = gene; }
+        else if (sum.x > v.next.x) { v.next = sum; v.rival = gene; }
+        g = next;
     }
     return v;
 }
@@ -81,20 +75,18 @@ static inline Vote vote(thread const Company& c, thread const float3 (&held)[16]
 // and its edge runs smooth. raw: tone, place by place; tone may be half its size.
 kernel void families(texture2d<float> raw [[texture(0)]], texture2d<float, access::write> tone [[texture(1)]], uint2 id [[thread_position_in_grid]]) {
     const float2 n = float2(raw.get_width(), raw.get_height());
-    const float k = n.x / tone.get_width(), middle = 0.5 * (k + 1);
+    const float k = n.x / tone.get_width();
     const float2 first = float2(id) * k - 1;
     float2 here = raw.sample(wrap, (float2(id) + 0.5) * k / n).yz;
     const Company c = company(raw, n, first);
     float gene = c.one;
-    if (!c.same && gene >= 0) {
-        float weight[16];
-        for (int i = 0; i < 16; i++) weight[i] = exp(-0.2 * length_squared(float2(seat(i)) - middle));
+    if (!c.same) {
+        const float4 off = float4(0, 1, 2, 3) - 0.5 * (k + 1), near = exp(-0.2 * off * off);
+        float4 weight[4];
+        for (int q = 0; q < 4; q++) weight[q] = weigh(q & 1 ? near.zw : near.xy, q & 2 ? near.zw : near.xy);
         if (c.strange) {
-            float3 held[16];
-            for (int q = 0; q < 4; q++) {
-                const float4 m = raw.gather(nearest, (first + meeting(q)) / n, int2(0), component::y);
-                for (int j = 0; j < 4; j++) held[q * 4 + j] = float3(m[j] * weight[q * 4 + j], 0, 0);
-            }
+            Held held[4];
+            for (int q = 0; q < 4; q++) held[q] = { raw.gather(nearest, (first + meeting(q)) / n, int2(0), component::y) * weight[q], 0, 0 };
             const Vote v = vote(c, held);
             gene = v.gene;
             // A place held by a hair counts for little, so an edge can run between two rows of them.
@@ -111,27 +103,23 @@ struct Family { float gene, within; };
 static inline Family family(texture2d<float> tone, float2 w, float fine) {
     const float2 n = float2(tone.get_width(), tone.get_height()), p = w * n - 0.5, i = floor(p), f = p - i;
     const Company c = company(tone, n, i - 1);
-    if (c.same || c.one < 0) return { c.one, INFINITY };
-    // Each place's weight, and that weight's slope.
+    if (c.same) return { c.one, INFINITY };
+    // Each column's and row's weight, and that weight's slope.
     const float2 b[4] = { (1 - f) * (1 - f) * (1 - f) / 6, (4 - 6 * f * f + 3 * f * f * f) / 6, (1 + 3 * f + 3 * f * f - 3 * f * f * f) / 6, f * f * f / 6 };
-    if (!c.strange) {
-        float weight[16];
-        for (int j = 0; j < 16; j++) { const int2 o = seat(j); weight[j] = b[o.x].x * b[o.y].y; }
-        return { shade(c, weight), INFINITY };
-    }
-    const float2 db[4] = { -0.5 * (1 - f) * (1 - f), 1.5 * f * f - 2 * f, 0.5 + f - 1.5 * f * f, 0.5 * f * f };
-    float3 held[16];
+    const float2 d[4] = { -0.5 * (1 - f) * (1 - f), 1.5 * f * f - 2 * f, 0.5 + f - 1.5 * f * f, 0.5 * f * f };
+    float4 weight[4];
+    for (int q = 0; q < 4; q++) { const int x = (q & 1) * 2, y = q & 2; weight[q] = weigh(float2(b[x].x, b[x + 1].x), float2(b[y].y, b[y + 1].y)); }
+    if (!c.strange) return { shade(c, weight), INFINITY };
+    Held held[4];
     for (int q = 0; q < 4; q++) {
+        const int x = (q & 1) * 2, y = q & 2;
         const float4 m = tone.gather(nearest, (i - 1 + meeting(q)) / n, int2(0), component::y);
-        for (int j = 0; j < 4; j++) {
-            const int2 o = seat(q * 4 + j);
-            held[q * 4 + j] = m[j] * float3(b[o.x].x * b[o.y].y, db[o.x].x * b[o.y].y, b[o.x].x * db[o.y].y);
-        }
+        held[q] = { m * weight[q], m * weigh(float2(d[x].x, d[x + 1].x), float2(b[y].y, b[y + 1].y)), m * weigh(float2(b[x].x, b[x + 1].x), float2(d[y].y, d[y + 1].y)) };
     }
     const Vote v = vote(c, held);
     // By their shares, not their amounts, or a body's own rim would count as a wall. It is there as soon as two shades no longer blend.
     return { v.gene, v.next.x > 0 ? within(v.most.x * v.most.x - v.next.x * v.next.x, 2 * (v.next.x * v.most.yz - v.most.x * v.next.yz), 0, fine)
-                                    + 40 * smoothstep(0.8, 1.0, kin(v.gene, v.rival)) : INFINITY };
+                                    + 40 * smoothstep(0.8, 1.0, kin(turn(v.gene, v.rival))) : INFINITY };
 }
 
 kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> tone [[texture(1)]],
@@ -148,7 +136,8 @@ kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> tone 
         // The signal itself, not signal times matter.
         const float s = b.b / max(b.r, 0.05);
         float edge = b.r > v.skin ? INFINITY : -INFINITY, heart = b.g > v.core ? INFINITY : -INFINITY, organ = INFINITY, fires = s > v.firing, firm = 1;
-        if (f.within < INFINITY || min(min(abs(b.r - v.skin), abs(b.g - v.core)), min(v.organ > 0 ? abs(b.a - v.organ) : INFINITY, abs(s - v.firing))) < reach) {
+        // A wall rounds the corners it makes and keeps what is inside clear, up to ten widths of a line away.
+        if (f.within < 10 * v.line || min(min(abs(b.r - v.skin), abs(b.g - v.core)), min(v.organ > 0 ? abs(b.a - v.organ) : INFINITY, abs(s - v.firing))) < reach) {
             const float4 x1 = cubic(body, w + float2(e.x, 0)), x0 = cubic(body, w - float2(e.x, 0));
             const float4 y1 = cubic(body, w + float2(0, e.y)), y0 = cubic(body, w - float2(0, e.y)), dx = x1 - x0, dy = y1 - y0;
             // At a wall each family's outline keeps to its own side, and what is inside keeps clear of it; the skin lies outside them anyway.

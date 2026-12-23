@@ -81,10 +81,10 @@ static inline float3 lineageColor(float g) {
     for (int i = 0; i < 10; i++) if (t < at[i + 1]) return mix(neon[i], neon[i + 1], smoothstep(at[i], at[i + 1], t));
     return neon[0];
 }
-// The loop is 2 round: the way from gene b to a, and how nearly two are one family. Kin shade into each other; strangers keep a
-// wall between them.
-static inline float turn(float a, float b) { float d = a - b; return d - 2 * round(d * 0.5); }
-static inline float kin(float a, float b) { return 1 - smoothstep(0.07, 0.13, abs(turn(a, b))); }
+// The loop is 2 round: the way from gene b to a, and by that way how nearly the two are one family. Kin shade into each other;
+// strangers keep a wall between them.
+template <typename T> static inline T turn(T a, T b) { T d = a - b; return d - 2 * round(d * 0.5); }
+template <typename T> static inline T kin(T turn) { return 1 - smoothstep(T(0.07), T(0.13), abs(turn)); }
 
 // Each world has a few neons that belong together, as places on lineageColor's loop; its founders start near one of them, and
 // drift takes the families away from there.
