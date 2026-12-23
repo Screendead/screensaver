@@ -195,12 +195,49 @@ kernel void stamp(texture2d<uint, access::read_write> ident [[texture(0)]], cons
     if (ident.read(q).r == s.parent) ident.write(uint4(s.child), q);
 }
 
+// For the picture only. Matter, and the lineage that holds most of it round each place, so that lineages sharing a body meet at
+// a clean edge instead of a blend. tone: x the colour gene, y whether there is any matter near.
 kernel void show(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]],
-                 texture2d<float, access::write> body [[texture(2)]], texture2d<float, access::write> pigment [[texture(3)]],
+                 texture2d<float, access::write> body [[texture(2)]], texture2d<float, access::write> tone [[texture(3)]],
                  const device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
+    int2 n = int2(matter.get_width(), matter.get_height()), c = int2(id);
     float4 a = matter.read(id);
-    uint who = ident.read(id).r;
-    float m = dot(a.xyz, 1.0);
-    body.write(float4(m, a.y, 0, saturate(a.w / r.total)), id);
-    pigment.write(float4(who == 0 ? float3(0) : lineageColor(g[who].make.w) * m, 1), id);
+    body.write(float4(dot(a.xyz, 1.0), a.y, 0, a.w), id);
+    float hue[25], held[25];
+    int k = 0;
+    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+        uint2 q = uint2((c + int2(x, y) + n) % n);
+        uint who = ident.read(q).r;
+        if (who == 0) continue;
+        hue[k] = g[who].make.w;
+        held[k++] = dot(matter.read(q).xyz, 1.0) * exp(-0.2 * float(x * x + y * y));
+    }
+    float best = 0, tint = 0;
+    for (int i = 0; i < k; i++) {
+        float sum = 0;
+        for (int j = 0; j < k; j++) sum += abs(hue[i] - hue[j]) < 0.05 ? held[j] : 0;
+        if (sum > best) { best = sum; tint = hue[i]; }
+    }
+    tone.write(float4(tint, k > 0 ? 1 : 0, 0, 0), id);
+}
+
+// The shared line drawing, in one flat colour a lineage.
+kernel void flat(texture2d<float> body [[texture(0)]], texture2d<float> tone [[texture(1)]],
+                 texture2d<float, access::write> out [[texture(2)]], constant View& v [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
+    float2 uv = (float2(id) + 0.5) / v.out, at = v.center + (uv - 0.5) * v.span;
+    Drawing d = draw(body, v, at);
+    if (d.fill + d.edge + d.heart <= 0) { out.write(float4(0, 0, 0, 1), id); return; }
+    // The lineage with the most of the four nearest places, by nearness.
+    float2 p = at - 0.5, i = floor(p), f = p - i;
+    int2 n = int2(v.grid);
+    float2 t[4];
+    float w[4] = { (1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y };
+    for (int k = 0; k < 4; k++) { t[k] = tone.read(uint2(((int2(i) + int2(k & 1, k >> 1)) % n + n) % n)).xy; w[k] *= t[k].y; }
+    float best = -1, tint = 0;
+    for (int k = 0; k < 4; k++) {
+        float sum = 0;
+        for (int j = 0; j < 4; j++) sum += abs(t[k].x - t[j].x) < 0.05 ? w[j] : 0;
+        if (sum > best) { best = sum; tint = t[k].x; }
+    }
+    out.write(float4(encode(paint(d, lineageColor(tint), v)), 1), id);
 }

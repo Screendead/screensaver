@@ -19,7 +19,8 @@ final class Neural: Culture {
     let genomes: MTLBuffer, count: MTLBuffer, freed: MTLBuffer, slip: MTLBuffer
     static let slots = 8192, genome = (8 * 4 + 8 + 2 + 2) * 16
     let sigmas: [Float], every: Int, soft: Float
-    let raw: [MTLTexture], mid: MTLTexture
+    let raw: MTLTexture, mid: MTLTexture
+    let optics = "flat"
 
     init(_ c: Context) {
         self.c = c
@@ -42,14 +43,48 @@ final class Neural: Culture {
         let sizes = [(g.x, g.y), (g.x, g.y), (g.x / 2, g.y / 2), (g.x / 2, g.y / 2)]
         senses = sizes.map { c.texture(.rgba16Float, $0.0, $0.1) }
         mids = sizes.map { c.texture(.rgba16Float, $0.0, $0.1) }
-        raw = [c.texture(.rgba16Float), c.texture(.rgba16Float)]; mid = c.texture(.rgba16Float)
+        raw = c.texture(.rgba16Float); mid = c.texture(.rgba16Float)
         vx = c.texture(.rgba16Float); vy = c.texture(.rgba16Float)
-        body = c.texture(.rgba16Float, mips: true); pigment = c.texture(.rgba16Float, mips: true)
+        body = c.texture(.rgba16Float); pigment = c.texture(.rg16Float)
         genomes = c.buffer(Neural.slots * Neural.genome)
         count = c.buffer(65536 * 4); freed = c.buffer((Neural.slots + 1) * 4); slip = c.buffer(16)
         c.now { cb in
             cb.run(c.pipeline("founders"), Neural.slots, buffers: [genomes]) { $0.set(self.rules, 1) }
             cb.run(c.pipeline("birth"), g.x, g.y, textures: [matter[0], ident[0]]) { $0.set(self.rules, 0) }
+        }
+        let duel = c.param("duel", 0)
+        if duel > 0 { stageDuel(after: Double(duel)) }
+    }
+
+    // The test that selection is real: evolve for a while, then start the dish again with the commonest strains of the end and
+    // of the first minutes in equal numbers of drops, and mutation off. `descendants` in stats() is the share of the living
+    // matter the later ones then hold.
+    private var isDescendant: [Bool]?
+    private func stageDuel(after seconds: Double) {
+        let each = 40, floats = Neural.genome / 4
+        var n = 0
+        func commonest(at t: Double) -> [[Float]] {
+            while n < Int(t * 60) { autoreleasepool {
+                let cb = c.queue.makeCommandBuffer()!
+                for _ in 0..<16 { tick(cb, n); n += 1 }
+                cb.commit(); cb.waitUntilCompleted()
+            } }
+            c.now { census($0) }
+            let count = c.read(count, UInt32(), Neural.slots), all = c.read(genomes, Float(), Neural.slots * floats)
+            return count.indices.dropFirst().sorted { count[$0] > count[$1] }.prefix(each).map { Array(all[($0 * floats)..<(($0 + 1) * floats)]) }
+        }
+        let early = commonest(at: 120), late = commonest(at: seconds)
+        var table = [Float](), descends = [Bool]()
+        for i in 0..<Neural.slots { let from = i % 2 == 0 ? late : early; table += from[(i / 2) % each]; descends.append(i % 2 == 0) }
+        isDescendant = descends
+        rules.mutation = 0
+        rules.seed &+= 1000
+        let b = c.buffer(table)
+        c.now { cb in
+            let e = cb.makeBlitCommandEncoder()!
+            e.copy(from: b, sourceOffset: 0, to: genomes, destinationOffset: 0, size: genomes.length)
+            e.endEncoding()
+            cb.run(c.pipeline("birth"), c.grid.x, c.grid.y, textures: [matter[0], ident[0]]) { $0.set(self.rules, 0) }
         }
     }
 
@@ -89,16 +124,17 @@ final class Neural: Culture {
     }
 
     func expose(_ cb: MTLCommandBuffer) {
-        cb.run(c.pipeline("show"), c.grid.x, c.grid.y, textures: [matter[0], ident[0]] + raw, buffers: [genomes]) { $0.set(self.rules, 1) }
+        cb.run(c.pipeline("show"), c.grid.x, c.grid.y, textures: [matter[0], ident[0], raw, pigment], buffers: [genomes]) { $0.set(self.rules, 1) }
         // Lines follow the matter as a lens would resolve it, not every grain of the grid.
-        for (from, to) in zip(raw, [body, pigment]) { blur(cb, from, mid, to, soft) }
-        cb.mips(body, pigment)
+        blur(cb, raw, mid, body, soft)
     }
 
     func stats() -> [(String, Double)] {
         c.now { census($0) }
-        let n = c.read(count, UInt32(), Neural.slots).dropFirst().filter { $0 > 0 }.map(Double.init)
+        let held = c.read(count, UInt32(), Neural.slots)
+        let n = held.dropFirst().filter { $0 > 0 }.map(Double.init)
         let all = n.reduce(0, +)
+        if let d = isDescendant { return [("descendants", held.indices.dropFirst().filter { d[$0] }.reduce(0.0) { $0 + Double(held[$1]) } / max(all, 1))] }
         // Simpson's: how many equally common strains would be this diverse.
         let effective = all > 0 ? 1 / n.map { ($0 / all) * ($0 / all) }.reduce(0, +) : 0
         let total = c.read(matter[0], SIMD4<Float>()).reduce(0.0) { $0 + Double($1.sum()) } / Double(c.grid.x * c.grid.y)

@@ -54,13 +54,14 @@ static inline float4 cubic(texture2d<float> t, sampler s, float2 uv, float lod =
 }
 
 // A lineage's neon from its neutral gene g (any real; the ramp is a loop, so drift never jumps): hot pink, magenta, violet,
-// electric blue, cyan, spring green, acid lime, orange. Linear light; pinks, violets and cyans take most of the loop.
+// electric blue, cyan, mint, lime, yellow, orange. Linear light. Hot pink holds a flat stretch, so orange turns pink without
+// lingering on red.
 static inline float3 lineageColor(float g) {
-    const float3 neon[9] = { float3(1.00, 0.015, 0.33), float3(0.95, 0.00, 0.90), float3(0.34, 0.02, 1.00), float3(0.02, 0.20, 1.00), float3(0.00, 0.82, 1.00),
-                             float3(0.00, 1.00, 0.34), float3(0.50, 1.00, 0.00), float3(1.00, 0.36, 0.00), float3(1.00, 0.015, 0.33) };
-    const float at[9] = { 0, 0.17, 0.33, 0.45, 0.60, 0.72, 0.81, 0.90, 1 };
+    const float3 neon[11] = { float3(1.00, 0.02, 0.38), float3(1.00, 0.02, 0.38), float3(1.00, 0.00, 0.85), float3(0.42, 0.03, 1.00), float3(0.05, 0.28, 1.00), float3(0.00, 0.85, 1.00),
+                              float3(0.00, 1.00, 0.42), float3(0.45, 1.00, 0.00), float3(1.00, 0.80, 0.00), float3(1.00, 0.30, 0.00), float3(1.00, 0.02, 0.38) };
+    const float at[11] = { 0, 0.09, 0.20, 0.32, 0.43, 0.56, 0.67, 0.77, 0.85, 0.91, 0.95 };
     float t = fract(g * 0.5);
-    for (int i = 0; i < 8; i++) if (t < at[i + 1]) return mix(neon[i], neon[i + 1], smoothstep(at[i], at[i + 1], t));
+    for (int i = 0; i < 10; i++) if (t < at[i + 1]) return mix(neon[i], neon[i + 1], smoothstep(at[i], at[i + 1], t));
     return neon[0];
 }
 // The neon across the wheel from c, for a second stain.
