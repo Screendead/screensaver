@@ -189,7 +189,9 @@ extension Command {
             case 14: p = goal
             default:
                 guard foe >= 0, close < 260 else { continue }
-                p = d.range > 0 ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : enemy.at
+                // Those who shoot go as near as they need to; horse goes on through and out on the far side.
+                p = d.range > 0 ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : u.arm == .horse ? enemy.at + (enemy.at - here) * (80 / max(close, 40)) : enemy.at
+                if u.arm == .horse, !open(enemy.at, p) { p = enemy.at }
             }
             guard n == 0 || n == 14 || open(here, p) else { continue }
             let q = lie.square(p), v = s.chart.read(p), fromFoe = p - enemy.at, gap = max(simd_length(fromFoe), 1), h = field.height(at: p)

@@ -206,6 +206,8 @@ package final class Command {
         let nimble: Float = u.pointee.shape == .column ? 4 : u.pointee.arm == .horse ? 2 : 1.6
         let shifts = u.pointee.shape != .column && !u.pointee.charges && u.pointee.way.last.map { simd_distance($0, u.pointee.at) < 130 } ?? true
         if shifts { turn(u.pointee.look, 1.6) }
+        // Where fronts have met a unit pushes no further than its men can; it may still draw back. Horse rides on through.
+        if u.pointee.report.engaged > 0.04, u.pointee.arm != .horse, let next = u.pointee.way.first, simd_dot(next - u.pointee.at, u.pointee.face) > 0 || simd_distance(next, u.pointee.at) < 12 { left = 0 }
         while left > 0, let next = u.pointee.way.first {
             let go = next - u.pointee.at, far = simd_length(go)
             if far > 0.01 { if shifts { left *= 0.75 + 0.25 * simd_dot(go / far, u.pointee.face) } else { turn(go / far, nimble) } }
