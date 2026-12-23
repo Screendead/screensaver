@@ -30,7 +30,16 @@ extension Maker {
             houses(at - along * (full - a), way, long ? SIMD2(a, half.y) : SIMD2(half.x, a), least, kind, whole: whole)
             houses(at + along * a, way, long ? SIMD2(full - a, half.y) : SIMD2(half.x, full - a), least, kind, whole: whole)
         } else if whole >= 1 || dice.uniform() < 0.8 {
-            outline(at, way, half - 0.9, kind, whole: whole)
+            // Yards between the houses; some of the roofs are ridged.
+            let lot = dice.uniform(), half = half - (lot < 0.3 ? 2.4 : 0.9)
+            if whole >= 1, lot > 0.88 { return }
+            outline(at, way, half, kind, whole: whole)
+            guard whole >= 1, lot > 0.5 else { return }
+            let long = half.x >= half.y, side = SIMD2(-way.y, way.x), along = long ? way : side, across = long ? side : way, run = max(half.x, half.y), wide = min(half.x, half.y), n = max(Int(wide / 1.7), 1)
+            for i in 0..<n {
+                let o = across * (wide * ((Float(i) + 1) / Float(n + 1) * 2 - 1))
+                strokes.append(Field.Stroke(a: at + o - along * run, b: at + o + along * run, width: 1, kind: .ruin))
+            }
         }
     }
     /// A block of a town: standing, and nobody gets through it; or in ruins, which slow men and hide them.
@@ -40,7 +49,7 @@ extension Maker {
             self.cover[c] = standing ? 0 : 0.75
         }
         if standing { outline(at, way, half, .wall) }
-        houses(at, way, half - (standing ? 1.6 : 0), standing ? 15 : 13, standing ? .house : .ruin, whole: standing ? 1 : 0.55)
+        houses(at, way, half - (standing ? 1.6 : 0), dice.uniform(standing ? 9 : 10, 15), standing ? .house : .ruin, whole: standing ? 1 : 0.55)
     }
 
     func city() {
@@ -60,23 +69,22 @@ extension Maker {
             while at < far { let l = dice.uniform(46, 88) * k; all.append((at, at + l)); i += 1; at += l + (i % 4 == 0 ? dice.uniform(34, 40) : dice.uniform(20, 22)) }
             return all
         }
-        let columns = cuts(), rows = cuts(), long = max(plan.edge(plan.cross, extent), plan.edge(-plan.cross, extent)), reachY = dice.uniform(0.75, 1.15) * long, reachX = plan.gap * 0.5 + dice.uniform(170, 420) * k
-        // Squares are left open, the greatest near the middle.
-        let squares = (0..<4).map { i in (plan.world(SIMD2(dice.uniform(-0.3, 0.3) * plan.gap, (i == 0 ? 0 : dice.uniform(-0.75, 0.75)) * reachY)), dice.uniform(44, 74) * k) }
-        for q in squares { places.append(Field.Place(at: q.0, kind: .town, worth: 0.9)) }
+        let columns = cuts(), rows = cuts(), long = max(plan.edge(plan.cross, extent), plan.edge(-plan.cross, extent)), reachY = dice.uniform(0.8, 1.2) * long, reachX = plan.gap * 0.5 + dice.uniform(60, 340) * k
+        if !wet, dice.uniform() < 0.75 { wall(columns, rows, way, side, k) }
+        // Squares are left open, each with something in the middle of it.
+        let squares = (0..<2).map { i in (plan.world(SIMD2(dice.uniform(-0.25, 0.25) * plan.gap, (i == 0 ? dice.uniform(-0.2, 0.2) : dice.uniform(-0.75, 0.75)) * reachY)), dice.uniform(36, 50) * k) }
+        for q in squares { places.append(Field.Place(at: q.0 + way * 26, kind: .town, worth: 0.9)); tower(q.0, 13); tower(q.0, 8) }
         for (a, b) in columns { for (c, d) in rows {
             let half = SIMD2(b - a, d - c) / 2, at = plan.mid + way * ((a + b) / 2) + side * ((c + d) / 2), q = plan.local(at), r = simd_length(half)
             guard at.x > -r, at.y > -r, at.x < extent.x + r, at.y < extent.y + r else { continue }
-            let out = simd_length(SIMD2(q.x / reachX, q.y / reachY)) + 0.16 * n.at(at / (120 * k)), off = plan.camps.map { $0.off(at) }.min()!
-            guard out < 1, off > 10 + min(half.x, half.y), !squares.contains(where: { simd_distance($0.0, at) < $0.1 }) else { continue }
+            let out = pow(pow(abs(q.x) / reachX, 4) + pow(abs(q.y) / reachY, 4), 0.25) + 0.2 * n.at(at / (110 * k)), off = plan.camps.map { $0.off(at) }.min()!
+            guard out < 1, off > 8 + min(half.x, half.y), !squares.contains(where: { simd_distance($0.0, at) < $0.1 }) else { continue }
             if wet, abs(q.x - course(q.y)) < (half.x + half.y) * 0.5 + 27 * k { continue }
             let lot = dice.uniform() + 0.4 * out * out
-            if lot > 1.28 { continue }
-            if dice.uniform() < 0.06 { plot(at, way, half) { c in self.cover[c] = 1 }; outline(at, way, half, .ruin); continue }
-            // A shell or two has gone through some that stand, and what they left is a corner.
-            block(at, way, half, standing: lot < 0.72)
+            if lot > 1.36 { continue }
+            if dice.uniform() < 0.05 { plot(at, way, half) { c in self.cover[c] = 1 }; outline(at, way, half, .ruin); continue }
+            block(at, way, half, standing: lot < 0.74)
         } }
-        if dice.uniform() < 0.6 { wall(SIMD2(reachX, reachY) * dice.uniform(0.5, 0.62)) }
         let keep = cover.copy
         grow(0.12, 80)
         for c in 0..<cover.count { cover[c] = works[c] == Work.none ? max(cover[c] * 0.8, keep[c]) : keep[c] }
@@ -88,25 +96,31 @@ extension Maker {
         finer()
         settle(2)
     }
-    /// An old town's wall with its towers, and gates in it.
-    private func wall(_ half: SIMD2<Float>) {
-        let sides = 9 + dice.below(5), start = dice.uniform(0, 6.28)
-        let ring = (0..<sides).map { i -> SIMD2<Float> in
-            let a: Float = start + 2 * Float.pi * Float(i) / Float(sides), r: Float = dice.uniform(0.92, 1.08), way = SIMD2<Float>(cos(a), sin(a))
-            return plan.world(half * way * r)
+    /// An old town's wall with its towers, in the middle of the streets round it, and a gate at the end of every other street within.
+    private func wall(_ columns: [(Float, Float)], _ rows: [(Float, Float)], _ way: SIMD2<Float>, _ side: SIMD2<Float>, _ k: Float) {
+        func span(_ cuts: [(Float, Float)], _ half: Float) -> (Float, Float, [Float])? {
+            guard let i = cuts.firstIndex(where: { $0.0 > -half }), let j = cuts.lastIndex(where: { $0.1 < half }), i > 0, j > i + 1 else { return nil }
+            func street(_ i: Int) -> Float { (cuts[i - 1].1 + cuts[i].0) / 2 }
+            return (street(i), street(j + 1), ((i + 1)...j).filter { ($0 - i) % 2 == 1 }.map(street))
         }
-        for i in 0..<sides {
-            let a = ring[i], b = ring[(i + 1) % sides], l = simd_distance(a, b), way = (b - a) / max(l, 1), out = SIMD2(-way.y, way.x)
-            let gate: Float = 20 / max(l, 41)
-            var runs: [(Float, Float)] = [(0.0, 1.0)]
-            if i % 3 == 0 { runs = [(0.0, 0.5 - gate), (0.5 + gate, 1.0)] }
-            for (s, e) in runs {
-                let p = a + way * (l * s), q = a + way * (l * e)
-                along(p, q, 5) { c, _, _ in self.works[c] = Work.solid; self.cover[c] = 0 }
-                for o: Float in [-4, 4] { strokes.append(Field.Stroke(a: p + out * o, b: q + out * o, width: 1, kind: .wall)) }
-            }
-            tower(a, 9)
+        guard let x = span(columns, plan.gap * dice.uniform(0.3, 0.44)), let y = span(rows, dice.uniform(170, 330) * k) else { return }
+        func at(_ u: Float, _ v: Float) -> SIMD2<Float> { plan.mid + way * u + side * v }
+        func run(_ a: SIMD2<Float>, _ b: SIMD2<Float>) {
+            let on = simd_normalize(b - a), out = SIMD2(-on.y, on.x)
+            along(a, b, 5) { c, _, _ in self.works[c] = Work.solid }
+            for o: Float in [-3.4, 3.4] { strokes.append(Field.Stroke(a: a + out * o, b: b + out * o, width: 1, kind: .wall)) }
         }
+        for v in [y.0, y.1] {
+            var from = x.0
+            for g in x.2 { run(at(from, v), at(g - 12, v)); tower(at(g - 14, v), 6); tower(at(g + 14, v), 6); from = g + 12 }
+            run(at(from, v), at(x.1, v))
+        }
+        for u in [x.0, x.1] {
+            var from = y.0
+            for g in y.2 { run(at(u, from), at(u, g - 12)); tower(at(u, g - 14), 6); tower(at(u, g + 14), 6); from = g + 12 }
+            run(at(u, from), at(u, y.1))
+        }
+        for c in [at(x.0, y.0), at(x.0, y.1), at(x.1, y.0), at(x.1, y.1)] { tower(c, 9) }
     }
     private func tower(_ at: SIMD2<Float>, _ r: Float) {
         along(at, at + 0.01, r) { c, _, _ in self.works[c] = Work.solid }
@@ -153,9 +167,9 @@ extension Maker {
             let p = spot(x, y), c = y * grid.x + x
             guard simd_distance_squared(p, at) < far * far else { continue }
             let d = off(p)
-            if d < 6 { shore[c] = -min(6 - d, 64) } else { shore[c] = max(d < 6 + wide + 10 ? -64 : shore[c], min(d - 6, 6 + wide - d)) }
-            if d < 0 { h[c] = 34 } else if d < 6 { h[c] = 22 } else if d < 6 + wide { h[c] = 14 } else if d < 6 + wide + slope {
-                let up = 26 - 12 * (d - 6 - wide) / slope
+            shore[c] = d < 6 ? -min(6 - d, 64) : max(shore[c], min(d - 6, 6 + wide - d))
+            if d < 6 + wide { h[c] = 24 } else if d < 6 + wide + slope {
+                let up = 24 - 6 * (d - 6 - wide) / slope
                 if shore[c] < 0 { h[c] += (up - h[c]) * (1 - swell(0.5, 1, (d - 6 - wide) / slope)) }
             }
             if d < 5, d > -5 { works[c] = Work.solid }
@@ -168,7 +182,7 @@ extension Maker {
         let gates = points > 6 ? 4 : 3 + dice.below(2), first = dice.below(points)
         for i in 0..<gates {
             let a = start + step * (Float((first + i * points / gates) % points) + 0.5), out = SIMD2(cos(a), sin(a)), from = at + out * (inner - 26), to = at + out * (inner + wide + 26)
-            along(from, to, 16) { c, _, _ in self.works[c] = Work.deck; if self.shore[c] < 0 { self.h[c] = 26 } }
+            along(from, to, 16) { c, _, _ in self.works[c] = Work.deck; if self.shore[c] < 0 { self.h[c] = 24 } }
             let p = at + out * (inner * cos(step * 0.3)), side = SIMD2(-out.y, out.x)
             strokes = strokes.flatMap { s -> [Field.Stroke] in
                 guard s.kind == .wall, simd_distance((s.a + s.b) / 2, p) < 12 else { return [s] }
@@ -180,25 +194,14 @@ extension Maker {
             places.append(Field.Place(at: at + out * (inner + wide / 2), kind: .crossing, worth: 0.8))
         }
         // Barracks round a parade, and a keep.
-        places.append(Field.Place(at: at + SIMD2(cos(start), sin(start)) * 34 * k, kind: .town, worth: 1))
+        places.append(Field.Place(at: at + SIMD2(cos(start), sin(start)) * 44 * k, kind: .town, worth: 1))
         for i in 0..<points {
             let a = start + step * Float(i), out = SIMD2(cos(a), sin(a))
-            block(at + out * inner * 0.62, SIMD2(-out.y, out.x), SIMD2(inner * 0.16, 9 * k), standing: true)
+            block(at + out * inner * 0.7, SIMD2(-out.y, out.x), SIMD2(inner * 0.2, 11 * k), standing: true)
+            tower(at + out * r * 0.84, 10 * k)
         }
-        tower(at, 15 * k)
-        tower(at, 10 * k)
-        // The siege works: trenches that come on in zigzags out of the line of fire.
-        for s: Float in [-1, 1] { for _ in 0..<3 {
-            var p = at + (plan.axis * s + plan.cross * dice.uniform(-0.9, 0.9)) * (r + wide + slope * 0.4)
-            var turn: Float = dice.uniform() < 0.5 ? -1 : 1
-            for _ in 0..<7 {
-                let q = p + (plan.axis * s * 0.35 + plan.cross * turn) * dice.uniform(34, 58) * k
-                if plan.camps.contains(where: { $0.off(q) < 6 }) || shore[index(q)] > -8 || shore[index((p + q) / 2)] > -6 { break }
-                strokes.append(Field.Stroke(a: p, b: q, width: 1, kind: .trench))
-                along(p, q, 5) { c, _, _ in self.cover[c] = max(self.cover[c], 0.7) }
-                (p, turn) = (q, -turn)
-            }
-        } }
+        block(at, SIMD2(cos(start), sin(start)), SIMD2(repeating: 17 * k), standing: true)
+        tower(at, 26 * k)
         let keep = cover.copy
         grow(0.24, 120) { p in -1.2 * (1 - swell(r + 60 * k, r + 150 * k, simd_distance(p, at))) }
         for c in 0..<cover.count { cover[c] = max(cover[c], keep[c]) }

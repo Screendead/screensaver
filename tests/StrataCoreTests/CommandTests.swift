@@ -2,7 +2,7 @@
 import simd
 import XCTest
 
-final class BattleTests: XCTestCase {
+final class CommandTests: XCTestCase {
     private func battle(_ field: Field, seed: UInt32 = 5) -> Command {
         Command(field: field, houses: League().contenders(seed, sides: 2).map { League().houses[$0] }, men: 6000, seed: seed)
     }

@@ -83,6 +83,10 @@ package final class Command {
         trails = Array(repeating: .zero, count: all.count * Command.trail)
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.arm.worth }
         for s in staffs { deploy(s) }
+        // Everyone makes up his mind once before the battle begins, while nobody is waiting for a frame.
+        for s in staffs { look(s); gather(s); chart(s) }
+        for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); marshal(s, c); for i in s.corps[c].units { captain(s, c, i) } } }
+        signals = []
         settle()
     }
     deinit { units.deallocate() }
@@ -143,14 +147,14 @@ package final class Command {
         func due(_ every: Float, _ phase: Int) -> Bool { let p = Float(phase) * 0.618; return ((time / every + p).rounded(.down)) != ((was / every + p).rounded(.down)) }
         if victor == nil {
             for s in staffs where !beaten[s.side] {
-                if due(0.5, s.side) || was == 0 { look(s); gather(s); chart(s) }
+                if due(0.5, s.side) { look(s); gather(s); chart(s) }
                 lead(s, dt)
                 for c in s.corps.indices where !s.corps[c].units.isEmpty {
                     bear(s, c, dt, look: due(0.7, c + 3 * s.side))
-                    if due(9, c + 7 * s.side) || was == 0 { general(s, c) }
-                    if due(6, c + 5 * s.side) || was == 0 { marshal(s, c) }
+                    if due(9, c + 7 * s.side) { general(s, c) }
+                    if due(6, c + 5 * s.side) { marshal(s, c) }
                     for i in s.corps[c].units where units[i].report.men >= 1 {
-                        if due(1.6, i) || was == 0 { captain(s, c, i) }
+                        if due(1.6, i) { captain(s, c, i) }
                         if units[i].drill.range > 0, due(0.5, i) { aim(s, i) }
                     }
                 }
@@ -186,6 +190,11 @@ package final class Command {
         let standing = (0..<sides).filter { !beaten[$0] }
         if standing.count <= 1 { victor = standing.first ?? left.indices.max { left[$0] < left[$1] } }
     }
+    /// Ends the battle in a side's favour, whatever is left of the others.
+    package func award(to side: Int) {
+        for s in 0..<sides where s != side { beaten[s] = true; will[s] = 0 }
+        victor = side
+    }
     /// What part of the places worth holding a side holds.
     func holds(_ side: Int) -> Float {
         var mine: Float = 0, all: Float = 0
@@ -206,6 +215,8 @@ package final class Command {
         let nimble: Float = u.pointee.shape == .column ? 4 : u.pointee.arm == .horse ? 2 : 1.6
         let shifts = u.pointee.shape != .column && !u.pointee.charges && u.pointee.way.last.map { simd_distance($0, u.pointee.at) < 130 } ?? true
         if shifts { turn(u.pointee.look, 1.6) }
+        // Where fronts have met a unit pushes no further than its men can; it may still draw back. Horse rides on through.
+        if u.pointee.report.engaged > 0.04, u.pointee.arm != .horse, let next = u.pointee.way.first, simd_dot(next - u.pointee.at, u.pointee.face) > 0 || simd_distance(next, u.pointee.at) < 12 { left = 0 }
         while left > 0, let next = u.pointee.way.first {
             let go = next - u.pointee.at, far = simd_length(go)
             if far > 0.01 { if shifts { left *= 0.75 + 0.25 * simd_dot(go / far, u.pointee.face) } else { turn(go / far, nimble) } }

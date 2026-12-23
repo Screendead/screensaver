@@ -201,7 +201,7 @@ func play(scene name: String) {
         t.tick()
     }
     func log() {
-        print(measure(t.battle.command), t.battle.likeness)
+        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
         guard a.marks else { return }
         let men = Dictionary(grouping: t.battle.people, by: \.unit)
         func stir(_ i: Int) -> Float { (men[i] ?? []).reduce(0) { $0 + $1.pace } / Float(max(men[i]?.count ?? 0, 1)) }

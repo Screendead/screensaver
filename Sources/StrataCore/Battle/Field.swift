@@ -22,7 +22,7 @@ package struct Field {
     package var ways: Ways
 
     package struct Stroke {
-        package enum Kind: UInt32 { case road, bridge, ford, wall, house, ruin, trench }
+        package enum Kind: UInt32 { case road, bridge, ford, wall, house, ruin }
         package var a: SIMD2<Float>, b: SIMD2<Float>, width: Float, kind: Kind
         /// How far along its road it begins.
         package var from: Float = 0

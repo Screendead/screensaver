@@ -54,6 +54,8 @@ MUTANTS = [
     ('MicroscopeTests/testAWorldPutAwayGrowsOnAsIfItHadStayed', C + 'Microscope/SoupCulture.swift', '[molecules[0], scent[0], strains, freed, copy]', '[molecules[0], strains, freed, copy]'),
     ('MicroscopeTests/testTheSlideChangesAtTheEndOfAWorld', C + 'Microscope/Dish.swift', 'n >= lifetime { change() }', 'n > lifetime + 40 { change() }'),
     # The battlefield.
+    ('CommandTests/testABattlePutAwayGoesOnAsIfItHadStayed', S + 'Battle/Command.swift', 'will: will, bled: bled,', 'will: will, bled: will,'),
+    ('CommandTests/testTheRouterFindsTheShortestWays', S + 'Battle/Router.swift', 'let e = d + min(c, 4000)', 'let e = d + min(c, 24)'),
     ('BattleTests/testLayoutsMatchTheShader', C + 'Battle/Battle.swift', 'soldier = 48', 'soldier = 64'),
     ('BattleTests/testABattlePutAwayGoesOnAsIfItHadStayed', C + 'Battle/Battle+Kept.swift', 'heads, numbers, ground.relief]', 'heads, ground.relief]'),
     ('BattleTests/testANewBattleFollowsAWonOne', C + 'Battle/Theatre.swift', '            league.settle(contenders, victor: won.side, seed: seed)\n', ''),

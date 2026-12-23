@@ -7,7 +7,7 @@ struct Look {
     float line;                 // a point of a 1728-point screen and a quarter, in picture pixels
     float part;                 // how far on from the last tick towards the next
     float time;                 // seconds since the battle began
-    float fade;                 // 1 in full light, 0 between battles
+    float dawn, dusk;           // how far the battle has come up out of the dark, and gone back into it, each 0 to 1
     float headroom;             // how many times white the screen can show, 1 if no more than white
     uint encoded;               // the target holds sRGB-encoded numbers, not linear light
     uint n;                     // the last tick
@@ -92,14 +92,14 @@ vertex Speck treeVertex(const device Tree* trees [[buffer(0)]], constant Look& v
 }
 
 // What men have built (Field.Stroke): a strip from end to end, on which its lines are drawn.
-constant uint ROAD = 0, BRIDGE = 1, FORD = 2, WALL = 3, HOUSE = 4, RUIN = 5, TRENCH = 6;
+constant uint ROAD = 0, BRIDGE = 1, FORD = 2, WALL = 3, HOUSE = 4, RUIN = 5;
 struct Mark { float2 a, b; float width, from; uint kind, spare; };
 struct Strip { float4 at [[position]]; float2 on; float half_ [[flat]]; float far [[flat]]; float px [[flat]]; float line [[flat]]; uint kind [[flat]]; float3 ink [[flat]]; };
 vertex Strip markVertex(const device Mark* marks [[buffer(0)]], constant Look& v [[buffer(1)]], constant Tint& t [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Mark m = marks[i];
     const float px = pixelsPerUnit(v), far = length(m.b - m.a), wide = m.kind == BRIDGE || m.kind == FORD ? m.width * 0.5 : 0, over = 0.5 * v.line / px, reach = wide + 2 * over + 1 / px;
     const float2 way = far > 0.01 ? (m.b - m.a) / far : float2(1, 0), on = float2(corner & 2 ? far + over : -over, corner & 1 ? reach : -reach);
-    const float3 ink = m.kind == ROAD || m.kind == BRIDGE ? t.road.rgb : m.kind == FORD ? t.water.rgb * 1.6 : t.wall.rgb * (m.kind == WALL ? 1.0 : m.kind == HOUSE ? 0.42 : m.kind == RUIN ? 0.5 : 0.6);
+    const float3 ink = m.kind == ROAD || m.kind == BRIDGE ? t.road.rgb : m.kind == FORD ? t.water.rgb * 1.6 : t.wall.rgb * (m.kind == WALL ? 1.0 : m.kind == HOUSE ? 0.55 : 0.42);
     return { float4(onScreen(m.a + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on + float2(m.kind == ROAD ? m.from : 0, 0), wide, far, px, v.line, m.kind, ink };
 }
 fragment float4 markFragment(Strip in [[stage_in]]) {
@@ -118,7 +118,6 @@ fragment float4 markFragment(Strip in [[stage_in]]) {
             a = saturate(0.8 * in.line * 0.5 + 0.5 - length(q * 5.2) * in.px) * step(y, in.half_);
             break;
         }
-        case TRENCH: a = inked(y * in.px, in.line * 0.3); break;
         case WALL: a = inked(y * in.px, in.line * 0.3); break;
         default: a = inked(y * in.px, in.line * 0.18);
     }
@@ -146,7 +145,7 @@ vertex Strip windVertex(constant Look& v [[buffer(0)]], constant Tint& t [[buffe
     const float2 from = rand3(uint3(i, uint(n), 3)).xy * size, at = from + way * (x - 0.5) * life * (12 + 16 * u.z) + side * 5 * sin(x * 7 + u.x * 6);
     const float long_ = 1.2 + 2.6 * u.z, over = 0.5 * v.line / px;
     const float2 on = float2(corner & 2 ? long_ : -long_, corner & 1 ? 2 * over : -2 * over);
-    return { float4(onScreen(at + way * on.x + side * on.y, v), 0, 1), on, 0, 0, px, v.line, HOUSE, t.mote.rgb * (0.35 + 0.65 * w.z) * sin(x * M_PI_F) };
+    return { float4(onScreen(at + way * on.x + side * on.y, v), 0, 1), on, 0, 0, px, v.line, HOUSE, t.high.rgb * 0.8 * (0.35 + 0.65 * w.z) * sin(x * M_PI_F) };
 }
 
 // A shell's crater, dug into the relief: a bowl with a rim.

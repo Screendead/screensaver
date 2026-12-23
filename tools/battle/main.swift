@@ -11,13 +11,20 @@ let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of battle (one file per time)
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
   map   <out.png>                  the ground alone, with its camps and places (no GPU)
-  play  --secs 300                 fights it out and logs the armies every ten seconds, or --every 1; --marks 1: and the men who are stuck
+  play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
+                                   --marks 1: and how many men are astray, or tremble
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
   live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
   school <out.genome> --secs 600   schools a genome against itself on the staff's table, from --against or from noise (no GPU)
+        --house Rosalind           within that house's leaning among the arms
+  graduate <House+Schooled.swift> --against <folder>   writes the houses' genomes into the source that ships them (no GPU)
+  duel  [<out.mp4|out.png>] [--scene name]
+                                   trials of units on made-up ground: with no scene, the table of who beats whom (tools/battle/Duel.swift)
+  lesson <a.genome> --against <b.genome> --secs 150   what a beaten house learns while the next battle is on, and whether it holds (no GPU)
+  tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
+  reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
-  duel  [<out.mp4|out.png>] [--scene name]   trials of units on made-up ground; with no scene, the table of who beats whom (Duel.swift)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200               makes that many fields and says which fall short, and how long they take (no GPU)
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
@@ -30,8 +37,8 @@ let usage = """
 
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
-    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, away: Double?, every = 10.0, set: [String: Float] = [:]
-    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", scene = "", threads = 8, count = 200, marks = false
+    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
+    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 8, count = 200, marks = false
 
     init(_ a: [String]) {
         var i = 1
@@ -48,11 +55,12 @@ struct Arguments {
             case "--secs": secs = Double(next()) ?? 10
             case "--fps": fps = Int(next()) ?? 60
             case "--speed": speed = Double(next()) ?? 1
-            case "--scene": scene = next()
             case "--against": rival = next()
+            case "--house": bent = next()
             case "--minds": minds = next().split(separator: ",").map(String.init)
             case "--threads": threads = Int(next()) ?? 8
             case "--every": every = Double(next()) ?? 10
+            case "--scene": scene = next()
             case "--away": away = Double(next())
             case "--terrain", "--landform": landform = Landform(rawValue: next())
             case "--armies": armies = Int(next())
@@ -68,6 +76,8 @@ struct Arguments {
             }
             i += 1
         }
+        // A battle is fought on the landform its seed draws: the next seed that draws the one asked for.
+        if let landform, ["still", "clip", "play", "bench"].contains(verb) { while Landform(drawnBy: seed) != landform { seed += 1 } }
     }
 }
 
@@ -97,10 +107,10 @@ case "play":
     while s < a.secs {
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
-        print(measure(t.battle.command), t.battle.likeness, a.marks ? astray(t.battle) + "; " + trembling(t) : "")
+        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness), a.marks ? astray(t.battle) + "; " + trembling(t) : "")
         s += a.every
     }
-    print(measure(t.battle.command), t.battle.likeness)
+    print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
     print(String(format: "%.1f s of battle in %.1f s", t.battle.command.time, CACurrentMediaTime() - start))
 case "war":
     var t = theatre(), s = 0.0, slow = 0.0, fought = t.seed
@@ -161,9 +171,13 @@ case "bench":
         } }
         print("at \(Int(s)) s, \(a.size.x)x\(a.size.y): a tick, GPU ms \(line(life)); command, CPU ms \(line(mind)); a picture, GPU ms \(line(frame))")
     }
-case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "school": school()
 case "trial": trial()
+case "graduate": graduate()
+case "reckon": reckon()
+case "tricks": tricks()
+case "lesson": lesson()
+case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map":
     let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform), g = field.grid
     var px = [UInt8](repeating: 0, count: g.x * g.y * 4)

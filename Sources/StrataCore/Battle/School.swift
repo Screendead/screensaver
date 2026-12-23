@@ -27,6 +27,15 @@ package struct Table {
     }
 }
 
+/// What a house is known for: how it leans among the arms, foot, rifles, horse, guns and light troops.
+package struct Bent {
+    package let arms: [Float]
+    package static let of: [String: Bent] = [
+        "Rosalind": Bent(arms: [-0.4, -0.5, 1.4, -0.4, 0.2]), "Vesper": Bent(arms: [0, 0, 0, 0, 0]), "Indigo": Bent(arms: [-0.4, 1.4, -0.4, 0, 0.3]), "Cobalt": Bent(arms: [1.4, -0.3, -0.6, 0, -0.4]),
+        "Cyane": Bent(arms: [0, -0.4, -0.5, 1.4, 0]), "Viridian": Bent(arms: [-0.3, 0.5, -0.2, -0.6, 1.8]), "Citrine": Bent(arms: [-0.8, -0.2, 1, 0.9, 0.2]), "Ember": Bent(arms: [0.9, -0.7, -0.6, 1, -0.5]),
+    ]
+}
+
 /// Schools minds by setting them against themselves: the same genome a little more one way against a little more the other, battle after
 /// battle, each on ground neither has seen, and a step towards whatever won.
 package final class School {
@@ -40,11 +49,15 @@ package final class School {
 
     /// Someone else to learn from: half of all pairs then try themselves against him.
     private let master: [Float]?
+    /// Weights that are not for changing: what a house is known for.
+    private let held: Set<Int>
 
-    package init(_ genome: [Float], seed: UInt32, master: [Float]? = nil) {
+    package init(_ genome: [Float], seed: UInt32, master: [Float]? = nil, bent: Bent? = nil) {
         self.genome = genome
         self.seed = seed
         self.master = master
+        held = Set(bent == nil ? [] : (0..<5).map { Minds.trait + $0 })
+        if let bent { for (i, x) in bent.arms.enumerated() { self.genome[Minds.trait + i] = x } }
         m = Array(repeating: 0, count: genome.count)
         v = m
     }
@@ -61,7 +74,7 @@ package final class School {
             var mine = [Float](repeating: 0, count: count), total: Float = 0, time: Float = 0, done: Float = 0
             for p in stride(from: t, to: pairs, by: threads) {
                 var d = Dice(base, UInt32(p) &+ 1000)
-                let e = (0..<count).map { _ in d.normal() }
+                let e = (0..<count).map { let x = d.normal(); return self.held.contains($0) ? 0 : x }
                 let more = Minds(zip(now, e).map { $0 + self.spread * $1 }), less = Minds(zip(now, e).map { $0 - self.spread * $1 })
                 let table = tables[p % fields], s = d.bits32()
                 var margin: Float = 0
@@ -71,6 +84,11 @@ package final class School {
                     let rival = Minds(other), side = Int(s >> 16) & 1
                     let a = table.play(side == 0 ? [more, rival] : [rival, more], seed: s), b = table.play(side == 0 ? [less, rival] : [rival, less], seed: s)
                     margin = (a.score(side) - b.score(side)) / 2
+                    note(a); note(b)
+                } else if p % 8 == 5 {
+                    // Four armies on one field, two of each.
+                    let a = table.play([more, less, more, less], men: 7000, seed: s), b = table.play([less, more, less, more], men: 7000, seed: s)
+                    margin = (a.score(0) + a.score(2) - a.score(1) - a.score(3) + b.score(1) + b.score(3) - b.score(0) - b.score(2)) / 8
                     note(a); note(b)
                 } else {
                     let a = table.play([more, less], seed: s), b = table.play([less, more], seed: s)
@@ -93,6 +111,7 @@ package final class School {
             let g = change[i] / (Float(pairs) * spread)
             m[i] = b1 * m[i] + (1 - b1) * g
             v[i] = b2 * v[i] + (1 - b2) * g * g
+            guard !held.contains(i) else { continue }
             let step = pace * (m[i] / c1) / ((v[i] / c2).squareRoot() + 1e-6) - pace * 0.002 * genome[i]
             genome[i] += step
             moved += step * step

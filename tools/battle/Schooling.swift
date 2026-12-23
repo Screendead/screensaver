@@ -19,7 +19,7 @@ func write(_ genome: [Float], _ path: String) {
 }
 
 func school() {
-    let first = genome(a.rival.isEmpty ? "infant" : a.rival), school = School(first, seed: a.seed), start = CACurrentMediaTime()
+    let first = genome(a.rival.isEmpty ? "infant" : a.rival), school = School(first, seed: a.seed, bent: a.bent.flatMap { Bent.of[$0] }), start = CACurrentMediaTime()
     if let s = a.set["spread"] { school.spread = s }
     if let s = a.set["pace"] { school.pace = s }
     let pairs = Int(a.set["pairs"] ?? 160), fields = Int(a.set["fields"] ?? 40), every = Int(a.set["trial"] ?? 10)
@@ -46,4 +46,33 @@ func trial() {
     let t = School.trial(genome(a.file), genome(a.rival), battles: n, seed: a.seed &* 1_000_003, threads: a.threads)
     print(String(format: "%@ against %@: won %d of %d, %d undecided, margin %+.3f, %.0f s a battle; %.1f ms of work each", a.file, a.rival, t.won, n, t.open, t.margin, t.seconds,
                  (CACurrentMediaTime() - start) * 1000 * Double(a.threads) / Double(n)))
+}
+
+/// A beaten house's lesson, as the saver gives it: two threads for as long as a battle lasts.
+func lesson() {
+    let end = CACurrentMediaTime() + a.secs, l = Lesson(pupil: genome(a.file), master: genome(a.rival), seed: a.seed)
+    if let learnt = l.learn(threads: 2, while: { CACurrentMediaTime() < end }) {
+        print(String(format: "learnt in %d terms: margin against the master %+.2f, was %+.2f", learnt.terms, learnt.after, learnt.before))
+        let fresh = [genome(a.file), learnt.genome].map { School.trial($0, genome(a.rival), battles: 60, seed: a.seed &+ 77_777, threads: a.threads) }
+        print(String(format: "on sixty other fields: %+.2f and won %d, was %+.2f and won %d", fresh[1].margin, fresh[1].won, fresh[0].margin, fresh[0].won))
+    } else { print("learnt nothing that helps") }
+}
+
+/// Writes the source that ships each house's genome, from a folder with a file for each: Rosalind.genome and so on.
+func graduate() {
+    let lines = League().houses.compactMap { h -> String? in
+        let path = "\(a.rival)/\(h.name).genome"
+        return FileManager.default.fileExists(atPath: path) ? "        \"\(h.name)\": \"\(House.packed(genome(path)))\"," : nil
+    }
+    let text = """
+        extension House {
+            /// The houses' minds as they left school. Written by the workbench: build/battle/battle graduate.
+            static let schooled: [String: String] = [
+        \(lines.joined(separator: "\n"))
+            ]
+        }
+
+        """
+    try! text.write(toFile: a.file, atomically: true, encoding: .utf8)
+    print("\(lines.count) houses, \(text.count / 1000) KB")
 }

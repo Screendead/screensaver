@@ -108,6 +108,7 @@ package final class Theatre {
         for u in c.units where !u.phantom { men[u.side] += u.report.men }
         let won = Won(side: c.victor ?? men.indices.max { men[$0] < men[$1] }!, n: battle.n)
         bout.won = won
+        c.award(to: won.side)
         prepare(won)
     }
 
@@ -139,7 +140,7 @@ package final class Theatre {
 
     package func draw(_ cb: MTLCommandBuffer, display i: Int, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
         while boards.count <= i { boards.append(Board()) }
-        boards[i].draw(cb, battle, part: part, into: out, headroom: headroom, fade: min(dawn, 1 - dusk), fixed: fixed)
+        boards[i].draw(cb, battle, part: part, into: out, headroom: headroom, dawn: dawn, dusk: dusk, fixed: fixed)
     }
 
     /// The battle as it stands, to be put away.

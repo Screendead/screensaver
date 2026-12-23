@@ -64,6 +64,8 @@ extension Command {
         router.distances(to: here, into: far)
         let home = homes[s.side], theirs = staffs.filter { $0.side != s.side && !beaten[$0.side] }.map { field.camps[$0.side].at }
         var best = -Float.infinity, chosen = goals[0]
+        // Phantoms are for showing: they may not stay where no one sees them.
+        if k.phantom, goals.contains(where: { $0.1 == .place && $0.3 <= 0 || $0.1 == .foe }) { goals.removeAll { $0.1 == .here || $0.1 == .home || $0.1 == .friend || $0.1 == .place && $0.3 > 0 } }
         for g in goals {
             let sq = lie.square(g.0), way = far[field.ways.footing(g.0)]
             guard way < 4000 else { continue }
@@ -189,7 +191,9 @@ extension Command {
             case 14: p = goal
             default:
                 guard foe >= 0, close < 260 else { continue }
-                p = d.range > 0 ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : enemy.at
+                // Those who shoot go as near as they need to; horse goes on through and out on the far side.
+                p = d.range > 0 ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : u.arm == .horse ? enemy.at + (enemy.at - here) * (80 / max(close, 40)) : enemy.at
+                if u.arm == .horse, !open(enemy.at, p) { p = enemy.at }
             }
             guard n == 0 || n == 14 || open(here, p) else { continue }
             let q = lie.square(p), v = s.chart.read(p), fromFoe = p - enemy.at, gap = max(simd_length(fromFoe), 1), h = field.height(at: p)
@@ -220,8 +224,16 @@ extension Command {
         withUnsafeBytes(of: x) { let v = $0.assumingMemoryBound(to: Float.self); for n in 0..<Minds.stanceInputs { stance.add(w, v[n], n, &sum) } }
         let y = stance.finish(w, sum)
         var shape = Shape.line, top = -Float.infinity
-        // What it is already is worth a little, or it would never be done changing. Shapes count from the line on.
-        for n in 0..<5 where u.arm.knows(Shape(rawValue: UInt32(n) + 1)!) { let to = Shape(rawValue: UInt32(n) + 1)!, v = y[n] + (to == u.shape ? 0.3 : 0); if v > top { top = v; shape = to } }
+        // What it is already is worth a little, or it would never be done changing. Shapes count from the line on. By the drill book no one
+        // stands in a ring but against horse, or when he is all but surrounded, and foot forms a wedge only to charge.
+        func fit(_ shape: Shape) -> Bool {
+            switch shape {
+            case .ring: return foeArm == .horse && close < 170 || turned > 0.5 * about && close < 120
+            case .wedge: return u.arm == .horse || close < 120
+            default: return true
+            }
+        }
+        for n in 0..<5 where u.arm.knows(Shape(rawValue: UInt32(n) + 1)!) && fit(Shape(rawValue: UInt32(n) + 1)!) { let to = Shape(rawValue: UInt32(n) + 1)!, v = y[n] + (to == u.shape ? 0.3 : 0); if v > top { top = v; shape = to } }
         // Nobody marches any distance in line.
         units[i].shape = close > 280 && away > 130 && chosen == 14 ? .column : u.arm == .guns ? .line : shape
         units[i].charges = y[5] > 0 && close < 110 && u.arm != .guns

@@ -21,6 +21,19 @@ package struct House: Codable, Equatable {
     }
 }
 
+extension House {
+    /// A genome as text: how much a step is, and a byte of steps for each weight.
+    package static func packed(_ genome: [Float]) -> String {
+        let step = max(genome.map(abs).max() ?? 0, 1e-6) / 127
+        return "\(step) " + Data(genome.map { UInt8(bitPattern: Int8(($0 / step).rounded())) }).base64EncodedString()
+    }
+    static func unpacked(_ text: String) -> [Float]? {
+        let p = text.split(separator: " ")
+        guard p.count == 2, let step = Float(p[0]), let d = Data(base64Encoded: String(p[1])), d.count == Minds.count else { return nil }
+        return d.map { Float(Int8(bitPattern: $0)) * step }
+    }
+}
+
 /// The houses, and what war has made of them. It outlives every battle.
 package struct League: Codable, Equatable {
     package var houses: [House], battles = 0
@@ -29,7 +42,14 @@ package struct League: Codable, Equatable {
 
     package init() {
         let names = ["Rosalind", "Vesper", "Indigo", "Cobalt", "Cyane", "Viridian", "Citrine", "Ember"], hues: [Float] = [0.0, 0.13, 0.25, 0.37, 0.5, 0.62, 0.75, 0.94]
-        houses = zip(names, hues).enumerated().map { House(name: $1.0, hue: $1.1, genome: Minds.drilled(UInt32($0) + 1)) }
+        houses = zip(names, hues).map { House(name: $0, hue: $1, genome: House.schooled[$0].flatMap(House.unpacked) ?? Minds.drilled(1)) }
+    }
+    package init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        (houses, battles, champion) = (try c.decode([House].self, forKey: .houses), try c.decode(Int.self, forKey: .battles), try c.decodeIfPresent(Int.self, forKey: .champion))
+        // Minds of another make than this build's cannot command: such a house begins again as it left school.
+        let new = League()
+        for i in houses.indices where houses[i].genome.count != Minds.count { houses[i].genome = new.houses.first { $0.name == houses[i].name }?.genome ?? new.houses[0].genome }
     }
     /// Who fights the next battle: the champion, and challengers whose colours are easily told from its own and each other's.
     package func contenders(_ seed: UInt32, sides: Int) -> [Int] {

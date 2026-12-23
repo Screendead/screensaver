@@ -74,7 +74,7 @@ extension Maker {
         places.append(Field.Place(at: p, kind: .crossing, worth: 0.45))
     }
     /// Gentle country for armies and towns to stand on.
-    private func downs(_ p: SIMD2<Float>, _ high: Float) -> Float { high * (0.5 + noise.fractal(p / (430 * max(reach, 0.6)) + 9, 5)) }
+    private func downs(_ p: SIMD2<Float>, _ high: Float) -> Float { high * min(max(reach, 0.6), 1) * (0.5 + noise.fractal(p / (430 * max(reach, 0.6)) + 9, 5)) }
     /// From coarse to fine, worn a little at each step.
     private func weather(_ steps: (Int, Int, Int), _ k: Float, repose: Float = 1.5) {
         erode(steps.0, k, repose: repose)
@@ -134,7 +134,7 @@ extension Maker {
         begin { p in
             let q = plan.local(p), d = (q.x - course(q.y)) / (74 * k)
             let raw = 78 + 74 * noise.fractal(p / wide, 4) - 74 * exp(-d * d), camp = yard(p, 60 * k, spill: 130), low: Float = floor && q.x < 0 ? 46 : 78
-            return raw + (low + 0.2 * (raw - 78) - raw) * camp
+            return raw + (low + 0.14 * (raw - 78) - raw) * camp
         }
         erode(9, 0.05, hard: { p, _ in 1 - 0.95 * self.yard(p, 40 * k) })
         finer()
@@ -183,7 +183,8 @@ extension Maker {
         sea = 20
         begin { p in
             let w = p + 40 * k * SIMD2(noise.at(p / (170 * k) + 5), noise.at(p / (170 * k) + 45)), q = SIMD2((w.x * c + w.y * s) / long, w.y * c - w.x * s) / wide
-            return sea + 34 * (noise.fractal(q, 4) + dry) + 10 * noise.at(p / (400 * k)) + 17 * yard(p, 46 * k)
+            let camp = yard(p, 46 * k)
+            return sea + 34 * min(k, 1) * (1 - 0.5 * camp) * (noise.fractal(q, 4) + dry) + 10 * noise.at(p / (400 * k)) + 15 * camp
         }
         erode(2, 0.01)
         finer()
@@ -241,7 +242,7 @@ extension Maker {
             guard low.x < high.x, low.y < high.y else { continue }
             for y in Int(low.y)...Int(high.y) { for x in Int(low.x)...Int(high.x) {
                 let o = spot(x, y) - c.at, a = simd_length(o) / (c.mouth * (1 + 0.13 * n.at(simd_normalize(o + 0.01) * 1.7 + 3) + 0.05 * n.at(o / 16))), i = y * g.x + x
-                h[i] = min(h[i], edge - deep + deep * 1.1 * pow(a, 5))
+                h[i] = min(h[i], edge - deep + deep * 1.1 * pow(a, 3.2))
             } }
         }
         let g = grid, lake = top.mouth * 0.62
@@ -261,7 +262,7 @@ extension Maker {
                 let t = Float(s.course.count) * 5 / long
                 s.half.append(wide * (0.9 + 1.7 * t * t) * (1 + 0.4 * n.at(p / 22)) * (1 - swell(0.93, 1, t) * 0.8))
                 let e: Float = 9, fall = SIMD2(height(p - SIMD2(e, 0)) - height(p + SIMD2(e, 0)), height(p - SIMD2(0, e)) - height(p + SIMD2(0, e)))
-                way = simd_normalize(way * 1.6 + (simd_length(fall) > 0.01 ? simd_normalize(fall) : way) + 1.2 * SIMD2(n.at(p / 42 + bend), n.at(p / 42 + bend + 60)))
+                way = simd_normalize(way * 1.3 + 0.7 * simd_normalize(p - top.at) + (simd_length(fall) > 0.01 ? simd_normalize(fall) : way) + 1.2 * SIMD2(n.at(p / 42 + bend), n.at(p / 42 + bend + 60)))
                 p += way * 5
                 guard p.x > 0, p.y > 0, p.x < extent.x, p.y < extent.y else { break }
             }
@@ -314,7 +315,7 @@ extension Maker {
         let high = dice.uniform(84, 120)
         begin { p in
             let camp = yard(p, 60 * k), w = p + 12 * k * SIMD2(n.at(p / (60 * k) + 5), n.at(p / (60 * k) + 45))
-            var z = high * (0.62 + (0.9 - 0.62 * camp) * n.fractal(p / (300 * k), 5) + 0.3 * n.ridged(p / (210 * k) + 60, 3) * (1 - camp))
+            var z = high * (0.62 + min(max(k, 0.7), 1) * (0.9 - 0.74 * camp) * n.fractal(p / (300 * k), 5) + 0.3 * n.ridged(p / (210 * k) + 60, 3) * (1 - camp))
             for arm in arms {
                 var d = Float.infinity
                 for i in 1..<arm.line.count { let a = arm.line[i - 1], ab = arm.line[i] - a, t = min(max(simd_dot(w - a, ab) / max(simd_length_squared(ab), 1), 0), 1); d = min(d, simd_distance_squared(w, a + ab * t)) }
@@ -340,6 +341,8 @@ extension Maker {
         let low = -Int(extent.y / wide) - 3, high = Int((extent.x + extent.y) / wide) + 3
         let across = high - low + 1, plates = Sheet<Plate>(across * across, plate(0, 0))
         for y in low...high { for x in low...high { plates[(y - low) * across + x - low] = plate(x, y) } }
+        let camp = Sheet<Float>(grid.x * grid.y, 0)
+        broad(camp) { p in yard(p, 26 * k, spill: 20) }
         begin(0) { p in
             let w = p + SIMD2(9 * n.at(p / 58 + 5) + 3 * n.at(p / 17), 9 * n.at(p / 58 + 45) + 3 * n.at(p / 17 + 70)), q = SIMD2((w.x * c + w.y * s) / long, w.y * c - w.x * s), i = (q / wide).rounded(.down)
             var one = Float.infinity, two = Float.infinity, a = plates[0], b = a
@@ -349,7 +352,8 @@ extension Maker {
             } }
             // The way to the edge between the two nearest plates; a crack runs along it.
             let edge = (two - one) / (2 * max(simd_distance(a.at, b.at), 1)), z = a.high + simd_dot(q - a.at, a.tilt), other = b.high + simd_dot(q - b.at, b.tilt), t = 0.5 + 0.5 * swell(0, 5, edge)
-            return other + (z - other) * t - 7 * (1 - swell(1, 7, edge)) * swell(-0.1, 0.25, n.at(p / 140 + 12)) + 2.2 * n.at(p / 60)
+            let all = other + (z - other) * t - 7 * (1 - swell(1, 7, edge)) * swell(-0.1, 0.25, n.at(p / 140 + 12))
+            return all + (48 + 0.45 * (all - 48) - all) * camp[Int(p.y / 2) * grid.x + Int(p.x / 2)] + 2.2 * n.at(p / 60)
         }
         settle(1)
         grow(0.1, 70)
