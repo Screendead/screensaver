@@ -73,6 +73,11 @@ extension Field {
         camps = [Camp(at: s * SIMD2(0.27, 0.5), face: SIMD2(1, 0), width: wide, depth: deep), Camp(at: s * SIMD2(0.73, 0.5), face: SIMD2(-1, 0), width: wide, depth: deep),
                  Camp(at: s * SIMD2(0.5, 0.2), face: SIMD2(0, 1), width: s.x * 0.4, depth: s.y * 0.18), Camp(at: s * SIMD2(0.5, 0.8), face: SIMD2(0, -1), width: s.x * 0.4, depth: s.y * 0.18)]
         var d = Dice(seed, 2)
+        // Knolls, well apart.
+        for i in (0..<n).filter({ $0 % grid.x % 8 == 4 && $0 / grid.x % 8 == 4 && going[$0] > 0.5 }).sorted(by: { height[$0] > height[$1] }) where places.count < 11 {
+            let p = (SIMD2<Float>(SIMD2(i % grid.x, i / grid.x)) + 0.5) * Float(Field.cell)
+            if !places.contains(where: { simd_distance($0.at, p) < s.y / 4 }) { places.append(Place(at: p, kind: .height, worth: d.uniform(0.4, 1))) }
+        }
         for _ in 0..<(n / 12) {
             let p = SIMD2(d.uniform(), d.uniform()) * s
             if d.uniform() < cover[index(p)] * 0.8 { trees.append(Tree(at: p, size: d.uniform(1.0, 2.2), shade: d.uniform())) }

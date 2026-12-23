@@ -16,6 +16,12 @@ package final class Command {
     package private(set) var time: Float = 0
     /// Which sides have lost, and who has won.
     package private(set) var beaten: [Bool], victor: Int?
+    /// How much of its will to fight each side has left, 1 to 0. It goes with the men, and it drains while others hold more of the places worth
+    /// holding; in the end it goes by itself, so that no battle is for ever.
+    package private(set) var will: [Float]
+    /// Who holds each of the field's places, or -1.
+    package private(set) var holders: [Int]
+    private var bled: [Float]
     /// Since the last advance.
     package internal(set) var signals: [Signal] = [], strikes: [Strike] = []
     package internal(set) var officers: [Officer] = []
@@ -66,6 +72,13 @@ package final class Command {
         }
         soldiers = first
         began = Array(repeating: 0, count: minds.count)
+        will = Array(repeating: 1, count: minds.count)
+        bled = Array(repeating: 0, count: minds.count)
+        // To begin with a place belongs to whoever is camped nearest, unless it lies in the middle.
+        holders = field.places.map { p in
+            let far = (0..<minds.count).map { simd_distance(field.camps[$0].at, p.at) }, near = far.min()!
+            return far.filter { $0 < near + 120 }.count > 1 ? -1 : far.firstIndex(of: near)!
+        }
         posts = Array(repeating: Post(), count: all.count)
         trails = Array(repeating: .zero, count: all.count * Command.trail)
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.arm.worth }
@@ -86,12 +99,13 @@ package final class Command {
     /// All that its next tick depends on beside the field, to be put away and taken up again.
     private struct Kept: Codable {
         var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
+        var will: [Float], bled: [Float], holders: [Int]
     }
     package var kept: Data? {
         let e = PropertyListEncoder()
         e.outputFormat = .binary
         return try? e.encode(Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
-                                  staffs: staffs.map(\.kept)))
+                                  staffs: staffs.map(\.kept), will: will, bled: bled, holders: holders))
     }
     package convenience init?(field: Field, kept: Data) {
         guard let k = try? PropertyListDecoder().decode(Kept.self, from: kept) else { return nil }
@@ -101,6 +115,7 @@ package final class Command {
         (self.field, houses, seed, dice) = (field, k.houses, k.seed, k.dice)
         (lie, router, sides) = (Lie(field), Router(field.ways), k.houses.count)
         (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
+        (will, bled, holders) = (k.will, k.bled, k.holders)
         homes = (0..<k.houses.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
         units = .allocate(capacity: k.units.count)
         _ = units.initialize(from: k.units)
@@ -123,7 +138,7 @@ package final class Command {
         signals.removeAll(keepingCapacity: true)
         strikes.removeAll(keepingCapacity: true)
         for i in units.indices { units[i].report = reports[i] }
-        count()
+        count(dt)
         // Everyone in command thinks every so often, and no two at once.
         func due(_ every: Float, _ phase: Int) -> Bool { let p = Float(phase) * 0.618; return ((time / every + p).rounded(.down)) != ((was / every + p).rounded(.down)) }
         if victor == nil {
@@ -147,17 +162,34 @@ package final class Command {
         }
     }
 
-    /// A side is beaten when little of it is left, or when it is clearly the smaller part of what there was.
-    private func count() {
+    /// Who holds what, what that and the losses have cost each side's will, and who is beaten.
+    private func count(_ dt: Float) {
+        guard victor == nil else { return }
+        if Int(time) != Int(time - dt) {
+            for (p, place) in field.places.enumerated() {
+                var there = SIMD4<Float>()
+                for u in units where u.fights && simd_distance_squared(u.report.at, place.at) < 80 * 80 { there[u.side] += u.strength }
+                let most = there.max()
+                if most > 0.4, most > 0.6 * there.sum() { holders[p] = (0..<4).first { there[$0] == most }! }
+            }
+        }
         var left = Array(repeating: Float(0), count: sides)
         for u in units where !u.phantom { left[u.side] += u.report.men * u.arm.worth }
-        let most = left.max() ?? 0
+        let held = (0..<sides).map(holds), most = held.max() ?? 0, late = 0.00002 * max(time - 150, 0)
         for s in 0..<sides where !beaten[s] {
             let part = left[s] / max(began[s], 1)
-            if part < 0.12 || part < 0.33 && left[s] < 0.4 * most { beaten[s] = true }
+            if staffed { bled[s] += dt * (0.0035 * (most - held[s]) + late) }
+            will[s] = max(1 - 1.2 * (1 - part) - bled[s], 0)
+            if will[s] <= 0 || part < 0.12 { beaten[s] = true; will[s] = 0 }
         }
         let standing = (0..<sides).filter { !beaten[$0] }
-        if standing.count == 1 { victor = standing[0] }
+        if standing.count <= 1 { victor = standing.first ?? left.indices.max { left[$0] < left[$1] } }
+    }
+    /// What part of the places worth holding a side holds.
+    func holds(_ side: Int) -> Float {
+        var mine: Float = 0, all: Float = 0
+        for (p, place) in field.places.enumerated() { all += place.worth; if holders[p] == side { mine += place.worth } }
+        return mine / max(all, 0.01)
     }
 
     /// The post goes on along its way, no faster than its men can follow, and at the end of it turns the way it is to look.

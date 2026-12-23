@@ -18,7 +18,7 @@ extension Command {
         let d = corps.at - s.at, foes = s.foesAt - s.at, m = s.chart.read(corps.at)
         let x: [Float] = [simd_dot(d, right) / 500, simd_dot(d, ahead) / 300, corps.strength / corps.whole, corps.nerve, corps.engaged, corps.horse ? 1 : 0, corps.phantom ? 1 : 0, corps.strength / 10,
                           s.strength / s.whole, odds(s.strength, s.foes), simd_dot(foes, right) / 500, s.foesSpread / 400, simd_dot(foes, ahead) / 900, squash(m[3] / 4), squash(m[1] / 4), squash(m[4] / 3),
-                          time / 300, 1 - s.foes / s.mostFoes, s.held, Float(sides - 2), s.mood.x, s.mood.y]
+                          time / 300, will[s.side] - ((0..<sides).filter { $0 != s.side && !beaten[$0] }.map { will[$0] }.max() ?? 0), s.held, Float(sides - 2), s.mood.x, s.mood.y]
         var sum = net.begin(w)
         for i in 0..<net.inputs { net.add(w, x[i], i, &sum) }
         var y = net.finish(w, sum)
@@ -41,19 +41,20 @@ extension Command {
         guard officers[k.marshal].alive else { s.corps[c].orders = .zero; return }
         let w = UnsafePointer(s.minds.w), net = Minds.goal, here = k.at
         enum Kind { case place, foe, flank, friend, here, home }
-        var goals: [(SIMD2<Float>, Kind, Float)] = [(here, .here, 0), (k.objective, .here, 0), (field.camps[s.side].at, .home, 0)]
-        for p in field.places { goals.append((p.at, .place, p.worth)) }
+        // Where, what is there, how much of it, and whose it is: 1 our own, -1 an enemy's.
+        var goals: [(SIMD2<Float>, Kind, Float, Float)] = [(here, .here, 0, 0), (k.objective, .here, 0, 0), (field.camps[s.side].at, .home, 0, 0)]
+        for (i, p) in field.places.enumerated() { goals.append((p.at, .place, p.worth, holders[i] == s.side ? 1 : holders[i] < 0 ? 0 : -1)) }
         for o in staffs where o.side != s.side && !beaten[o.side] {
             for e in o.corps {
                 var sum = SIMD2<Float>(), look = SIMD2<Float>(), size: Float = 0
                 for j in e.units { let g = s.sightings[j], v = weight(g); sum += g.at * v; look += g.face * v; size += v }
                 guard size > 0.3 else { continue }
                 let at = sum / size, face = simd_length(look) > 0.01 ? simd_normalize(look) : simd_normalize(here - at + 0.01), side = SIMD2(-face.y, face.x)
-                goals.append((at, .foe, size / 10))
-                for q in [at + side * 210, at - side * 210, at - face * 200] where all(q .> 20) && all(q .< SIMD2<Float>(field.size) - 20) { goals.append((q, .flank, size / 10)) }
+                goals.append((at, .foe, size / 10, 0))
+                for q in [at + side * 210, at - side * 210, at - face * 200] where all(q .> 20) && all(q .< SIMD2<Float>(field.size) - 20) { goals.append((q, .flank, size / 10, 0)) }
             }
         }
-        for o in s.corps.indices where o != c && s.corps[o].engaged > 0.05 && !s.corps[o].phantom { goals.append((s.corps[o].at, .friend, 1 - s.corps[o].strength / s.corps[o].whole)) }
+        for o in s.corps.indices where o != c && s.corps[o].engaged > 0.05 && !s.corps[o].phantom { goals.append((s.corps[o].at, .friend, 1 - s.corps[o].strength / s.corps[o].whole, 0)) }
 
         let own = inputs(s, c, s.chart.read(here))
         var base = net.begin(w)
@@ -71,7 +72,8 @@ extension Command {
             for o in s.corps.indices where o != c && simd_distance(s.corps[o].objective, g.0) < 160 { bound += s.corps[o].strength }
             let x: [Float] = [min(way / 600, 3), squash(m[2]), squash(m[3] / 4), squash(m[0]), squash(m[1] / 4), squash(m[4] / 3), odds(m[1] + k.strength, m[3]), lie.prominence[sq] / 12,
                               g.1 == .place ? g.2 : 0, g.1 == .foe ? 1 : 0, g.1 == .flank ? 1 : 0, g.1 == .friend ? 1 : 0, near(simd_distance(g.0, k.objective), 60), g.1 == .home ? 1 : 0,
-                              bound / 10, simd_distance(g.0, home) / 1000, (theirs.map { simd_distance($0, g.0) }.min() ?? 0) / 1000, lie.cover[sq]]
+                              bound / 10, simd_distance(g.0, home) / 1000, (theirs.map { simd_distance($0, g.0) }.min() ?? 0) / 1000, lie.cover[sq],
+                              g.1 == .place ? g.2 * max(g.3, 0) : 0, g.1 == .place ? g.2 * max(-g.3, 0) + (g.3 == 0 ? 0.7 * g.2 : 0) : 0]
             var sum = base
             for i in 0..<Minds.goalInputs { net.add(w, x[i], Minds.corpsInputs + i, &sum) }
             let v = net.finish(w, sum)[0]

@@ -7,6 +7,7 @@ import StrataCore
 func genome(_ path: String) -> [Float] {
     switch path {
     case "infant": return Minds.infant(a.seed)
+    case "drilled": return Minds.drilled(a.seed)
     case "none", "": return Array(repeating: 0, count: Minds.count)
     default:
         guard let d = try? Data(contentsOf: URL(fileURLWithPath: path)), d.count == Minds.count * 4 else { print("no genome of \(Minds.count) weights at \(path)"); exit(1) }
@@ -24,12 +25,13 @@ func school() {
     let pairs = Int(a.set["pairs"] ?? 160), fields = Int(a.set["fields"] ?? 40), every = Int(a.set["trial"] ?? 10)
     print("\(Minds.count) weights, \(pairs) pairs a term, \(a.threads) threads")
     var before = first
+    let book = Minds.drilled(1)
     while CACurrentMediaTime() - start < a.secs {
         let t = school.term(pairs: pairs, fields: fields, threads: a.threads)
         guard school.generation % every == 0 else { continue }
-        let origin = School.trial(school.genome, first, battles: 60, seed: 900_001, threads: a.threads), last = School.trial(school.genome, before, battles: 60, seed: 500_001 &+ UInt32(school.generation), threads: a.threads)
-        print(String(format: "%5.0f s  term %4d  a battle %3.0f s, %2.0f%% decided, margin %.2f, step %.2f  |  against the first: won %d of 60, %d open, margin %+.2f  |  against %d terms ago: won %d, %d open, %+.2f",
-                     CACurrentMediaTime() - start, school.generation, t.seconds, t.decided * 100, t.margin, t.step, origin.won, origin.open, origin.margin, every, last.won, last.open, last.margin))
+        let n = 48, origin = School.trial(school.genome, book, battles: n, seed: 900_001, threads: a.threads), last = School.trial(school.genome, before, battles: n, seed: 500_001 &+ UInt32(school.generation), threads: a.threads)
+        print(String(format: "%5.0f s  term %4d  a battle %3.0f s, %2.0f%% decided, margin %.2f, step %.2f  |  of %d against the book: won %d, %d open, margin %+.2f  |  against %d terms ago: won %d, %d open, %+.2f",
+                     CACurrentMediaTime() - start, school.generation, t.seconds, t.decided * 100, t.margin, t.step, n, origin.won, origin.open, origin.margin, every, last.won, last.open, last.margin))
         before = school.genome
         write(school.genome, a.file)
     }

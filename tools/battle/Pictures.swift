@@ -9,7 +9,7 @@ import simd
 let device = MTLCreateSystemDefaultDevice()
 func theatre() -> Theatre {
     guard let device, let gpu = GPU(device: device, library: "Battle") else { print("no GPU, or no Battle.metallib beside me"); exit(1) }
-    guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), overrides: a.set) else { print("the battle failed to start"); exit(1) }
+    guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), overrides: a.set, genomes: a.minds.map(genome)) else { print("the battle failed to start"); exit(1) }
     print("\(t.battle.command.soldiers) men in \(t.battle.command.units.count) units")
     return t
 }

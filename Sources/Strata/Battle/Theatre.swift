@@ -12,14 +12,17 @@ package final class Theatre {
     private var part: Float = 1, boards: [Board] = []
     package private(set) var league = League()
 
-    package init?(gpu: GPU, seed: UInt32, aspect: Double, overrides: [String: Float] = [:]) {
-        guard let queue = gpu.device.makeCommandQueue(), let first = Theatre.battle(gpu, queue, seed, aspect, overrides) else { return nil }
+    /// `genomes`: minds to command in place of the houses' own, side by side, for trials.
+    package init?(gpu: GPU, seed: UInt32, aspect: Double, overrides: [String: Float] = [:], genomes: [[Float]] = []) {
+        guard let queue = gpu.device.makeCommandQueue(), let first = Theatre.battle(gpu, queue, seed, aspect, overrides, genomes) else { return nil }
         (self.gpu, self.queue, self.seed, self.aspect, self.overrides, battle) = (gpu, queue, seed, aspect, overrides, first)
     }
-    private static func battle(_ gpu: GPU, _ queue: MTLCommandQueue, _ seed: UInt32, _ aspect: Double, _ overrides: [String: Float]) -> Battle? {
+    private static func battle(_ gpu: GPU, _ queue: MTLCommandQueue, _ seed: UInt32, _ aspect: Double, _ overrides: [String: Float], _ genomes: [[Float]]) -> Battle? {
         guard let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, overrides: overrides) else { return nil }
         let field = Field(seed: seed, size: lab.grid)
-        let league = League(), houses = league.contenders(seed, sides: Int(lab.number("sides", 2))).map { league.houses[$0] }
+        let league = League()
+        var houses = league.contenders(seed, sides: Int(lab.number("sides", 2))).map { league.houses[$0] }
+        for i in houses.indices where !genomes.isEmpty { houses[i].genome = genomes[i % genomes.count] }
         return Battle(lab, Command(field: field, houses: houses, men: Int(lab.number("men", 100_000)) / houses.count, seed: seed))
     }
 

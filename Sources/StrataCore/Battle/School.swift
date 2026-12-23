@@ -3,12 +3,11 @@ import simd
 
 /// How a battle on the table came out.
 package struct Outcome {
-    /// Of each side: what part of its strength is left, and what part of the places worth holding it holds.
-    package var left: [Float], held: [Float], victor: Int?, seconds: Float
-    /// What side `s` made of it: what it kept, less what its enemies kept, and the ground.
+    /// What will to fight each side has left.
+    package var will: [Float], victor: Int?, seconds: Float
+    /// What side `s` made of it.
     package func score(_ s: Int) -> Float {
-        let others = left.indices.filter { $0 != s }, n = Float(others.count)
-        return left[s] - others.reduce(0) { $0 + left[$1] } / n + 0.3 * (held[s] - others.reduce(0) { $0 + held[$1] } / n) + (victor.map { $0 == s ? 0.35 : -0.35 } ?? 0)
+        will[s] - (will.indices.filter { $0 != s }.map { will[$0] }.max() ?? 0) + (victor.map { $0 == s ? 0.35 : -0.35 } ?? 0)
     }
 }
 
@@ -22,10 +21,9 @@ package struct Table {
     /// Fights a battle through between these minds, the first in the first camp, for at most `limit` seconds.
     package func play(_ minds: [Minds], men: Int = 11000, seed: UInt32, limit: Float = 240) -> Outcome {
         let c = Command(field: field, houses: minds.map { _ in House(name: "", hue: 0, genome: []) }, minds: minds, men: men, seed: seed, units: nil, lie: lie, router: Router(field.ways))
-        let r = Reckoning(c), whole = c.staffs.map(\.strength)
+        let r = Reckoning(c)
         while c.time < limit, c.victor == nil { r.tick() }
-        for s in c.staffs { c.gather(s); c.chart(s) }
-        return Outcome(left: zip(c.staffs, whole).map { c.beaten[$0.0.side] ? 0 : $0.0.strength / $0.1 }, held: c.staffs.map { c.beaten[$0.side] ? 0 : $0.held }, victor: c.victor, seconds: c.time)
+        return Outcome(will: c.will, victor: c.victor, seconds: c.time)
     }
 }
 

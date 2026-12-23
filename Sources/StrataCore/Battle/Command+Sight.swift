@@ -92,8 +92,6 @@ extension Command {
             if units[j].drill.range > 0 { s.chart.put(4, s.sightings[j].at, w * (units[j].arm == .guns ? 3 : 1)) }
         }
         s.chart.spread()
-        var held: Float = 0, all: Float = 0
-        for p in field.places { let m = s.chart.read(p.at); all += p.worth; if m[0] > max(m[2], 0.15) { held += p.worth } }
-        s.held = held / max(all, 0.01)
+        s.held = holds(s.side)
     }
 }

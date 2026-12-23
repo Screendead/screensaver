@@ -37,7 +37,7 @@ struct Net {
 /// have come to make of them.
 package final class Minds {
     static let plan = 6, orders = 4
-    static let unitInputs = 20, placeInputs = 18, stanceInputs = 26, corpsInputs = 18, goalInputs = 18, generalInputs = 22, siteInputs = 22, groundInputs = 16, stances = 7, traits = 16
+    static let unitInputs = 20, placeInputs = 18, stanceInputs = 26, corpsInputs = 18, goalInputs = 20, generalInputs = 22, siteInputs = 22, groundInputs = 16, stances = 7, traits = 16
 
     static let step = Net(inputs: unitInputs + placeInputs, outputs: 1, first: 0)
     static let stance = Net(inputs: stanceInputs, outputs: stances, first: step.end)
@@ -59,6 +59,28 @@ package final class Minds {
     }
     deinit { w.deallocate() }
     func trait(_ i: Int) -> Float { tanh(w[Minds.trait + i]) }
+
+    /// Minds that go by the book: forward, not alone, uphill, and never two in one place. It is what schooled ones are measured against, and
+    /// where they may begin.
+    package static func drilled(_ seed: UInt32) -> [Float] {
+        var d = Dice(seed, 33), g = (0..<count).map { _ in d.normal() * 0.03 }
+        func say(_ net: Net, _ rules: [(Int, Float)], to o: Int = 0) { for (i, x) in rules { g[net.first + i * (Net.hidden + net.outputs) + Net.hidden + o] = x } }
+        let p = unitInputs, q = corpsInputs
+        say(step, [(p, 1.2), (p + 1, -0.3), (p + 3, 0.2), (p + 5, 0.6), (p + 6, 0.2), (p + 7, 0.4), (p + 8, 0.2), (p + 9, 0.3), (p + 10, -0.4), (p + 11, 0.3), (p + 12, 0.9), (p + 13, -0.5), (p + 14, 0.1), (p + 15, 0.3), (p + 16, -1.2), (p + 17, 0.4)])
+        // Line and block, horse in wedges, light troops loose; charge what is close, but not with rifles; never hold fire.
+        say(stance, [(stanceInputs, 0.4)], to: 0)
+        say(stance, [(0, 0.3), (stanceInputs, 0.1)], to: 1)
+        say(stance, [(2, 1.5), (stanceInputs, -0.4)], to: 2)
+        say(stance, [(4, 2), (stanceInputs, -0.4)], to: 3)
+        say(stance, [(0, 0.5), (13, 1.2), (stanceInputs, -0.8)], to: 4)
+        say(stance, [(0, 0.6), (2, 1), (1, -1), (4, -1), (6, 0.5), (12, 1), (stanceInputs, -1)], to: 5)
+        say(stance, [(stanceInputs, -1)], to: 6)
+        say(goal, [(q, -0.5), (q + 2, 0.2), (q + 6, 0.8), (q + 7, 0.2), (q + 8, 0.6), (q + 9, 0.8), (q + 10, 0.5), (q + 11, 0.5), (q + 12, 0.3), (q + 13, -0.8), (q + 14, -0.8), (q + 16, -0.6), (q + 18, -0.5), (q + 19, 1.1)])
+        say(site, [(0, -0.2), (9, 0.2), (10, -0.8), (13, 0.3), (15, 0.2), (14, 0.2)])
+        say(ground, [(0, 1.6), (2, 0.7), (3, 0.9), (5, 0.5), (7, 1.2), (9, -0.9)])
+        for i in 0..<traits { g[trait + i] = 0 }
+        return g
+    }
 
     /// Minds that know nothing: small random weights.
     package static func infant(_ seed: UInt32) -> [Float] {

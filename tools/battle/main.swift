@@ -15,13 +15,14 @@ let usage = """
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   all:  --seed n --size WxH --set name=value,... --span s [--center x,y]
+        --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
 """
 
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, set: [String: Float] = [:]
-    var rival = "", threads = 8
+    var rival = "", threads = 8, minds: [String] = []
 
     init(_ a: [String]) {
         var i = 1
@@ -39,6 +40,7 @@ struct Arguments {
             case "--fps": fps = Int(next()) ?? 60
             case "--speed": speed = Double(next()) ?? 1
             case "--against": rival = next()
+            case "--minds": minds = next().split(separator: ",").map(String.init)
             case "--threads": threads = Int(next()) ?? 8
             case "--headroom": headroom = Float(next()) ?? 1
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }

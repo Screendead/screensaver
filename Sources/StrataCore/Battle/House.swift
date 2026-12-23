@@ -28,7 +28,7 @@ package struct League: Codable, Equatable {
 
     package init() {
         let names = ["Rosalind", "Vesper", "Indigo", "Cobalt", "Cyane", "Viridian", "Citrine", "Ember"], hues: [Float] = [0.0, 0.13, 0.25, 0.37, 0.5, 0.62, 0.75, 0.94]
-        houses = zip(names, hues).map { House(name: $0, hue: $1, genome: []) }
+        houses = zip(names, hues).enumerated().map { House(name: $1.0, hue: $1.1, genome: Minds.drilled(UInt32($0) + 1)) }
     }
     /// Who fights the next battle: the champion, and challengers whose colours are easily told from its own and each other's.
     package func contenders(_ seed: UInt32, sides: Int) -> [Int] {
