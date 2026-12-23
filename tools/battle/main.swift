@@ -1,5 +1,6 @@
 // The battle's workbench: fights the saver's own battles offline. `make battle` builds it to build/battle/battle; run it under
 // tools/vrgpu. With no arguments it lists its verbs.
+import Foundation
 import Metal
 import QuartzCore
 import Strata
@@ -10,15 +11,18 @@ let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of battle (one file per time)
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
   map   <out.png>                  the ground alone, with its camps and places (no GPU)
-  play  --secs 300                 fights it out and logs the armies every ten seconds
+  play  --secs 300                 fights it out and logs the armies every ten seconds, or --every 1
+        --away 40                  and puts the battle away after that many seconds, to take it up again
+  war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
+  live  --secs 60                  the saver's own clock and frames, 60 a second in real time; logs what was late (under vrgpu --time)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
-  all:  --seed n --size WxH --set name=value,... --span s [--center x,y]
+  all:  --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
 """
 
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
-    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, set: [String: Float] = [:]
+    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, away: Double?, every = 10.0, terrain: Landform?, armies: Int?, league = League(), set: [String: Float] = [:]
 
     init(_ a: [String]) {
         var i = 1
@@ -35,6 +39,14 @@ struct Arguments {
             case "--secs": secs = Double(next()) ?? 10
             case "--fps": fps = Int(next()) ?? 60
             case "--speed": speed = Double(next()) ?? 1
+            case "--every": every = Double(next()) ?? 10
+            case "--away": away = Double(next())
+            case "--terrain": terrain = Landform(rawValue: next())
+            case "--armies": armies = Int(next())
+            case "--league":
+                let file = next()
+                guard let l = League(contentsOf: URL(fileURLWithPath: file)) else { print("no league in \(file)"); exit(2) }
+                league = l
             case "--headroom": headroom = Float(next()) ?? 1
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
@@ -46,7 +58,7 @@ struct Arguments {
 
 let a = Arguments(CommandLine.arguments)
 setvbuf(stdout, nil, _IOLBF, 0)
-guard ["still", "clip", "map", "play", "bench"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
+guard ["still", "clip", "map", "play", "war", "live", "bench"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
 
 switch a.verb {
 case "still":
@@ -72,11 +84,57 @@ case "clip":
     ff.waitUntilExit()
     print(measure(t.battle.command))
 case "play":
-    let t = theatre(), start = CACurrentMediaTime()
-    var s = 0.0
-    while s < a.secs, t.run(to: s) { print(measure(t.battle.command)); s += 10 }
-    print(measure(t.battle.command))
+    var t = theatre(), s = 0.0
+    let start = CACurrentMediaTime()
+    while s < a.secs {
+        if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
+        guard t.run(to: s) else { break }
+        print(measure(t.battle.command), t.battle.likeness)
+        s += a.every
+    }
+    print(measure(t.battle.command), t.battle.likeness)
     print(String(format: "%.1f s of battle in %.1f s", t.battle.command.time, CACurrentMediaTime() - start))
+case "war":
+    var t = theatre(), s = 0.0, slow = 0.0, fought = t.seed
+    while s < a.secs { autoreleasepool {
+        if let away = a.away, away >= s, away < s + 1.0 / 30 { t = again(t) }
+        s += 1.0 / 30
+        let before = CACurrentMediaTime(), late = t.battle.command
+        t.pass(to: s)
+        slow = max(slow, CACurrentMediaTime() - before)
+        guard t.seed != fought else { return }
+        fought = t.seed
+        print(measure(late))
+        print(String(format: "%5.0f s: the next, seed \(t.seed), %@, %@; the slowest tick since the last took %.1f ms", s, t.battle.command.field.landform.rawValue,
+                     t.battle.command.houses.map { "\($0.name) (\($0.won) of \($0.fought))" }.joined(separator: " against "), slow * 1000))
+        slow = 0
+    } }
+    print(measure(t.battle.command))
+case "live":
+    let t = theatre(), out = target(a.size), start = CACurrentMediaTime(), room = DispatchSemaphore(value: 3)
+    var fought = t.seed, clock: [Double] = [], work: [Double] = [], took: [(Double, Double)] = []
+    let lock = NSLock()
+    for f in 0..<Int(a.secs * 60) { autoreleasepool {
+        let due = start + Double(f) / 60
+        Thread.sleep(forTimeInterval: max(due - CACurrentMediaTime(), 0))
+        room.wait()
+        let began = CACurrentMediaTime()
+        t.advance(to: began)
+        clock.append((CACurrentMediaTime() - began) * 1000)
+        let cb = t.queue.makeCommandBuffer()!
+        t.draw(cb, display: 0, into: out, headroom: a.headroom, fixed: fixed)
+        cb.addCompletedHandler { _ in
+            lock.withLock { took.append((due - start, (CACurrentMediaTime() - began) * 1000)) }
+            room.signal()
+        }
+        cb.commit()
+        work.append((CACurrentMediaTime() - began) * 1000)
+        if t.seed != fought { fought = t.seed; print(String(format: "%5.1f s: the next battle, seed \(fought), a frame of %.1f ms", due - start, clock.last!)) }
+    } }
+    for _ in 0..<3 { room.wait() }
+    func worst(_ v: [Double]) -> String { v.enumerated().sorted { $0.1 > $1.1 }.prefix(5).map { String(format: "%.1f at %.1f s", $0.1, Double($0.0) / 60) }.joined(separator: ", ") }
+    print("CPU ms of the clock, worst: \(worst(clock))\nCPU ms of a frame, worst: \(worst(work))")
+    print("frames done later than 16.7 ms after they began: \(took.filter { $0.1 > 16.7 }.count) of \(took.count), worst " + took.sorted { $0.1 > $1.1 }.prefix(5).map { String(format: "%.1f at %.1f s", $0.1, $0.0) }.joined(separator: ", "))
 case "bench":
     let t = theatre(), out = target(a.size)
     for s in a.times.sorted() {
