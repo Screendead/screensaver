@@ -9,6 +9,16 @@ A generative screensaver for macOS. An endless, slow flight over Perlin-noise te
 
 Everything is procedural, including terrain, mesas and arches, rock strata, water, stepped voxel clouds, sky, stars and the blocky moon. Nothing is loaded from disk except the compiled shader.
 
+## The microscope
+
+A second scene, chosen from the menu bar item (Scene: Flight, Microscope or Take Turns; Slide pins one culture). It is a look down a microscope at life that nobody drew: each slide runs a compute shader of local rules, and cells, nuclei, membranes and division are what the rules turn out to do. No code holds a cell, a size or a rule to divide. Everything is flat line art on black: a line is a contour, the places where matter crosses one fixed density, as a line on the voxel terrain is one of its heights.
+
+- **Wild Culture.** A conserving fluid in which every speck carries the weights of a small recurrent neural network, inherited with errors. The network says where to go and when to fire; a firing patch contracts, feeds faster and shows as a brighter fill. Food wells up in drifting pools of open water, so a body feeds through its surface, and strains that find food and hold together are the ones still there.
+- **Dividing Cells.** Three chemicals that react and diffuse, their rates inherited with errors. Spots of the living one swell, split their nuclei and pinch in two.
+- **Primordial Soup.** Tens of thousands of molecules with inherited attractions, which gather into bodies with a skin and a core.
+
+An operator moves the view: it surveys the whole world twice a second, moves in on something worth watching, follows it, and now and then pulls back. Every display looks at the same dish through an operator of its own. Each start is a new world with its own palette, and the slide changes every twenty minutes. The colour of a lineage is a gene that does nothing, so a colour spreading is a family winning.
+
 ## How it runs
 
 `install.sh` builds the app, copies it to `~/Applications/VoxelReverie.app` and registers a login agent (`com.jacklusher.voxelreverie`). The agent watches HID idle time:
@@ -42,6 +52,8 @@ It replaces the system screensaver. If you like, set System Settings › Lock Sc
 | `--speed X` | Time multiplier (soak testing). Snapshots honour it too: `--times 60 --speed 20` simulates 1200 s |
 | `--battery` | Force the battery-quality path |
 | `--biome N` | Pin the biome, by number (1 to 9) or name; 0 or unset: the seed's own |
+| `--scene S` | `flight`, `microscope` or `both` (take turns); overrides the menu's choice |
+| `--slide S` | The microscope's slide: `wild`, `dividing` or `soup`; unset, each world draws one |
 | `--headroom X` | Snapshots: EDR headroom to render with (default 0, none) |
 | `--serve path` | Serve `--screenshot` jobs on a Unix socket (what `tools/vrr` starts) |
 | `--screenshot out.png --times 10,60 --size WxH --scale S` | Render offscreen PNGs after simulating to each time |
@@ -76,11 +88,13 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   - `Wildlife/`: the flocks (species, spawning, flight, upload), `Sight` (what a frame can show of a bird) and `PopLog`.
   - `World/`: `Terrain` (the shown map's CPU copy and what stands on it), `FarHeights`, the map's table layouts and decoders, `Provinces`, sites, giants and towers.
   - `Islands/`: floating islands' records, bounds and shading table. `Sky/`: the day clock and the key light. `Render/`: scene tiles.
+  - `Microscope/`: the slides, and the operator who decides where to look (`Survey`, what a look at the whole world tells it).
   - `Config/`: command-line `Settings`, the `Knobs` (every VR_* switch), biomes. `Diagnostics/`: the event log. `Math/`: smoothstep.
 - `Sources/Strata/`: the GPU and the app.
   - `GPU/`: the shader library and pipelines, and the uniform layouts the shader shares (`Frame`, `ShadowBake`, `VineBake`).
   - `World/`: the 1-voxel map (`World`: async double-buffered regeneration in pieces, landing a finished map), the LOD rings (`Clipmap`), towers and the giants' strands.
   - `Render/`: `Renderer` (simulation and frame setup) and its passes: bakes, scene, resolve and post, lamps, shadows, clouds, far heights, display.
+  - `Microscope/`: the cultures (`Culture` and its three kinds, on a `Lab`), the `Dish` every display shares, and `Microscope`, one display's look at it.
   - `Snapshot/`: `--screenshot` runs and their test modes (poses, listings, the VR_FLIGHT soak, VR_PATH replay, PNG).
   - `App/`: the idle agent, power and lock probes, fullscreen windows, dismissal, prefs and the menu bar item. `BugReport/`: the B-key report. `Server/`: `--serve`.
 - `Sources/voxelreverie/main.swift`: the executable's entry point.
@@ -89,6 +103,8 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   jungle, giants, vines, birds), `Sites` (hamlets, lamps), `Maps` (coarse rings, mips), `Trace` (the quadtree voxel DDA),
   `Surface`, `Shade`, `Light`, `Sky`, `Atmos` (fog, mist, smoke, sea of cloud), `Water`, and `Passes` (the scene, vine,
   mote, TAA, post and capture entry points).
+- `Shaders/Microscope/`: a second library, `Microscope.metallib`, for the cultures and their line drawing, so neither scene's shaders weigh on the other's.
 - `tests/StrataTests/`: the shader's contracts with the CPU (`Shader/`: probe kernels built against `Shaders/` at test time) and the bug report's `state.json` against `bugclip.sh`.
 - `tools/golden.sh`: output regression check; renders a fixed set and compares sha256s with `tests/golden/manifest.sha256` (`tests/fixtures/golden_path.txt` is its recorded-path replay).
+- `tools/microscope/`: the workbench (`make culture`), which grows the saver's own cultures offline: stills, contact sheets over a number or a seed, clips, hour-long soaks with a census, division counts and frame times.
 - `tools/`: `vrgpu` (the shared GPU lock) and `vrr` (the warm render server), the render sets `render.sh` and `golden.sh`, `mutants.py` (shows each unit test bites), `lint.sh` (unused shader code, `make lint`); `perf/` GPU and battery timing (`bench.sh`, `soak.sh`, `powersoak`); `frames/` measures and stacks rendered frame sequences; `sky/` mirrors the sky clock (VR_PATH files, the meteor schedule).
