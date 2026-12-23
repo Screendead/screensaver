@@ -67,7 +67,7 @@ package final class Plate {
     func draw(_ p: Pass, _ culture: Culture, _ v: View, _ age: Int) {
         let lab = culture.lab, size = SIMD2(Int(v.out.x), Int(v.out.y))
         if trails.first?.size != size {
-            trails = (0..<2).map { _ in lab.texture(.rgba16Float, size, drawn: true) }
+            trails = (0..<2).map { _ in lab.texture(.rg11b10Float, size, drawn: true) }
             drawn = nil
         }
         // At first there are none: any have had longer than one lasts to go out.
