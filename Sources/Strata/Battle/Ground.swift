@@ -3,24 +3,96 @@ import simd
 import StrataCore
 
 /// The ground on the GPU: its height, which bursts dig into, what lies on it, and how it is drawn (Shaders/Battle/Ground.metal).
-final class Ground {
-    /// Height in units; and as parts of 1 how fast men cross (of 1.25), trees, and depth of water (of 16 units).
+package final class Ground {
+    /// How a landform is drawn: the colours of its lines from the lowest ground to the highest, in linear light, and of all that lies on it.
+    struct Tint {
+        var low: SIMD4<Float>, mid: SIMD4<Float>, high: SIMD4<Float>, shore: SIMD4<Float>, water: SIMD4<Float>, road: SIMD4<Float>, wall: SIMD4<Float>, tree: SIMD4<Float>, mote: SIMD4<Float>
+        var bottom: Float = 0, top: Float = 1, interval: Float, still: Float
+        /// Motes on the wind, over the whole field.
+        var drift = 0
+
+        init(_ l: Landform) {
+            func ink(_ r: Float, _ g: Float, _ b: Float) -> SIMD4<Float> { SIMD4(r, g, b, 1) }
+            shore = ink(0.02, 0.17, 0.34)
+            water = ink(0.01, 0.10, 0.24)
+            road = ink(0.17, 0.13, 0.08)
+            wall = ink(0.26, 0.24, 0.22)
+            tree = ink(0.015, 0.10, 0.03)
+            mote = ink(0.03, 0.20, 0.36)
+            (interval, still) = (5, 1)
+            switch l {
+            case .rivers: (low, mid, high) = (ink(0.02, 0.09, 0.12), ink(0.04, 0.12, 0.13), ink(0.13, 0.20, 0.16))
+            case .ranges:
+                (low, mid, high) = (ink(0.03, 0.07, 0.12), ink(0.09, 0.12, 0.20), ink(0.27, 0.31, 0.38))
+                (interval, drift, tree) = (6, 500, ink(0.01, 0.08, 0.05))
+            case .mesas:
+                (low, mid, high) = (ink(0.15, 0.04, 0.02), ink(0.24, 0.085, 0.025), ink(0.31, 0.17, 0.07))
+                (road, mote, drift, tree, shore, interval) = (ink(0.22, 0.16, 0.09), ink(0.10, 0.17, 0.14), 500, ink(0.07, 0.09, 0.02), ink(0.04, 0.17, 0.17), 4.7)
+            case .islands:
+                (low, mid, high) = (ink(0.05, 0.12, 0.05), ink(0.09, 0.15, 0.05), ink(0.20, 0.21, 0.09))
+                (shore, water) = (ink(0.03, 0.22, 0.32), ink(0.01, 0.12, 0.26))
+            case .craters: (low, mid, high, drift, mote) = (ink(0.07, 0.065, 0.085), ink(0.13, 0.12, 0.145), ink(0.27, 0.25, 0.28), 900, ink(0.10, 0.09, 0.11))
+            case .volcano:
+                (low, mid, high) = (ink(0.06, 0.055, 0.06), ink(0.11, 0.085, 0.085), ink(0.24, 0.13, 0.10))
+                (interval, drift, mote, tree) = (6, 900, ink(0.14, 0.07, 0.05), ink(0.04, 0.07, 0.03))
+            case .city: (low, mid, high, wall, tree) = (ink(0.05, 0.055, 0.075), ink(0.07, 0.075, 0.10), ink(0.12, 0.12, 0.14), ink(0.22, 0.20, 0.17), ink(0.03, 0.08, 0.03))
+            case .fortress: (low, mid, high, wall) = (ink(0.04, 0.09, 0.04), ink(0.07, 0.12, 0.05), ink(0.16, 0.18, 0.08), ink(0.34, 0.31, 0.25))
+            case .dunes: (low, mid, high, interval, drift, mote, tree) = (ink(0.13, 0.075, 0.02), ink(0.20, 0.125, 0.035), ink(0.30, 0.20, 0.07), 3, 5000, ink(0.20, 0.13, 0.04), ink(0.04, 0.13, 0.02))
+            case .fjords: (low, mid, high, shore, water, interval, tree) = (ink(0.03, 0.11, 0.12), ink(0.08, 0.16, 0.18), ink(0.25, 0.32, 0.36), ink(0.02, 0.24, 0.32), ink(0.01, 0.12, 0.22), 6, ink(0.01, 0.09, 0.06))
+            case .basalt: (low, mid, high, interval, drift, mote) = (ink(0.05, 0.05, 0.11), ink(0.10, 0.09, 0.18), ink(0.22, 0.20, 0.30), 3.5, 700, ink(0.09, 0.09, 0.14))
+            case .delta: (low, mid, high, interval, shore, tree) = (ink(0.05, 0.11, 0.05), ink(0.08, 0.14, 0.06), ink(0.14, 0.18, 0.09), 2, ink(0.02, 0.21, 0.27), ink(0.04, 0.12, 0.02))
+            case .lakes: (low, mid, high, interval, tree) = (ink(0.05, 0.10, 0.10), ink(0.09, 0.13, 0.11), ink(0.20, 0.21, 0.16), 3, ink(0.01, 0.10, 0.05))
+            }
+        }
+    }
+    struct Mark { var a: SIMD2<Float>, b: SIMD2<Float>, width: Float, from: Float, kind: UInt32, spare: UInt32 = 0 }
+    struct Mote { var first: UInt32, count: UInt32, across: Float, phase: Float, pace: Float, size: Float }
+
+    /// Height in units; as parts of 1 how fast men cross (of 1.25), trees, and depth of water (of 16 units); and how far inside water and lava a place is, in units.
     let relief: MTLTexture, land: MTLTexture
-    private let trees: MTLBuffer?, treeCount: Int
+    private let wet: MTLTexture, tint: Tint, wind: SIMD4<Float>
+    private let trees: MTLBuffer?, marks: MTLBuffer?, motes: MTLBuffer?, course: MTLBuffer?, treeCount: Int, markCount: Int, moteCount: Int
 
     init(_ lab: Lab, _ field: Field) {
         relief = lab.texture(.r32Float, field.grid, drawn: true)
         land = lab.texture(.rgba8Unorm, field.grid)
-        treeCount = field.trees.count
-        trees = field.trees.isEmpty ? nil : field.trees.withUnsafeBytes { lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
-        let g = field.grid, n = g.x * g.y, heights = lab.buffer(n * 4, shared: true), kinds = lab.buffer(n * 4, shared: true)
+        wet = lab.texture(.rg16Float, field.grid)
+        func filled<T>(_ v: [T]) -> MTLBuffer? { v.isEmpty ? nil : v.withUnsafeBytes { lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) } }
+        (trees, treeCount) = (filled(field.trees), field.trees.count)
+        (marks, markCount) = (filled(field.strokes.map { Mark(a: $0.a, b: $0.b, width: $0.width, from: $0.from, kind: $0.kind.rawValue) }), field.strokes.count)
+        var bed: [SIMD4<Float>] = [], motes: [Mote] = [], d = StrataCore.Dice(field.seed, 41)
+        for s in field.streams where s.course.count > 8 {
+            // In steps of 4 units, whatever the stream was laid in.
+            var course: [(SIMD2<Float>, Float)] = [(s.course[0], s.half[0])], left: Float = 0
+            for i in 1..<s.course.count {
+                let far = simd_distance(s.course[i - 1], s.course[i])
+                var at = 4 - left
+                while at <= far { let t = at / far; course.append((simd_mix(s.course[i - 1], s.course[i], SIMD2(repeating: t)), s.half[i - 1] + (s.half[i] - s.half[i - 1]) * t)); at += 4 }
+                left = far - (at - 4)
+            }
+            guard course.count > 8 else { continue }
+            let wide = course.reduce(0) { $0 + $1.1 } / Float(course.count), many = Int(Float(course.count) * 4 * (0.05 + wide * 0.012))
+            for _ in 0..<many {
+                motes.append(Mote(first: UInt32(bed.count), count: UInt32(course.count), across: d.uniform(-0.86, 0.86), phase: d.uniform(), pace: s.lava ? d.uniform(1.2, 2.6) : d.uniform(9, 17), size: s.lava ? d.uniform(2, 5) : d.uniform(3, 9)))
+            }
+            bed += course.map { SIMD4($0.0.x, $0.0.y, $0.1, s.lava ? 1 : 0) }
+        }
+        (self.motes, moteCount, course) = (filled(motes), motes.count, filled(bed))
+        var tint = Tint(field.landform)
+        let some = stride(from: 0, to: field.height.count, by: 97).filter { field.shore[$0] <= 0 }.map { field.height[$0] }.sorted()
+        if some.count > 9 { (tint.bottom, tint.top) = (some[some.count / 50], max(some[some.count * 49 / 50], some[some.count / 50] + 30)) }
+        self.tint = tint
+        wind = SIMD4(field.wind.x, field.wind.y, Float(field.size.x), Float(field.size.y))
+
+        let g = field.grid, n = g.x * g.y, heights = lab.buffer(n * 4, shared: true), kinds = lab.buffer(n * 4, shared: true), shores = lab.buffer(n * 4, shared: true)
         heights.contents().bindMemory(to: Float.self, capacity: n).update(from: field.height, count: n)
-        let k = kinds.contents().bindMemory(to: SIMD4<UInt8>.self, capacity: n)
+        let k = kinds.contents().bindMemory(to: SIMD4<UInt8>.self, capacity: n), w = shores.contents().bindMemory(to: SIMD2<Float16>.self, capacity: n)
         for i in 0..<n {
             k[i] = SIMD4<UInt8>(simd_clamp(SIMD4(field.going[i] / 1.25, field.cover[i], field.water[i] / 16, 0), .zero, .one) * 255, rounding: .up)
+            w[i] = SIMD2(Float16(field.shore[i]), field.lava.isEmpty ? -64 : Float16(field.lava[i]))
         }
         let cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!, all = MTLSize(width: g.x, height: g.y, depth: 1)
-        for (from, to) in [(heights, relief), (kinds, land)] {
+        for (from, to) in [(heights, relief), (kinds, land), (shores, wet)] {
             e.copy(from: from, sourceOffset: 0, sourceBytesPerRow: g.x * 4, sourceBytesPerImage: n * 4, sourceSize: all, to: to, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
         }
         e.endEncoding()
@@ -29,17 +101,64 @@ final class Ground {
 
     /// All of the picture that no one moves, over the whole target.
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Board.Look, _ rules: Battle.Rules) {
-        var look = look, rules = rules
+        var look = look, rules = rules, tint = tint
         e.setRenderPipelineState(gpu.shape("wholeVertex", "groundFragment", Board.light))
         e.setFragmentBytes(&look, length: MemoryLayout<Board.Look>.stride, index: 0)
         e.setFragmentBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
-        e.setFragmentTextures([relief, land], range: 0..<2)
+        e.setFragmentBytes(&tint, length: MemoryLayout<Tint>.stride, index: 2)
+        e.setFragmentTextures([relief, wet], range: 0..<2)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        if let trees {
-            e.setRenderPipelineState(gpu.shape("treeVertex", "speckFragment", Board.light, points: true))
-            e.setVertexBuffer(trees, offset: 0, index: 0)
+        func lay(_ vertex: String, _ fragment: String, _ things: MTLBuffer?, _ count: Int, points: Bool = false, _ more: MTLBuffer? = nil) {
+            guard let things, count > 0 else { return }
+            e.setRenderPipelineState(gpu.shape(vertex, fragment, Board.light, points: points))
+            e.setVertexBuffer(things, offset: 0, index: 0)
             e.setVertexBytes(&look, length: MemoryLayout<Board.Look>.stride, index: 1)
-            e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: treeCount)
+            e.setVertexBytes(&tint, length: MemoryLayout<Tint>.stride, index: 2)
+            if let more { e.setVertexBuffer(more, offset: 0, index: 3) }
+            if points { e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count) } else { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) }
         }
+        lay("treeVertex", "speckFragment", trees, treeCount, points: true)
+        lay("currentVertex", "markFragment", motes, moteCount, course)
+        lay("markVertex", "markFragment", marks, markCount)
+        if tint.drift > 0 {
+            var wind = wind
+            e.setRenderPipelineState(gpu.shape("windVertex", "markFragment", Board.light))
+            e.setVertexBytes(&look, length: MemoryLayout<Board.Look>.stride, index: 0)
+            e.setVertexBytes(&tint, length: MemoryLayout<Tint>.stride, index: 1)
+            e.setVertexBytes(&wind, length: 16, index: 2)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: tint.drift)
+        }
+    }
+
+    /// The ground of a field alone, with nobody on it, `seconds` into a battle; how long the GPU took, in ms, as the least of `times`.
+    package static func picture(_ gpu: GPU, _ field: Field, at seconds: Double, into out: MTLTexture, times: Int = 1, fixed: (SIMD2<Double>, Double)? = nil) -> Double? {
+        guard let queue = gpu.device.makeCommandQueue(), let lab = Lab(gpu: gpu, queue: queue, seed: field.seed, aspect: 1, grid: field.size) else { return nil }
+        let ground = Ground(lab, field), size = out.size, shape = Double(size.x) / Double(size.y), all = SIMD2<Double>(field.size), light = lab.texture(Board.light, size, drawn: true)
+        let (center, across) = fixed ?? (all / 2, min(all.x, all.y * shape))
+        var look = Board.Look(center: SIMD2<Float>(center), span: SIMD2(Float(across), Float(across / shape)), out: SIMD2<Float>(size), line: max(1.25 * Float(size.x) / 1728, 1), part: 0,
+                              time: Float(seconds), fade: 1, headroom: 1, encoded: out.pixelFormat == .rgba16Float ? 0 : 1, n: 0)
+        let rules = Battle.Rules(size: SIMD2<Float>(field.size), cells: SIMD2(1, 1), seed: 0, shots: 0, bursts: 0, units: 0, fear: 0, calm: 0, dread: 0, shove: 0, blast: 0, wrath: 0)
+        var least = Double.infinity
+        for _ in 0..<times {
+            let cb = queue.makeCommandBuffer()!, d = MTLRenderPassDescriptor()
+            d.colorAttachments[0].texture = light
+            d.colorAttachments[0].loadAction = .dontCare
+            d.colorAttachments[0].storeAction = .store
+            let e = cb.makeRenderCommandEncoder(descriptor: d)!
+            ground.draw(e, gpu, look, rules)
+            e.endEncoding()
+            cb.commit()
+            cb.waitUntilCompleted()
+            least = min(least, (cb.gpuEndTime - cb.gpuStartTime) * 1000)
+        }
+        let cb = queue.makeCommandBuffer()!, e = cb.makeComputeCommandEncoder()!
+        e.setComputePipelineState(gpu.pipeline("present")!)
+        e.setTextures([light, out], range: 0..<2)
+        e.setBytes(&look, length: MemoryLayout<Board.Look>.stride, index: 0)
+        e.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
+        e.endEncoding()
+        cb.commit()
+        cb.waitUntilCompleted()
+        return least
     }
 }
