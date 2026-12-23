@@ -21,6 +21,11 @@ package final class GPU {
         library = lib
     }
 
+    init(device: MTLDevice, library: MTLLibrary) {
+        self.device = device
+        self.library = library
+    }
+
     func pipeline(_ name: String) -> MTLComputePipelineState? {
         if let p = compute[name] { return p }
         let p = library.makeFunction(name: name).flatMap { try? device.makeComputePipelineState(function: $0) }

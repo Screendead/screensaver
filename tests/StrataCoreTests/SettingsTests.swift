@@ -34,6 +34,14 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(s.seed, 0)
     }
 
+    // The scene and slide by the names the menu stores; an unknown one leaves the choice to the menu.
+    func testSceneAndSlide() {
+        let s = parse("--scene microscope --slide dividing")
+        XCTAssertEqual(s.scene, .microscope)
+        XCTAssertEqual(s.slide, .dividing)
+        XCTAssertNil(parse("--scene aquarium").scene)
+    }
+
     // The menu's biome by name (any case) or number; anything else is the whole world.
     func testBiomeByNameOrNumber() {
         XCTAssertEqual(parse("--biome jungle").biome, 8)

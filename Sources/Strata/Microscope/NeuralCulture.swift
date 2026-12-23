@@ -12,7 +12,7 @@ final class NeuralCulture: Culture {
         var tempo: Float, squeeze: Float, pump: Float
         var n: UInt32 = 0, seed: UInt32
     }
-    private struct Blur { var step: SIMD2<Float>, sigma: Float, radius: Int32 }
+    struct Blur { var step: SIMD2<Float>, sigma: Float, radius: Int32 }
     // Genome, in floats, and where the genes the log reads sit in it.
     static let genes = 312, excite = 300, make = 304, appetite = 308, hears = 311
     static let slots = 8192
@@ -27,8 +27,8 @@ final class NeuralCulture: Culture {
     private let vx: MTLTexture, vy: MTLTexture, raw: MTLTexture, mid: MTLTexture
     let body: MTLTexture, tone: MTLTexture
     let genomes: MTLBuffer, living: MTLBuffer            // the places each strain holds
-    private let freed: MTLBuffer, slip: MTLBuffer
-    private let sigmas: [Float], every: Int
+    private let freed: MTLBuffer, slip: MTLBuffer, spore: MTLBuffer
+    private let sigmas: [Float], every: Int, visits: Int
     let usualSpan = 415.0
 
     init(_ lab: Lab) {
@@ -44,6 +44,7 @@ final class NeuralCulture: Culture {
                       sigma: lab.number("sigma", 3.2), season: lab.number("season", 0.8), current: lab.number("current", 0.0002) * pace,
                       swirl: lab.number("swirl", 0.045), tempo: lab.number("tempo", 1), squeeze: lab.number("squeeze", 0.4), pump: lab.number("pump", 0.5), seed: lab.seed)
         every = max(1, Int(lab.number("every", 1.2) / pace))
+        visits = Int(lab.number("visits", 40) * 60)
         let finest = rules.sigma
         sigmas = [finest, finest * 2, finest * 4, finest * 8]
         // Half floats round a little matter away every tick, and the whole culture with it in minutes.
@@ -67,6 +68,7 @@ final class NeuralCulture: Culture {
         living = lab.buffer(NeuralCulture.slots * 4)
         freed = lab.buffer((NeuralCulture.slots + 1) * 4)
         slip = lab.buffer(16)
+        spore = lab.buffer(16)
         lab.now {
             $0.run("founders", SIMD2(NeuralCulture.slots, 1), buffers: [genomes], rules)
             sow($0)
@@ -96,6 +98,12 @@ final class NeuralCulture: Culture {
             let r = Int(rules.radius.rounded(.up)) * 2 + 1
             p.run("slip", SIMD2(1, 1), textures: [matter[0], ident[0]], buffers: [genomes, freed, slip], rules)
             p.run("stamp", SIMD2(r, r), textures: [ident[0]], buffers: [slip], rules)
+        }
+        // A stranger every `visits` ticks, taking the first four seconds of them to germinate.
+        if visits > 0, rules.mutation > 0, n >= visits, n % visits < 240 {
+            if n % visits == 0 { p.run("arrive", SIMD2(1, 1), textures: [senses[3]], buffers: [genomes, freed, spore], rules, SIMD2<Float>(g)) }
+            let size = rules.sigma * 5, d = Int(size) * 2 + 1
+            p.run("germinate", SIMD2(d, d), textures: [matter[0], ident[0], felt], buffers: [spore], rules, SIMD2<Float>(size, 0.9 / 240))
         }
     }
 

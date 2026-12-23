@@ -5,7 +5,7 @@
 //   3. a firing speck pulls harder and drinks faster: a pulse contracts a body and feeds it
 //   4. it feeds on broth and wears away, faster where it is thin; how greedily it feeds is a gene, and greed costs upkeep
 //   5. where matter mixes, a place takes the genome of one of the arrivals, the larger the likelier
-//   6. now and then a patch's copy of its genome is imperfect
+//   6. now and then a patch's copy of its genome is imperfect, and now and then a stranger drifts in
 // Broth wells up in open water, in pools that drift across the slide, and half of what wears away is lost. A body feeds
 // through its surface, which is why bodies stay small.
 
@@ -68,9 +68,8 @@ static inline float palette(uint seed, thread Dice& d) {
     return 2 * (t + d.normal() * 0.012);
 }
 
-kernel void founders(device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint i [[thread_position_in_grid]]) {
-    Dice d(i, r.seed * 7919 + 13);
-    device Genome& x = g[i];
+// A genome out of nowhere: random weights and a restless signal.
+static inline void found(device Genome& x, thread Dice& d, constant Rules& r) {
     for (int h = 0; h < HIDDEN; h++) {
         for (int j = 0; j < IN; j++) {
             float4 keep = float4(d.uniform(), d.uniform(), d.uniform(), d.uniform());
@@ -87,6 +86,11 @@ kernel void founders(device Genome* g [[buffer(0)]], constant Rules& r [[buffer(
     x.appetite = d.normal() * 0.5;
     x.quick = log(9.0) + d.normal() * 0.3;
     x.slow = log(62.0) + d.normal() * 0.4;
+}
+
+kernel void founders(device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint i [[thread_position_in_grid]]) {
+    Dice d(i, r.seed * 7919 + 13);
+    found(g[i], d, r);
 }
 
 struct Blur { float2 step; float sigma; int radius; };
@@ -250,6 +254,40 @@ kernel void slip(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     x.quick = clamp(x.quick + d.normal() * r.mutation * 0.4, 1.2, 5.0);
     x.slow = clamp(x.slow + d.normal() * r.mutation * 0.4, 3.6, 6.0);
 }
+struct Spore { uint2 at; uint child, spare; };
+// 7. A stranger drifts in: a genome out of nowhere, for the emptiest of a dozen random places.
+kernel void arrive(texture2d<float> around [[texture(0)]], device Genome* g [[buffer(0)]], device uint* freed [[buffer(1)]],
+                   device Spore& s [[buffer(2)]], constant Rules& r [[buffer(3)]], constant float2& grid [[buffer(4)]], uint i [[thread_position_in_grid]]) {
+    s.child = 0;
+    if (freed[0] == 0) return;
+    Dice d(r.n, r.seed * 17 + 3);
+    float least = INFINITY;
+    for (int k = 0; k < 12; k++) {
+        float2 u = float2(d.uniform(), d.uniform());
+        float m = dot(around.sample(wrap, u, level(0)).xyz, 1.0);
+        if (m < least) { least = m; s.at = uint2(u * grid); }
+    }
+    s.child = freed[freed[0]--];
+    found(g[s.child], d, r);
+}
+// It germinates over a few seconds: a little matter a tick, wherever nobody else is.
+kernel void germinate(texture2d<float, access::read_write> matter [[texture(0)]], texture2d<uint, access::read_write> ident [[texture(1)]],
+                      texture2d<float, access::read_write> felt [[texture(2)]], const device Spore& s [[buffer(0)]], constant Rules& r [[buffer(1)]],
+                      constant float2& growth [[buffer(2)]], uint2 id [[thread_position_in_grid]]) {
+    if (s.child == 0) return;
+    float R = growth.x;
+    float2 o = float2(id) - floor(R);
+    float on = smoothstep(R, 0.6 * R, length(o));
+    int2 n = int2(ident.get_width(), ident.get_height());
+    uint2 q = uint2((int2(s.at) + int2(o) + n) % n);
+    uint who = ident.read(q).r;
+    if (on <= 0 || (who != 0 && who != s.child)) return;
+    float4 more = float4(on * growth.y * rand3(uint3(q, r.seed + r.n)), 0);
+    matter.write(matter.read(q) + more, q);
+    felt.write(felt.read(q) + float4(more.xyz, -0.64 * dot(more.xyz, 1.0)), q);
+    ident.write(uint4(s.child), q);
+}
+
 kernel void stamp(texture2d<uint, access::read_write> ident [[texture(0)]], const device Slip& s [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
     if (s.parent == 0) return;
     int R = int(ceil(r.radius));

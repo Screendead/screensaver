@@ -11,7 +11,7 @@ final class DividingCulture: Culture {
         var copy0: Float, girth0: Float, flee0: Float, spread: Float, stale: Float, crowd: Float
         var n: UInt32 = 0, seed: UInt32
     }
-    private struct Bump { var by: SIMD4<Float>, at: SIMD2<Float>, r: Float }
+    struct Bump { var by: SIMD4<Float>, at: SIMD2<Float>, r: Float }
     // The ticks a mutation takes to slide in, so that no colour jumps.
     private static let slide = 300
 

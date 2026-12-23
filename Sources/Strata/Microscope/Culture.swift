@@ -30,10 +30,16 @@ package struct View {
 }
 
 extension Slide {
-    package func culture(_ gpu: GPU, seed: UInt32, aspect: Double, overrides: [String: Float] = [:]) -> Culture? {
+    /// How many grid cells wide each culture's world is.
+    private var across: Int { self == .wild ? 1152 : 576 }
+
+    func culture(on lab: Lab) -> Culture {
         switch self {
-        case .wild: return Lab(gpu: gpu, seed: seed, across: 1152, aspect: aspect, overrides: overrides).map(NeuralCulture.init)
-        case .dividing: return Lab(gpu: gpu, seed: seed, across: 576, aspect: aspect, overrides: overrides).map(DividingCulture.init)
+        case .wild: return NeuralCulture(lab)
+        case .dividing: return DividingCulture(lab)
         }
+    }
+    func culture(_ gpu: GPU, seed: UInt32, aspect: Double, overrides: [String: Float] = [:]) -> Culture? {
+        Lab(gpu: gpu, seed: seed, across: across, aspect: aspect, overrides: overrides).map(culture(on:))
     }
 }
