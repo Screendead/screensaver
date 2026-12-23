@@ -221,7 +221,7 @@ extension Command {
         let y = stance.finish(w, sum)
         var shape = Shape.line, top = -Float.infinity
         // What it is already is worth a little, or it would never be done changing. Shapes count from the line on.
-        for n in 0..<5 { let to = Shape(rawValue: UInt32(n) + 1)!, v = y[n] + (to == u.shape ? 0.3 : 0); if v > top { top = v; shape = to } }
+        for n in 0..<5 where u.arm.knows(Shape(rawValue: UInt32(n) + 1)!) { let to = Shape(rawValue: UInt32(n) + 1)!, v = y[n] + (to == u.shape ? 0.3 : 0); if v > top { top = v; shape = to } }
         // Nobody marches any distance in line.
         units[i].shape = close > 280 && away > 130 && chosen == 14 ? .column : u.arm == .guns ? .line : shape
         units[i].charges = y[5] > 0 && close < 110 && u.arm != .guns

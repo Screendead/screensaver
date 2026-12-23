@@ -202,11 +202,13 @@ package final class Command {
             u.pointee.face = simd_length(t) > 0.05 ? simd_normalize(t) : to
         }
         var left = pace(u.pointee) * max(field.going[field.index(u.pointee.at)], 0.35) * min(max(1.4 - lag / 40, 0), 1) * dt
+        // A line that only shifts its ground keeps its front to the enemy, and goes the slower for it; a column, a charge and any longer march go where they look.
         let nimble: Float = u.pointee.shape == .column ? 4 : u.pointee.arm == .horse ? 2 : 1.6
-        if u.pointee.way.isEmpty { turn(u.pointee.look, 1.6) }
+        let shifts = u.pointee.shape != .column && !u.pointee.charges && u.pointee.way.last.map { simd_distance($0, u.pointee.at) < 130 } ?? true
+        if shifts { turn(u.pointee.look, 1.6) }
         while left > 0, let next = u.pointee.way.first {
             let go = next - u.pointee.at, far = simd_length(go)
-            if far > 0.01 { turn(go / far, nimble) }
+            if far > 0.01 { if shifts { left *= 0.75 + 0.25 * simd_dot(go / far, u.pointee.face) } else { turn(go / far, nimble) } }
             if far <= left { u.pointee.at = next; u.pointee.way.removeFirst(); left -= far } else { u.pointee.at += go / far * left; left = 0 }
         }
         let at = u.pointee.at, first = i * Command.trail

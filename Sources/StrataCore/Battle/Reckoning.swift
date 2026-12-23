@@ -50,7 +50,7 @@ final class Reckoning {
                         if a.phantom || b.phantom { if a.phantom { lost[i] = 1e6 }; if b.phantom { lost[j] = 1e6 }; continue }
                         let to = far > 0.1 ? d / far : a.face, front = min(ea.y, eb.y) * 2 + 6
                         func blows(_ x: Unit, _ y: Unit, _ way: SIMD2<Float>, _ men: Float, _ v: Float) -> Float {
-                            let g = x.drill, many = min(men, front / g.gap * 1.7)
+                            let g = x.drill, many = min(men, front / x.order(men).gap * 1.7)
                             var b = many * g.blow * Reckoning.versus[Int(x.arm.rawValue)][Int(y.arm.rawValue)] * 30 / g.beat * odds.melee / y.drill.health
                             b *= 1 + odds.flank * min(max(simd_dot(y.face, way) * 1.6, 0), 1)
                             if v > 16, !(y.arm == .foot && y.shape == .ring) { b *= 1 + odds.charge * (v - 16) / 20 }
@@ -95,7 +95,7 @@ final class Reckoning {
                     if u.phantom { if gone > 0 { r[i].men = 0 }; continue }
                     var flee: Float = 0
                     for j in 0..<n where r[j].broken > 30 && j != i && units[j].side == u.side && simd_distance_squared(r[j].at, r[i].at) < 80 * 80 { flee += r[j].broken / 500 }
-                    r[i].nerve = min(r[i].nerve + (busy[i] == 0 && part < 0.004 ? odds.calm * dt : 0) - odds.fear * part * (busy[i] > 0 ? 1 : 0.6) - odds.dread * min(flee, 2) * dt * (busy[i] > 0 ? 1 : 0.3), 1)
+                    r[i].nerve = min(r[i].nerve + (busy[i] == 0 && part < 0.004 ? odds.calm * dt : 0) - odds.fear * part * (busy[i] > 0 ? (u.shape == .loose ? 1.4 : 1) : 0.6) - odds.dread * min(flee, 2) * dt * (busy[i] > 0 ? 1 : 0.3), 1)
                     if r[i].nerve < 0.45 {
                         let run = r[i].men * min(odds.panic * (0.45 - max(r[i].nerve, 0)) / 0.45 * dt * 2, 1)
                         r[i].men -= run

@@ -77,6 +77,16 @@ package struct Unit: Codable {
 }
 
 extension Arm {
+    /// Whether it is drilled to stand so. Heavy troops have no open order, and light ones nothing else to speak of.
+    func knows(_ shape: Shape) -> Bool {
+        switch self {
+        case .foot: return shape != .loose
+        case .rifles: return shape == .line || shape == .loose
+        case .horse: return shape == .line || shape == .wedge || shape == .block
+        case .guns: return shape == .line
+        case .rangers, .raiders: return shape == .loose
+        }
+    }
     /// What one man of it is worth, in men of foot: what an army pays for him, and how a staff counts him.
     package var worth: Float {
         switch self {
