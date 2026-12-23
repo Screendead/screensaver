@@ -23,7 +23,7 @@ package final class Ground {
             switch l {
             case .rivers: (low, mid, high) = (ink(0.02, 0.09, 0.12), ink(0.04, 0.12, 0.13), ink(0.13, 0.20, 0.16))
             case .ranges:
-                (low, mid, high) = (ink(0.03, 0.07, 0.12), ink(0.09, 0.12, 0.20), ink(0.27, 0.31, 0.38))
+                (low, mid, high) = (ink(0.03, 0.07, 0.12), ink(0.09, 0.12, 0.20), ink(0.22, 0.26, 0.33))
                 (interval, drift, tree) = (6, 500, ink(0.01, 0.08, 0.05))
             case .mesas:
                 (low, mid, high) = (ink(0.15, 0.04, 0.02), ink(0.24, 0.085, 0.025), ink(0.31, 0.17, 0.07))
@@ -31,15 +31,15 @@ package final class Ground {
             case .islands:
                 (low, mid, high) = (ink(0.05, 0.12, 0.05), ink(0.09, 0.15, 0.05), ink(0.20, 0.21, 0.09))
                 (shore, water) = (ink(0.03, 0.22, 0.32), ink(0.01, 0.12, 0.26))
-            case .craters: (low, mid, high, drift, mote) = (ink(0.07, 0.065, 0.085), ink(0.13, 0.12, 0.145), ink(0.27, 0.25, 0.28), 900, ink(0.10, 0.09, 0.11))
+            case .craters: (low, mid, high, drift) = (ink(0.07, 0.065, 0.085), ink(0.13, 0.12, 0.145), ink(0.25, 0.23, 0.26), 900)
             case .volcano:
                 (low, mid, high) = (ink(0.06, 0.055, 0.06), ink(0.11, 0.085, 0.085), ink(0.24, 0.13, 0.10))
-                (interval, drift, mote, tree) = (6, 900, ink(0.14, 0.07, 0.05), ink(0.04, 0.07, 0.03))
+                (interval, drift, tree) = (6, 900, ink(0.04, 0.07, 0.03))
             case .city: (low, mid, high, wall, tree, drift, road) = (ink(0.05, 0.055, 0.075), ink(0.07, 0.075, 0.10), ink(0.12, 0.12, 0.14), ink(0.30, 0.25, 0.19), ink(0.03, 0.09, 0.03), 700, ink(0.20, 0.12, 0.05))
             case .fortress: (low, mid, high, wall) = (ink(0.04, 0.09, 0.04), ink(0.07, 0.12, 0.05), ink(0.16, 0.18, 0.08), ink(0.34, 0.31, 0.25))
-            case .dunes: (low, mid, high, interval, drift, mote, tree) = (ink(0.13, 0.075, 0.02), ink(0.20, 0.125, 0.035), ink(0.30, 0.20, 0.07), 3, 5000, ink(0.20, 0.13, 0.04), ink(0.04, 0.13, 0.02))
-            case .fjords: (low, mid, high, shore, water, interval, tree) = (ink(0.03, 0.11, 0.12), ink(0.08, 0.16, 0.18), ink(0.25, 0.32, 0.36), ink(0.02, 0.24, 0.32), ink(0.01, 0.12, 0.22), 6, ink(0.01, 0.09, 0.06))
-            case .basalt: (low, mid, high, interval, drift, mote) = (ink(0.05, 0.05, 0.11), ink(0.10, 0.09, 0.18), ink(0.22, 0.20, 0.30), 3.5, 700, ink(0.09, 0.09, 0.14))
+            case .dunes: (low, mid, high, interval, drift, tree) = (ink(0.13, 0.075, 0.02), ink(0.20, 0.125, 0.035), ink(0.30, 0.20, 0.07), 3, 5000, ink(0.04, 0.13, 0.02))
+            case .fjords: (low, mid, high, shore, water, interval, tree) = (ink(0.03, 0.11, 0.12), ink(0.08, 0.16, 0.18), ink(0.20, 0.27, 0.31), ink(0.02, 0.24, 0.32), ink(0.01, 0.12, 0.22), 6, ink(0.01, 0.09, 0.06))
+            case .basalt: (low, mid, high, interval, drift) = (ink(0.05, 0.05, 0.11), ink(0.10, 0.09, 0.18), ink(0.22, 0.20, 0.30), 3.5, 700)
             case .delta: (low, mid, high, interval, shore, tree) = (ink(0.05, 0.11, 0.05), ink(0.08, 0.14, 0.06), ink(0.14, 0.18, 0.09), 2, ink(0.02, 0.21, 0.27), ink(0.04, 0.12, 0.02))
             case .lakes: (low, mid, high, interval, tree) = (ink(0.05, 0.10, 0.10), ink(0.09, 0.13, 0.11), ink(0.20, 0.21, 0.16), 3, ink(0.01, 0.10, 0.05))
             }
