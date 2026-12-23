@@ -76,6 +76,31 @@ extension Maker {
         return Ways(size: size, grid: grid, going: (0..<(grid.x * grid.y)).map { near[$0] >= gate ? going($0) : 0 })
     }
 
+    /// Where a camp still has rough ground in it, the ground is eased towards the plane that fits it best.
+    func level() {
+        let h = h, c2 = Float(Field.cell)
+        var eased = false
+        for camp in plan.camps {
+            var count: Float = 0, open: Float = 0, sum = SIMD3<Float>(), z: Float = 0, xx: Float = 0, yy: Float = 0
+            func each(_ step: Float, _ f: (Int, Float, Float) -> Void) {
+                for y in stride(from: -camp.depth / 2 + 4, through: camp.depth / 2, by: step) { for x in stride(from: -camp.width / 2 + 4, through: camp.width / 2, by: step) { f(index(camp.at + camp.along * x + camp.face * y), x, y) } }
+            }
+            each(10) { c, x, y in count += 1; if going[c] > 0.62 { open += 1 }; z += h[c]; sum += SIMD3(x * h[c], y * h[c], 0); xx += x * x; yy += y * y }
+            guard open / count < 0.93 else { continue }
+            eased = true
+            let mean = z / count, lean = simd_clamp(SIMD2(sum.x / xx, sum.y / yy), SIMD2(-0.2, -0.2), SIMD2(0.2, 0.2)), far = simd_length(SIMD2(camp.width, camp.depth)) / 2 + 60
+            let low = simd_max((camp.at - far) / c2, .zero), high = simd_min((camp.at + far) / c2, SIMD2<Float>(grid &- 1))
+            for y in Int(low.y)...Int(high.y) { for x in Int(low.x)...Int(high.x) {
+                let p = spot(x, y), c = y * grid.x + x, m = 1 - swell(-10, 46, camp.off(p) + 14 * noise.at(p / 40))
+                guard m > 0 else { continue }
+                let o = p - camp.at, flat = max(mean + lean.x * simd_dot(o, camp.along) + lean.y * simd_dot(o, camp.face), sea + 3)
+                if shore[c] > 0, sea > -.infinity || shore[c] < 3.4 { continue }
+                h[c] += (flat + 0.3 * (h[c] - flat) - h[c]) * m
+            } }
+        }
+        if eased { judge() }
+    }
+
     // MARK: roads
 
     /// How far apart two ways must be to count as two.
@@ -101,7 +126,7 @@ extension Maker {
             carve([a] + way, road: true, &d)
         }
         // And on, from behind the camps to the edge of the field.
-        for c in camps.prefix(2) {
+        for c in camps.prefix(plan.sides) {
             let from = c.at + c.along * (d.uniform(-0.3, 0.3) * c.width), to = simd_clamp(from - c.face * extent.x, SIMD2(4, 4), extent - 4), way = over.way(from: from, down: over.distances(to: [to]))
             if way.count > 2 { carve([from] + way, road: true, &d) }
         }
@@ -182,6 +207,7 @@ extension Maker {
         var up = z, down = z
         for i in 1..<n { up[i] = min(up[i], up[i - 1] + grade); down[i] = max(down[i], down[i - 1] - grade) }
         for i in stride(from: n - 2, through: 0, by: -1) { up[i] = min(up[i], up[i + 1] + grade); down[i] = max(down[i], down[i + 1] - grade) }
+        if road, spans.isEmpty { places.append(Field.Place(at: line[n / 2], kind: .pass, worth: 0.3)) }
         let level = zip(up, down).map { $0 * 0.8 + $1 * 0.2 }, cut = zip(level, z).map { abs($0 - $1) }
         // Where it is no trouble the land is left as it is.
         let work = cut.indices.map { i in let near = max(i - 5, 0)...min(i + 5, n - 1); return tight[near].contains(true) ? 1 : swell(1.5, 5, cut[near].max()!) }
@@ -190,6 +216,7 @@ extension Maker {
         if cut[pass] > 9 { places.append(Field.Place(at: line[pass], kind: .pass, worth: 0.75)) }
         for i in 0..<(n - 1) where !(over[i] && over[i + 1]) {
             let part = max(work[i], work[i + 1])
+            guard part > 0 || walled[i] else { continue }
             along(line[i], line[i + 1], wide + 52) { c, d, t in
                 let z = level[i] + (level[i + 1] - level[i]) * t, e = max(d - wide, 0) * 1.3 + max(d - wide - 30, 0) * 3, w = self.works[c]
                 if w != Work.deck, self.shore[c] <= 0 || self.works[c] == Work.road { h[c] += (min(max(h[c], z - e), z + e) - h[c]) * part }
@@ -262,7 +289,7 @@ extension Maker {
                 guard kept.count < 28, kind != .height || heights < 6, far[s] < .infinity, simd_distance(stand[s], p.at) < 60 else { continue }
                 if going[index(p.at)] <= 0 { p.at = stand[s] }
                 guard !kept.contains(where: { simd_distance($0.at, p.at) < ($0.kind == .height || kind == .height ? 120 : 56) * max(reach, 0.6) }) else { continue }
-                let q = plan.local(p.at), inCamp = plan.camps.prefix(2).contains { $0.off(p.at) < 0 }
+                let q = plan.local(p.at), inCamp = plan.camps.prefix(plan.sides).contains { $0.off(p.at) < 0 }
                 p.worth = min(max(p.worth * (1.15 - 0.6 * abs(q.x) / (extent.x / 2)) * (inCamp ? 0.5 : 1), 0.1), 1)
                 kept.append(p)
                 if kind == .height { heights += 1 }

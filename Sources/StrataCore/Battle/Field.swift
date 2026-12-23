@@ -109,36 +109,36 @@ package struct Ways {
     init(size: SIMD2<Int>, grid: SIMD2<Int>, going: [Float]) {
         let squares = size / Field.square, k = Field.square / Field.cell
         self.squares = squares
-        func ease(_ p: SIMD2<Float>) -> Float {
-            let c = simd_clamp(SIMD2<Int>(p) / Field.cell, .zero, grid &- 1)
-            return going[c.y * grid.x + c.x]
-        }
-        // The open cell nearest the middle, with open ground on either side of it.
-        stand = (0..<(squares.x * squares.y)).map { s in
-            let o = SIMD2(s % squares.x, s / squares.x) &* k, mid = SIMD2<Float>(repeating: Float(k) / 2 - 0.5)
-            var best = SIMD2<Float>(-1, -1), near = Float.infinity
-            for y in 0..<k { for x in 0..<k {
-                let c = o &+ SIMD2(x, y), d = simd_distance_squared(SIMD2<Float>(SIMD2(x, y)), mid)
-                guard d < near, going[c.y * grid.x + c.x] > 0 else { continue }
-                let room = [SIMD2(1, 0), SIMD2(-1, 0), SIMD2(0, 1), SIMD2(0, -1)].allSatisfy { let q = simd_clamp(c &+ $0, .zero, grid &- 1); return going[q.y * grid.x + q.x] > 0 }
-                if room { (best, near) = ((SIMD2<Float>(c) + 0.5) * Float(Field.cell), d) }
-            } }
-            return best
-        }
-        var cost = [Float](repeating: .infinity, count: stand.count * 8)
-        for s in stand.indices where stand[s].x >= 0 {
-            for (i, o) in Ways.steps.enumerated() {
-                let q = SIMD2(s % squares.x, s / squares.x) &+ o
-                guard q.x >= 0, q.y >= 0, q.x < squares.x, q.y < squares.y, case let b = stand[q.y * squares.x + q.x], b.x >= 0 else { continue }
-                let a = stand[s], d = simd_distance(a, b), n = max(Int(d), 1)
-                var sum: Float = 0
-                for j in 0...n {
-                    let g = ease(simd_mix(a, b, SIMD2(repeating: Float(j) / Float(n))))
-                    sum += g > 0 ? 1 / g : .infinity
+        var stand = [SIMD2<Float>](repeating: SIMD2(-1, -1), count: squares.x * squares.y), cost = [Float](repeating: .infinity, count: stand.count * 8)
+        going.withUnsafeBufferPointer { going in
+            // The open cell nearest the middle, with open ground on either side of it.
+            for s in stand.indices {
+                let o = SIMD2(s % squares.x, s / squares.x) &* k, mid = Float(k) / 2 - 0.5
+                var near = Float.infinity
+                for y in 0..<k { for x in 0..<k {
+                    let u = Float(x) - mid, v = Float(y) - mid, d = u * u + v * v, cx = o.x + x, cy = o.y + y, c = cy * grid.x + cx
+                    guard d < near, going[c] > 0, going[cx > 0 ? c - 1 : c] > 0, going[cx < grid.x - 1 ? c + 1 : c] > 0, going[cy > 0 ? c - grid.x : c] > 0, going[cy < grid.y - 1 ? c + grid.x : c] > 0 else { continue }
+                    (stand[s], near) = (SIMD2(Float(cx) + 0.5, Float(cy) + 0.5) * Float(Field.cell), d)
+                } }
+            }
+            // It takes as long there as back.
+            for s in stand.indices where stand[s].x >= 0 {
+                for i in [0, 1, 4, 5] {
+                    let o = Ways.steps[i], x = s % squares.x + o.x, y = s / squares.x + o.y
+                    guard x >= 0, y >= 0, x < squares.x, y < squares.y, case let t = y * squares.x + x, case let b = stand[t], b.x >= 0 else { continue }
+                    let a = stand[s], d = simd_distance(a, b), n = max(Int(d * 0.75), 1), step = (b - a) / Float(n)
+                    var sum: Float = 0
+                    for j in 0...n {
+                        let p = (a + step * Float(j)) * (1 / Float(Field.cell)), g = going[min(Int(p.y), grid.y - 1) * grid.x + min(Int(p.x), grid.x - 1)]
+                        guard g > 0 else { sum = .infinity; break }
+                        sum += 1 / g
+                    }
+                    cost[s * 8 + i] = d * sum / Float(n + 1)
+                    cost[t * 8 + i + 2] = cost[s * 8 + i]
                 }
-                cost[s * 8 + i] = d * sum / Float(n + 1)
             }
         }
+        self.stand = stand
         self.cost = cost
     }
 

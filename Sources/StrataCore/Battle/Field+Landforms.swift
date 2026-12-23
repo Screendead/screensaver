@@ -24,10 +24,11 @@ extension Maker {
 
     // MARK: tools
 
-    /// 1 where an army camps, and 0 from about `soft` units off; its edge wanders, up to `spill` units out. Or only where the lesser armies camp.
-    @inline(__always) func yard(_ p: SIMD2<Float>, _ soft: Float, spill: Float = 52, lesser: Bool = false) -> Float {
+    /// 1 where an army camps, and 0 from about `soft` units off; its edge wanders, up to `spill` units out. Or only if more than two do.
+    @inline(__always) func yard(_ p: SIMD2<Float>, _ soft: Float, spill: Float = 52, many: Bool = false) -> Float {
         var off = Float.infinity
-        for i in (lesser ? 2 : 0)..<4 { off = min(off, plan.camps[i].off(p)) }
+        if many, plan.sides < 3 { return 0 }
+        for c in plan.camps { off = min(off, c.off(p)) }
         let spill = spill * max(reach, 0.6)
         return off > soft + spill ? 0 : 1 - swell(0, soft, off - spill * min(max(0.42 + 1.1 * noise.fractal(p / (2.3 * spill) + 31, 2), 0), 1))
     }
@@ -68,7 +69,7 @@ extension Maker {
     func riffle(_ s: Field.Stream, _ i: Int) {
         guard i > 0, i < s.course.count - 1 else { return }
         let way = simd_normalize(s.course[i + 1] - s.course[i - 1]), across = SIMD2(-way.y, way.x) * (s.half[i] + 7), p = s.course[i]
-        guard plan.camps.prefix(2).allSatisfy({ $0.off(p) > 0 }), p.x > 20, p.y > 20, p.x < extent.x - 20, p.y < extent.y - 20 else { return }
+        guard plan.camps.prefix(plan.sides).allSatisfy({ $0.off(p) > 0 }), p.x > 20, p.y > 20, p.x < extent.x - 20, p.y < extent.y - 20 else { return }
         along(p - across, p + across, 22) { c, _, _ in self.works[c] = Work.ford }
         strokes.append(Field.Stroke(a: p - across, b: p + across, width: 40, kind: .ford))
         places.append(Field.Place(at: p, kind: .crossing, worth: 0.45))
@@ -114,7 +115,7 @@ extension Maker {
             let w = p + 60 * k * SIMD2(noise.at(p / (190 * k) + 3), noise.at(p / (190 * k) + 60)), q = plan.local(w), one = (q.x - a(q.y) + off) / wide, other = two ? (q.x - b(q.y) - off) / wide : 9
             var up = exp(-one * one * 1.3) + exp(-other * other * 1.3)
             for (i, y) in passes.enumerated() { let d = (q.y - y - (two && q.x > 0 ? 40 * k * Float(i % 2 * 2 - 1) : 0)) / (62 * k); up *= 1 - (1 - low) * exp(-d * d) }
-            return up * (0.85 + 0.35 * noise.at(SIMD2(q.y / (190 * k), q.x / 900))) * (1 - yard(p, 120 * k, spill: 90, lesser: true))
+            return up * (0.85 + 0.35 * noise.at(SIMD2(q.y / (190 * k), q.x / 900))) * (1 - yard(p, 120 * k, spill: 90, many: true))
         }
         begin { p in let c = crest(p); return 10 + downs(p, 46) * (1 - 0.3 * yard(p, 90 * k)) + c * high * 0.35 + 26 * noise.fractal(p / (90 * k) + 7, 3) * min(c * 1.5, 1) }
         erode(16, 0.09, lift: { crest($0) * high * 0.06 }, repose: 1.25)
@@ -154,6 +155,8 @@ extension Maker {
             h[c] = low + tall * (t < cut ? 0.2 * t / cut : 0.2 + 0.8 * swell(cut - 0.06, 1, t))
         }
         settle(1)
+        let tall = min(max(k, 0.55), 1)
+        if tall < 1 { change { _, z in z * tall } }
         if wet {
             let half = dice.uniform(6, 11) * max(k, 0.75), n = noise, s = across({ half * (1 + 0.3 * n.at(SIMD2($0 / 70, 5))) }) { course($0) + 9 * n.at(SIMD2($0 / 55, 77)) }
             streams.append(s)
@@ -312,7 +315,7 @@ extension Maker {
             for _ in 0..<40 where abs(p.x) < far { p += SIMD2(side, rise + 0.7 * n.at(p / (130 * k))) * 17 * k; v = p.y; line.append(plan.world(SIMD2(p.x, p.y * up))) }
             arms.append((line, dice.uniform(15, 27) * k))
         }
-        let high = dice.uniform(84, 120)
+        let tall = min(max(k, 0.55), 1), high = dice.uniform(84, 120) * tall, bed = -34 * tall
         begin { p in
             let camp = yard(p, 60 * k), w = p + 12 * k * SIMD2(n.at(p / (60 * k) + 5), n.at(p / (60 * k) + 45))
             var z = high * (0.62 + min(max(k, 0.7), 1) * (0.9 - 0.74 * camp) * n.fractal(p / (300 * k), 5) + 0.3 * n.ridged(p / (210 * k) + 60, 3) * (1 - camp))
@@ -320,9 +323,9 @@ extension Maker {
                 var d = Float.infinity
                 for i in 1..<arm.line.count { let a = arm.line[i - 1], ab = arm.line[i] - a, t = min(max(simd_dot(w - a, ab) / max(simd_length_squared(ab), 1), 0), 1); d = min(d, simd_distance_squared(w, a + ab * t)) }
                 let x = (d.squareRoot() - arm.half) / (46 * k)
-                if x < 1 { z = min(z, -34 + (z + 34) * swell(-0.75, 1, x)) }
+                if x < 1 { z += (min(z, bed + (z - bed) * swell(-0.75, 1, x)) - z) * (1 - camp) }
             }
-            return max(z, -34)
+            return max(z, bed)
         }
         weather((6, 4, 1), 0.024, repose: 2.2)
         trace(26_000 * k)
@@ -379,8 +382,11 @@ extension Maker {
                 s.course.append(plan.world(SIMD2(p.x, p.y * up)))
                 s.half.append(half * (1 + 0.2 * n.at(p / 60)))
                 a += 0.16 * n.at(SIMD2(Float(s.course.count) / 9, turn)) - 0.05 * a
-                let room = plan.gap * 0.5 - 14 * k - half, beside = plan.camps.prefix(2).contains { $0.off(s.course.last!) < 70 * k }
+                let room = plan.gap * 0.5 - 14 * k - half, beside = plan.camps.prefix(plan.sides).contains { $0.off(s.course.last!) < 70 * k }
                 if beside, abs(p.x) > room - 50 * k { a -= 0.22 * (p.x > 0 ? 1 : -1) }
+                func free(_ b: Float) -> Float { let q = p + 46 * k * SIMD2(sin(a + b), cos(a + b)), w = plan.world(SIMD2(q.x, q.y * up)); return plan.camps.map { $0.off(w) }.min()! }
+                let left = free(-0.8), right = free(0.8)
+                if min(left, right) < 44 * k { a += left > right ? -0.2 : 0.2 }
                 p += SIMD2(sin(a), cos(a)) * 5
                 let w = plan.world(SIMD2(p.x, p.y * up))
                 guard height(w) > sea - 5, w.x > -30, w.y > -30, w.x < extent.x + 30, w.y < extent.y + 30, s.course.count < 400 else { s.course.append(w); s.half.append(half); streams.append(s); lay(s, bank: 0.15); return }

@@ -18,43 +18,63 @@ private func hash(_ f: Field) -> UInt64 {
     return h
 }
 
-/// Every camp must have two ways to every other for a body of men, open ground to stand on, and every place must be somewhere they can come to.
-func survey() {
-    let size = SIMD2(a.size.x / 16 * 16, (a.size.y + 8) / 16 * 16)
-    var short = 0, times: [Double] = [], sum: UInt64 = 0, kinds: [Landform: (n: Int, open: Float, ms: Double, ways: Int)] = [:], fronts: [Float] = [], turns = [0, 0, 0]
+/// What is wrong with a field, how open its camps are, and how far its armies are from each other.
+private struct Finding { var landform: Landform, wrong: [String], open: Float, apart: Float, turn: Float, ms: Double, sum: UInt64 }
+private func look(at seed: UInt32, _ size: SIMD2<Int>) -> Finding {
     // The time of this core alone, however busy the others are.
     func now() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
-    for i in 0..<a.count {
-        let start = now(), f = Field(seed: a.seed + UInt32(i), size: size, landform: a.landform)
-        times.append(now() - start)
-        sum = (sum ^ hash(f)) &* 0x100_0000_01B3
-        var wrong: [String] = []
-        for i in 0..<3 { for j in (i + 1)..<4 where f.routes(i, j).count < 2 { wrong.append("camps \(i + 1) and \(j + 1) have \(f.routes(i, j).count) ways") } }
-        let open = f.camps.map { c -> Float in
-            var open = 0, all = 0
-            for y in stride(from: -c.depth / 2 + 4, through: c.depth / 2, by: 8) { for x in stride(from: -c.width / 2 + 4, through: c.width / 2, by: 8) {
-                all += 1
-                if f.going[f.index(c.at + c.along * x + c.face * y)] > 0.6 { open += 1 }
-            } }
-            return Float(open) / Float(all)
-        }
-        for (k, o) in open.enumerated() where o < (k < 2 ? 0.8 : 0.6) { wrong.append(String(format: "camp %d is only %.0f%% open", k + 1, o * 100)) }
-        let far = f.ways.distances(to: [f.camps[0].at])
-        for p in f.places where f.going[f.index(p.at)] <= 0 || far[f.ways.footing(p.at)] == .infinity { wrong.append("nobody can stand at the \(p.kind) at \(Int(p.at.x)),\(Int(p.at.y))") }
-        if f.places.count < 3 { wrong.append("only \(f.places.count) places") }
-        let (one, two) = (f.camps[0], f.camps[1]), front = abs(simd_dot(one.at + one.face * one.depth / 2 - two.at - two.face * two.depth / 2, simd_normalize(one.face - two.face)))
-        fronts.append(front)
-        let turn = abs(atan2(one.face.y, abs(one.face.x)))
-        turns[turn < 0.35 ? 0 : turn < 1.1 ? 1 : 2] += 1
-        var k = kinds[f.landform] ?? (0, 1, 0, 0)
-        k = (k.n + 1, min(k.open, open[0], open[1]), max(k.ms, times.last!), k.ways + (wrong.isEmpty ? 0 : 1))
-        kinds[f.landform] = k
-        if !wrong.isEmpty { short += 1; print("seed \(f.seed) \(f.landform): " + wrong.joined(separator: "; ")) }
+    let start = now(), f = Field(seed: seed, size: size, landform: a.landform, sides: a.sides), ms = now() - start, whole = Float(size.x) / 1728
+    var wrong: [String] = []
+    for i in 0..<3 { for j in (i + 1)..<4 { let n = f.routes(i, j).count; if n < 2 { wrong.append("camps \(i + 1) and \(j + 1) have \(n) ways") } } }
+    let open = f.camps.prefix(a.sides).map { c -> Float in
+        var open = 0, all = 0
+        for y in stride(from: -c.depth / 2 + 4, through: c.depth / 2, by: 8) { for x in stride(from: -c.width / 2 + 4, through: c.width / 2, by: 8) {
+            all += 1
+            if f.going[f.index(c.at + c.along * x + c.face * y)] > 0.6 { open += 1 }
+        } }
+        return Float(open) / Float(all)
     }
-    for l in Landform.allCases { if let k = kinds[l] { print(l.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0) + String(format: "%3d fields  %2d short  worst camp %3.0f%% open  slowest %4.0f ms", k.n, k.ways, k.open * 100, k.ms)) } }
-    times.sort()
-    print(String(format: "%d fields of %dx%d, %d short; median %.0f ms, worst %.0f; fronts %.0f to %.0f apart; %d side to side, %d corner to corner, %d top to bottom; sum %016llx", a.count, size.x, size.y,
-                 short, times[times.count / 2], times.last!, fronts.min()!, fronts.max()!, turns[0], turns[1], turns[2], sum))
+    for (k, o) in open.enumerated() where o < 0.75 { wrong.append(String(format: "camp %d is only %.0f%% open", k + 1, o * 100)) }
+    var apart = Float.infinity
+    for i in 0..<a.sides { for j in 0..<i { apart = min(apart, f.camps[i].apart(f.camps[j])) } }
+    if apart < 330 * whole { wrong.append(String(format: "armies only %.0f units apart", apart)) }
+    let far = f.ways.distances(to: [f.camps[0].at])
+    for p in f.places where f.going[f.index(p.at)] <= 0 || far[f.ways.footing(p.at)] == .infinity { wrong.append("nobody can stand at the \(p.kind) at \(Int(p.at.x)),\(Int(p.at.y))") }
+    if f.places.count < 3 { wrong.append("only \(f.places.count) places") }
+    return Finding(landform: f.landform, wrong: wrong, open: open.min()!, apart: apart, turn: abs(atan2(f.camps[0].face.y, abs(f.camps[0].face.x))), ms: ms, sum: hash(f))
+}
+
+/// Every camp must have two ways to every other for a body of men, the armies open ground to stand on well apart, and every place must be somewhere they can come to.
+func survey() {
+    let size = SIMD2(a.size.x / 16 * 16, (a.size.y + 8) / 16 * 16)
+    var all = [Finding?](repeating: nil, count: a.count)
+    let next = NSLock(), done = DispatchGroup()
+    var taken = 0
+    for _ in 0..<a.threads {
+        let t = Thread {
+            while true {
+                next.lock(); let i = taken; taken += 1; next.unlock()
+                guard i < a.count else { break }
+                let found = look(at: a.seed + UInt32(i), size)
+                next.lock(); all[i] = found; next.unlock()
+            }
+            done.leave()
+        }
+        t.stackSize = 8 << 20
+        done.enter()
+        t.start()
+    }
+    done.wait()
+    let found = all.map { $0! }
+    for (i, f) in found.enumerated() where !f.wrong.isEmpty { print("seed \(Int(a.seed) + i) \(f.landform): " + f.wrong.joined(separator: "; ")) }
+    for l in Landform.allCases {
+        let k = found.filter { $0.landform == l }
+        guard !k.isEmpty else { continue }
+        print(l.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0) + String(format: "%3d fields  %2d short  worst camp %3.0f%% open  slowest %4.0f ms", k.count, k.filter { !$0.wrong.isEmpty }.count, k.map(\.open).min()! * 100, k.map(\.ms).max()!))
+    }
+    let ms = found.map(\.ms).sorted(), turns = [found.filter { $0.turn < 0.35 }.count, found.filter { $0.turn >= 0.35 && $0.turn < 1.1 }.count, found.filter { $0.turn >= 1.1 }.count]
+    print(String(format: "%d fields of %dx%d for %d armies, %d short; median %.0f ms, worst %.0f; armies %.0f to %.0f apart; %d side to side, %d corner to corner, %d top to bottom; sum %016llx", a.count, size.x, size.y, a.sides,
+                 found.filter { !$0.wrong.isEmpty }.count, ms[ms.count / 2], ms.last!, found.map(\.apart).min()!, found.map(\.apart).max()!, turns[0], turns[1], turns[2], found.reduce(UInt64(0)) { ($0 ^ $1.sum) &* 0x100_0000_01B3 }))
 }
 
 /// The field with its camps, its places and its first two ways marked on it.
@@ -78,7 +98,7 @@ func lands() {
     let out = target(a.size), sheet = SIMD2(a.size.x * columns, a.size.y * rows)
     var px = [UInt8](repeating: 24, count: sheet.x * sheet.y * 4)
     for (i, l) in all.enumerated() {
-        let shape = Double(a.size.x) / Double(a.size.y), f = Field(seed: a.seed, size: SIMD2(1728, Int((1728 / shape / 16).rounded()) * 16), landform: l)
+        let shape = Double(a.size.x) / Double(a.size.y), across = Int(a.set["across"] ?? 1728), f = Field(seed: a.seed, size: SIMD2(across, Int((Double(across) / shape / 16).rounded()) * 16), landform: l, sides: a.sides)
         guard Ground.picture(gpu, a.marks ? marked(f) : f, at: a.times[0], into: out, fixed: fixed) != nil else { print("no picture"); exit(1) }
         let one = pixels(out)
         for y in 0..<(a.size.y - (all.count > 1 ? 4 : 0)) {

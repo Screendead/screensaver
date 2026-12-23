@@ -92,14 +92,14 @@ final class Maker {
     var molten = false, wind = SIMD2<Float>(1, 0)
     var streams: [Field.Stream] = [], strokes: [Field.Stroke] = [], places: [Field.Place] = [], ways: Ways?
 
-    init(seed: UInt32, size: SIMD2<Int>, landform: Landform) {
+    init(seed: UInt32, size: SIMD2<Int>, landform: Landform, sides: Int) {
         (self.seed, self.size, self.landform) = (seed, size, landform)
         grid = size / Field.cell
         extent = SIMD2<Float>(size)
         noise = Noise(seed: seed &* 0x9E37_79B1 ^ 0x5BD1_E995)
         reach = Float(min(size.x, size.y)) / 1120
         dice = Dice(seed, 3)
-        plan = Plan(size: extent, wide: [.ranges, .volcano, .fortress, .city, .fjords, .delta].contains(landform), dice: &dice)
+        plan = Plan(size: extent, sides: min(max(sides, 2), 4), wide: [.ranges, .volcano, .fortress, .city, .fjords, .delta].contains(landform), dice: &dice)
         let n = grid.x * grid.y
         (g, cell, h) = (grid, Float(Field.cell), Sheet(1, 0))
         (shore, lava, cover, bog, works, going) = (Sheet(n, -64), Sheet(n, -64), Sheet(n, 0), Sheet(n, 0), Sheet(n, 0), Sheet(n, 0))
@@ -178,15 +178,17 @@ final class Maker {
         flood()
         judge()
         plan.settle(on: self)
+        level()
         connect()
         rank()
     }
 }
 
 extension Field {
-    /// The same seed always makes the same field. No landform: the seed draws one.
-    package init(seed: UInt32, size: SIMD2<Int>, landform: Landform? = nil) {
-        let m = Maker(seed: seed, size: size, landform: landform ?? Landform(drawnBy: seed))
+    /// The same seed always makes the same field. No landform: the seed draws one. With more `sides` than two, that many smaller camps stand as clear
+    /// of each other as two would; the camps after theirs are no more than places to stand.
+    package init(seed: UInt32, size: SIMD2<Int>, landform: Landform? = nil, sides: Int = 2) {
+        let m = Maker(seed: seed, size: size, landform: landform ?? Landform(drawnBy: seed), sides: sides)
         m.make()
         self.init(m)
     }

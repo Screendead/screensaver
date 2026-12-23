@@ -12,10 +12,11 @@ let usage = """
   map   <out.png>                  the ground alone, with its camps and places (no GPU)
   play  --secs 300                 fights it out and logs the armies every ten seconds
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
-  survey --count 200               makes that many fields and says which fall short, and how long they take (no GPU)
+  survey --count 200 [--threads 4] makes that many fields and says which fall short, and how long they take (no GPU)
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
+  these four: --sides 4            made for that many armies
   all:  --landform name            on that kind of ground
   all:  --seed n --size WxH --set name=value,... --span s [--center x,y]
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
@@ -24,7 +25,7 @@ let usage = """
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, set: [String: Float] = [:]
-    var landform: Landform?, count = 200, marks = false
+    var landform: Landform?, count = 200, marks = false, sides = 2, threads = 4
 
     init(_ a: [String]) {
         var i = 1
@@ -44,6 +45,8 @@ struct Arguments {
             case "--headroom": headroom = Float(next()) ?? 1
             case "--landform": landform = Landform(rawValue: next())
             case "--count": count = Int(next()) ?? 200
+            case "--sides": sides = Int(next()) ?? 2
+            case "--threads": threads = max(Int(next()) ?? 4, 1)
             case "--marks": marks = next() != "0"
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
@@ -108,7 +111,7 @@ case "bench":
         print("at \(Int(s)) s, \(a.size.x)x\(a.size.y): a tick, GPU ms \(line(life)); command, CPU ms \(line(mind)); a picture, GPU ms \(line(frame))")
     }
 case "map":
-    let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform), g = field.grid
+    let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform, sides: a.sides), g = field.grid
     var px = [UInt8](repeating: 0, count: g.x * g.y * 4)
     for i in 0..<(g.x * g.y) {
         let line = i % g.x + 1 < g.x && Int(field.height[i] / 5) != Int(field.height[i + 1] / 5) || i + g.x < field.height.count && Int(field.height[i] / 5) != Int(field.height[i + g.x] / 5)
