@@ -24,11 +24,16 @@ extension Maker {
 
     // MARK: tools
 
-    /// 1 where an army camps, and 0 from about `soft` units off; its edge wanders, up to `spill` units out. Or only if more than two do.
-    @inline(__always) func yard(_ p: SIMD2<Float>, _ soft: Float, spill: Float = 52, many: Bool = false) -> Float {
+    /// 1 where an army camps, and 0 from about `soft` units off; its edge wanders, up to `spill` units out, and `behind` it
+    /// goes that much further. Or only if more than two do.
+    @inline(__always) func yard(_ p: SIMD2<Float>, _ soft: Float, spill: Float = 52, behind: Float = 0, many: Bool = false) -> Float {
         var off = Float.infinity
         if many, plan.sides < 3 { return 0 }
-        for c in plan.camps { off = min(off, c.off(p)) }
+        for var c in plan.camps {
+            c.at -= c.face * (behind * reach / 2)
+            c.depth += behind * reach
+            off = min(off, c.off(p))
+        }
         let spill = spill * max(reach, 0.6)
         return off > soft + spill ? 0 : 1 - swell(0, soft, off - spill * min(max(0.42 + 1.1 * noise.fractal(p / (2.3 * spill) + 31, 2), 0), 1))
     }
@@ -173,7 +178,7 @@ extension Maker {
         for _ in 0..<7 { isles.append((SIMD2(dice.uniform(), dice.uniform()) * extent, dice.uniform(40, 110) * k)) }
         begin { p in
             let w = p + 30 * k * SIMD2(noise.at(p / (90 * k) + 5), noise.at(p / (90 * k) + 45)), rough = noise.fractal(p / (210 * k), 5)
-            var up = yard(p, 90 * k, spill: 170)
+            var up = yard(p, 90 * k, spill: 170, behind: 260)
             for (at, r) in isles { up = max(up, 1 - swell(0.45, 1.25, simd_distance(w, at) / r)) }
             return sea - 40 + 58 * up + rough * (34 + 40 * up) * (1 - 0.72 * yard(p, 50 * k))
         }
@@ -186,7 +191,7 @@ extension Maker {
         sea = 20
         begin { p in
             let w = p + 40 * k * SIMD2(noise.at(p / (170 * k) + 5), noise.at(p / (170 * k) + 45)), q = SIMD2((w.x * c + w.y * s) / long, w.y * c - w.x * s) / wide
-            let camp = yard(p, 46 * k)
+            let camp = yard(p, 46 * k, behind: 120)
             return sea + 34 * min(k, 1) * (1 - 0.5 * camp) * (noise.fractal(q, 4) + dry) + 10 * noise.at(p / (400 * k)) + 15 * camp
         }
         erode(2, 0.01)

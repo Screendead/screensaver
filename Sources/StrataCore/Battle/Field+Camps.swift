@@ -26,19 +26,20 @@ struct Plan {
         self.sides = sides
         let whole = size.x / 1728, room = 226_000 * whole * whole, middle = size / 2
         (mid, axis, gap, camps) = (middle, SIMD2(1, 0), 480 * whole, [])
-        // Side to side, corner to corner or top to bottom; if that will not fit, whatever does.
+        // Side to side, corner to corner or top to bottom; if that will not fit, whatever does. Fronts are long and not far apart, because an army
+        // drawn up behind its front reaches back two or three times as far as its camp.
         let first = d.uniform()
         for tries in 0..<400 {
             let lot = tries < 200 ? first : d.uniform(), turn: Float, wide: Float
-            if lot < 0.42 { (turn, wide) = (d.uniform(-0.2, 0.2), d.uniform(700, 1060)) }
-            else if lot < 0.78 { (turn, wide) = ((d.uniform() < 0.5 ? -1 : 1) * d.uniform(0.45, 0.8), d.uniform(620, 860)) }
-            else { (turn, wide) = (.pi / 2 + d.uniform(-0.12, 0.12), d.uniform(860, 1400)) }
+            if lot < 0.5 { (turn, wide) = (d.uniform(-0.16, 0.16), d.uniform(900, 1080)) }
+            else if lot < 0.86 { (turn, wide) = ((d.uniform() < 0.5 ? -1 : 1) * d.uniform(0.3, 0.62), d.uniform(820, 1080)) }
+            else { (turn, wide) = (.pi / 2 + d.uniform(-0.05, 0.05), d.uniform(1400, 1690)) }
             let flip: Float = d.uniform() < 0.5 ? 0 : .pi, width = tries < 399 ? wide * whole : min(size.y - 24, 900 * whole), deep = room / width
             axis = tries < 399 ? SIMD2(cos(turn + flip), sin(turn + flip)) : SIMD2(1, 0)
-            gap = tries < 399 ? d.uniform(apart ? 490 : 360, 598) * whole : min(480 * whole, size.x - 2 * deep - 24)
-            mid = tries < 399 ? middle + SIMD2(d.uniform(-60, 60), d.uniform(-50, 50)) * whole : middle
+            gap = tries < 399 ? d.uniform(apart ? 420 : 360, 490) * whole : min(420 * whole, size.x - 2 * deep - 24)
+            mid = tries < 399 ? middle + (axis * d.uniform(-20, 20) + cross * d.uniform(-50, 50)) * whole : middle
             // Two armies in opposite corners do not stand quite opposite each other.
-            let lean = tries == 399 ? 0 : (lot >= 0.42 && lot < 0.78 ? -d.uniform(40, 170) * (axis.x * axis.y > 0 ? 1 : -1) : d.uniform(-60, 60)) * whole
+            let lean = tries == 399 ? 0 : (lot >= 0.5 && lot < 0.86 ? -d.uniform(40, 170) * (axis.x * axis.y > 0 ? 1 : -1) : d.uniform(-60, 60)) * whole
             camps = [-1, 1].map { (s: Float) in Field.Camp(at: mid + axis * (s * (gap + deep) / 2) + cross * (s * lean), face: axis * -s, width: width, depth: deep) }
             if camps.allSatisfy({ Plan.fits($0, size) }) { break }
         }

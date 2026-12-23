@@ -19,7 +19,7 @@ private func hash(_ f: Field) -> UInt64 {
 }
 
 /// What is wrong with a field, how open its camps are, and how far its armies are from each other.
-private struct Finding { var landform: Landform, wrong: [String], open: Float, apart: Float, turn: Float, ms: Double, sum: UInt64 }
+private struct Finding { var landform: Landform, wrong: [String], open: Float, apart: Float, pressed: Float, turn: Float, ms: Double, sum: UInt64 }
 private func look(at seed: UInt32, _ size: SIMD2<Int>) -> Finding {
     // The time of this core alone, however busy the others are.
     func now() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
@@ -35,6 +35,10 @@ private func look(at seed: UInt32, _ size: SIMD2<Int>) -> Finding {
         return Float(open) / Float(all)
     }
     for (k, o) in open.enumerated() where o < 0.75 { wrong.append(String(format: "camp %d is only %.0f%% open", k + 1, o * 100)) }
+    // The armies as their generals draw them up: what part of the men has no room but against the edge of the field.
+    let size = SIMD2<Float>(f.size), men = Int(100_000 * min(whole * whole, 1)) / a.sides, command = Command(field: f, houses: Array(League().houses.prefix(a.sides)), men: men, seed: seed)
+    let units = withExtendedLifetime(command) { command.units.filter { !$0.phantom && $0.arm != .raiders } }
+    let pressed = Float(units.reduce(0) { $0 + (any($1.middle .< 14) || any($1.middle .> size - 14) ? $1.men : 0) }) / Float(units.reduce(0) { $0 + $1.men })
     var apart = Float.infinity
     for i in 0..<a.sides { for j in 0..<i { apart = min(apart, f.camps[i].apart(f.camps[j])) } }
     if apart < 330 * whole { wrong.append(String(format: "armies only %.0f units apart", apart)) }
@@ -42,7 +46,7 @@ private func look(at seed: UInt32, _ size: SIMD2<Int>) -> Finding {
     for p in f.places where f.going[f.index(p.at)] <= 0 || far[f.ways.footing(p.at)] == .infinity { wrong.append("nobody can stand at the \(p.kind) at \(Int(p.at.x)),\(Int(p.at.y))") }
     if f.places.count < 3 { wrong.append("only \(f.places.count) places") }
     if [.rivers, .delta].contains(f.landform), f.streams.isEmpty { wrong.append("no water runs") }
-    return Finding(landform: f.landform, wrong: wrong, open: open.min()!, apart: apart, turn: abs(atan2(f.camps[0].face.y, abs(f.camps[0].face.x))), ms: ms, sum: hash(f))
+    return Finding(landform: f.landform, wrong: wrong, open: open.min()!, apart: apart, pressed: pressed, turn: abs(atan2(f.camps[0].face.y, abs(f.camps[0].face.x))), ms: ms, sum: hash(f))
 }
 
 /// Every camp must have two ways to every other for a body of men, the armies open ground to stand on well apart, and every place must be somewhere they can come to.
@@ -74,8 +78,9 @@ func survey() {
         print(l.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0) + String(format: "%3d fields  %2d short  worst camp %3.0f%% open  slowest %4.0f ms", k.count, k.filter { !$0.wrong.isEmpty }.count, k.map(\.open).min()! * 100, k.map(\.ms).max()!))
     }
     let ms = found.map(\.ms).sorted(), turns = [found.filter { $0.turn < 0.35 }.count, found.filter { $0.turn >= 0.35 && $0.turn < 1.1 }.count, found.filter { $0.turn >= 1.1 }.count]
-    print(String(format: "%d fields of %dx%d for %d armies, %d short; median %.0f ms, worst %.0f; armies %.0f to %.0f apart; %d side to side, %d corner to corner, %d top to bottom; sum %016llx", a.count, size.x, size.y, a.sides,
-                 found.filter { !$0.wrong.isEmpty }.count, ms[ms.count / 2], ms.last!, found.map(\.apart).min()!, found.map(\.apart).max()!, turns[0], turns[1], turns[2], found.reduce(UInt64(0)) { ($0 ^ $1.sum) &* 0x100_0000_01B3 }))
+    print(String(format: "%d fields of %dx%d for %d armies, %d short; median %.0f ms, worst %.0f; armies %.0f to %.0f apart; %.0f%% of the men against the edge, at worst %.0f%%; %d side to side, %d corner to corner, %d top to bottom; sum %016llx", a.count, size.x, size.y, a.sides,
+                 found.filter { !$0.wrong.isEmpty }.count, ms[ms.count / 2], ms.last!, found.map(\.apart).min()!, found.map(\.apart).max()!,
+                 100 * found.reduce(0) { $0 + $1.pressed } / Float(found.count), 100 * found.map(\.pressed).max()!, turns[0], turns[1], turns[2], found.reduce(UInt64(0)) { ($0 ^ $1.sum) &* 0x100_0000_01B3 }))
 }
 
 /// The field with its camps, its places and its first two ways marked on it.

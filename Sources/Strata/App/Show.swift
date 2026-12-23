@@ -1,6 +1,6 @@
 import MetalKit
 
-/// What fills one display while the saver is up: the flight (Renderer) or a look down the microscope.
+/// What fills one display while the saver is up: the flight (Renderer), a look down the microscope or a battlefield.
 protocol Show: MTKViewDelegate {
     var recorder: BugRecorder? { get set }
     // Set by the S key: the next frame is saved here as a PNG at screen size.

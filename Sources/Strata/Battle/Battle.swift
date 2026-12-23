@@ -7,9 +7,10 @@ package final class Battle {
     struct Rules {
         var size: SIMD2<Float>, cells: SIMD2<Int32>
         var n: UInt32 = 0, seed: UInt32, shots: UInt32, bursts: UInt32, units: UInt32
-        var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float
+        var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float, shock: Float
+        var squares: SIMD2<Int32>, goals: SIMD2<Int32>, open: UInt32
     }
-    static let soldier = 48, sense = 32, shot = 32, burst = 32, grave = 16, roll = 32, burstTicks = 64
+    static let soldier = 48, figure = 16, sense = 32, shot = 32, burst = 32, grave = 16, burstTicks = 64, fallen = 1024
     /// A thirtieth of a second.
     package static let rate = 30
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
@@ -18,16 +19,22 @@ package final class Battle {
 
     let lab: Lab
     package let command: Command
-    package private(set) var n = 0
+    package internal(set) var n = 0
     private(set) var rules: Rules
-    let count: Int, ground: Ground
+    let count: Int, ground: Ground, havoc: Havoc
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
-    private let sorted: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer, senses: MTLBuffer, wounds: MTLBuffer, rolls: MTLBuffer
+    private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer, senses: MTLBuffer, wounds: MTLBuffer
     let shots: MTLBuffer, bursts: MTLBuffer, graves: MTLBuffer, heads: MTLBuffer
-    private let drills: MTLBuffer, homes: MTLBuffer
+    private let fallen: MTLBuffer, drills: MTLBuffer, unitOf: MTLBuffer, places: MTLBuffer, ranks: MTLBuffer, dressed: MTLBuffer
+    /// How many men each unit had in hand when it last dressed its ranks.
+    let numbers: MTLBuffer
+    private let paths: Paths, flights: MTLBuffer
     /// For each tick not yet reported: what command told the men, what they report, and the work that reports it.
-    private var posts: [MTLBuffer], trails: [MTLBuffer], musters: [MTLBuffer], flying: [MTLCommandBuffer?]
+    var posts: [MTLBuffer], trails: [MTLBuffer], musters: [MTLBuffer]
+    private var flying: [MTLCommandBuffer?]
+    /// Flags command does not give yet, by unit, for trials.
+    package var also: [Int: UInt32] = [:]
     package private(set) var reports: [Report]
 
     package init(_ lab: Lab, _ command: Command) {
@@ -35,44 +42,66 @@ package final class Battle {
         self.command = command
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
         count = command.soldiers
-        rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 65536, bursts: 64, units: UInt32(units),
-                      fear: lab.number("fear", 0.10), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.5),
-                      shove: lab.number("shove", 0.35), blast: lab.number("blast", 60), wrath: lab.number("wrath", 0.05))
+        paths = Paths(lab, command)
+        rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
+                      fear: lab.number("fear", 0.085), calm: lab.number("calm", 0.08), dread: lab.number("dread", 1.5),
+                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.05), shock: lab.number("shock", 0.22),
+                      squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0)
         ground = Ground(lab, field)
+        havoc = Havoc(lab, field)
         let cells = Int(rules.cells.x * rules.cells.y)
         men = lab.buffer(count * Battle.soldier)
         sorted = lab.buffer(count * Battle.soldier)
+        figures = lab.buffer(count * Battle.figure)
+        order = lab.buffer(count * 8)
+        places = lab.buffer(count * 8)
+        ranks = lab.buffer(count * 8)
+        dressed = lab.buffer(count * 4)
+        fallen = lab.buffer(Battle.fallen * Battle.burst)
         tallies = lab.buffer(cells * 4)
         rows = lab.buffer(Int(rules.cells.y + 1) * 4)
         start = lab.buffer((cells + 1) * 4)
         senses = lab.buffer(count * Battle.sense)
         wounds = lab.buffer(count * 4)
-        rolls = lab.buffer(units * 2 * Battle.roll * 4)
+        numbers = lab.buffer(units * 4)
         shots = lab.buffer(Int(rules.shots) * Battle.shot)
         bursts = lab.buffer(Int(rules.bursts) * Battle.burstTicks * Battle.burst)
         graves = lab.buffer(count * Battle.grave)
         heads = lab.buffer(32)
-        for b in [tallies, wounds, rolls, shots, bursts, graves] { lab.clear(b) }
+        for b in [tallies, wounds, numbers, shots, bursts, graves] { lab.clear(b) }
         // Shots fired, bursts this tick, and the graves, as the arguments of a draw.
         lab.write([0, 0, 0, 1, 0, 0] as [UInt32], to: heads)
         let device = lab.gpu.device
         func filled<T>(_ values: [T]) -> MTLBuffer { values.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: max($0.count, 16))! } }
         drills = filled(Drill.of)
-        homes = filled(command.homes)
+        flights = filled(paths.flights)
+        unitOf = filled(command.units.enumerated().flatMap { i, u in repeatElement(UInt32(i), count: u.men) })
         posts = (0...Battle.late).map { _ in lab.buffer(units * MemoryLayout<Post>.stride, shared: true) }
         trails = (0...Battle.late).map { _ in lab.buffer(units * Command.trail * 8, shared: true) }
         musters = (0...Battle.late).map { _ in lab.buffer(units * 32, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
 
-        let unitOf = filled(command.units.enumerated().flatMap { i, u in repeatElement(UInt32(i), count: u.men) })
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
     }
 
+    /// Command's posts, but for this: a unit takes up a new shape, or a new number of files, only as it dresses its ranks. It does so every
+    /// second, oftener while it wheels, and at once when it is told to stand otherwise.
     private func tell(_ slot: Int) {
-        command.posts.withUnsafeBytes { posts[slot].contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+        let to = posts[slot].contents().bindMemory(to: Post.self, capacity: reports.count), was = posts[(slot + posts.count - 1) % posts.count].contents().bindMemory(to: Post.self, capacity: reports.count)
+        for (i, u) in command.units.enumerated() {
+            var p = command.posts[i]
+            let old = was[i], r = reports[i], men = max(Float(p.men), 1), wheels = simd_dot(p.face, old.face) < 0.9998
+            let dress = n == 0 || p.shape != old.shape || abs(p.gap - old.gap) > 0.01 || (n + i * 7) % (wheels ? 8 : 32) == 0
+            if !dress { (p.files, p.gap) = (old.files, old.gap) }
+            let lost = UInt32(max(1 - (r.men + r.broken) / men, 0) * 127), runs = UInt32(min(r.broken / men, 1) * 127)
+            p.orders = (dress ? 1 : 0) | lost << 1 | runs << 8 | UInt32((u.target ?? -1) + 1) << 15
+            p.flags |= also[i] ?? 0
+            to[i] = p
+        }
         command.trails.withUnsafeBytes { trails[slot].contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+        memset(musters[slot].contents(), 0, musters[slot].length)
     }
     /// The posts of the last tick, for drawing.
     var latest: MTLBuffer { posts[max(n - 1, 0) % posts.count] }
@@ -86,16 +115,16 @@ package final class Battle {
         for i in reports.indices {
             let v = m[i], in_hand = Float(v[0])
             guard v[0] > 0 else { reports[i] = Report(men: 0, broken: Float(v[1]), at: reports[i].at, nerve: 0); continue }
-            reports[i] = Report(men: in_hand, broken: Float(v[1]), at: p[i].at + SIMD2(Float(v[2]), Float(v[3])) / (8 * in_hand), spread: Float(v[4]) / (8 * in_hand),
+            reports[i] = Report(men: in_hand, broken: Float(v[1]), at: p[i].at + SIMD2(Float(v[2]), Float(v[3])) / (8 * in_hand), spread: max(Float(v[4]) / in_hand - simd_length_squared(SIMD2(Float(v[2]), Float(v[3])) / (8 * in_hand)), 0).squareRoot() * 0.94,
                                 nerve: Float(v[5]) / (256 * in_hand), engaged: Float(v[6]) / in_hand)
         }
     }
 
     struct Shot { var from: SIMD2<Float>, to: SIMD2<Float>, born: UInt32, lands: UInt32, side: UInt32, burst: UInt32 }
-    /// Command's own strikes join the shots in flight. They wound as a gun's shell does, over a wider burst.
+    /// Command's own strikes join the shots in flight, as if units there are not had fired them.
     private func launch(_ p: Pass) {
-        let new = command.strikes.map { s in
-            Shot(from: s.from, to: s.to, born: UInt32(n), lands: UInt32(n + max(2, Int(s.delay * Float(Battle.rate)))), side: UInt32(s.side) | Arm.guns.rawValue << 2, burst: UInt32(s.size) | s.kind.rawValue << 10)
+        let new = command.strikes.enumerated().map { k, s in
+            Shot(from: s.from, to: s.to, born: UInt32(n), lands: UInt32(n + max(2, Int(s.delay * Float(Battle.rate)))), side: UInt32(s.side) | Arm.guns.rawValue << 2 | UInt32(0xFFFFF - k) << 5, burst: UInt32(s.size) | s.kind.rawValue << 10)
         }
         guard !new.isEmpty, let b = new.withUnsafeBytes({ lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
         p.run("launch", SIMD2(new.count, 1), buffers: [b, shots, heads], rules)
@@ -110,23 +139,66 @@ package final class Battle {
         n += 1
         rules.n = UInt32(n)
         let p = Pass(cb, lab.gpu), all = SIMD2(count, 1), cells = Int(rules.cells.x * rules.cells.y), lines = SIMD2(Int(rules.cells.y), 1), one = SIMD2(1, 1)
+        p.run("clearPlaces", all, buffers: [places])
+        p.run("stand", all, buffers: [men, places, posts[slot], trails[slot]])
+        p.run("rows", all, buffers: [places, unitOf, posts[slot], ranks, numbers])
+        p.run("files", all, buffers: [places, unitOf, posts[slot], ranks, dressed])
         p.run("tally", all, buffers: [men, tallies], rules)
         p.run("rowSum", lines, buffers: [tallies, rows], rules)
         p.run("rowScan", one, buffers: [rows, start], rules)
         p.run("rowFill", lines, buffers: [tallies, rows, start], rules)
-        p.run("place", all, buffers: [men, sorted, tallies, start, rolls], rules)
-        p.run("wipe", SIMD2(cells, 1), buffers: [tallies])
-        p.run("order", SIMD2(cells, 1), buffers: [sorted, start])
-        p.run("wipe", all, buffers: [wounds])
-        p.run("wipe", SIMD2(rolls.length / 4, 1), buffers: [rolls])
-        p.run("wipe", SIMD2(musters[slot].length / 4, 1), buffers: [musters[slot]])
+        p.run("place", all, buffers: [men, order, tallies, start, posts[slot], dressed], rules)
+        p.run("settle", SIMD2(cells, 1), buffers: [order, start, tallies])
+        p.run("gather", all, buffers: [men, order, sorted, figures, wounds, start, posts[slot]], rules)
         p.run("newTick", SIMD2(Int(rules.bursts), 1), buffers: [heads, bursts], rules)
         launch(p)
-        p.run("fight", all, textures: [ground.relief], buffers: [sorted, start, posts[slot], drills, senses, wounds, shots, heads], rules)
-        p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, sorted, start, drills, wounds, bursts, heads], rules)
-        p.run("move", all, textures: [ground.land], buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], homes, musters[slot], rolls, graves, heads], rules)
+        p.run("fight", all, textures: [ground.relief], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot]], rules)
+        p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, figures, start, drills, wounds, fallen, heads], rules)
+        p.run("fall", one, buffers: [fallen, bursts, heads], rules)
+        p.run("move", all, textures: [ground.land, paths.shore],
+              buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands], rules)
+        havoc.tick(p, self)
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         flying[slot] = cb
+    }
+
+    /// A digest of every man and of the ground: two battles that agree in it are the same battle.
+    package var likeness: UInt64 {
+        let g = ground.relief.size, all = lab.buffer(men.length + g.x * g.y * 4, shared: true), cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
+        e.copy(from: men, sourceOffset: 0, to: all, destinationOffset: 0, size: men.length)
+        e.copy(from: ground.relief, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: g.x, height: g.y, depth: 1),
+               to: all, destinationOffset: men.length, destinationBytesPerRow: g.x * 4, destinationBytesPerImage: g.x * g.y * 4)
+        e.endEncoding()
+        cb.commit()
+        cb.waitUntilCompleted()
+        let w = all.contents().bindMemory(to: UInt32.self, capacity: all.length / 4)
+        var h: UInt64 = 0xCBF2_9CE4_8422_2325
+        for i in 0..<count where w[i * 12 + 11] & 1 != 0 { for k in 0..<12 { h = (h ^ UInt64(w[i * 12 + k])) &* 0x100_0000_01B3 } }
+        for i in (men.length / 4)..<(all.length / 4) { h = (h ^ UInt64(w[i])) &* 0x100_0000_01B3 }
+        return h
+    }
+}
+
+/// A battle that someone scripts, and a board to watch it on.
+package final class Trial {
+    package let battle: Battle, queue: MTLCommandQueue
+    private let board = Board()
+
+    package init?(gpu: GPU, seed: UInt32, command: Command, overrides: [String: Float] = [:]) {
+        guard let queue = gpu.device.makeCommandQueue(), let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: 1, grid: command.field.size, overrides: overrides) else { return nil }
+        self.queue = queue
+        battle = Battle(lab, command)
+    }
+    package func tick() {
+        let cb = queue.makeCommandBuffer()!
+        battle.tick(cb)
+        cb.commit()
+    }
+    package func draw(_ part: Float, into out: MTLTexture, fixed: (SIMD2<Double>, Double)? = nil) {
+        let cb = queue.makeCommandBuffer()!
+        board.draw(cb, battle, part: part, into: out, headroom: 1, fixed: fixed)
+        cb.commit()
+        cb.waitUntilCompleted()
     }
 }

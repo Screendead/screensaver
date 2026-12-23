@@ -1,5 +1,6 @@
 // The battle's workbench: fights the saver's own battles offline. `make battle` builds it to build/battle/battle; run it under
 // tools/vrgpu. With no arguments it lists its verbs.
+import Foundation
 import Metal
 import QuartzCore
 import Strata
@@ -10,22 +11,35 @@ let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of battle (one file per time)
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
   map   <out.png>                  the ground alone, with its camps and places (no GPU)
-  play  --secs 300                 fights it out and logs the armies every ten seconds
+  play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1
+        --away 40                  and puts the battle away after that many seconds, to take it up again
+  war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
+  live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
+  school <out.genome> --secs 600   schools a genome against itself on the staff's table, from --against or from noise (no GPU)
+        --house Rosalind           within that house's leaning among the arms
+  graduate <House+Schooled.swift> --against <folder>   writes the houses' genomes into the source that ships them (no GPU)
+  duel  [<out.mp4|out.png>] [--scene name]
+                                   trials of units on made-up ground: with no scene, the table of who beats whom (tools/battle/Duel.swift)
+  lesson <a.genome> --against <b.genome> --secs 150   what a beaten house learns while the next battle is on, and whether it holds (no GPU)
+  tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
+  reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
+  trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200 [--threads 4] makes that many fields and says which fall short, and how long they take (no GPU)
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
-  these four: --sides 4            made for that many armies
-  all:  --landform name            on that kind of ground
-  all:  --seed n --size WxH --set name=value,... --span s [--center x,y]
+  all:  --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
+        --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
 """
 
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
-    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, set: [String: Float] = [:]
-    var landform: Landform?, count = 200, marks = false, sides = 2, threads = 4
+    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
+    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false
+    /// How many armies a field alone is made for.
+    var sides: Int { armies ?? 2 }
 
     init(_ a: [String]) {
         var i = 1
@@ -42,17 +56,28 @@ struct Arguments {
             case "--secs": secs = Double(next()) ?? 10
             case "--fps": fps = Int(next()) ?? 60
             case "--speed": speed = Double(next()) ?? 1
+            case "--against": rival = next()
+            case "--house": bent = next()
+            case "--minds": minds = next().split(separator: ",").map(String.init)
+            case "--every": every = Double(next()) ?? 10
+            case "--scene": scene = next()
+            case "--away": away = Double(next())
+            case "--terrain", "--landform": landform = Landform(rawValue: next())
+            case "--armies": armies = Int(next())
+            case "--league":
+                let file = next()
+                guard let l = League(contentsOf: URL(fileURLWithPath: file)) else { print("no league in \(file)"); exit(2) }
+                league = l
             case "--headroom": headroom = Float(next()) ?? 1
-            case "--landform": landform = Landform(rawValue: next())
             case "--count": count = Int(next()) ?? 200
-            case "--sides": sides = Int(next()) ?? 2
-            case "--threads": threads = max(Int(next()) ?? 4, 1)
+            case "--threads": threads = Int(next()) ?? 0
             case "--marks": marks = next() != "0"
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
             }
             i += 1
         }
+        if threads < 1 { threads = verb == "survey" ? 4 : 8 }
         // A battle is fought on the landform its seed draws: the next seed that draws the one asked for.
         if let landform, ["still", "clip", "play", "bench"].contains(verb) { while Landform(drawnBy: seed) != landform { seed += 1 } }
     }
@@ -60,7 +85,6 @@ struct Arguments {
 
 let a = Arguments(CommandLine.arguments)
 setvbuf(stdout, nil, _IOLBF, 0)
-guard ["still", "clip", "map", "play", "bench", "survey", "sheet", "land", "ground"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
 
 switch a.verb {
 case "still":
@@ -71,26 +95,65 @@ case "still":
         print(measure(t.battle.command))
     }
 case "clip":
-    let t = theatre(), out = target(a.size), ff = Process(), pipe = Pipe()
+    let t = theatre(), out = target(a.size), film = Film(a.file, a.size, fps: a.fps)
     t.picture(at: a.from, into: out, fixed: fixed)
-    ff.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
-    ff.arguments = ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(a.size.x)x\(a.size.y)", "-r", "\(a.fps)", "-i", "-",
-                    "-c:v", "libx264", "-preset", "medium", "-tune", "animation", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", a.file]
-    ff.standardInput = pipe
-    try! ff.run()
     for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         t.picture(at: a.from + Double(f + 1) * a.speed / Double(a.fps), into: out, lead: 0, fixed: fixed)
-        pipe.fileHandleForWriting.write(Data(pixels(out)))
+        film.add(pixels(out))
     } }
-    try! pipe.fileHandleForWriting.close()
-    ff.waitUntilExit()
+    film.end()
     print(measure(t.battle.command))
 case "play":
-    let t = theatre(), start = CACurrentMediaTime()
-    var s = 0.0
-    while s < a.secs, t.run(to: s) { print(measure(t.battle.command)); s += 10 }
-    print(measure(t.battle.command))
+    var t = theatre(), s = 0.0
+    let start = CACurrentMediaTime()
+    while s < a.secs {
+        if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
+        guard t.run(to: s) else { break }
+        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
+        s += a.every
+    }
+    print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
     print(String(format: "%.1f s of battle in %.1f s", t.battle.command.time, CACurrentMediaTime() - start))
+case "war":
+    var t = theatre(), s = 0.0, slow = 0.0, fought = t.seed
+    while s < a.secs { autoreleasepool {
+        if let away = a.away, away >= s, away < s + 1.0 / 30 { t = again(t) }
+        s += 1.0 / 30
+        let before = CACurrentMediaTime(), late = t.battle.command
+        t.pass(to: s)
+        slow = max(slow, CACurrentMediaTime() - before)
+        guard t.seed != fought else { return }
+        fought = t.seed
+        print(measure(late))
+        print(String(format: "%5.0f s: the next, seed \(t.seed), %@, %@; the slowest tick since the last took %.1f ms", s, t.battle.command.field.landform.rawValue,
+                     t.battle.command.houses.map { "\($0.name) (\($0.won) of \($0.fought))" }.joined(separator: " against "), slow * 1000))
+        slow = 0
+    } }
+    print(measure(t.battle.command))
+case "live":
+    let t = theatre(), out = target(a.size), start = CACurrentMediaTime(), room = DispatchSemaphore(value: 3), slot = 1000 / Double(a.fps)
+    var fought = t.seed, kinds: [String: [Double]] = [:]
+    for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
+        Thread.sleep(forTimeInterval: max(start + Double(f) / Double(a.fps) - CACurrentMediaTime(), 0))
+        room.wait()
+        let began = CACurrentMediaTime(), n = t.battle.n, making = t.preparing
+        t.advance(to: began)
+        let cb = t.queue.makeCommandBuffer()!
+        t.draw(cb, display: 0, into: out, headroom: a.headroom, fixed: fixed)
+        cb.addCompletedHandler { _ in room.signal() }
+        cb.commit()
+        let took = (CACurrentMediaTime() - began) * 1000
+        let kind = t.seed != fought ? "the change of battles" : t.battle.n == n ? "no tick" : making ? "a tick, the next battle being made" : t.preparing ? "the verdict" : "a tick"
+        kinds[kind, default: []].append(took)
+        if t.seed != fought { fought = t.seed; print(String(format: "%5.1f s: the next battle, seed \(fought)", began - start)) }
+    } }
+    for _ in 0..<3 { room.wait() }
+    for _ in 0..<3 { room.signal() }
+    print(String(format: "CPU ms of the frames, of %.1f there are:", slot))
+    for (k, v) in kinds.sorted(by: { $0.key < $1.key }) {
+        let s = v.sorted()
+        print(String(format: "  \(k): %d frames, median %.1f, p95 %.1f, worst %.1f, %d over", s.count, s[s.count / 2], s[s.count * 95 / 100], s.last!, s.filter { $0 > slot }.count))
+    }
 case "bench":
     let t = theatre(), out = target(a.size)
     for s in a.times.sorted() {
@@ -110,6 +173,13 @@ case "bench":
         } }
         print("at \(Int(s)) s, \(a.size.x)x\(a.size.y): a tick, GPU ms \(line(life)); command, CPU ms \(line(mind)); a picture, GPU ms \(line(frame))")
     }
+case "school": school()
+case "trial": trial()
+case "graduate": graduate()
+case "reckon": reckon()
+case "tricks": tricks()
+case "lesson": lesson()
+case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map":
     let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform, sides: a.sides), g = field.grid
     var px = [UInt8](repeating: 0, count: g.x * g.y * 4)
@@ -123,5 +193,7 @@ case "map":
 case "survey": survey()
 case "sheet", "land": lands()
 case "ground": groundBench()
-default: break
+default:
+    print(usage)
+    exit(a.verb == "help" ? 0 : 2)
 }

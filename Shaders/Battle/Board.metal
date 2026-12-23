@@ -1,109 +1,141 @@
-// What is on the ground: men, what they fire, what it does, and those it did it to.
+// The men, the ground's record of those who fell, and what they fire; then all of it onto the screen.
 
-static inline float3 inkOf(uint side, constant float4* inks) { return inks[side].rgb; }
+// When in the dawn and the dusk a man's light comes and goes: rank by rank.
+static inline float turnOf(uint unit_, uint rank, float files) { return 0.62 * unit(pcg3(uint3(unit_, 6, 6)).x) + 0.30 * saturate(floor(rank / max(files, 1.0)) / 22) + 0.03 * unit(pcg3(uint3(unit_, rank, 6)).x); }
 
-vertex Speck graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint i [[vertex_id]]) {
+struct Man { float4 at [[position]]; float box [[point_size]]; float reach [[flat]]; float2 along [[flat]]; float4 bar [[flat]]; float round_ [[flat]]; float4 ink [[flat]]; };
+static inline Man noMan() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0 }; }
+// Half as long and half as wide, in points of `line`, either way of two bars that cross; the second is for guns and saboteurs.
+constant float4 BUILD[6] = { float4(0.44, 0.44, 0, 0), float4(0.68, 0.27, 0, 0), float4(1.02, 0.38, 0, 0), float4(2.0, 0.42, 0.42, 1.25), float4(0.46, 0.46, 0, 0), float4(0.78, 0.24, 0.24, 0.78) };
+constant float SOFT[6] = { 0.40, 0, 0.36, 0, 0, 0 };
+
+// The fallen lie as they fell, small and dark, in their own colour.
+vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint i [[vertex_id]]) {
     const Grave g = graves[i];
-    const float age = (float(v.n) + v.part - float(g.born)) / 30;
-    return speckAt(onScreen(g.at, v), 0.36 * v.line, inkOf(g.side, inks) * mix(0.16, 0.9, exp(-age * 1.5)));
-}
-vertex Speck soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
-                           constant bool& trails [[buffer(4)]], uint i [[vertex_id]]) {
-    const Soldier a = men[i];
-    const uint arm = armOf(a.mood);
-    const bool broken = a.mood & BROKEN;
-    if (!(a.mood & LIVING)) return speckAt(0, 0, 0);
-    const uint flags = posts[a.unit].flags;
-    const float size = arm == GUNS ? 1.5 : arm == HORSE ? 0.72 : 0.5;
-    const float2 at = a.at - a.step * (1 - v.part);
-    float3 c = inkOf(posts[a.unit].colours, inks);
-    const float own = 0.8 + 0.4 * unit(pcg3(uint3(a.unit, a.rank, 3)).x);
-    if (broken) c = mix(c, float3(dot(c, float3(0.3))), 0.55) * 0.55;
-    else c *= 1.35 * own * mix(0.55, 1.0, saturate(a.nerve * 2));
-    if (flags & HIDDEN) c *= 0.3;
-    if (flags & PHANTOM) c *= 0.35 + 0.4 * step(0.5, fract(v.time * 7 + own * 9));
-    if (trails) {
-        // Only what moves fast leaves a trail, or a marching block would fill in.
-        const float fast = smoothstep(18, 40, length(a.step) * 30);
-        return speckAt(onScreen(at, v), fast > 0 || broken ? size * 0.8 * v.line : 0, c * (broken ? 0.35 : 0.5 * fast));
-    }
-    if (hurtOf(a.mood)) c = mix(c, float3(BRIGHTEST), 0.5);
-    if (flashOf(a.mood)) c = c / max(max(c.r, c.g), c.b) * BRIGHTEST;
-    return speckAt(onScreen(at, v), size * v.line, c);
+    const float3 u = rand3(uint3(i, g.born, 2));
+    if ((v.dusk > 0 && 0.35 + 0.6 * u.x < v.dusk) || 0.5 + 0.5 * u.x > v.dawn) return noMan();
+    const float age = (float(v.n) - 1 + v.part - float(g.born)) / 30;
+    const float2 bar = max(float2(0.62, 0.24) * v.line, 0.5);
+    return { float4(onScreen(g.at, v), 0, 1), 2 * length(bar) + 2, length(bar) + 1, turned(6.2831853 * u.y), float4(bar, 0, 0), 0,
+             float4(inkOf(g.side, inks) * mix(0.065 + 0.05 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)) };
 }
 
-// A straight stroke from a to b with square ends, `wide` pixels across.
-struct Stroke { float4 at [[position]]; float across; float half_ [[flat]]; float4 ink [[flat]]; };
-static inline Stroke strokeAt(float2 a, float2 b, float wide, float3 ink, uint corner, constant Look& v) {
-    const float2 px = v.out / v.span;
-    float2 along = (b - a) * px;
-    const float far = length(along);
-    along = far > 0.01 ? along / far : float2(1, 0);
-    const float reach = wide * 0.5 + 1;
-    const float side = corner & 1 ? 1 : -1;
-    const float2 p = (corner & 2 ? b + along * 0.5 / px : a - along * 0.5 / px) + float2(-along.y, along.x) * side * reach / px;
-    return { float4(onScreen(p, v), 0, 1), side * reach, wide * 0.5, float4(ink, 1) };
+vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
+                         constant Tale& tale [[buffer(4)]], uint i [[vertex_id]]) {
+    const Soldier a = men[i];
+    if (!(a.mood & LIVING)) return noMan();
+    constant Post& p = posts[a.unit];
+    const uint arm = armOf(a.mood), flash = flashOf(a.mood), hurt = hurtOf(a.mood);
+    const bool broken = a.mood & BROKEN;
+    const float3 own = rand3(uint3(a.unit, a.rank, 3));
+    const float hue = unit(pcg3(uint3(a.unit, 12, 3)).x);
+    float2 at = a.at - a.step * (1 - v.part), along = p.face;
+    const float pace = length(a.step) * 30;
+    float4 bar = BUILD[arm] * v.line;
+    float light = 1.4 * (0.84 + 0.32 * own.x) * (0.94 + 0.12 * hue), pale = 0;
+    float3 ink = inkOf(p.colours, inks);
+
+    if (broken) { light = 0.5; pale = 0.55; bar *= 0.86; }
+    else light *= mix(0.30, 1.0, smoothstep(0.0, 0.55, a.nerve));
+    if (pace > 3 && (broken || arm == HORSE)) along = a.step * 30 / pace;
+    else if ((arm == GUNS || arm == RIFLES) && p.aim.x >= 0) along = normalize(p.aim - a.at + 1e-3);
+    // One under false colours shows his own for a moment, now and then, as it runs down the ranks.
+    if (p.colours != p.side && fract(v.time / 7 + hue - a.rank * 0.0002) < 0.022) { ink = inkOf(p.side, inks); light = 2.6; }
+    if (p.flags & HIDDEN) light *= 0.45;
+    if (p.flags & PHANTOM) {
+        // A bad signal: bands of the ranks slip sideways or drop out.
+        const uint beat = uint(v.time * 11);
+        const float3 bad = rand3(uint3(uint(a.at.y / 5), a.unit, beat)), all = rand3(uint3(a.unit, beat, 4));
+        if (bad.x < 0.16) at.x += (bad.y - 0.5) * 16;
+        if (bad.z < 0.14 || own.y < 0.25) return noMan();
+        light *= all.x < 0.2 ? 0.25 : 0.72;
+    }
+    // Hit; striking; firing, with fire at the muzzle.
+    if (hurt) light = max(light, 0.6 * hurt);
+    if (flash) {
+        light = max(light, flash >= 3 ? 4.0 : 2.4);
+        if (arm != FOOT && arm != HORSE && p.aim.x >= 0 && flash >= 5) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
+    }
+    for (uint k = 0; k < 4; k++) {
+        const Tale::Fall f = tale.falls[k];
+        if (f.born <= 0 || f.side != p.side || v.time > f.born + MOURNED) continue;
+        // The news dims those it has passed, and it passes as a flash.
+        const float d = newsOf(f, v.time) - distance(f.at, a.at);
+        if (d > 0) light *= d < 7 ? 2.2 : mix(0.4, 1.0, smoothstep(0.25, 1.0, (v.time - f.born) / MOURNED));
+    }
+    const float turn = turnOf(a.unit, a.rank, p.files);
+    if (v.dawn < 1) {
+        const float up = (v.dawn - 0.22) / 0.76 - turn;
+        if (up < 0) return noMan();
+        light = mix(4.0, light, smoothstep(0.0, 0.05, up));
+    }
+    if (p.flags & VICTOR) {
+        const float d = distance(a.at, tale.heart) / 150 - v.time * 1.1, crest = 1 - abs(fract(d) - 0.5) * 2;
+        ink = inkOf(p.side, inks);
+        light = 1.1 + 2.9 * smoothstep(0.72, 0.95, crest);
+        if (v.dusk > 0 && (v.dusk - 0.55) / 0.4 > turn) return noMan();
+    } else if (v.dusk > 0) {
+        // The beaten go out as embers do.
+        const float x = v.dusk / 0.62 - 0.9 * own.y;
+        if (x > 0.25) return noMan();
+        if (x > 0) { ink = ember(0.35 + 2.2 * x) / 3; light = 3 * (0.6 + 0.4 * sin(v.time * 30 + own.z * 40)); pale = 0; }
+    }
+
+    float3 c = mix(ink, float3(dot(ink, float3(0.3))), pale) * light;
+    c *= min(1.0, BRIGHTEST / max(max(c.r, max(c.g, c.b)), 1e-3));
+    // What is thinner than the pixels is fainter instead.
+    const float4 drawn = select(max(bar, float4(0.5)), float4(0), bar <= 0);
+    const float thin = bar.x * bar.y / (drawn.x * drawn.y), reach = max(max(length(drawn.xy), length(drawn.zw)), 1.0) + 1;
+    return { float4(onScreen(at, v), 0, 1), 2 * reach, reach, along, drawn, SOFT[arm] * v.line * (broken ? 0.86 : 1.0), float4(c, thin) };
 }
-fragment float4 strokeFragment(Stroke in [[stage_in]]) {
-    const float a = in.ink.a * saturate(in.half_ + 0.5 - abs(in.across));
+static inline float inBar(float2 q, float2 half_, float round_) {
+    const float2 d = abs(q) - half_ + round_;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - round_;
+}
+fragment float4 soldierFragment(Man in [[stage_in]], float2 p [[point_coord]]) {
+    const float2 o = (p - 0.5) * 2 * in.reach, q = float2(dot(o, in.along), dot(o, float2(-in.along.y, in.along.x)));
+    float d = inBar(q, in.bar.xy, min(in.round_, in.bar.y));
+    if (in.bar.z > 0) d = min(d, inBar(q, in.bar.zw, 0));
+    const float a = in.ink.a * saturate(0.5 - d);
     return float4(in.ink.rgb * a, a);
+}
+// What the fast and the fleeing leave behind them. A marching block leaves nothing, or it would fill in.
+vertex Speck wakeVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]], uint i [[vertex_id]]) {
+    const Soldier a = men[i];
+    const float pace = length(a.step) * 30, fast = smoothstep(24, 46, pace);
+    const bool broken = a.mood & BROKEN;
+    if (!(a.mood & LIVING) || (fast <= 0 && !broken) || pace < 6 || posts[a.unit].flags & (HIDDEN | PHANTOM)) return speckAt(0, 0, 0);
+    const float3 c = inkOf(posts[a.unit].colours, inks);
+    return speckAt(onScreen(a.at - a.step * (1 - v.part), v), 0.34 * v.line, broken ? mix(c, float3(dot(c, float3(0.3))), 0.4) * 0.16 : c * 0.55 * fast);
 }
 
 vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& tail [[buffer(3)]],
                          uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Shot s = shots[i];
-    const float now = float(v.n) + v.part - 1, t = (now - float(s.born)) / float(s.lands - s.born);
-    if (s.lands <= s.born || t <= 0 || t > 1) return { float4(0, 0, -9, 1), 0, 0, 0 };
-    const float back = max(t - tail / float(s.lands - s.born), 0.0);
+    const float now = float(v.n) - 1 + v.part, lasts = float(s.lands - s.born), t = (now - float(s.born)) / lasts;
+    if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s)) return noStroke();
+    const bool wake = tail > 1;
+    const float back = max(t - tail / lasts, 0.0);
     const float3 c = inkOf(s.side & 3, inks);
-    if (s.burst > 0) {
-        const float up = 4 * t * (1 - t);
-        return strokeAt(mix(s.from, s.to, back), mix(s.from, s.to, t), v.line * (0.8 + 0.7 * up), mix(c, float3(1, 0.7, 0.35), 0.5) * (tail > 1 ? 0.5 : 2.6), corner, v);
-    }
-    return strokeAt(mix(s.from, s.to, back), mix(s.from, s.to, t), v.line * 0.5, mix(c, float3(1), 0.25) * (tail > 1 ? 0.35 : 2.4), corner, v);
-}
-
-// White heat to nothing, as it cools: x 0 to 1.
-static inline float3 ember(float x) {
-    const float3 a = mix(float3(4.0, 3.2, 1.7), float3(4.0, 1.3, 0.12), smoothstep(0.0, 0.3, x));
-    return mix(a, mix(float3(1.3, 0.12, 0.02), float3(0.06, 0.0, 0.02), smoothstep(0.55, 1.0, x)), smoothstep(0.2, 0.6, x));
-}
-struct Blast { float4 at [[position]]; float2 from; float ring [[flat]]; float wide [[flat]]; float disc [[flat]]; float4 ink [[flat]]; float4 core [[flat]]; };
-vertex Blast blastVertex(const device Burst* bursts [[buffer(0)]], constant Look& v [[buffer(1)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
-    const Burst b = bursts[i];
-    const float age = (float(v.n) + v.part - float(b.born)) / 30, px = pixelsPerUnit(v);
-    if (b.size <= 0 || age < 0 || age > 0.6) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0 };
-    const float ring = b.size * (0.5 + 2.4 * (1 - exp(-age * 5.5))) * px, reach = ring + 3 * v.line;
-    const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * reach;
-    return { float4(onScreen(b.at + o / px, v), 0, 1), o, ring, v.line * mix(1.1, 0.3, age / 0.6), age < 0.09 ? b.size * 0.75 * px * smoothstep(-0.04, 0.05, age) : 0,
-             float4(ember(0.15 + age * 1.2), pow(1 - age / 0.6, 1.5)), float4(float3(4.0, 3.4, 2.2), 1) };
-}
-fragment float4 blastFragment(Blast in [[stage_in]]) {
-    const float far = length(in.from);
-    const float core = saturate(in.disc + 0.5 - far), ring = in.ink.a * saturate(in.wide + 0.5 - abs(far - in.ring));
-    const float a = max(core, ring);
-    return float4(core > ring ? in.core.rgb * core : in.ink.rgb * ring, a);
-}
-constant uint SPLINTERS = 48;
-vertex Speck splinterVertex(const device Burst* bursts [[buffer(0)]], constant Look& v [[buffer(1)]], uint k [[vertex_id]], uint i [[instance_id]]) {
-    const Burst b = bursts[i];
-    const float age = (float(v.n) + v.part - float(b.born)) / 30;
-    const float3 u = rand3(uint3(b.seed, k, b.born)), w = rand3(uint3(b.seed, k, b.born + 7));
-    const float life = 0.35 + 1.0 * u.x * u.x;
-    if (b.size <= 0 || age < 0 || age > life) return speckAt(0, 0, 0);
-    const float a = 6.2831853 * u.y, far = b.size * (0.25 + 2.3 * u.z * u.z) * (1 - exp(-age * 5));
-    return speckAt(onScreen(b.at + far * float2(cos(a), sin(a)), v), v.line * mix(0.62, 0.3, age / life) * (0.7 + 0.7 * w.x), ember(age / life));
+    if (s.burst == 0) return strokeAt(mix(s.from, s.to, back), mix(s.from, s.to, t), v.line * 0.42, v.line * (wake ? 0.42 : 0.1), c * (wake ? 0.20 : 3.6), corner, v);
+    if (s.burst >> 10 == 3) return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.4, wake ? float3(0.9, 0.16, 0.02) : float3(4.0, 2.6, 0.8), corner, v);
+    const float up = 4 * t * (1 - t);
+    return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.7 + 1.2 * up), v.line * (wake ? 0.42 : 0.45 + 0.8 * up), c * (wake ? 0.22 : 3.4), corner, v);
 }
 
 // The trails, cooling where they lie.
-kernel void cool(texture2d<float> old [[texture(0)]], texture2d<float, access::write> trail [[texture(1)]], constant float4& c [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
-    trail.write(float4(max(old.read(id).rgb * c.rgb - c.a, 0.0), 1), id);
-}
+fragment float4 coolFragment(Whole in [[stage_in]], constant float& lost [[buffer(0)]]) { return lost; }
 fragment float4 trailFragment(Whole in [[stage_in]], texture2d<float> trail [[texture(0)]]) {
     const float3 c = trail.read(uint2(in.at.xy)).rgb;
     return float4(c, saturate(3 * max(c.r, max(c.g, c.b))));
 }
-kernel void present(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> out [[texture(1)]], constant Look& v [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
-    const float3 c = shown(picture.read(id).rgb * v.fade, v.headroom);
+// Whole pixels are moved, never mixed, so that what is bent stays as sharp as it was.
+kernel void present(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> out [[texture(1)]], texture2d<float> bend [[texture(2)]], constant Look& v [[buffer(0)]],
+                    uint2 id [[thread_position_in_grid]]) {
+    const float2 push = bend.sample(ground, (float2(id) + 0.5) / v.out).xy;
+    float3 c = picture.read(uint2(clamp(int2(id) - int2(round(push)), int2(0), int2(v.out) - 1))).rgb;
+    // `shown` turns what will not fit towards white; the less room there is, the sooner a flash is held down to keep its hue instead.
+    c *= min(1.0, mix(1.9, BRIGHTEST, saturate((v.headroom - 1) / 3)) / max(max(c.r, max(c.g, c.b)), 1e-3));
+    c = shown(c, v.headroom);
     out.write(float4(v.encoded ? linearToSRGB(saturate(c)) : c, 1), id);
 }

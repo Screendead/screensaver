@@ -9,151 +9,238 @@ package final class Command {
     package static let most = 512
 
     package let field: Field, sides: Int, seed: UInt32
-    package var units: [Unit] = []
-    package private(set) var posts: [Post] = [], trails: [SIMD2<Float>] = []
+    package let units: UnsafeMutableBufferPointer<Unit>
+    package private(set) var posts: [Post], trails: [SIMD2<Float>]
     /// Whether anyone commands. If not, units do as whoever set them up tells them, for trials.
     package var staffed = true
     package private(set) var time: Float = 0
     /// Which sides have lost, and who has won.
     package private(set) var beaten: [Bool], victor: Int?
+    /// How much of its will to fight each side has left, 1 to 0. It goes with the men, and it drains while others hold more of the places worth
+    /// holding; in the end it goes by itself, so that no battle is for ever.
+    package private(set) var will: [Float]
+    /// Who holds each of the field's places, or -1.
+    package private(set) var holders: [Int]
+    private var bled: [Float]
     /// Since the last advance.
-    package private(set) var signals: [Signal] = [], strikes: [Strike] = []
-    package private(set) var officers: [Officer] = []
+    package internal(set) var signals: [Signal] = [], strikes: [Strike] = []
+    package internal(set) var officers: [Officer] = []
     package let houses: [House]
     /// Where each side's broken men run.
     package let homes: [SIMD2<Float>]
     private var began: [Float]
-    private var dice: Dice
+    var dice: Dice
+    let staffs: [Staff], lie: Lie, router: Router
 
-    /// `men`: how many a side brings. Or the `units` given, for trials.
-    package init(field: Field, houses: [House], men: Int, seed: UInt32, units: [Unit]? = nil) {
+    /// `men`: about how many a side brings. Or the `units` given, for trials. `lie` and `router` may be shared by battles on one field, one
+    /// after another.
+    package convenience init(field: Field, houses: [House], men: Int, seed: UInt32, units: [Unit]? = nil) {
+        self.init(field: field, houses: houses, minds: houses.map { Minds($0.genome) }, men: men, seed: seed, units: units, lie: Lie(field), router: Router(field.ways))
+    }
+    init(field: Field, houses: [House], minds: [Minds], men: Int, seed: UInt32, units given: [Unit]?, lie: Lie, router: Router) {
         self.field = field
         self.houses = houses
-        sides = houses.count
+        self.lie = lie
+        self.router = router
         self.seed = seed
+        sides = minds.count
         dice = Dice(seed, 7)
         beaten = Array(repeating: false, count: sides)
-        began = Array(repeating: 0, count: sides)
-        homes = (0..<sides).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
-        if let units {
-            self.units = units
-            for u in units { began[u.side] += Float(u.men) }
-        } else {
-            for s in 0..<sides { draw(up: s, men: men) }
+        homes = (0..<minds.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
+        let armies = given.map { [($0, [])] } ?? minds.enumerated().map { Command.army($0, $1, men: men) }
+        var all: [Unit] = [], staffs: [Staff] = []
+        let count = armies.reduce(0) { $0 + $1.0.count }
+        for (s, (units, corps)) in armies.enumerated() where given == nil {
+            let staff = Staff(side: s, minds: minds[s], field: field, units: count)
+            officers.append(Officer(at: field.camps[s].at, side: s, rank: 0, corps: -1))
+            for c in corps {
+                staff.raise(Corps(units: (c.units.lowerBound + all.count)..<(c.units.upperBound + all.count), horse: c.horse, phantom: c.phantom, marshal: officers.count))
+                officers.append(Officer(at: field.camps[s].at, side: s, rank: 1, corps: staffs.reduce(staff.corps.count - 1) { $0 + $1.corps.count }))
+            }
+            staffs.append(staff)
+            all += units
         }
-        posts = self.units.map { _ in Post() }
-        trails = self.units.flatMap { u in (0..<Command.trail).map { u.at - u.face * Float($0) * Command.apart } }
-        for i in self.units.indices { post(i) }
+        if let given { all = given }
+        self.staffs = staffs
+        var first = 0
+        units = .allocate(capacity: all.count)
+        for (i, u) in all.enumerated() {
+            var v = Unit(side: u.side, corps: u.corps, arm: u.arm, men: u.men, first: first, at: u.at, face: u.face, shape: u.shape)
+            v.phantom = u.phantom
+            (units.baseAddress! + i).initialize(to: v)
+            first += u.men
+        }
+        soldiers = first
+        began = Array(repeating: 0, count: minds.count)
+        will = Array(repeating: 1, count: minds.count)
+        bled = Array(repeating: 0, count: minds.count)
+        // To begin with a place belongs to whoever is camped nearest, unless it lies in the middle.
+        holders = field.places.map { p in
+            let far = (0..<minds.count).map { simd_distance(field.camps[$0].at, p.at) }, near = far.min()!
+            return far.filter { $0 < near + 120 }.count > 1 ? -1 : far.firstIndex(of: near)!
+        }
+        posts = Array(repeating: Post(), count: all.count)
+        trails = Array(repeating: .zero, count: all.count * Command.trail)
+        for u in all where !u.phantom { began[u.side] += Float(u.men) * u.arm.worth }
+        for s in staffs { deploy(s) }
+        // Everyone makes up his mind once before the battle begins, while nobody is waiting for a frame.
+        for s in staffs { look(s); gather(s); chart(s) }
+        for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); marshal(s, c); for i in s.corps[c].units { captain(s, c, i) } } }
+        signals = []
+        settle()
+    }
+    deinit { units.deallocate() }
+    package let soldiers: Int
+
+    /// Posts and trails for units that have just been put where they are.
+    private func settle() {
+        for i in units.indices {
+            for k in 0..<Command.trail { trails[i * Command.trail + k] = units[i].at - units[i].face * Float(k) * Command.apart }
+            post(i)
+        }
     }
 
     /// All that its next tick depends on beside the field, to be put away and taken up again.
     private struct Kept: Codable {
-        var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32
+        var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
+        var will: [Float], bled: [Float], holders: [Int]
     }
     package var kept: Data? {
         let e = PropertyListEncoder()
         e.outputFormat = .binary
-        return try? e.encode(Kept(units: units, trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed))
+        return try? e.encode(Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
+                                  staffs: staffs.map(\.kept), will: will, bled: bled, holders: holders))
     }
     package convenience init?(field: Field, kept: Data) {
         guard let k = try? PropertyListDecoder().decode(Kept.self, from: kept) else { return nil }
-        self.init(field: field, houses: k.houses, men: 0, seed: k.seed, units: k.units)
-        (trails, time, beaten, victor, officers, began, dice) = (k.trails, k.time, k.beaten, k.victor, k.officers, k.began, k.dice)
-        for i in units.indices { post(i) }
+        self.init(field: field, kept: k)
     }
-
-    package var soldiers: Int { units.last.map { $0.first + $0.men } ?? 0 }
-
-    /// A side's order of battle, in its camp: corps side by side; in each riflemen before foot before guns, with horse on the wings.
-    private func draw(up side: Int, men: Int) {
-        let camp = field.camps[side], share: [(Arm, Float)] = [(.rifles, 0.22), (.foot, 0.60), (.horse, 0.14), (.guns, 0.003), (.rangers, 0.035)]
-        let corps = max(2, min(6, men / 5000)), right = SIMD2(-camp.face.y, camp.face.x)
-        for c in 0..<corps {
-            let x = (Float(c) + 0.5) / Float(corps) - 0.5, wide = camp.width / Float(corps)
-            var back: Float = 0
-            for (arm, part) in share {
-                let d = arm.drill, n = max(1, Int((part * Float(men) / Float(corps) / d.men).rounded()))
-                let each = Unit(side: side, corps: c, arm: arm, men: Int(d.men), first: 0, at: .zero, face: camp.face).extent
-                let abreast = max(1, Int(wide / (each.y * 2 + 8)))
-                for i in 0..<n {
-                    let row = i / abreast, in_row = min(abreast, n - row * abreast), file = (Float(i % abreast) - Float(in_row - 1) / 2) * (each.y * 2 + 8)
-                    let at = camp.at + right * (x * camp.width + file) + camp.face * (camp.depth / 2 - back - Float(row) * (each.x + 8))
-                    let s = field.ways.footing(simd_clamp(at, SIMD2(8, 8), SIMD2<Float>(field.size) - 8))
-                    let there = field.going[field.index(at)] > 0 ? at : field.ways.stand[s]
-                    units.append(Unit(side: side, corps: c, arm: arm, men: Int(d.men), first: soldiers, at: there, face: camp.face))
-                    began[side] += d.men
-                }
-                back += Float((n + abreast - 1) / abreast) * (each.x + 8)
-            }
+    private init(field: Field, kept k: Kept) {
+        (self.field, houses, seed, dice) = (field, k.houses, k.seed, k.dice)
+        (lie, router, sides) = (Lie(field), Router(field.ways), k.houses.count)
+        (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
+        (will, bled, holders) = (k.will, k.bled, k.holders)
+        homes = (0..<k.houses.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
+        units = .allocate(capacity: k.units.count)
+        _ = units.initialize(from: k.units)
+        soldiers = k.units.last.map { $0.first + $0.men } ?? 0
+        posts = Array(repeating: Post(), count: k.units.count)
+        staffs = zip(k.houses, k.staffs).enumerated().map { s, h in
+            let staff = Staff(side: s, minds: Minds(h.0.genome), field: field, units: k.units.count)
+            staff.kept = h.1
+            return staff
         }
+        for s in staffs { for c in s.corps.indices { router.distances(to: s.corps[c].objective, into: s.far[c]) } }
+        for s in staffs { gather(s); chart(s) }
+        for i in units.indices { post(i) }
     }
 
     /// `dt` seconds of command, on what the units last reported.
     package func advance(by dt: Float, _ reports: [Report]) {
+        let was = time
         time += dt
         signals.removeAll(keepingCapacity: true)
         strikes.removeAll(keepingCapacity: true)
         for i in units.indices { units[i].report = reports[i] }
+        count(dt)
+        // Everyone in command thinks every so often, and no two at once.
+        func due(_ every: Float, _ phase: Int) -> Bool { let p = Float(phase) * 0.618; return ((time / every + p).rounded(.down)) != ((was / every + p).rounded(.down)) }
+        if victor == nil {
+            for s in staffs where !beaten[s.side] {
+                if due(0.5, s.side) { look(s); gather(s); chart(s) }
+                lead(s, dt)
+                for c in s.corps.indices where !s.corps[c].units.isEmpty {
+                    bear(s, c, dt, look: due(0.7, c + 3 * s.side))
+                    if due(9, c + 7 * s.side) { general(s, c) }
+                    if due(6, c + 5 * s.side) { marshal(s, c) }
+                    for i in s.corps[c].units where units[i].report.men >= 1 {
+                        if due(1.6, i) { captain(s, c, i) }
+                        if units[i].drill.range > 0, due(0.5, i) { aim(s, i) }
+                    }
+                }
+                cunning(s, dt)
+            }
+        }
+        for i in units.indices {
+            if units[i].report.men > 0 { march(i, dt) }
+            post(i)
+        }
+    }
+
+    /// Who holds what, what that and the losses have cost each side's will, and who is beaten.
+    private func count(_ dt: Float) {
+        guard victor == nil else { return }
+        if Int(time) != Int(time - dt) {
+            for (p, place) in field.places.enumerated() {
+                var there = SIMD4<Float>()
+                for u in units where u.fights && simd_distance_squared(u.report.at, place.at) < 80 * 80 { there[u.side] += u.strength }
+                let most = there.max()
+                if most > 0.4, most > 0.6 * there.sum() { holders[p] = (0..<4).first { there[$0] == most }! }
+            }
+        }
+        var left = Array(repeating: Float(0), count: sides)
+        for u in units where !u.phantom { left[u.side] += u.report.men * u.arm.worth }
+        let held = (0..<sides).map(holds), most = held.max() ?? 0, late = 0.00002 * max(time - 150, 0)
         for s in 0..<sides where !beaten[s] {
-            let left = units.reduce(Float(0)) { $0 + ($1.side == s && !$1.phantom ? $1.report.men : 0) }
-            if left < 0.15 * began[s] { beaten[s] = true }
+            let part = left[s] / max(began[s], 1)
+            if staffed { bled[s] += dt * (0.0035 * (most - held[s]) + late) }
+            will[s] = max(1 - 1.2 * (1 - part) - bled[s], 0)
+            if will[s] <= 0 || part < 0.12 { beaten[s] = true; will[s] = 0 }
         }
         let standing = (0..<sides).filter { !beaten[$0] }
-        if standing.count == 1 { victor = standing[0] }
-        for i in units.indices where units[i].report.men > 0 {
-            if staffed, Int(time * 2 + Float(i) * 0.37) != Int((time - dt) * 2 + Float(i) * 0.37) { decide(i) }
-            march(i, dt)
-        }
-        for i in units.indices { post(i) }
+        if standing.count <= 1 { victor = standing.first ?? left.indices.max { left[$0] < left[$1] } }
+    }
+    /// Ends the battle in a side's favour, whatever is left of the others.
+    package func award(to side: Int) {
+        for s in 0..<sides where s != side { beaten[s] = true; will[s] = 0 }
+        victor = side
+    }
+    /// What part of the places worth holding a side holds.
+    func holds(_ side: Int) -> Float {
+        var mine: Float = 0, all: Float = 0
+        for (p, place) in field.places.enumerated() { all += place.worth; if holders[p] == side { mine += place.worth } }
+        return mine / max(all, 0.01)
     }
 
-    /// Until there is a staff: go for the nearest enemy.
-    private func decide(_ i: Int) {
-        let u = units[i]
-        let foes = units.indices.filter { units[$0].side != u.side && units[$0].report.men > 0 && !beaten[units[$0].side] }
-        guard let foe = foes.min(by: { simd_distance_squared(units[$0].report.at, u.report.at) < simd_distance_squared(units[$1].report.at, u.report.at) }) else { units[i].way = []; return }
-        let there = units[foe].report.at, d = simd_distance(there, u.report.at), range = u.drill.range
-        units[i].target = range > 0 && d < range ? foe : nil
-        units[i].charges = range == 0 && d < 90
-        units[i].shape = d < 170 ? (u.arm == .horse ? .wedge : u.arm == .rangers ? .loose : u.arm == .rifles || u.arm == .guns ? .line : .block) : .column
-        if range > 0, d < range * 0.85 {
-            units[i].way = []
-            units[i].face = simd_normalize(there - u.report.at)
-        } else {
-            units[i].way = d < 60 ? [there] : field.ways.way(from: u.at, down: field.ways.distances(to: [there]), most: 24)
-        }
-    }
-
-    /// The post goes on along its way, no faster than its men can follow.
+    /// The post goes on along its way, no faster than its men can follow, and at the end of it turns the way it is to look.
     private func march(_ i: Int, _ dt: Float) {
-        var u = units[i]
-        let lag = simd_distance(u.report.at, u.middle), d = u.drill
-        var left = (u.charges ? d.rush : d.pace * (u.shape == .column ? 1.25 : 1)) * max(field.going[field.index(u.at)], 0.35) * min(max(1.3 - lag / 40, 0), 1) * dt
-        while left > 0, let next = u.way.first {
-            let go = next - u.at, far = simd_length(go)
-            if far > 0.01 {
-                let turn = simd_mix(u.face, go / far, SIMD2(repeating: min(dt * 4, 1)))
-                if simd_length(turn) > 0.05 { u.face = simd_normalize(turn) } else { u.face = go / far }
+        let u = units.baseAddress! + i
+        let lag = simd_distance(u.pointee.report.at, u.pointee.middle)
+        func turn(_ to: SIMD2<Float>, _ rate: Float) {
+            let t = simd_mix(u.pointee.face, to, SIMD2(repeating: min(dt * rate, 1)))
+            u.pointee.face = simd_length(t) > 0.05 ? simd_normalize(t) : to
+        }
+        var left = pace(u.pointee) * max(field.going[field.index(u.pointee.at)], 0.35) * min(max(1.4 - lag / 40, 0), 1) * dt
+        // A line that only shifts its ground keeps its front to the enemy, and goes the slower for it; a column, a charge and any longer march go where they look.
+        let nimble: Float = u.pointee.shape == .column ? 4 : u.pointee.arm == .horse ? 2 : 1.6
+        let shifts = u.pointee.shape != .column && !u.pointee.charges && u.pointee.way.last.map { simd_distance($0, u.pointee.at) < 130 } ?? true
+        if shifts { turn(u.pointee.look, 1.6) }
+        // Where fronts have met a unit pushes no further than its men can; it may still draw back. Horse rides on through.
+        if u.pointee.report.engaged > 0.04, u.pointee.arm != .horse, let next = u.pointee.way.first, simd_dot(next - u.pointee.at, u.pointee.face) > 0 || simd_distance(next, u.pointee.at) < 12 { left = 0 }
+        while left > 0, let next = u.pointee.way.first {
+            let go = next - u.pointee.at, far = simd_length(go)
+            if far > 0.01 { if shifts { left *= 0.75 + 0.25 * simd_dot(go / far, u.pointee.face) } else { turn(go / far, nimble) } }
+            if far <= left { u.pointee.at = next; u.pointee.way.removeFirst(); left -= far } else { u.pointee.at += go / far * left; left = 0 }
+        }
+        let at = u.pointee.at, first = i * Command.trail
+        trails.withUnsafeMutableBufferPointer { t in
+            while simd_distance(t[first], at) >= Command.apart {
+                let next = t[first] + simd_normalize(at - t[first]) * Command.apart
+                for k in stride(from: Command.trail - 1, to: 0, by: -1) { t[first + k] = t[first + k - 1] }
+                t[first] = next
             }
-            if far <= left { u.at = next; u.way.removeFirst(); left -= far } else { u.at += go / far * left; left = 0 }
         }
-        let first = i * Command.trail
-        while simd_distance(trails[first], u.at) >= Command.apart {
-            let next = trails[first] + simd_normalize(u.at - trails[first]) * Command.apart
-            for k in stride(from: Command.trail - 1, to: 0, by: -1) { trails[first + k] = trails[first + k - 1] }
-            trails[first] = next
-        }
-        units[i] = u
     }
+    func pace(_ u: Unit) -> Float { u.charges ? u.drill.rush : u.drill.pace * (u.shape == .column ? 1.25 : u.shape == .ring ? 0.6 : 1) }
 
     private func post(_ i: Int) {
-        let u = units[i], d = u.drill, o = u.order(max(u.report.men, 1))
+        let u = units[i], o = u.order(max(u.report.men, 1))
         var p = Post()
         (p.at, p.face, p.files, p.gap) = (u.at, u.face, o.files, o.gap)
-        p.pace = (u.charges ? d.rush : d.pace * (u.shape == .column ? 1.25 : 1)) * 1.25
+        p.pace = pace(u) * 1.25
         if let t = u.target { (p.aim, p.around) = (units[t].report.at, units[t].report.spread) }
         (p.side, p.arm, p.shape, p.men, p.first, p.colours) = (UInt32(u.side), u.arm.rawValue, u.shape.rawValue, UInt32(u.men), UInt32(u.first), UInt32(u.colours))
-        p.flags = (u.charges ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0)
+        p.flags = (u.charges ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0) | (u.seen || !staffed ? 0 : Post.hidden)
             | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0)
         posts[i] = p
     }

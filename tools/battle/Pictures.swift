@@ -1,5 +1,6 @@
 import AppKit
 import Metal
+import QuartzCore
 import Strata
 import StrataCore
 import simd
@@ -7,11 +8,24 @@ import simd
 // What the verbs share: the battle asked for, a target to draw it on, PNGs, and a line on how it goes.
 
 let device = MTLCreateSystemDefaultDevice()
-func theatre() -> Theatre {
+func theatre(_ truce: Truce? = nil) -> Theatre {
     guard let device, let gpu = GPU(device: device, library: "Battle") else { print("no GPU, or no Battle.metallib beside me"); exit(1) }
-    guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), overrides: a.set) else { print("the battle failed to start"); exit(1) }
+    // Given minds take the place of those who would have commanded, side by side.
+    var league = a.league
+    let armies = a.armies ?? (a.minds.isEmpty ? nil : 2)
+    if let armies, !a.minds.isEmpty { for (k, h) in league.contenders(a.seed, sides: armies).enumerated() { league.houses[h].genome = genome(a.minds[k % a.minds.count]) } }
+    guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), terrain: a.landform, armies: armies, league: league, overrides: a.set, truce: truce) else { print("the battle failed to start"); exit(1) }
     print("\(t.battle.command.soldiers) men in \(t.battle.command.units.count) units")
     return t
+}
+/// The same battle, put away and taken up again as between two showings.
+func again(_ t: Theatre) -> Theatre {
+    let start = CACurrentMediaTime()
+    guard let data = t.keep()?.data, let truce = Truce(data) else { print("the battle could not be put away"); exit(1) }
+    let away = CACurrentMediaTime(), back = theatre(truce)
+    guard back.seed == t.seed, back.battle.n == t.battle.n else { print("the battle could not be taken up again"); exit(1) }
+    print(String(format: "put away at tick %d: %.1f MB, %.0f ms; taken up in %.0f ms", t.battle.n, Double(data.count) / 1e6, (away - start) * 1000, (CACurrentMediaTime() - away) * 1000))
+    return back
 }
 func target(_ size: SIMD2<Int>) -> MTLTexture {
     let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: a.headroom > 1 ? .rgba16Float : .bgra8Unorm, width: size.x, height: size.y, mipmapped: false)
@@ -52,4 +66,20 @@ func measure(_ c: Command) -> String {
                       100 * u.reduce(0) { $0 + $1.report.engaged * $1.report.men } / max(men, 1), u.reduce(0) { $0 + $1.report.nerve * $1.report.men } / max(men, 1))
     }
     return String(format: "%5.0f s  ", c.time) + lines.joined(separator: "  |  ") + (c.victor.map { "  won by side \($0)" } ?? "")
+}
+/// Frames on their way to an mp4.
+final class Film {
+    private let ff = Process(), pipe = Pipe()
+    init(_ file: String, _ size: SIMD2<Int>, fps: Int) {
+        ff.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
+        ff.arguments = ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(size.x)x\(size.y)", "-r", "\(fps)", "-i", "-",
+                        "-c:v", "libx264", "-preset", "medium", "-tune", "animation", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file]
+        ff.standardInput = pipe
+        try! ff.run()
+    }
+    func add(_ bgra: [UInt8]) { pipe.fileHandleForWriting.write(Data(bgra)) }
+    func end() {
+        try! pipe.fileHandleForWriting.close()
+        ff.waitUntilExit()
+    }
 }
