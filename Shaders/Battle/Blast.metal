@@ -50,7 +50,7 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
     if (in.age < flash) {
         const float n = big ? 13 + floor(own.y * 9) : 5 + floor(own.y * 5), saw = abs(fract(a / 6.2831853 * n + own.z) - 0.5) * 2, long_ = unit(pcg3(uint3(uint(floor(a / 6.2831853 * n + own.z) + n) % uint(n), in.seed, 2)).x);
         const float edge = in.size * (0.45 + (big ? 0.2 + 1.7 * long_ * long_ : 0.5 + 1.4 * long_) * pow(saw, big ? 1.6 : 3.0)) * (0.55 + 0.45 * smoothstep(0, 0.03, in.age)) * (big ? 0.95 : 1.0);
-        c = mix(c, float4(4.0, 3.3, 1.8, 1), saturate((edge - far) * px * 0.7 + 0.5));
+        c = mix(c, float4(4.0, 2.8, 0.8, 1), saturate((edge - far) * px * 0.7 + 0.5));
     }
     // A magazine goes on going up, a barrel at a time.
     if (in.kind == 2) for (uint k = 0; k < 9; k++) {
@@ -59,13 +59,13 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
         if (t < 0 || t > 1) continue;
         const float2 o = in.from - turned(6.2831853 * (k + w.x) / 9) * in.size * (0.35 + 1.1 * w.y);
         const float d = length(o), edge = in.size * (0.16 + 0.22 * w.x) * (1 - t * t) * (0.5 + 0.9 * lattice(o / max(d, 1e-3) * 2.7 + 30 * w.yz, in.seed + k));
-        c = mix(c, float4(t < 0.35 ? float3(4.0, 3.2, 1.6) : t < 0.7 ? float3(4.0, 1.5, 0.08) : float3(1.8, 0.16, 0.01), 1), saturate((edge - d) * px + 0.5));
+        c = mix(c, float4(t < 0.35 ? float3(4.0, 2.8, 0.8) : t < 0.7 ? float3(4.0, 1.5, 0.08) : float3(1.8, 0.16, 0.01), 1), saturate((edge - d) * px + 0.5));
     }
     // The ring, in the colour of whoever fired: uneven, and torn as it thins.
     const float uneven = lattice(dir * 3.1 + own.xy * 50, in.seed + 5), fine = lattice(dir * 11 + own.yz * 50, in.seed + 6);
     const float line = v.line * mix(1.0, 0.4, in.x) * (in.kind == 3 ? 0.5 : in.kind == 0 ? 0.8 : 1.2) * (0.35 + 1.5 * fine);
     const float on = saturate(line * 0.5 + 0.5 - abs(far - in.ring * (0.93 + 0.12 * uneven + 0.035 * fine)) * px) * step(in.x * 1.5 - 0.12, 0.6 * uneven + 0.4 * fine);
-    c = mix(c, float4(mix(in.ink.rgb * 3.4, in.ink.rgb * 0.8, in.x), 1), on * step(in.x, 0.8));
+    c = mix(c, float4(mix(in.ink.rgb * 3.4, in.ink.rgb * 0.8, in.x), 1), on * step(in.x, 0.8) * step(flash, in.age));
     return float4(c.rgb * c.a, c.a);
 }
 

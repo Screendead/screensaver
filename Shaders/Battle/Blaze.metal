@@ -47,7 +47,7 @@ vertex Char charVertex(const device Tree* trees [[buffer(0)]], constant Look& v 
     const float radius = max(t.size * 0.42 * pixelsPerUnit(v), 0.8) + 1;
     const bool afire = c.r > 0.08 + 0.3 * t.shade || c.b < 0.06;
     const float3 fire = u.x < 0.3 ? float3(4.0, 2.2, 0.3) : u.x < 0.75 ? float3(3.6, 0.8, 0.04) : float3(1.6, 0.14, 0.03);
-    return { float4(onScreen(t.at, v), 0, 1), radius * 2 + 2, radius, afire ? radius * (0.45 + 0.5 * u.y) : max(radius * 0.4, 0.7), float4(afire ? fire : float3(0.085, 0.07, 0.10), 1) };
+    return { float4(onScreen(t.at, v), 0, 1), radius * 2 + 2, radius, afire ? radius * (0.3 + 0.4 * u.y) : max(radius * 0.4, 0.7), float4(afire ? fire : float3(0.085, 0.07, 0.10), 1) };
 }
 fragment float4 charFragment(Char in [[stage_in]], float2 p [[point_coord]]) {
     const float far = length(p - 0.5) * (2 * in.radius + 2);
