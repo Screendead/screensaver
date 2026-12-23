@@ -105,7 +105,10 @@ extension SoupCulture {
         var colours = [Double](repeating: 0, count: 12)
         for i in held.indices.dropFirst() where held[i] > 0 { colours[min(Int(table[i * SoupCulture.genes + SoupCulture.badge] * 12), 11)] += held[i] }
         func alike(_ v: [Double]) -> Double { 1 / max(v.map { ($0 / all) * ($0 / all) }.reduce(0, +), 1e-9) }
-        return [("free", held[0] / (held[0] + all)), ("strains", Double(held.dropFirst().filter { $0 > 0 }.count)), ("alike", alike(Array(held.dropFirst()))),
+        // How much thicker than all over free matter lies at its thickest, and molecules in the fullest cell.
+        let loose = lab.read(scent[0], as: SIMD4<Float>()).map(\.w), first = lab.read(start, Int(laws.cellsX * laws.cellsY) + 1, as: UInt32())
+        let cloud = Double(loose.max()!) * Double(loose.count) / loose.reduce(0) { $0 + Double($1) }, full = zip(first, first.dropFirst()).map { $1 - $0 }.max()!
+        return [("free", held[0] / (held[0] + all)), ("cloud", cloud), ("full", Double(full)), ("strains", Double(held.dropFirst().filter { $0 > 0 }.count)), ("alike", alike(Array(held.dropFirst()))),
                 ("colours", alike(colours)), ("haste", mean(SoupCulture.haste)), ("bite", mean(SoupCulture.bite))]
     }
 }
