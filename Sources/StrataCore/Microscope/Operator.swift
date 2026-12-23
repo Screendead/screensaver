@@ -128,7 +128,7 @@ package final class Operator {
 
     private func track(_ s: inout Shot) {
         let cover = look.cover(s.center, frame(s.span))
-        s.empty = cover < 0.045
+        s.empty = cover < 0.055
         var dull = s.empty || cover > (s.kind == .world ? 1 : 0.5)
         defer { s.dull = dull ? s.dull + 1 : 0 }
         guard !s.blocks.isEmpty else { return }
@@ -174,19 +174,20 @@ package final class Operator {
             let lasts = opening ? 1 : 0.5 + 0.5 * ramp(b.age, 2, 9)
             if score > 0.05 { found.append((Shot(kind, at: near(b.at, center), span: unit * (opening ? min(max(span, 260), 340) : span), body: b), score * lasts)) }
         }
-        for b in look.bodies where b.area >= 100 && b.long < 95 {
-            let R = b.long, big = ramp(b.area, 300, 2200), lively = ramp(b.stir, 0.25, 0.6)
-            let ring = look.ring(b.at, 1.3 * R + 8, 1.3 * R + 44), clear = 1 - ramp(ring, 0.02, 0.16), apart = 1 - 0.6 * ramp(ring, 0.15, 0.45)
-            func fit(_ k: Double, _ a: Double, _ z: Double) -> Double { min(max(k * R, a), z) }
+        for b in look.bodies where b.area >= 100 * unit * unit && b.long < 95 * unit {
+            let R = b.long, area = b.area / (unit * unit), big = ramp(area, 300, 2200), lively = ramp(b.stir, 0.25, 0.6)
+            let ring = look.ring(b.at, 1.3 * R + 8 * unit, 1.3 * R + 44 * unit), clear = 1 - ramp(ring, 0.02, 0.16), apart = 1 - 0.6 * ramp(ring, 0.15, 0.45)
+            // Where bodies are large for their slide, a little more of what is round them.
+            func fit(_ k: Double, _ a: Double, _ z: Double) -> Double { min(max(k * R / unit.squareRoot(), a), z) }
             add(.giant, b, fit(4.6, 120, 330), apart * big * (0.35 + 0.65 * ramp(Double(b.nuclei), 1, 4)) * (0.6 + 0.4 * lively))
-            add(.pulse, b, fit(4.6, 110, 260), 1.1 * apart * ramp(b.area, 150, 1200) * lively)
-            if b.nuclei >= 2, b.area > 200, b.area < 2000 { add(.dividing, b, fit(6, 110, 170), 1.1 * apart * (0.6 + 0.4 * clear) * ramp(b.long / b.short, 1.3, 2.1) * (0.6 + 0.4 * lively)) }
-            add(.lone, b, fit(6.5, 120, 180), 0.6 * clear * ramp(b.area, 200, 700) * (0.5 + 0.5 * lively))
-            if b.area > 300 {
+            add(.pulse, b, fit(4.6, 110, 260), 1.1 * apart * ramp(area, 150, 1200) * lively)
+            if b.nuclei >= 2, area > 200, area < 2000 { add(.dividing, b, fit(6, 110, 170), 1.1 * apart * (0.6 + 0.4 * clear) * ramp(b.long / b.short, 1.3, 2.1) * (0.6 + 0.4 * lively)) }
+            add(.lone, b, fit(6.5, 120, 180), 0.6 * clear * ramp(area, 200, 700) * (0.5 + 0.5 * lively))
+            if area > 300 {
                 let prey = look.bodies.filter { o in
-                    o.area < 0.3 * b.area && simd_dot(o.hue, b.hue) < 0.6 && simd_distance(near(o.at, b.at), b.at) < 2.5 * R + 60
+                    o.area < 0.3 * b.area && simd_dot(o.hue, b.hue) < 0.6 && simd_distance(near(o.at, b.at), b.at) < 2.5 * R + 60 * unit
                 }.count
-                add(.hunter, b, fit(5.5, 150, 280), 0.75 * apart * ramp(Double(prey), 5, 22) * ramp(b.area, 300, 1200) * (0.6 + 0.4 * lively))
+                add(.hunter, b, fit(5.5, 150, 280), 0.75 * apart * ramp(Double(prey), 5, 22) * ramp(area, 300, 1200) * (0.6 + 0.4 * lively))
             }
         }
         // Places rather than bodies.
@@ -198,7 +199,7 @@ package final class Operator {
                 let l = look.label[i]
                 if l < 0 { return }
                 for k in [q.x < 0 ? 0 : 1, q.y < 0 ? 2 : 3] { side[k] += look.bodies[Int(l)].hue; n[k] += 1 }
-                if look.bodies[Int(l)].area < 260 { crowd.insert(l) }
+                if look.bodies[Int(l)].area < 260 * unit * unit { crowd.insert(l) }
             }
             // Two families: the halves of the picture each of one colour, and far apart on the wheel.
             func split(_ a: Int, _ b: Int) -> Double {
@@ -215,7 +216,7 @@ package final class Operator {
             var f = 0.8 + 0.4 * chance()
             for (i, p) in (past + [(shot.kind, shot.at)]).reversed().enumerated() {
                 if p.0 == s.kind { f *= [0.3, 0.55, 0.75, 0.9, 1][min(i, 4)] }
-                if simd_distance(near(p.1, s.at), s.at) < 60 { f *= 0.35 }
+                if simd_distance(near(p.1, s.at), s.at) < 60 * unit { f *= 0.35 }
             }
             // A move that hardly changes the scale is worth less than one that does, and close work is the heart of it.
             return opening ? f : f * (0.5 + 0.5 * ramp(abs(log(s.span / span)), 0.1, 0.6)) * (s.span < 200 * unit ? 1.6 : 1)
@@ -267,7 +268,7 @@ package final class Operator {
                 rest += q - o
             }
             let cover = n / 260
-            let q = ramp(cover, 0.06, 0.13) * (1 - ramp(cover, 0.26, 0.46)) * (1 - 0.5 * ramp(edge / 105, 0.25, 0.6))
+            let q = ramp(cover, 0.08, 0.16) * (1 - ramp(cover, 0.26, 0.46)) * (1 - 0.5 * ramp(edge / 105, 0.25, 0.6))
             let lead = n > 0 ? -simd_dot(rest / n, o) * 6 : 0
             let v = q * (1 + min(max(lead, -0.2), 0.25) + (ox == 0 && oy == 0 ? 0 : 0.03))
             if v > (best?.1 ?? 0) { best = (o, v) }
