@@ -53,3 +53,19 @@ func measure(_ c: Command) -> String {
     }
     return String(format: "%5.0f s  ", c.time) + lines.joined(separator: "  |  ") + (c.victor.map { "  won by side \($0)" } ?? "")
 }
+/// Frames on their way to an mp4.
+final class Film {
+    private let ff = Process(), pipe = Pipe()
+    init(_ file: String, _ size: SIMD2<Int>, fps: Int) {
+        ff.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
+        ff.arguments = ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(size.x)x\(size.y)", "-r", "\(fps)", "-i", "-",
+                        "-c:v", "libx264", "-preset", "medium", "-tune", "animation", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file]
+        ff.standardInput = pipe
+        try! ff.run()
+    }
+    func add(_ bgra: [UInt8]) { pipe.fileHandleForWriting.write(Data(bgra)) }
+    func end() {
+        try! pipe.fileHandleForWriting.close()
+        ff.waitUntilExit()
+    }
+}

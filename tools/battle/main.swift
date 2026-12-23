@@ -10,7 +10,9 @@ let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of battle (one file per time)
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
   map   <out.png>                  the ground alone, with its camps and places (no GPU)
-  play  --secs 300                 fights it out and logs the armies every ten seconds
+  play  --secs 300 [--every 10]    fights it out and logs the armies, and a digest of every man, each so many seconds
+  duel  [<out.mp4|out.png>] [--scene name]
+                                   trials of units on made-up ground: with no scene, the table of who beats whom (tools/battle/Duel.swift)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   all:  --seed n --size WxH --set name=value,... --span s [--center x,y]
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
@@ -18,7 +20,7 @@ let usage = """
 
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
-    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, set: [String: Float] = [:]
+    var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, every = 10.0, scene = "", headroom: Float = 1, set: [String: Float] = [:]
 
     init(_ a: [String]) {
         var i = 1
@@ -35,6 +37,8 @@ struct Arguments {
             case "--secs": secs = Double(next()) ?? 10
             case "--fps": fps = Int(next()) ?? 60
             case "--speed": speed = Double(next()) ?? 1
+            case "--every": every = Double(next()) ?? 10
+            case "--scene": scene = next()
             case "--headroom": headroom = Float(next()) ?? 1
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
@@ -46,7 +50,7 @@ struct Arguments {
 
 let a = Arguments(CommandLine.arguments)
 setvbuf(stdout, nil, _IOLBF, 0)
-guard ["still", "clip", "map", "play", "bench"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
+guard ["still", "clip", "map", "play", "bench", "duel"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
 
 switch a.verb {
 case "still":
@@ -57,25 +61,20 @@ case "still":
         print(measure(t.battle.command))
     }
 case "clip":
-    let t = theatre(), out = target(a.size), ff = Process(), pipe = Pipe()
+    let t = theatre(), out = target(a.size), film = Film(a.file, a.size, fps: a.fps)
     t.picture(at: a.from, into: out, fixed: fixed)
-    ff.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
-    ff.arguments = ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "\(a.size.x)x\(a.size.y)", "-r", "\(a.fps)", "-i", "-",
-                    "-c:v", "libx264", "-preset", "medium", "-tune", "animation", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", a.file]
-    ff.standardInput = pipe
-    try! ff.run()
     for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         t.picture(at: a.from + Double(f + 1) * a.speed / Double(a.fps), into: out, lead: 0, fixed: fixed)
-        pipe.fileHandleForWriting.write(Data(pixels(out)))
+        film.add(pixels(out))
     } }
-    try! pipe.fileHandleForWriting.close()
-    ff.waitUntilExit()
+    film.end()
     print(measure(t.battle.command))
 case "play":
     let t = theatre(), start = CACurrentMediaTime()
     var s = 0.0
-    while s < a.secs, t.run(to: s) { print(measure(t.battle.command)); s += 10 }
-    print(measure(t.battle.command))
+    func say() { print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness)) }
+    while s < a.secs, t.run(to: s) { say(); s += a.every }
+    say()
     print(String(format: "%.1f s of battle in %.1f s", t.battle.command.time, CACurrentMediaTime() - start))
 case "bench":
     let t = theatre(), out = target(a.size)
@@ -106,5 +105,6 @@ case "map":
         px[i * 4 + 2] = field.going[i] <= 0 && field.water[i] <= 0 ? 160 : line ? 90 : 0
     }
     png(px, g, a.file)
+case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 default: break
 }

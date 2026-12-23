@@ -54,8 +54,11 @@ package struct Post {
     /// Men in a rank, units between men, units a second.
     package var files: Float = 20, gap: Float = 2, pace: Float = 14
     package var side: UInt32 = 0, arm: UInt32 = 0, shape: UInt32 = Shape.block.rawValue, flags: UInt32 = 0
-    /// Men it began with; the index of the first among all soldiers; the side whose colours it wears.
-    package var men: UInt32 = 0, first: UInt32 = 0, colours: UInt32 = 0, spare: UInt32 = 0
+    /// Men it began with; the index of the first among all soldiers; the side whose colours it wears: if not its own, no enemy takes it for
+    /// one until it charges.
+    package var men: UInt32 = 0, first: UInt32 = 0, colours: UInt32 = 0
+    /// Battle's own word to the soldiers (Shaders/Battle/Common.metal). Command leaves it alone.
+    package var orders: UInt32 = 0
 
     package static let charge: UInt32 = 1       // go for any foe in sight rather than keep rank
     package static let holdFire: UInt32 = 2

@@ -2,8 +2,127 @@
 // drop out. Within a cell they stand in the order of their units and ranks, whatever order the GPU's threads came in, so that a battle
 // is the same battle every time it is fought.
 
-// The rolls of each unit: a bit for each rank whose man is in hand, and one for each whose man has broken.
-constant uint ROLL = 32;
+// A formation is rows of men from its front back; a ring's rows are rings, from the outermost in. Which row place k is in, the first
+// place of that row, and how many the row holds when it is full.
+struct Row { uint row, start, full; };
+static inline float ringOf(const Post p) { return p.files * p.gap * 0.5642; }  // the radius of as many men in a solid disc
+static inline Row rowOf(uint k, const Post p) {
+    if (p.shape == WEDGE) { const uint row = uint(sqrt(k + 0.5)); return { row, row * row, 2 * row + 1 }; }
+    if (p.shape == RING) {
+        uint start = 0;
+        for (uint row = 0;; row++) {
+            const uint full = uint(max(2 * M_PI_F * (ringOf(p) * 1.25 - row * p.gap) / p.gap, 6.0));
+            if (k < start + full) return { row, start, full };
+            start += full;
+        }
+    }
+    const uint files = max(uint(p.files), 1u), row = k / files;
+    return { row, row * files, files };
+}
+// Place k of n, from the unit's post: so far to its right, so far back from its front.
+static inline float2 station(uint k, uint n, uint self, const Post p) {
+    const Row w = rowOf(k, p);
+    const float men = clamp(int(n) - int(w.start), 1, int(w.full)), file = float(k - w.start);
+    if (p.shape == RING) {
+        const float r = max(ringOf(p) * 1.25 - w.row * p.gap, p.gap * 0.5), a = ((file + 0.5) / men * 2 - 1) * M_PI_F;
+        return float2(cos(a) * r, sin(a) * r + ringOf(p));
+    }
+    float2 at = float2(file - (men - 1) * 0.5, w.row) * p.gap;
+    if (p.shape == LOOSE) at += clamp(gauss2(uint3(self, p.first, 9)), -2.0, 2.0) * p.gap * 0.22;
+    return at;
+}
+// The same on the ground: from a point on the unit's axis, off to the side and back. A column's axis is the way its post has come.
+struct Stand { float2 from, off; };
+static inline Stand standOf(float2 o, const Post p, constant float2* t) {
+    float2 from = p.at, ahead = p.face;
+    if (p.shape == COLUMN) {
+        float2 next = t[0], along = from - next;
+        float left = o.y, len = length(along);
+        for (uint k = 1; left > len && k < TRAIL; k++) { left -= len; from = next; next = t[k]; along = from - next; len = length(along); }
+        if (len > 0.5) ahead = along / len;
+        from -= ahead * left;
+        o.y = 0;
+    }
+    return { from, float2(-ahead.y, ahead.x) * o.x - ahead * o.y };
+}
+// How far back along the way its post has come a place is, and how far to the right of it.
+static inline float2 alongTrail(float2 at, const Post p, constant float2* t) {
+    float2 from = p.at, best = 0;
+    float gone = 0, near = 1e9;
+    for (uint k = 0; k < TRAIL; k++) {
+        float2 back = from - t[k];
+        const float len = length(back);
+        back = len > 0.01 ? back / len : p.face;
+        const float y = clamp(dot(from - at, back), k == 0 ? -1e4 : 0.0, k == TRAIL - 1 ? 1e4 : len);
+        const float2 o = at - (from - back * y);
+        const float far = length(o);
+        if (far < near - 0.01) { near = far; best = float2(dot(o, float2(-back.y, back.x)), gone + y); }
+        gone += len;
+        from = t[k];
+    }
+    return best;
+}
+
+// To dress its ranks a unit's men in hand are numbered afresh by where they stand: row by row from the front, and along each row, so that
+// no man crosses another's way. Those who have broken get the numbers after.
+kernel void stand(const device Soldier* men [[buffer(0)]], device float2* places [[buffer(1)]], constant Post* posts [[buffer(2)]], constant float2* trails [[buffer(3)]],
+                  uint i [[thread_position_in_grid]]) {
+    const Soldier a = men[i];
+    if (!(a.mood & LIVING)) return;
+    const Post p = posts[a.unit];
+    if (!(p.orders & 1)) return;
+    const float2 o = a.at - p.at;
+    float2 q = float2(dot(o, float2(-p.face.y, p.face.x)), -dot(o, p.face));
+    if (p.shape == COLUMN) q = alongTrail(a.at, p, trails + a.unit * TRAIL);
+    places[p.first + a.rank] = float2(q.x, a.mood & BROKEN ? 1e6 : q.y);
+}
+constant float NOBODY = 1e9;
+// A place as its unit is ordered by it: along a row, and from the front back. A ring's men are ordered about their own middle.
+static inline float2 about(const device float2* places, const Post p) {
+    if (p.shape != RING) return 0;
+    float3 sum = 0;
+    for (uint j = p.first; j < p.first + p.men; j++) if (places[j].y < 1e6) sum += float3(places[j], 1);
+    return sum.xy / max(sum.z, 1.0);
+}
+static inline float2 ordered(float2 q, float2 middle, const Post p) {
+    if (p.shape != RING || q.y >= 1e6) return q;
+    q -= middle;
+    return float2(atan2(q.y, q.x), -length(q));
+}
+kernel void rows(const device float2* places [[buffer(0)]], const device uint* unitOf [[buffer(1)]], constant Post* posts [[buffer(2)]], device uint2* ranks [[buffer(3)]],
+                 device uint* numbers [[buffer(4)]], uint i [[thread_position_in_grid]]) {
+    constant Post& p = posts[unitOf[i]];
+    if (!(p.orders & 1)) return;
+    ranks[i] = uint2(~0u, 0);
+    if (places[i].y >= NOBODY) return;
+    const float2 middle = about(places, p);
+    const float mine = ordered(places[i], middle, p).y;
+    uint k = 0, n = 0;
+    for (uint j = p.first; j < p.first + p.men; j++) {
+        const float his = ordered(places[j], middle, p).y;
+        k += his < mine || (his == mine && j < i);
+        n += his < 1e6;
+    }
+    ranks[i] = uint2(k, mine < 1e6 ? rowOf(k, p).row : 65536 + k);
+    if (k == 0) numbers[unitOf[i]] = n;
+}
+kernel void files(const device float2* places [[buffer(0)]], const device uint* unitOf [[buffer(1)]], constant Post* posts [[buffer(2)]], const device uint2* ranks [[buffer(3)]],
+                  device uint* dressed [[buffer(4)]], uint i [[thread_position_in_grid]]) {
+    constant Post& p = posts[unitOf[i]];
+    if (!(p.orders & 1) || ranks[i].x == ~0u) return;
+    const uint2 mine = ranks[i];
+    if (mine.y >= 65536) { dressed[i] = mine.x; return; }
+    const float2 middle = about(places, p);
+    const float x = ordered(places[i], middle, p).x;
+    uint k = rowOf(mine.x, p).start;
+    for (uint j = p.first; j < p.first + p.men; j++) {
+        if (ranks[j].y != mine.y || ranks[j].x == ~0u) continue;
+        const float his = ordered(places[j], middle, p).x;
+        k += his < x || (his == x && j < i);
+    }
+    dressed[i] = k;
+}
+kernel void clearPlaces(device float2* places [[buffer(0)]], uint i [[thread_position_in_grid]]) { places[i] = NOBODY; }
 
 kernel void tally(const device Soldier* men [[buffer(0)]], device atomic_uint* tallies [[buffer(1)]], constant Rules& r [[buffer(2)]], uint i [[thread_position_in_grid]]) {
     if (men[i].mood & LIVING) atomic_fetch_add_explicit(&tallies[cellOf(men[i].at, r)], 1, memory_order_relaxed);
@@ -29,32 +148,36 @@ kernel void rowFill(device uint* tallies [[buffer(0)]], const device uint* rows 
         tallies[c] = 0;
     }
 }
-// Every second or so a unit closes up: its men in hand take the ranks from the front on, and those who have broken the ones after.
-kernel void place(const device Soldier* men [[buffer(0)]], device Soldier* sorted [[buffer(1)]], device atomic_uint* tallies [[buffer(2)]], const device uint* start [[buffer(3)]],
-                  const device uint* rolls [[buffer(4)]], constant Rules& r [[buffer(5)]], uint i [[thread_position_in_grid]]) {
-    Soldier a = men[i];
-    if (!(a.mood & LIVING)) return;
-    if ((r.n + a.unit * 7) % 32 == 0) {
-        const device uint* roll = rolls + a.unit * 2 * ROLL;
-        const bool broken = a.mood & BROKEN;
-        const uint word = a.rank / 32;
-        uint before = 0;
-        for (uint w = 0; w < (broken ? ROLL : word); w++) before += popcount(roll[w]);
-        if (broken) for (uint w = 0; w < word; w++) before += popcount(roll[ROLL + w]);
-        a.rank = before + popcount(roll[(broken ? ROLL : 0) + word] & ((1u << (a.rank % 32)) - 1));
-    }
-    const uint c = cellOf(a.at, r);
-    sorted[start[c] + atomic_fetch_add_explicit(&tallies[c], 1, memory_order_relaxed)] = a;
+// Who stands where: his unit and rank, by which he is ordered, and where his record is.
+kernel void place(const device Soldier* men [[buffer(0)]], device uint2* order [[buffer(1)]], device atomic_uint* tallies [[buffer(2)]], const device uint* start [[buffer(3)]],
+                  constant Post* posts [[buffer(4)]], const device uint* dressed [[buffer(5)]], constant Rules& r [[buffer(6)]], uint i [[thread_position_in_grid]]) {
+    if (!(men[i].mood & LIVING)) return;
+    const uint c = cellOf(men[i].at, r), u = men[i].unit;
+    constant Post& p = posts[u];
+    const uint rank = p.orders & 1 ? dressed[p.first + men[i].rank] : men[i].rank;
+    order[start[c] + atomic_fetch_add_explicit(&tallies[c], 1, memory_order_relaxed)] = uint2(u << 10 | rank, i);
 }
-static inline uint key(const device Soldier& a) { return a.unit << 10 | a.rank; }
-kernel void order(device Soldier* men [[buffer(0)]], const device uint* start [[buffer(1)]], uint c [[thread_position_in_grid]]) {
+kernel void settle(device uint2* order [[buffer(0)]], const device uint* start [[buffer(1)]], device uint* tallies [[buffer(2)]], uint c [[thread_position_in_grid]]) {
     const uint from = start[c], to = start[c + 1];
+    if (tallies[c]) tallies[c] = 0;
     for (uint i = from + 1; i < to; i++) {
-        const Soldier a = men[i];
-        const uint k = a.unit << 10 | a.rank;
+        const uint2 a = order[i];
         uint j = i;
-        while (j > from && key(men[j - 1]) > k) { men[j] = men[j - 1]; j--; }
-        if (j != i) men[j] = a;
+        while (j > from && order[j - 1].x > a.x) { order[j] = order[j - 1]; j--; }
+        if (j != i) order[j] = a;
     }
 }
-kernel void wipe(device uint* a [[buffer(0)]], uint i [[thread_position_in_grid]]) { a[i] = 0; }
+kernel void gather(const device Soldier* men [[buffer(0)]], const device uint2* order [[buffer(1)]], device Soldier* sorted [[buffer(2)]], device Figure* figures [[buffer(3)]],
+                   device uint* wounds [[buffer(4)]], const device uint* start [[buffer(5)]], constant Post* posts [[buffer(6)]], constant Rules& r [[buffer(7)]],
+                   uint i [[thread_position_in_grid]]) {
+    if (i >= start[r.cells.x * r.cells.y]) return;
+    Soldier a = men[order[i].y];
+    a.rank = order[i].x & 1023;
+    sorted[i] = a;
+    wounds[i] = 0;
+    constant Post& p = posts[a.unit];
+    const uint side = sideOf(a.mood);
+    const bool covert = p.colours != side && !(p.flags & CHARGE);
+    figures[i] = { a.at, half2(a.speed), a.unit | armOf(a.mood) << 10 | side << 13 | (covert ? p.colours : side) << 16 | (a.mood & BROKEN ? RUNS : 0)
+        | (p.flags & PHANTOM ? UNREAL : 0) | (p.flags & HIDDEN ? UNSEEN : 0) | (p.shape == RING ? BRACED : 0) | (covert ? COVERT : 0) };
+}
