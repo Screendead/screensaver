@@ -14,6 +14,11 @@ let usage = """
   school <out.genome> --secs 600   schools a genome against itself on the staff's table, from --against or from noise (no GPU)
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
+  survey --count 200               makes that many fields and says which fall short, and how long they take (no GPU)
+  sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
+  land  <out.png> [--marks 1]      one field's ground
+  ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
+  all of these: --landform name    in place of the one the seed draws
   all:  --seed n --size WxH --set name=value,... --span s [--center x,y]
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
@@ -23,6 +28,7 @@ struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, set: [String: Float] = [:]
     var rival = "", threads = 8, minds: [String] = []
+    var landform: Landform?, count = 200, marks = false
 
     init(_ a: [String]) {
         var i = 1
@@ -43,6 +49,9 @@ struct Arguments {
             case "--minds": minds = next().split(separator: ",").map(String.init)
             case "--threads": threads = Int(next()) ?? 8
             case "--headroom": headroom = Float(next()) ?? 1
+            case "--landform": landform = Landform(rawValue: next())
+            case "--count": count = Int(next()) ?? 200
+            case "--marks": marks = next() != "0"
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
             }
@@ -53,7 +62,6 @@ struct Arguments {
 
 let a = Arguments(CommandLine.arguments)
 setvbuf(stdout, nil, _IOLBF, 0)
-guard ["still", "clip", "map", "play", "bench", "school", "trial"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
 
 switch a.verb {
 case "still":
@@ -106,7 +114,7 @@ case "bench":
 case "school": school()
 case "trial": trial()
 case "map":
-    let field = Field(seed: a.seed, size: SIMD2(1728, 1120)), g = field.grid
+    let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform), g = field.grid
     var px = [UInt8](repeating: 0, count: g.x * g.y * 4)
     for i in 0..<(g.x * g.y) {
         let line = i % g.x + 1 < g.x && Int(field.height[i] / 5) != Int(field.height[i + 1] / 5) || i + g.x < field.height.count && Int(field.height[i] / 5) != Int(field.height[i + g.x] / 5)
@@ -115,5 +123,10 @@ case "map":
         px[i * 4 + 2] = field.going[i] <= 0 && field.water[i] <= 0 ? 160 : line ? 90 : 0
     }
     png(px, g, a.file)
-default: break
+case "survey": survey()
+case "sheet", "land": lands()
+case "ground": groundBench()
+default:
+    print(usage)
+    exit(a.verb == "help" ? 0 : 2)
 }
