@@ -12,8 +12,8 @@ final class Board {
     private var trails: [MTLTexture] = [], picture: MTLTexture!, drawn: Double?
 
     /// The battle `part` of the way from its last tick but one to its last, over the whole of `out`.
-    func draw(_ cb: MTLCommandBuffer, _ battle: Battle, part: Float, inks: [SIMD4<Float>], into out: MTLTexture, headroom: Float, fade: Float, fixed: (SIMD2<Double>, Double)? = nil) {
-        let lab = battle.lab, gpu = lab.gpu, size = out.size, field = SIMD2<Double>(battle.command.field.size), fresh = picture?.size != size
+    func draw(_ cb: MTLCommandBuffer, _ battle: Battle, part: Float, into out: MTLTexture, headroom: Float, fade: Float, fixed: (SIMD2<Double>, Double)? = nil) {
+        let inks = battle.command.houses.map(\.ink), lab = battle.lab, gpu = lab.gpu, size = out.size, field = SIMD2<Double>(battle.command.field.size), fresh = picture?.size != size
         if fresh {
             trails = (0..<2).map { _ in lab.texture(.rg11b10Float, size, drawn: true) }
             picture = lab.texture(.rg11b10Float, size, drawn: true)

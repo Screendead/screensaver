@@ -110,6 +110,16 @@ package final class Battle {
         }
     }
 
+    struct Shot { var from: SIMD2<Float>, to: SIMD2<Float>, born: UInt32, lands: UInt32, side: UInt32, burst: UInt32 }
+    /// Command's own strikes join the shots in flight. They wound as a gun's shell does, over a wider burst.
+    private func launch(_ p: Pass) {
+        let new = command.strikes.map { s in
+            Shot(from: s.from, to: s.to, born: UInt32(n), lands: UInt32(n + max(2, Int(s.delay * Float(Battle.rate)))), side: UInt32(s.side) | Arm.guns.rawValue << 2, burst: UInt32(s.size) | s.kind.rawValue << 10)
+        }
+        guard !new.isEmpty, let b = new.withUnsafeBytes({ lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
+        p.run("launch", SIMD2(new.count, 1), buffers: [b, shots, heads], rules)
+    }
+
     /// A tick of battle. Each needs a command buffer that is committed before the next `late` are asked for.
     package func tick(_ cb: MTLCommandBuffer) {
         hear()
@@ -130,6 +140,7 @@ package final class Battle {
         p.run("wipe", SIMD2(rolls.length / 4, 1), buffers: [rolls])
         p.run("wipe", SIMD2(musters[slot].length / 4, 1), buffers: [musters[slot]])
         p.run("newTick", SIMD2(Int(rules.bursts), 1), buffers: [heads, bursts], rules)
+        launch(p)
         p.run("fight", all, textures: [relief], buffers: [sorted, start, posts[slot], drills, senses, wounds, shots, heads], rules)
         p.run("land", SIMD2(Int(rules.shots), 1), textures: [land], buffers: [shots, sorted, start, drills, wounds, bursts, heads], rules)
         p.run("move", all, textures: [land], buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], homes, musters[slot], rolls, graves, heads], rules)

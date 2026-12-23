@@ -13,16 +13,20 @@ package final class Command {
     package private(set) var time: Float = 0
     /// Which sides have lost, and who has won.
     package private(set) var beaten: [Bool], victor: Int?
-    package private(set) var signals: [Signal] = []
+    /// Since the last advance.
+    package private(set) var signals: [Signal] = [], strikes: [Strike] = []
+    package private(set) var officers: [Officer] = []
+    package let houses: [House]
     /// Where each side's broken men run.
     package let homes: [SIMD2<Float>]
     private var began: [Float]
     private var dice: Dice
 
     /// `men`: how many a side brings.
-    package init(field: Field, sides: Int, men: Int, seed: UInt32) {
+    package init(field: Field, houses: [House], men: Int, seed: UInt32) {
         self.field = field
-        self.sides = sides
+        self.houses = houses
+        sides = houses.count
         self.seed = seed
         dice = Dice(seed, 7)
         beaten = Array(repeating: false, count: sides)
@@ -64,6 +68,7 @@ package final class Command {
     package func advance(by dt: Float, _ reports: [Report]) {
         time += dt
         signals.removeAll(keepingCapacity: true)
+        strikes.removeAll(keepingCapacity: true)
         for i in units.indices { units[i].report = reports[i] }
         for s in 0..<sides where !beaten[s] {
             let left = units.reduce(Float(0)) { $0 + ($1.side == s && !$1.phantom ? $1.report.men : 0) }

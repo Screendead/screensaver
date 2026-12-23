@@ -96,7 +96,7 @@ kernel void land(device Shot* shots [[buffer(0)]], const device Soldier* men [[b
     const float hurt = drills[s.side >> 2].shot;
     if (s.burst > 0) {
         const uint k = atomic_fetch_add_explicit(&heads[1], 1, memory_order_relaxed);
-        if (k < r.bursts) bursts[(r.n % BURST_TICKS) * r.bursts + k] = { s.to, float(s.burst), hurt, r.n, s.side & 3, i, 0 };
+        if (k < r.bursts) bursts[(r.n % BURST_TICKS) * r.bursts + k] = { s.to, float(s.burst & 1023), hurt, r.n, s.side & 3, i, s.burst >> 10 };
         return;
     }
     const int2 c = clamp(int2(s.to / CELL), int2(0), r.cells - 1);
@@ -110,6 +110,11 @@ kernel void land(device Shot* shots [[buffer(0)]], const device Soldier* men [[b
         }
     }
     if (hit != ~0u) atomic_fetch_add_explicit(&wounds[hit], uint(1024 * hurt * (1 - 0.6 * land.sample(ground, s.to / r.size, level(0)).g)), memory_order_relaxed);
+}
+// What command sets off itself.
+kernel void launch(constant Shot* strikes [[buffer(0)]], device Shot* shots [[buffer(1)]], device atomic_uint* heads [[buffer(2)]], constant Rules& r [[buffer(3)]],
+                   uint i [[thread_position_in_grid]]) {
+    shots[atomic_fetch_add_explicit(&heads[0], 1, memory_order_relaxed) % r.shots] = strikes[i];
 }
 kernel void newTick(device uint* heads [[buffer(0)]], device Burst* bursts [[buffer(1)]], constant Rules& r [[buffer(2)]], uint i [[thread_position_in_grid]]) {
     if (i == 0) heads[1] = 0;

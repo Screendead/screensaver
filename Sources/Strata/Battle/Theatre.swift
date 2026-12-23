@@ -10,8 +10,7 @@ package final class Theatre {
     package private(set) var seed: UInt32, battle: Battle
     /// How far on from the last tick but one, in ticks.
     private var part: Float = 1, boards: [Board] = []
-    /// The neon of each side.
-    package var inks: [SIMD4<Float>] = [SIMD4(1.0, 0.02, 0.42, 1), SIMD4(0.0, 0.80, 1.0, 1), SIMD4(1.0, 0.62, 0.0, 1), SIMD4(0.25, 1.0, 0.12, 1)]
+    package private(set) var league = League()
 
     package init?(gpu: GPU, seed: UInt32, aspect: Double, overrides: [String: Float] = [:]) {
         guard let queue = gpu.device.makeCommandQueue(), let first = Theatre.battle(gpu, queue, seed, aspect, overrides) else { return nil }
@@ -20,12 +19,13 @@ package final class Theatre {
     private static func battle(_ gpu: GPU, _ queue: MTLCommandQueue, _ seed: UInt32, _ aspect: Double, _ overrides: [String: Float]) -> Battle? {
         guard let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, overrides: overrides) else { return nil }
         let field = Field(seed: seed, size: lab.grid)
-        return Battle(lab, Command(field: field, sides: Int(lab.number("sides", 2)), men: Int(lab.number("men", 50_000)), seed: seed))
+        let league = League(), houses = league.contenders(seed, sides: Int(lab.number("sides", 2))).map { league.houses[$0] }
+        return Battle(lab, Command(field: field, houses: houses, men: Int(lab.number("men", 100_000)) / houses.count, seed: seed))
     }
 
     package func draw(_ cb: MTLCommandBuffer, display i: Int, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
         while boards.count <= i { boards.append(Board()) }
-        boards[i].draw(cb, battle, part: part, inks: inks, into: out, headroom: headroom, fade: 1, fixed: fixed)
+        boards[i].draw(cb, battle, part: part, into: out, headroom: headroom, fade: 1, fixed: fixed)
     }
 }
 

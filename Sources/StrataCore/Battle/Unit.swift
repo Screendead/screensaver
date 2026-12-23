@@ -54,5 +54,22 @@ package struct Unit {
 
 /// An order on its way down, or a report on its way up, for the eye.
 package struct Signal {
-    package var from: SIMD2<Float>, to: SIMD2<Float>, side: Int, rank: Int
+    package var from: SIMD2<Float>, to: SIMD2<Float>, side: Int
+    /// Who gives it: 0 the general, 1 a marshal, 2 a captain.
+    package var rank: Int
+}
+
+/// Someone in command, where he stands. A captain is with his men (Unit.report.at) and is not listed.
+package struct Officer: Codable {
+    package var at: SIMD2<Float>, side: Int
+    /// 0 the general, 1 a marshal.
+    package var rank: Int, corps: Int
+    package var alive = true
+}
+
+/// Something set off by command rather than by a gun: a mine, a magazine, a barrage of rockets.
+package struct Strike {
+    package enum Kind: UInt32 { case shell, mine, magazine, rocket }
+    /// It flies from one place to the other in `delay` seconds, and bursts there `size` units wide either side.
+    package var from: SIMD2<Float>, to: SIMD2<Float>, delay: Float, size: Float, side: Int, kind: Kind
 }
