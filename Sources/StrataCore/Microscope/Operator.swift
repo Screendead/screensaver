@@ -222,16 +222,20 @@ package final class Operator {
         }
         let ranked = found.map { ($0.0, $0.1 * fresh($0.0)) }.sorted { $0.1 > $1.1 }
         var best: (Shot, Double)?
-        for (s, value) in ranked.filter({ !due || $0.0.span * Operator.stretch > 0.86 * grid.x }).prefix(90) where value > (best?.1 ?? 0.05) {
+        let least = shot.kind == .world ? 0.01 : 0.05
+        for (s, value) in ranked.filter({ !due || $0.0.span * Operator.stretch > 0.86 * grid.x }).prefix(90) where value > (best?.1 ?? least) {
             var t = s
-            // As close as one move from the whole world can come.
-            if shot.kind == .world { t.span = max(t.span, span / Operator.stretch) }
+            // From the whole world, as close as one move can come: closer to what is near the middle.
+            if shot.kind == .world {
+                t.span = max(t.span, span / Operator.stretch)
+                while length((center, span), (t.at, t.span)) > 0.9 * Operator.longest, t.span < 0.42 * grid.x { t.span *= 1.08 }
+            }
             let v = value * s.span / t.span
             guard let (o, q) = compose(t) else { continue }
             t.offset = o
             t.settle()
             if !opening, length((center, span), (t.center, t.span)) > Operator.longest { continue }
-            if v * q > (best?.1 ?? 0.05) { best = (t, v * q) }
+            if v * q > (best?.1 ?? least) { best = (t, v * q) }
         }
         guard var s = best?.0 else { return nil }
         let (a, b): (Double, Double)
