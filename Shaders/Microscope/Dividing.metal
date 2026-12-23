@@ -80,14 +80,14 @@ kernel void react(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[
     geneOut.write(g, id);
 }
 
-struct Bump { float4 by; float2 at; float r; };
+struct Bump { float4 by; int2 at; float r; };
 // An imperfect copy: the genes of one patch of V slide a little, over a few seconds so that no colour jumps.
 kernel void bump(texture2d<float, access::read_write> gene [[texture(0)]], constant Bump& b [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
     int2 n = int2(gene.get_width(), gene.get_height());
-    float2 o = float2(id) - b.r;
-    float w = smoothstep(b.r, b.r * 0.6, length(o));
+    int2 o = int2(id) - int(b.r);
+    float w = smoothstep(b.r, b.r * 0.6, length(float2(o)));
     if (w <= 0) return;
-    uint2 q = onto(int2(b.at + o), n);
+    uint2 q = onto(b.at + o, n);
     gene.write(gene.read(q) + b.by * w, q);
 }
 
@@ -98,5 +98,5 @@ kernel void showDividing(texture2d<float> chem [[texture(0)]], texture2d<float> 
     // Dense matter is where V is thickest; the body is everywhere broth has been turned into something else.
     float m = saturate(1 - c.x) * 1.1 * smoothstep(0.02, 0.12, c.y + 0.25 * saturate(1 - c.x));
     body.write(float4(m, 2 * c.y, -m, 0), id);
-    tone.write(float4(g.z, m > 1e-3 ? 1 : 0, c.x * 0.5, 0), id);
+    tone.write(float4(m > 1e-3 ? g.z - 2 * floor(g.z * 0.5) : -1, m, c.x * 0.5, 0), id);
 }

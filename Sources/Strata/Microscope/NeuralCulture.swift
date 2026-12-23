@@ -12,7 +12,6 @@ final class NeuralCulture: Culture {
         var tempo: Float, squeeze: Float, pump: Float
         var n: UInt32 = 0, seed: UInt32
     }
-    struct Blur { var step: SIMD2<Float>, pairs: Int32, middle: Float }
     // Genome, in floats, and where the genes the log reads sit in it.
     static let genes = 312, excite = 300, make = 304, appetite = 308, hears = 311
     static let slots = 8192
@@ -24,8 +23,10 @@ final class NeuralCulture: Culture {
     private(set) var matter: [MTLTexture], ident: [MTLTexture]
     let mind: MTLTexture, felt: MTLTexture               // the signal and its recovery; matter with the signal it carries
     private let senses: [MTLTexture], mids: [MTLTexture], broths: [MTLTexture], brothMid: MTLTexture
-    private let vx: MTLTexture, vy: MTLTexture, raw: MTLTexture, mid: MTLTexture, hues: MTLTexture
-    let body: MTLTexture, tone: MTLTexture
+    private let vx: MTLTexture, vy: MTLTexture, raw: MTLTexture, mid: MTLTexture
+    let body: MTLTexture
+    private let tones: Tones
+    var tone: MTLTexture { tones.seen }
     let genomes: MTLBuffer, living: MTLBuffer            // the places each strain holds
     private let freed: MTLBuffer, slip: MTLBuffer, spore: MTLBuffer
     private let sight: [Lens], smell: [Lens], focus: Lens, every: Int, visits: Int
@@ -47,7 +48,7 @@ final class NeuralCulture: Culture {
         visits = Int(lab.number("visits", 40) * 60)
         // Half floats round a little matter away every tick, and the whole culture with it in minutes.
         matter = [lab.texture(.rgba32Float), lab.texture(.rgba32Float)]
-        ident = [lab.texture(.r16Uint), lab.texture(.r16Uint)]
+        ident = [lab.texture(.r32Uint), lab.texture(.r32Uint)]
         mind = lab.texture(.rg16Float)
         felt = lab.texture(.rgba16Float)
         // The wider scales live at half size and broth at a quarter: they hold nothing finer.
@@ -66,9 +67,8 @@ final class NeuralCulture: Culture {
         vy = lab.texture(.rgba16Float)
         raw = lab.texture(.rgba16Float)
         mid = lab.texture(.rgba16Float)
-        hues = lab.texture(.rg16Float)
         body = lab.texture(.rgba16Float)
-        tone = lab.texture(.rgba16Float)
+        tones = Tones(lab, g, seen: g / 2)
         genomes = lab.buffer(NeuralCulture.slots * NeuralCulture.genes * 4)
         living = lab.buffer(NeuralCulture.slots * 4)
         freed = lab.buffer((NeuralCulture.slots + 1) * 4)
@@ -82,14 +82,14 @@ final class NeuralCulture: Culture {
         if duel > 0 { stageDuel(after: Double(duel)) }
     }
 
-    func sow(_ p: Pass) { p.run("birth", lab.grid, textures: [matter[0], ident[0], mind, felt], rules) }
+    func sow(_ p: Pass) { p.run("birth", lab.grid, textures: [matter[0], ident[0], mind, felt], buffers: [genomes], rules) }
 
     func tick(_ p: Pass, _ n: Int) {
         rules.n = UInt32(truncatingIfNeeded: n)
         let g = lab.grid
-        for i in 0..<4 { blur(p, i == 0 ? felt : senses[i - 1], mids[i], senses[i], sight[i]) }
-        blur(p, matter[0], brothMid, broths[0], smell[0])
-        blur(p, broths[0], brothMid, broths[1], smell[1])
+        for i in 0..<4 { sight[i].blur(p, i == 0 ? felt : senses[i - 1], through: mids[i], to: senses[i]) }
+        smell[0].blur(p, matter[0], through: brothMid, to: broths[0])
+        smell[1].blur(p, broths[0], through: brothMid, to: broths[1])
         p.run("think", g, textures: [matter[0], ident[0], mind] + senses + broths + [vx, vy], buffers: [genomes], rules)
         p.run("flow", g, textures: [matter[0], ident[0], vx, vy, matter[1], ident[1], mind, felt, senses[0]], buffers: [genomes], rules)
         matter.swapAt(0, 1)
@@ -98,19 +98,14 @@ final class NeuralCulture: Culture {
         if n % every == 0, rules.mutation > 0 {
             let r = Int(rules.radius.rounded(.up)) * 2 + 1
             p.run("slip", SIMD2(1, 1), textures: [matter[0], ident[0]], buffers: [genomes, freed, slip], rules)
-            p.run("stamp", SIMD2(r, r), textures: [ident[0]], buffers: [slip], rules)
+            p.run("stamp", SIMD2(r, r), textures: [ident[0]], buffers: [slip, genomes], rules)
         }
         // A stranger every `visits` ticks, taking the first four seconds of them to germinate.
         if visits > 0, rules.mutation > 0, n >= visits, n % visits < 240 {
             if n % visits == 0 { p.run("arrive", SIMD2(1, 1), textures: [senses[3]], buffers: [genomes, freed, spore], rules, SIMD2<Float>(g)) }
             let size = rules.sigma * 5, d = Int(size) * 2 + 1
-            p.run("germinate", SIMD2(d, d), textures: [matter[0], ident[0], felt], buffers: [spore], rules, SIMD2<Float>(size, 0.9 / 240))
+            p.run("germinate", SIMD2(d, d), textures: [matter[0], ident[0], felt], buffers: [spore, genomes], rules, SIMD2<Float>(size, 0.9 / 240))
         }
-    }
-
-    private func blur(_ p: Pass, _ from: MTLTexture, _ mid: MTLTexture, _ to: MTLTexture, _ l: Lens) {
-        p.run("blur", to.size, textures: [from, mid], buffers: [l.taps], Blur(step: SIMD2(1 / Float(to.width), 0), pairs: l.pairs, middle: l.middle))
-        p.run("blur", to.size, textures: [mid, to], buffers: [l.taps], Blur(step: SIMD2(0, 1 / Float(to.height)), pairs: l.pairs, middle: l.middle))
     }
 
     func count(_ p: Pass) {
@@ -120,27 +115,13 @@ final class NeuralCulture: Culture {
     }
 
     func expose(_ p: Pass) {
-        p.run("showNeural", lab.grid, textures: [matter[0], ident[0], mind, raw, hues], buffers: [genomes])
-        p.run("families", lab.grid, textures: [hues, matter[0], tone])
-        blur(p, raw, mid, body, focus)
+        p.run("showNeural", lab.grid, textures: [matter[0], ident[0], mind, raw, tones.raw])
+        focus.blur(p, raw, through: mid, to: body)
+        tones.settle(p)
     }
 
     func dress(_ v: inout View) {
         v.organ = 0.55
         v.swirl = rules.swirl
-    }
-}
-
-/// A Gaussian of `sigma` texels, as taps between two texels each, either side of the middle.
-struct Lens {
-    let taps: MTLBuffer, pairs: Int32, middle: Float
-
-    init(_ lab: Lab, _ sigma: Float) {
-        func at(_ i: Int) -> Float { exp(-0.5 * Float(i * i) / (sigma * sigma)) }
-        let taps = stride(from: 1, through: Int((sigma * 2.6).rounded(.up)), by: 2).map { SIMD2(Float($0) + at($0 + 1) / (at($0) + at($0 + 1)), at($0) + at($0 + 1)) }
-        let all = 1 + 2 * taps.reduce(0) { $0 + $1.y }
-        middle = 1 / all
-        pairs = Int32(taps.count)
-        self.taps = taps.map { SIMD2($0.x, $0.y / all) }.withUnsafeBytes { lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }
     }
 }

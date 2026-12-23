@@ -40,8 +40,8 @@ package final class GPU {
         return p
     }
 
-    // Points added together into `targets`.
-    func points(_ vertex: String, _ fragment: String, into targets: [MTLPixelFormat]) -> MTLRenderPipelineState {
+    // Points added together into `targets`; of the colours of the target at `largest`, the largest is kept instead.
+    func points(_ vertex: String, _ fragment: String, into targets: [MTLPixelFormat], largest: Int? = nil) -> MTLRenderPipelineState {
         pipeline("points \(vertex) \(targets.map(\.rawValue))") {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = library.makeFunction(name: vertex)
@@ -53,6 +53,7 @@ package final class GPU {
                 a.isBlendingEnabled = true
                 (a.sourceRGBBlendFactor, a.destinationRGBBlendFactor) = (.one, .one)
                 (a.sourceAlphaBlendFactor, a.destinationAlphaBlendFactor) = (.one, .one)
+                if i == largest { a.rgbBlendOperation = .max }
             }
             return d
         }!

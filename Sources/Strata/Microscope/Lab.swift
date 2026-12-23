@@ -29,8 +29,8 @@ package final class Lab {
     package var unread: [String] { overrides.keys.filter { !used.contains($0) } }
 
     /// `drawn`: points are added into it as well.
-    func texture(_ format: MTLPixelFormat, _ size: SIMD2<Int>? = nil, mipmapped: Bool = false, drawn: Bool = false) -> MTLTexture {
-        let s = size ?? grid, d = MTLTextureDescriptor.kernel(format, width: s.x, height: s.y, mipmapped: mipmapped)
+    func texture(_ format: MTLPixelFormat, _ size: SIMD2<Int>? = nil, drawn: Bool = false) -> MTLTexture {
+        let s = size ?? grid, d = MTLTextureDescriptor.kernel(format, width: s.x, height: s.y)
         if drawn { d.usage.insert(.renderTarget) }
         return gpu.device.makeTexture(descriptor: d)!
     }
@@ -53,7 +53,7 @@ package final class Lab {
 package final class Pass {
     private let cb: MTLCommandBuffer, gpu: GPU
     private var kernels: MTLComputeCommandEncoder?
-    /// Set while the workbench asks what each kernel costs: every one then goes in a command buffer of its own, given here.
+    /// Set while the workbench asks what each step costs: every one then goes in a command buffer of its own, given here.
     package static var each: ((String, MTLCommandBuffer) -> Void)?
 
     package init(_ cb: MTLCommandBuffer, _ gpu: GPU) {
@@ -94,6 +94,7 @@ package final class Pass {
     func add<each C>(_ points: MTLRenderPipelineState, _ count: Int, into targets: [MTLTexture], clearing: Bool, textures: [MTLTexture] = [],
                      buffers: [MTLBuffer] = [], _ constants: repeat each C) {
         end()
+        let alone = Pass.each.map { _ in cb.commandQueue.makeCommandBuffer()! }
         let d = MTLRenderPassDescriptor()
         for (i, t) in targets.enumerated() {
             d.colorAttachments[i].texture = t
@@ -101,7 +102,7 @@ package final class Pass {
             d.colorAttachments[i].clearColor = MTLClearColorMake(0, 0, 0, 0)
             d.colorAttachments[i].storeAction = .store
         }
-        let e = cb.makeRenderCommandEncoder(descriptor: d)!
+        let e = (alone ?? cb).makeRenderCommandEncoder(descriptor: d)!
         e.setRenderPipelineState(points)
         e.setVertexTextures(textures, range: 0..<textures.count)
         e.setVertexBuffers(buffers, offsets: buffers.map { _ in 0 }, range: 0..<buffers.count)
@@ -113,13 +114,10 @@ package final class Pass {
         repeat bind(each constants)
         e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
         e.endEncoding()
-    }
-
-    func mips(_ textures: MTLTexture...) {
-        end()
-        let e = cb.makeBlitCommandEncoder()!
-        for t in textures { e.generateMipmaps(for: t) }
-        e.endEncoding()
+        if let alone {
+            alone.commit()
+            Pass.each?("points", alone)
+        }
     }
 }
 

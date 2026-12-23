@@ -6,6 +6,7 @@
 //   4. it feeds on broth and wears away, faster where it is thin; how greedily it feeds is a gene, and greed costs upkeep
 //   5. where matter mixes, a place takes the genome of one of the arrivals, the larger the likelier
 //   6. now and then a patch's copy of its genome is imperfect, and now and then a stranger drifts in
+//   7. matter also carries a dye, which does nothing: a place takes that of the thickest place beside it
 // Broth wells up in open water, in pools that drift across the slide, and half of what wears away is lost. A body feeds
 // through its surface, which is why bodies stay small.
 
@@ -21,6 +22,11 @@ struct Genome {
     float quick, slow;                     // ticks the signal and its recovery take, as powers of e
     float hears;                           // pull of the signals of the neighbourhood, other bodies' too
 };
+// A place's strain, and above it the dye its matter carries: a colour gene, on its loop.
+static inline uint strain(uint i) { return i & 8191; }
+static inline float dye(uint i) { return float(i >> 13) / 262144.0; }
+static inline uint dyed(uint strain, float gene) { return strain | uint(fract(gene * 0.5) * 524288.0) << 13; }
+
 struct Rules {
     float pull, push, limit, most;         // affinity gain, crowding pressure, crowding density, fastest step
     float spread;                          // half-width a speck is spread over when it lands
@@ -41,7 +47,7 @@ struct Rules {
 
 kernel void birth(texture2d<float, access::write> matter [[texture(0)]], texture2d<uint, access::write> ident [[texture(1)]],
                   texture2d<float, access::write> mind [[texture(2)]], texture2d<float, access::write> felt [[texture(3)]],
-                  constant Rules& r [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
+                  const device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
     // Half the stuff of the world starts as scattered drops, each with its own random genome, and half as broth.
     uint2 size = uint2(matter.get_width(), matter.get_height());
     uint tile = uint(r.sigma * 15);
@@ -56,7 +62,8 @@ kernel void birth(texture2d<float, access::write> matter [[texture(0)]], texture
     uint across = (size.x + tile - 1) / tile;
     float2 s = on > 0 ? rand3(uint3(t, r.seed + 2)).xy * 2 - 1 : float2(0);
     matter.write(float4(a, r.total * 0.5), id);
-    ident.write(uint4(on > 0 ? 1 + t.y * across + t.x : 0), id);
+    uint who = 1 + t.y * across + t.x;
+    ident.write(uint4(on > 0 ? dyed(who, g[who].make.w) : 0), id);
     mind.write(float4(s, 0, 0), id);
     felt.write(float4(a, s.x * dot(a, 1.0)), id);
 }
@@ -86,19 +93,6 @@ kernel void founders(device Genome* g [[buffer(0)]], constant Rules& r [[buffer(
     found(g[i], d, r);
 }
 
-struct Blur { float2 step; int pairs; float middle; };
-// One axis of a Gaussian, two texels a tap: how far each tap lies either side of the middle, and what it weighs.
-kernel void blur(texture2d<float> src [[texture(0)]], texture2d<float, access::write> dst [[texture(1)]],
-                 constant float2* taps [[buffer(0)]], constant Blur& b [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
-    float2 uv = (float2(id) + 0.5) / float2(dst.get_width(), dst.get_height());
-    float4 sum = b.middle * src.sample(wrap, uv, level(0));
-    for (int i = 0; i < b.pairs; i++) {
-        float2 o = b.step * taps[i].x;
-        sum += taps[i].y * (src.sample(wrap, uv + o, level(0)) + src.sample(wrap, uv - o, level(0)));
-    }
-    dst.write(sum, id);
-}
-
 struct Sense { float4 p, dx, dy; };
 static inline Sense sense(texture2d<float> t, float2 uv, float2 e) {
     return { t.sample(wrap, uv, level(0)),
@@ -113,7 +107,7 @@ kernel void think(texture2d<float> matter [[texture(0)]], texture2d<uint> ident 
                   texture2d<float> b0 [[texture(7)]], texture2d<float> b1 [[texture(8)]],
                   texture2d<float, access::write> vx [[texture(9)]], texture2d<float, access::write> vy [[texture(10)]],
                   const device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
-    uint who = ident.read(id).r;
+    uint who = strain(ident.read(id).r);
     if (who == 0) { vx.write(0, id); vy.write(0, id); return; }
     float2 n = float2(matter.get_width(), matter.get_height()), uv = (float2(id) + 0.5) / n, e = 1 / n;
     float2 own = mind.read(id).xy;
@@ -159,8 +153,8 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     int2 n = int2(matter.get_width(), matter.get_height()), c = int2(id);
     float3 a = 0;
     float2 mind = 0;
-    float best = INFINITY, arrived = 0;
-    uint who = 0;
+    float best = INFINITY, arrived = 0, thickest = 0;
+    uint who = 0, colour = 0;
     float s = r.spread, area = 1 / (4 * s * s);
     // The finest sense reaches further than matter can step, so where it finds nothing nothing can arrive.
     bool open = all(near.read(id).xyz == 0);
@@ -168,6 +162,11 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
         uint2 q = onto(c + int2(x, y), n);
         uint from = ident.read(q).r;
         if (from == 0) continue;
+        if (abs(x) < 2 && abs(y) < 2) {
+            // One colour spreads from the core of each body, and two families meet in the valley between them.
+            float thick = dot(near.read(q).xyz, 1.0);
+            if (thick > thickest) { thickest = thick; colour = from; }
+        }
         float4 wx = vx.read(q), wy = vy.read(q);
         float3 dx = float(x) + wx.xyz, dy = float(y) + wy.xyz;
         float3 ox = max(0.0, min(dx + s, 0.5) - max(dx - s, -0.5)), oy = max(0.0, min(dy + s, 0.5) - max(dy - s, -0.5));
@@ -179,7 +178,7 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
         arrived += m;
         // The first of exponential arrivals, at rate m cubed: nearly always the largest, so strains meet at a clean front.
         float t = -log(max(rand3(uint3(id, r.n * 25 + uint((y + 2) * 5 + x + 2))).x, 1e-7)) / (m * m * m + 1e-20);
-        if (t < best) { best = t; who = from; }
+        if (t < best) { best = t; who = strain(from); }
     }
     mind /= max(arrived, 1e-6);
     float4 here = matter.read(id);
@@ -203,7 +202,7 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     }
     if (m < CRUMB) { b += m; a = 0; who = 0; m = 0; mind = 0; }
     outMatter.write(float4(a, b), id);
-    outIdent.write(uint4(who), id);
+    outIdent.write(uint4(who | (colour & ~8191u) * uint(who != 0)), id);
     outMind.write(float4(mind, 0, 0), id);
     outFelt.write(float4(a, mind.x * m), id);
 }
@@ -211,7 +210,7 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
 // The strains still alive, and so which genome slots are free.
 kernel void wipe(device uint* count [[buffer(0)]], uint i [[thread_position_in_grid]]) { count[i] = 0; }
 kernel void census(texture2d<uint> ident [[texture(0)]], device atomic_uint* count [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
-    atomic_fetch_add_explicit(&count[ident.read(id).r], 1, memory_order_relaxed);
+    atomic_fetch_add_explicit(&count[strain(ident.read(id).r)], 1, memory_order_relaxed);
 }
 kernel void recycle(device uint* count [[buffer(0)]], device uint* freed [[buffer(1)]], constant uint& slots [[buffer(2)]], uint i [[thread_position_in_grid]]) {
     uint n = 0;
@@ -226,7 +225,7 @@ kernel void slip(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     s.parent = 0;
     float3 u = rand3(uint3(r.n, r.seed, 5));
     uint2 at = uint2(u.xy * float2(matter.get_width(), matter.get_height()));
-    uint who = ident.read(at).r;
+    uint who = strain(ident.read(at).r);
     if (who == 0 || dot(matter.read(at).xyz, 1.0) < 0.15 || freed[0] == 0) return;
     uint to = freed[freed[0]--];
     s = { at, who, to };
@@ -268,67 +267,41 @@ kernel void arrive(texture2d<float> around [[texture(0)]], device Genome* g [[bu
 }
 // It germinates over a few seconds: a little matter a tick, wherever nobody else is.
 kernel void germinate(texture2d<float, access::read_write> matter [[texture(0)]], texture2d<uint, access::read_write> ident [[texture(1)]],
-                      texture2d<float, access::read_write> felt [[texture(2)]], const device Spore& s [[buffer(0)]], constant Rules& r [[buffer(1)]],
-                      constant float2& growth [[buffer(2)]], uint2 id [[thread_position_in_grid]]) {
+                      texture2d<float, access::read_write> felt [[texture(2)]], const device Spore& s [[buffer(0)]], const device Genome* g [[buffer(1)]],
+                      constant Rules& r [[buffer(2)]], constant float2& growth [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
     if (s.child == 0) return;
     float R = growth.x;
     float2 o = float2(id) - floor(R);
     float on = smoothstep(R, 0.6 * R, length(o));
     int2 n = int2(ident.get_width(), ident.get_height());
     uint2 q = onto(int2(s.at) + int2(o), n);
-    uint who = ident.read(q).r;
+    uint who = strain(ident.read(q).r);
     if (on <= 0 || (who != 0 && who != s.child)) return;
     float4 more = float4(on * growth.y * rand3(uint3(q, r.seed + r.n)), 0);
     matter.write(matter.read(q) + more, q);
     felt.write(felt.read(q) + float4(more.xyz, -0.64 * dot(more.xyz, 1.0)), q);
-    ident.write(uint4(s.child), q);
+    ident.write(uint4(dyed(s.child, g[s.child].make.w)), q);
 }
 
-kernel void stamp(texture2d<uint, access::read_write> ident [[texture(0)]], const device Slip& s [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
+// The patch's dye shifts by as much as its genome's colour did.
+kernel void stamp(texture2d<uint, access::read_write> ident [[texture(0)]], const device Slip& s [[buffer(0)]], const device Genome* g [[buffer(1)]],
+                  constant Rules& r [[buffer(2)]], uint2 id [[thread_position_in_grid]]) {
     if (s.parent == 0) return;
     int R = int(ceil(r.radius));
     int2 o = int2(id) - R, n = int2(ident.get_width(), ident.get_height());
     if (length(float2(o)) > r.radius) return;
     uint2 q = onto(int2(s.at) + o, n);
-    if (ident.read(q).r == s.parent) ident.write(uint4(s.child), q);
+    uint i = ident.read(q).r;
+    if (strain(i) == s.parent) ident.write(uint4(dyed(s.child, dye(i) + g[s.child].make.w - g[s.parent].make.w)), q);
 }
 
-// For the picture, in two steps. First each place by itself: its matter, and its lineage's colour gene beside how much it holds.
+// For the picture: each place's matter, signal and dye.
 kernel void showNeural(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]], texture2d<float> mind [[texture(2)]],
-                       texture2d<float, access::write> body [[texture(3)]], texture2d<float, access::write> hues [[texture(4)]],
-                       const device Genome* g [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
+                       texture2d<float, access::write> body [[texture(3)]], texture2d<float, access::write> tone [[texture(4)]],
+                       uint2 id [[thread_position_in_grid]]) {
     float4 a = matter.read(id);
     float m = dot(a.xyz, 1.0);
-    uint who = ident.read(id).r;
     body.write(float4(m, a.y, mind.read(id).x * m, a.z), id);
-    hues.write(float4(who != 0 ? g[who].make.w : 0, m, 0, 0), id);
-}
-// Then the colour gene that holds most of the matter round each place, so lineages sharing a body meet at a clean edge.
-kernel void families(texture2d<float> hues [[texture(0)]], texture2d<float> matter [[texture(1)]], texture2d<float, access::write> tone [[texture(2)]],
-                     uint2 id [[thread_position_in_grid]]) {
-    int2 n = int2(hues.get_width(), hues.get_height()), c = int2(id);
-    float tint = 0, low = INFINITY, high = -INFINITY;
-    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
-        float2 t = hues.read(onto(c + int2(x, y), n)).xy;
-        if (t.y <= 0) continue;
-        if (low == INFINITY) tint = t.x;
-        low = min(low, t.x);
-        high = max(high, t.x);
-    }
-    // One family all round, as nearly everywhere, is settled by now: keeping the 25 costs more than reading them twice.
-    if (high - low >= 0.05) {
-        float hue[25], held[25], best = 0;
-        for (int k = 0; k < 25; k++) {
-            const int2 o = int2(k % 5, k / 5) - 2;
-            float2 t = hues.read(onto(c + o, n)).xy;
-            hue[k] = t.x;
-            held[k] = t.y * exp(-0.2 * float(o.x * o.x + o.y * o.y));
-        }
-        for (int i = 0; i < 25; i++) {
-            float sum = 0;
-            for (int j = 0; j < 25; j++) sum += abs(hue[i] - hue[j]) < 0.05 ? held[j] : 0;
-            if (held[i] > 0 && sum > best) { best = sum; tint = hue[i]; }
-        }
-    }
-    tone.write(float4(tint, low < INFINITY ? 1 : 0, matter.read(id).w, 0), id);
+    uint who = ident.read(id).r;
+    tone.write(float4(who != 0 ? dye(who) : -1, m, a.w, 0), id);
 }

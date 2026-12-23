@@ -1,5 +1,6 @@
 import Metal
 import simd
+import StrataCore
 
 /// Primordial soup: tens of thousands of molecules with inherited attractions (Shaders/Microscope/Soup.metal, whose Laws this
 /// mirrors).
@@ -24,14 +25,16 @@ final class SoupCulture: Culture {
     let strains: MTLBuffer, living: MTLBuffer
     private let tally: MTLBuffer, start: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
     private let dots: MTLRenderPipelineState, puffs: MTLRenderPipelineState
-    let body: MTLTexture, tone: MTLTexture
+    let body: MTLTexture
+    private let shade: MTLTexture, nearest: MTLTexture, tones: Tones
+    var tone: MTLTexture { tones.seen }
     let usualSpan = 1000.0
 
     init(_ lab: Lab) {
         self.lab = lab
         count = Int(lab.number("count", 42_000))
         // The world is always as many units across; the grid only sets how finely it is drawn.
-        let g = lab.grid, scale = Float(g.x) / 600, world = SIMD2<Float>(g) / scale, reach = lab.number("reach", 8), fade = lab.number("fade", 0.0008)
+        let g = lab.grid, scale = Float(g.x) / 600, world = SIMD2<Float>(g) / scale, small = g / Survey.block, reach = lab.number("reach", 8), fade = lab.number("fade", 0.0008)
         laws = Laws(world: world, reach: reach, core: lab.number("bump", 3), push: lab.number("push", 0.5), pull: lab.number("pull", 0.014), drag: lab.number("drag", 0.9),
                     stir: lab.number("stir", 0.6), heat: lab.number("heat", 0.02), wander: lab.number("wander", 0.6), touch: lab.number("touch", 4),
                     take: lab.number("take", 0.03), die: lab.number("die", 0.0004), lone: lab.number("lone", 70), rest: lab.number("rest", 12),
@@ -43,7 +46,8 @@ final class SoupCulture: Culture {
                     count: UInt32(count), seed: lab.seed, slots: UInt32(SoupCulture.slots))
         cells = Int(laws.cellsX * laws.cellsY)
         every = Int(lab.number("every", 6))
-        look = SIMD2(8 * scale, 0.3)
+        // How far a molecule's thickness reaches either side of it, and how thick it is at its middle.
+        look = SIMD2(2 * lab.number("wide", 5) * scale / Float(Survey.block), lab.number("thick", 0.2))
         molecules = [lab.buffer(count * SoupCulture.molecule), lab.buffer(count * SoupCulture.molecule)]
         strains = lab.buffer(SoupCulture.slots * SoupCulture.genes * 4)
         tally = lab.buffer(cells * 4)
@@ -54,9 +58,11 @@ final class SoupCulture: Culture {
         // Half floats lose the scents' slow spread, and with it what keeps bodies apart.
         let coarse = SIMD2(Int(world.x / 4), Int(world.y / 4))
         scent = [lab.texture(.rgba32Float, coarse, drawn: true), lab.texture(.rgba32Float, coarse, drawn: true)]
-        body = lab.texture(.rgba16Float, mipmapped: true, drawn: true)
-        tone = lab.texture(.rgba16Float, mipmapped: true, drawn: true)
-        dots = lab.gpu.points("dotVertex", "dotFragment", into: [.rgba16Float, .rgba16Float])
+        body = lab.texture(.rgba16Float, small, drawn: true)
+        shade = lab.texture(.rgba16Float, small, drawn: true)
+        nearest = lab.texture(.r32Float, small, drawn: true)
+        tones = Tones(lab, small, seen: small)
+        dots = lab.gpu.points("dotVertex", "dotFragment", into: [.rgba16Float, .rgba16Float, .r32Float], largest: 2)
         puffs = lab.gpu.points("puffVertex", "puffFragment", into: [.rgba32Float])
         lab.now {
             $0.run("seedStrains", SIMD2(SoupCulture.slots, 1), buffers: [strains], laws)
@@ -93,13 +99,14 @@ final class SoupCulture: Culture {
     }
 
     func expose(_ p: Pass) {
-        p.add(dots, count, into: [body, tone], clearing: true, buffers: [molecules[0]], laws, look)
-        p.mips(body, tone)
+        p.add(dots, count, into: [body, shade, nearest], clearing: true, buffers: [molecules[0]], laws, look)
+        p.run("showSoup", body.size, textures: [body, shade, nearest, tones.raw])
+        tones.settle(p)
     }
 
-    func draw(_ p: Pass, _ v: View, into out: MTLTexture) { p.run("drawSoup", out.size, textures: [body, tone, out], v) }
-
-    func survey(_ p: Pass, _ blocks: SIMD2<Int>, into map: MTLBuffer) {
-        p.run("surveySoup", blocks, textures: [body, tone, scent[0]], buffers: [map])
+    func draw(_ p: Pass, _ v: View, into out: MTLTexture) {
+        p.run("drawing", out.size, textures: [body, tone, out], v)
+        p.add(lab.gpu.points("moleculeVertex", "speckFragment", into: [out.pixelFormat], largest: 0), count, into: [out], clearing: false,
+              textures: [tone], buffers: [molecules[0]], laws, v)
     }
 }

@@ -11,14 +11,16 @@ final class DividingCulture: Culture {
         var copy0: Float, girth0: Float, flee0: Float, spread: Float, stale: Float, crowd: Float
         var n: UInt32 = 0, seed: UInt32
     }
-    struct Bump { var by: SIMD4<Float>, at: SIMD2<Float>, r: Float }
+    struct Bump { var by: SIMD4<Float>, at: SIMD2<Int32>, r: Float }
     // The ticks a mutation takes to slide in, so that no colour jumps.
     private static let slide = 300
 
     let lab: Lab
     private var rates: Rates
     private(set) var chem: [MTLTexture], gene: [MTLTexture]
-    let body: MTLTexture, tone: MTLTexture
+    let body: MTLTexture
+    private let tones: Tones
+    var tone: MTLTexture { tones.seen }
     private let mutation: Float, hue: Float, radius: Float, steps: Int, every: Int
     private var dice: Dice
     private var changes: [(born: Int, bump: Bump)] = []
@@ -44,7 +46,7 @@ final class DividingCulture: Culture {
         chem = [lab.texture(.rgba32Float), lab.texture(.rgba32Float)]
         gene = [lab.texture(.rgba32Float), lab.texture(.rgba32Float)]
         body = lab.texture(.rgba16Float)
-        tone = lab.texture(.rgba16Float)
+        tones = Tones(lab, lab.grid, seen: lab.grid / 2)
         lab.now { $0.run("sow", lab.grid, textures: [chem[0], gene[0]], rates) }
     }
 
@@ -59,7 +61,7 @@ final class DividingCulture: Culture {
             // Colour drifts a shade at a time; now and then a new one appears, so a lineage that has won can still split.
             let shade = dice.unit() < 0.45 ? hue * 12 : hue
             let by = SIMD4(dice.normal() * mutation, dice.normal() * mutation, dice.normal() * shade, dice.normal() * mutation * 2)
-            changes.append((n, Bump(by: by, at: SIMD2(dice.unit(), dice.unit()) * SIMD2<Float>(lab.grid), r: radius)))
+            changes.append((n, Bump(by: by, at: SIMD2<Int32>(SIMD2(dice.unit(), dice.unit()) * SIMD2<Float>(lab.grid), rounding: .down), r: radius)))
         }
         changes.removeAll { n - $0.born >= DividingCulture.slide }
         let d = Int(radius) * 2 + 1, slide = Float(DividingCulture.slide)
@@ -70,7 +72,10 @@ final class DividingCulture: Culture {
         }
     }
 
-    func expose(_ p: Pass) { p.run("showDividing", lab.grid, textures: [chem[0], gene[0], body, tone]) }
+    func expose(_ p: Pass) {
+        p.run("showDividing", lab.grid, textures: [chem[0], gene[0], body, tones.raw])
+        tones.settle(p)
+    }
 }
 
 /// A stream of random numbers from one seed.

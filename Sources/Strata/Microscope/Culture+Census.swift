@@ -47,11 +47,10 @@ extension NeuralCulture {
         // How many equally common kinds would be this diverse (Simpson's index).
         func alike(_ v: [Double]) -> Double { let t = v.reduce(0, +); return t > 0 ? 1 / v.map { ($0 / t) * ($0 / t) }.reduce(0, +) : 0 }
         // The colours, twelve round the loop, in the world and in an ordinary view of it (six windows, by the life in each).
-        let shade = held.indices.map { i in let g = table[i * NeuralCulture.genes + NeuralCulture.make + 3] / 2; return min(Int((g - g.rounded(.down)) * 12), 11) }
-        let who = lab.read(ident[0], as: UInt16()), g = lab.grid
+        let who = lab.read(ident[0], as: UInt32()), g = lab.grid
         var windows = [[Double]](repeating: [Double](repeating: 0, count: 12), count: 6)
         for i in stride(from: 0, to: who.count, by: 5) where who[i] != 0 {
-            windows[i % g.x * 3 / g.x + 3 * (i / g.x * 2 / g.y)][shade[Int(who[i])]] += 1
+            windows[i % g.x * 3 / g.x + 3 * (i / g.x * 2 / g.y)][(Int(who[i] >> 13) * 12) >> 19] += 1
         }
         let life = windows.map { $0.reduce(0, +) }, world = (0..<12).map { c in windows.reduce(0) { $0 + $1[c] } }
         let view = zip(windows, life).reduce(0) { $0 + alike($1.0) * $1.1 } / max(life.reduce(0, +), 1)

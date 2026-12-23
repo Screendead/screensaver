@@ -18,9 +18,9 @@ $(RES)/Saver.metallib: $(SHADERS)
 	@mkdir -p "$(RES)"
 	xcrun metal -O3 -std=metal3.1 Shaders/Saver.metal -o "$@"
 
-# With the two files it shares with the flight.
-$(RES)/Microscope.metallib: $(SCOPE) Shaders/Common/Color.metal Shaders/Passes/Capture.metal
-	@mkdir -p "$(RES)"
+# With the two files it shares with the flight. The workbench has one of its own: the app's must match the app's binary.
+$(RES)/Microscope.metallib build/microscope/Microscope.metallib: $(SCOPE) Shaders/Common/Color.metal Shaders/Passes/Capture.metal
+	@mkdir -p "$(dir $@)"
 	xcrun metal -O3 -std=metal3.1 Shaders/Microscope/Microscope.metal -o "$@"
 
 $(APP)/Contents/Info.plist: Info.plist
@@ -28,12 +28,10 @@ $(APP)/Contents/Info.plist: Info.plist
 	cp Info.plist "$@"
 
 # The microscope's workbench, beside its shaders: tools/vrgpu -- build/microscope/culture
-culture: $(RES)/Microscope.metallib
-	@mkdir -p build/microscope
+culture: build/microscope/Microscope.metallib
 	swift build -c release --product culture
 	cp "$$(swift build -c release --show-bin-path)/culture" build/microscope/culture.new
 	mv -f build/microscope/culture.new build/microscope/culture
-	cp $(RES)/Microscope.metallib build/microscope/
 
 # The unit tests run a few small kernels, so under the GPU lock; golden.sh renders through vrr, which takes it itself.
 test: all

@@ -28,7 +28,7 @@ extension Culture {
     func draw(_ p: Pass, _ v: View, into out: MTLTexture) {
         p.run("drawing", out.size, textures: [body, tone, out], v)
         // One grain of broth to each 8x8 square of the grid.
-        p.add(lab.gpu.points("grainVertex", "grainFragment", into: [out.pixelFormat]), lab.grid.x / 8 * (lab.grid.y / 8), into: [out], clearing: false,
+        p.add(lab.gpu.points("grainVertex", "speckFragment", into: [out.pixelFormat], largest: 0), lab.grid.x / 8 * (lab.grid.y / 8), into: [out], clearing: false,
               textures: [body, tone], v)
     }
 }
@@ -38,7 +38,7 @@ package struct View {
     var center = SIMD2<Float>(), span = SIMD2<Float>(), grid = SIMD2<Float>(), out = SIMD2<Float>()
     var time: Float = 0, line: Float = 1
     var skin: Float = 0.35, core: Float = 0.5, organ: Float = 0
-    var fill: Float = 0.014, lit: Float = 0.05, firing: Float = 0.3, food: Float = 0.10, swirl: Float = 0
+    var fill: Float = 0.014, lit: Float = 0.036, firing: Float = 0.3, food: Float = 0.10, swirl: Float = 0
     var fade: Float = 1
     var encoded: UInt32 = 1, seed: UInt32 = 0
 }
@@ -63,4 +63,34 @@ extension Slide {
     func culture(_ gpu: GPU, _ queue: MTLCommandQueue, seed: UInt32, aspect: Double, overrides: [String: Float]) -> Culture? {
         Lab(gpu: gpu, queue: queue, seed: seed, across: across, aspect: aspect, overrides: overrides).map(culture(on:))
     }
+}
+
+/// A Gaussian of `sigma` texels, as taps between two texels each, either side of the middle.
+struct Lens {
+    struct Blur { var step: SIMD2<Float>, pairs: Int32, middle: Float }
+    private let taps: MTLBuffer, pairs: Int32, middle: Float
+
+    init(_ lab: Lab, _ sigma: Float) {
+        func at(_ i: Int) -> Float { exp(-0.5 * Float(i * i) / (sigma * sigma)) }
+        let taps = stride(from: 1, through: Int((sigma * 2.6).rounded(.up)), by: 2).map { SIMD2(Float($0) + at($0 + 1) / (at($0) + at($0 + 1)), at($0) + at($0 + 1)) }
+        let all = 1 + 2 * taps.reduce(0) { $0 + $1.y }
+        middle = 1 / all
+        pairs = Int32(taps.count)
+        self.taps = taps.map { SIMD2($0.x, $0.y / all) }.withUnsafeBytes { lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }
+    }
+    func blur(_ p: Pass, _ from: MTLTexture, through mid: MTLTexture, to: MTLTexture) {
+        p.run("blur", to.size, textures: [from, mid], buffers: [taps], Blur(step: SIMD2(1 / Float(to.width), 0), pairs: pairs, middle: middle))
+        p.run("blur", to.size, textures: [mid, to], buffers: [taps], Blur(step: SIMD2(0, 1 / Float(to.height)), pairs: pairs, middle: middle))
+    }
+}
+
+/// A culture's `tone`: written place by place into `raw`, then each place given to the family that holds most of what is round it.
+struct Tones {
+    let raw: MTLTexture, seen: MTLTexture
+
+    init(_ lab: Lab, _ size: SIMD2<Int>, seen small: SIMD2<Int>) {
+        raw = lab.texture(.rgba16Float, size)
+        seen = lab.texture(.rgba16Float, small)
+    }
+    func settle(_ p: Pass) { p.run("families", seen.size, textures: [raw, seen]) }
 }

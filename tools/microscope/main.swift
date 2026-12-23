@@ -8,12 +8,12 @@ import StrataCore
 import simd
 
 let usage = """
-  still <out.png> --at 10,60       pictures after that many seconds of life (one file per time)
+  still <out.png> --at 10,60       pictures after that many seconds of life (one file per time), and the view each one took
   sheet <out.png> --at 60 --sweep feed=0.02,0.03 [--sweep pump=...]   a contact sheet over one or two numbers, or over seed
   clip  <out.mp4> --from 30 --secs 10 [--speed 1] [--fps 60]          the operator's path is written beside it, a line a tick
   soak  <out dir> --at 10,60,600,3600 --every 60   a long run: a line of measurements every so often, pictures at the times
   life  --from 60 --secs 60        how many bodies divide, merge and vanish a minute, looking every half second
-  bench --at 60,300                GPU ms of a whole frame and of its two halves at each time, then of a tick's kernels, for --slide
+  bench --at 60,300                GPU ms of a whole frame and of its two halves at each time, then of its dearest steps, for --slide
                                    or for all of them in turn (run it under tools/vrgpu --time)
   all:  --slide \(Slide.allCases.map(\.rawValue).joined(separator: "|")) --seed n --size WxH --set name=value,...
         --span s [--center x,y]    a fixed view, s grid cells across, in place of the operator's
@@ -93,16 +93,18 @@ func png(_ bgra: [UInt8], _ size: SIMD2<Int>, _ path: String) {
     CGImageDestinationFinalize(to)
 }
 
-/// The separate bodies in a culture, counted from its matter on a half-size grid.
+/// The separate bodies in a culture, counted from its matter on a grid half its size, or smaller if that is all it shows.
 struct Bodies {
     var count = 0, cover = 0.0, median = 0, largest = 0.0, matter: [Float] = []
     /// Each place's body (0 for none) and each body's area, for following bodies from one look to the next.
-    var label: [Int32] = [], areas: [Int32: Int] = [:]
+    var label: [Int32] = [], areas: [Int32: Int] = [:], each: Int
 
     init(_ d: Dish) {
         d.culture.lab.now(d.culture.expose)
-        let px = d.culture.lab.read(d.culture.body, as: SIMD4<Float16>()), g = d.culture.lab.grid, w = g.x / 2, h = g.y / 2
-        matter = (0..<(w * h)).map { let i = $0 / w * 2 * g.x + $0 % w * 2; return Float(px[i].x + px[i + 1].x + px[i + g.x].x + px[i + g.x + 1].x) / 4 }
+        let map = d.culture.body, px = d.culture.lab.read(map, as: SIMD4<Float16>()), g = d.culture.lab.grid
+        let k = map.width == g.x ? 2 : 1, w = map.width / k, h = map.height / k
+        each = g.x * g.x / w / w
+        matter = (0..<(w * h)).map { let i = $0 / w * k * map.width + $0 % w * k; return Float(px[i].x + px[i + k - 1].x + px[i + (k - 1) * map.width].x + px[i + (k - 1) * (map.width + 1)].x) / 4 }
         var parent = Array(0..<(w * h))
         func root(_ i: Int) -> Int { var i = i; while parent[i] != i { parent[i] = parent[parent[i]]; i = parent[i] }; return i }
         let on = matter.map { $0 > 0.35 }
@@ -110,7 +112,7 @@ struct Bodies {
             for j in [i / w * w + (i % w + 1) % w, (i + w) % (w * h)] where on[j] { parent[root(i)] = root(j) }
         }
         label = on.indices.map { on[$0] ? Int32(root($0) + 1) : 0 }
-        for l in label where l != 0 { areas[l, default: 0] += 4 }
+        for l in label where l != 0 { areas[l, default: 0] += each }
         cover = Double(areas.values.reduce(0, +)) / Double(g.x * g.y)
         areas = areas.filter { $0.value >= 24 }
         let sizes = areas.values.sorted()
@@ -123,12 +125,12 @@ struct Bodies {
     func became(_ b: Bodies) -> SIMD3<Int> {
         var shared: [Int32: [Int32: Int]] = [:], kept: Set<Int32> = [], children: [Int32: Int] = [:], merged = 0
         for i in label.indices where areas[label[i]] != nil && b.areas[b.label[i]] != nil {
-            shared[b.label[i], default: [:]][label[i], default: 0] += 4
+            shared[b.label[i], default: [:]][label[i], default: 0] += 1
             kept.insert(label[i])
         }
         for parents in shared.values {
             children[parents.max { ($0.value, $0.key) < ($1.value, $1.key) }!.key, default: 0] += 1
-            merged += max(0, parents.filter { Double($0.value) > 0.3 * Double(areas[$0.key]!) }.count - 1)
+            merged += max(0, parents.filter { Double($0.value * each) > 0.3 * Double(areas[$0.key]!) }.count - 1)
         }
         return SIMD3(children.values.reduce(0) { $0 + $1 - 1 }, merged, areas.count - kept.count)
     }
@@ -150,7 +152,7 @@ case "still":
     for t in a.times.sorted() {
         d.run(to: Int((t * 60).rounded()))
         png(picture(d, out), a.size, a.times.count == 1 ? a.file : a.file.replacingOccurrences(of: ".png", with: "_\(Int(t)).png"))
-        print(measure(d))
+        print(measure(d), String(format: " --center %.0f,%.0f --span %.0f", d.eyes[0].center.x, d.eyes[0].center.y, d.eyes[0].span))
     }
 case "sheet":
     let xs = a.sweeps.first ?? Sweep(), ys = a.sweeps.count > 1 ? a.sweeps[1] : Sweep()
@@ -236,12 +238,13 @@ case "bench": for slide in a.slide.map({ [$0] }) ?? Slide.allCases {
             } }
             print("\(slide.rawValue) at \(Int(t)) s, \(a.size.x)x\(a.size.y), \(ticks) tick\(ticks == 1 ? "" : "s") a frame, GPU ms: life \(line(life)); picture \(line(picture)); frame \(line(zip(life, picture).map(+)))")
         }
-        // Each kernel alone, so they add up to more than the tick: nothing overlaps, and every buffer has its own overhead.
+        // Each step alone, so they add up to more than the frame: nothing overlaps, and every buffer has its own overhead.
         var kernels: [String: Double] = [:], alone: [(String, MTLCommandBuffer)] = []
         for _ in 0..<60 { autoreleasepool {
             Pass.each = { alone.append(($0, $1)) }
             let cb = d.queue.makeCommandBuffer()!
             d.advance(cb, ticks: 1)
+            d.draw(cb, eye: 0, into: out, fixed: fixed)
             Pass.each = nil
             cb.commit()
             cb.waitUntilCompleted()

@@ -1,6 +1,7 @@
-// What a culture shows of itself, one texel a grid cell:
+// What a culture shows of itself, at whatever size it likes:
 //   body: r matter, g dense matter, b signal x matter (signal -1 at rest to 1 firing), a a third kind of matter
-//   tone: x the colour gene, y whether there is matter near, z broth
+//   tone: x the colour gene, on its loop, of the family that holds the place, or -1 where nobody does; y the matter it
+//         holds it with, z broth, w whether there is matter about
 struct View {
     float2 center;      // grid cells
     float2 span;        // grid cells across the picture
@@ -42,18 +43,31 @@ struct Dice {
     float3 normal3() { return normal4().xyz; }
 };
 
-constexpr sampler wrap(filter::linear, mip_filter::linear, address::repeat);
+constexpr sampler wrap(filter::linear, address::repeat);
 
 // Cubic B-spline in four bilinear taps: C2, so its slopes show no grid at any magnification.
-static inline float4 cubic(texture2d<float> t, sampler s, float2 uv, float lod = 0) {
-    float2 n = float2(t.get_width(uint(lod)), t.get_height(uint(lod)));
+static inline float4 cubic(texture2d<float> t, float2 uv) {
+    float2 n = float2(t.get_width(), t.get_height());
     float2 p = uv * n - 0.5, i = floor(p), f = p - i;
     float2 w0 = (1 - f) * (1 - f) * (1 - f) / 6, w1 = (4 - 6 * f * f + 3 * f * f * f) / 6;
     float2 w3 = f * f * f / 6, w2 = 1 - w0 - w1 - w3;
     float2 g0 = w0 + w1, g1 = w2 + w3;
     float2 a = (i - 0.5 + w1 / g0) / n, b = (i + 1.5 + w3 / g1) / n;
-    float4 r = g0.y * (g0.x * t.sample(s, float2(a.x, a.y), level(lod)) + g1.x * t.sample(s, float2(b.x, a.y), level(lod)));
-    return r + g1.y * (g0.x * t.sample(s, float2(a.x, b.y), level(lod)) + g1.x * t.sample(s, float2(b.x, b.y), level(lod)));
+    float4 r = g0.y * (g0.x * t.sample(wrap, float2(a.x, a.y)) + g1.x * t.sample(wrap, float2(b.x, a.y)));
+    return r + g1.y * (g0.x * t.sample(wrap, float2(a.x, b.y)) + g1.x * t.sample(wrap, float2(b.x, b.y)));
+}
+
+struct Blur { float2 step; int pairs; float middle; };
+// One axis of a Gaussian, two texels a tap: how far each tap lies either side of the middle, and what it weighs.
+kernel void blur(texture2d<float> src [[texture(0)]], texture2d<float, access::write> dst [[texture(1)]],
+                 constant float2* taps [[buffer(0)]], constant Blur& b [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
+    float2 uv = (float2(id) + 0.5) / float2(dst.get_width(), dst.get_height());
+    float4 sum = b.middle * src.sample(wrap, uv, level(0));
+    for (int i = 0; i < b.pairs; i++) {
+        float2 o = b.step * taps[i].x;
+        sum += taps[i].y * (src.sample(wrap, uv + o, level(0)) + src.sample(wrap, uv - o, level(0)));
+    }
+    dst.write(sum, id);
 }
 
 // A lineage's neon from its neutral gene g (any real; the ramp is a loop, so drift never jumps): hot pink, magenta, violet,
@@ -67,6 +81,11 @@ static inline float3 lineageColor(float g) {
     for (int i = 0; i < 10; i++) if (t < at[i + 1]) return mix(neon[i], neon[i + 1], smoothstep(at[i], at[i + 1], t));
     return neon[0];
 }
+// The loop is 2 round: the way from gene b to a, and how nearly two are one family. Kin shade into each other; strangers keep a
+// wall between them.
+static inline float turn(float a, float b) { float d = a - b; return d - 2 * round(d * 0.5); }
+static inline float kin(float a, float b) { return 1 - smoothstep(0.07, 0.13, abs(turn(a, b))); }
+
 // Each world has a few neons that belong together, as places on lineageColor's loop; its founders start near one of them, and
 // drift takes the families away from there.
 static inline float palette(uint seed, thread Dice& d) {
