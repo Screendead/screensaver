@@ -53,9 +53,9 @@ package final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.saver.prefsChanged()
             self?.schedule(after: 0)
         }
-        dnc.addObserver(forName: Prefs.startNow, object: nil, queue: .main) { [weak self] _ in
+        dnc.addObserver(forName: Prefs.startNow, object: nil, queue: .main) { [weak self] note in
             guard let self, !self.saver.isShowing, !SystemState.screenIsLockedOrInactive(), !SystemState.displaysAsleep() else { return }
-            self.saver.show(manual: true)
+            self.saver.show(manual: true, anew: (note.object as? String).flatMap(Scene.init))
         }
         dnc.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
             self?.saver.dismiss(animated: false)

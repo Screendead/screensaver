@@ -3,6 +3,7 @@
 import AppKit
 import CoreText
 import Metal
+import QuartzCore
 import Strata
 import StrataCore
 import simd
@@ -20,6 +21,8 @@ let usage = """
         --change s                 change the slide after s seconds of each world, as the saver does after twenty minutes; with no
                                    --slide the next one is drawn from the seed
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker, and its light printed
+        --away s                   (still) put the world away after s seconds and take it up again, as between two showings: its log
+                                   comes out the same to the last digit, but for the water, which starts flat
         --set duel=600 (wild)      evolve that long, then set the descendants against their ancestors
 """
 
@@ -27,7 +30,7 @@ struct Sweep { var name = "", values: [Float] = [0] }
 
 struct Arguments {
     var verb = "help", file = "", slide: Slide?, size = SIMD2(1728, 1116), seed: UInt32 = 1
-    var span: Double?, center: SIMD2<Double>?, change: Double?
+    var span: Double?, center: SIMD2<Double>?, change: Double?, away: Double?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, every = 60.0, speed = 1, headroom: Float = 1
     var set: [String: Float] = [:], sweeps: [Sweep] = []
 
@@ -44,6 +47,7 @@ struct Arguments {
             case "--span": span = Double(next())
             case "--center": let p = numbers(next()); center = SIMD2(p[0], p[1])
             case "--change": change = Double(next())
+            case "--away": away = Double(next())
             case "--at": times = numbers(next())
             case "--from": from = Double(next()) ?? 30
             case "--secs": secs = Double(next()) ?? 10
@@ -65,8 +69,8 @@ setvbuf(stdout, nil, _IOLBF, 0)
 guard ["still", "sheet", "clip", "soak", "life", "bench"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
 guard let device = MTLCreateSystemDefaultDevice(), let gpu = GPU(device: device, library: "Microscope") else { print("no GPU, or no Microscope.metallib beside me"); exit(1) }
 
-func dish(_ slide: Slide? = a.slide ?? (a.change == nil ? .wild : nil), seed: UInt32 = a.seed, _ set: [String: Float] = a.set) -> Dish {
-    guard let d = Dish(gpu: gpu, slide: slide, seed: seed, aspect: Double(a.size.x) / Double(a.size.y), lifetime: a.change.map { Int($0 * 60) }, overrides: set) else { print("the culture failed to start"); exit(1) }
+func dish(_ slide: Slide? = a.slide ?? (a.change == nil ? .wild : nil), seed: UInt32 = a.seed, _ set: [String: Float] = a.set, kept: Kept? = nil) -> Dish {
+    guard let d = Dish(gpu: gpu, slide: slide, seed: seed, aspect: Double(a.size.x) / Double(a.size.y), lifetime: a.change.map { Int($0 * 60) }, overrides: set, kept: kept) else { print("the culture failed to start"); exit(1) }
     for u in d.culture.lab.unread { print("warning: nothing reads --set \(u)") }
     return d
 }
@@ -171,7 +175,16 @@ func measure(_ d: Dish) -> String {
 
 switch a.verb {
 case "still":
-    let d = dish(), out = target(a.size)
+    var d = dish()
+    let out = target(a.size)
+    if let t = a.away {
+        d.run(to: Int(t * 60))
+        let start = CACurrentMediaTime()
+        guard let data = d.keep()?.data else { print("the world would not be put away"); exit(1) }
+        let kept = CACurrentMediaTime()
+        d = dish(kept: Kept(data))
+        print(String(format: "away at tick %d: %.1f MB, %.0f ms to put away, %.0f ms to take up; back at tick %d", Int(t * 60), Double(data.count) / 1e6, (kept - start) * 1000, (CACurrentMediaTime() - kept) * 1000, d.n))
+    }
     for t in a.times.sorted() {
         png(picture(d, at: t, out), a.size, a.times.count == 1 ? a.file : a.file.replacingOccurrences(of: ".png", with: "_\(Int(t)).png"))
         print(measure(d))

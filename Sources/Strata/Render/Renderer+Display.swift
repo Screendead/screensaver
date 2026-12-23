@@ -3,7 +3,7 @@ import MetalKit
 import StrataCore
 
 extension Renderer {
-    convenience init?(view: MTKView, gpu: GPU, screen: NSScreen, seed: UInt32, screenIndex: Int, battery: Bool, dither: Bool) {
+    convenience init?(view: MTKView, gpu: GPU, screen: NSScreen, seed: UInt32, screenIndex: Int, battery: Bool, dither: Bool, voyage: Voyage?) {
         let backingScale = screen.backingScaleFactor
         let edr = screen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1
         if edr {
@@ -15,7 +15,7 @@ extension Renderer {
         }
         view.framebufferOnly = true
         view.preferredFramesPerSecond = battery ? 30 : 60
-        self.init(gpu: gpu, outputFormat: view.colorPixelFormat, seed: seed, screenIndex: screenIndex, battery: battery, dither: dither)
+        self.init(gpu: gpu, outputFormat: view.colorPixelFormat, seed: seed, screenIndex: screenIndex, battery: battery, dither: dither, voyage: voyage)
         view.autoResizeDrawable = false
         screenPixels = CGSize(width: view.bounds.width * backingScale, height: view.bounds.height * backingScale)
         // postFragment gives every pixel of a cell the cell's colour, so presenting the cell grid and letting the layer

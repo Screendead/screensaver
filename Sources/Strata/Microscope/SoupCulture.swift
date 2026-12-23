@@ -25,7 +25,7 @@ final class SoupCulture: Culture {
     private(set) var laws: Laws
     private let count: Int, cells: Int, every: Int, look: SIMD2<Float>
     private var molecules: [MTLBuffer], scent: [MTLTexture]
-    let strains: MTLBuffer, living: MTLBuffer
+    let strains: MTLBuffer, held: MTLBuffer
     private let tally: MTLBuffer, start: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
     private let dots: MTLRenderPipelineState, puffs: MTLRenderPipelineState
     let body: MTLTexture
@@ -53,7 +53,7 @@ final class SoupCulture: Culture {
         strains = lab.buffer(SoupCulture.slots * SoupCulture.genes * 4)
         tally = lab.buffer(cells * 4)
         start = lab.buffer((cells + 1) * 4)
-        living = lab.buffer(SoupCulture.slots * 4)
+        held = lab.buffer(SoupCulture.slots * 4)
         freed = lab.buffer((SoupCulture.slots + 1) * 4)
         copy = lab.buffer(16)
         // Half floats lose the scents' slow spread, and with it what keeps bodies apart.
@@ -92,10 +92,12 @@ final class SoupCulture: Culture {
 
     /// The molecules each strain holds, and so which genome slots are free.
     func count(_ p: Pass) {
-        p.run("wipe", SIMD2(SoupCulture.slots, 1), buffers: [living])
-        p.run("strainCount", SIMD2(count, 1), buffers: [molecules[0], living])
-        p.run("strainFree", SIMD2(1, 1), buffers: [living, freed], laws)
+        p.run("wipe", SIMD2(SoupCulture.slots, 1), buffers: [held])
+        p.run("strainCount", SIMD2(count, 1), buffers: [molecules[0], held])
+        p.run("strainFree", SIMD2(1, 1), buffers: [held, freed], laws)
     }
+
+    var living: [MTLResource] { [molecules[0], scent[0], strains, freed, copy] }
 
     // Its molecules are its specks.
     func show(_ p: Pass, _ n: Int, ticks: Int) { p.add(dots, count, into: body, clearing: true, buffers: [molecules[0]], laws, look) }

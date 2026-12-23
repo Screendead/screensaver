@@ -17,7 +17,7 @@ make lint       # unused shader code (tools/lint.sh); F_FLAT and M_ROOF are know
 
 The unit tests are two targets in `tests/`: `StrataCoreTests` (the clock, autopilot, birds, settings and table decoders, flown over a synthetic world) and `StrataTests`, which builds `tests/StrataTests/Shader/ShaderProbes.metal` against `Shaders/` and checks the CPU's ports of shader functions, its constants and record layouts against the shader's own, and that `state.json` holds what `bugclip.sh` reads. A CPU mirror of the shader belongs in those tests; whether the picture is right is judged by eye, and golden only proves a refactor left it unchanged (CONSTITUTION.md: tests guard only what the eye cannot see).
 
-Two scenes share the app: the flight (`Renderer`, `Shaders/Saver.metal`) and the microscope (`Sources/Strata/Microscope`, `Shaders/Microscope/`, a metallib of its own). In the microscope no code may know what a cell is: cells, colonies and division must come out of the local rules, and the drawing is a function of the fields. Its look is Jack's: pure black, vivid neon in real HDR, thousands of tiny sharp specks with trails, fast and messy, and water that stirs only in pockets; no bloom, blur, shading or whole-screen shimmer.
+Two views share the app: the flight (`Renderer`, `Shaders/Saver.metal`) and the microscope (`Sources/Strata/Microscope`, `Shaders/Microscope/`, a metallib of its own). Each comes back where it was (`Resume`): state that a view's next moment depends on belongs in what it puts away (`Voyage`, `Culture.living`), and a setting belongs to one view, in its own part of the menu. In the microscope no code may know what a cell is: cells, colonies and division must come out of the local rules, and the drawing is a function of the fields. Its look is Jack's: pure black, vivid neon in real HDR, thousands of tiny sharp specks with trails, fast and messy, and water that stirs only in pockets; no bloom, blur, shading or whole-screen shimmer.
 
 The Swift sources are three SwiftPM targets: `StrataCore` (no Metal or AppKit), `Strata` (GPU and app) and the `voxelreverie` executable. What `Strata` reads from `StrataCore` is marked `package`.
 
@@ -39,7 +39,7 @@ Run every launch of the binary through the GPU lock, `tools/vrgpu -- <binary> ..
 | --- | --- |
 | `tools/vrgpu -- <cmd>` / `--time -- <cmd>` / `--status` | GPU lock: renders share it, timing runs hold it alone |
 | `tools/vrr <app> --screenshot ...` | The same render through a warm per-build server (byte-identical; skips the shader compile) |
-| `make culture`, then `tools/vrgpu -- build/microscope/culture <verb>` | The microscope's workbench: the saver's own cultures, offline (`still`, `sheet`, `clip`, `soak`, `life`, `bench`; no arguments lists them). `--set name=value` overrides any number a culture reads; `--set duel=600` sets a wild culture's descendants against their ancestors; `--change 20` changes the slide every 20 s; `--center x,y --span s` holds a close view; `--headroom 4` draws for a screen that shows 4 times white and saves it 4 times darker, so nothing clips. Its log says how much of the slide the water stirs and how far it bends the light |
+| `make culture`, then `tools/vrgpu -- build/microscope/culture <verb>` | The microscope's workbench: the saver's own cultures, offline (`still`, `sheet`, `clip`, `soak`, `life`, `bench`; no arguments lists them). `--set name=value` overrides any number a culture reads; `--set duel=600` sets a wild culture's descendants against their ancestors; `--change 20` changes the slide every 20 s; `--center x,y --span s` holds a close view; `--away s` puts the world away after s seconds and takes it up again; `--headroom 4` draws for a screen that shows 4 times white and saves it 4 times darker, so nothing clips. Its log says how much of the slide the water stirs and how far it bends the light |
 | `tools/golden.sh [app]` / `--update [app]` | Output regression check: 11 scenes (nine stills, a 12-frame motion run, a 3-frame recorded-path replay) at 864x558 through `tools/vrr`, 24 PNG and stdout sha256s against `tests/golden/manifest.sha256`; run it on every refactor, `--update` only for an intended output change |
 | `tools/render.sh <out dir> [app]` | The standard 32 frames (8 seeds x dawn, noon, sunset, night) and four contact sheets; milestones only |
 | `tools/vrgpu --time -- tools/perf/bench.sh ROUNDS "a=<app> b=<app>" [regex]` | A/B GPU ms over twelve fixed scenes |
@@ -63,6 +63,7 @@ Run every launch of the binary through the GPU lock, `tools/vrgpu -- <binary> ..
 | `VR_COARSE_FULL=1` | Rebuild the LOD rings whole every frame |
 | `VR_LODSHIFT=v` | Move the rings' centre v voxels ahead of the camera |
 | `VR_POWER_FLIP=i` | Switch power source at frame i |
+| `VR_AWAY=1` | Put the flight away and take it up again before each picture, as between two showings |
 | `VR_EXPOSURE=e` | Hold a bug report's recorded exposure |
 | `VR_BUGTEST=s` | Fly s seconds recording as the saver does, then write a report into `<screenshot>_reports/` |
 | `VR_PATH=file` | Render a recorded camera path frame by frame |

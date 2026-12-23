@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 // Day cycle with a time-warp that lingers in golden and blue hour.
-package struct SkyClock {
+package struct SkyClock: Codable {
     package var phase: Double = -0.035 // just before sunrise: open on blue hour
     package var day = 0
     package static let dayLength: Double = 12 * 60

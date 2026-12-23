@@ -9,18 +9,24 @@ final class SaverController {
     func prefsChanged() {
         let phase = Prefs.timeOfDay
         for (s, _) in shows { (s as? Renderer)?.pinnedPhase = phase }
-        // A new scene, slide or biome is a new world: fade out and start again in it.
-        if isShowing, !dismissing, wanted != shown {
+        // Another view, slide or biome is another world: fade out and come up in it.
+        if isShowing, !dismissing, let shown, !choices.contains(shown) {
             restartAfterDismiss = true
             dismiss()
         }
     }
-    // What the menu and the flags ask for, and what was asked for when the saver came up.
-    private struct Wanted: Equatable { var scene: Scene, slide: Slide?, biome: Int }
-    private var wanted: Wanted {
-        Wanted(scene: settings.scene ?? Prefs.scene, slide: settings.slide ?? Prefs.slide, biome: settings.biome ?? Prefs.biome)
+    /// One of the two views with its own settings, and none of the other's.
+    private enum Choice: Equatable { case flight(biome: Int), microscope(Slide?) }
+    /// What the menu and the flags let come up, the next first: one of the views, or both by turns.
+    private var choices: [Choice] {
+        let flight = Choice.flight(biome: settings.biome ?? Prefs.biome), microscope = Choice.microscope(settings.slide ?? Prefs.slide)
+        switch settings.scene ?? Prefs.scene {
+        case .flight: return [flight]
+        case .microscope: return [microscope]
+        case .both: return Prefs.lastWasMicroscope ? [flight, microscope] : [microscope, flight]
+        }
     }
-    private var shown = Wanted(scene: .flight, slide: nil, biome: 0)
+    private var shown: Choice?, dish: Dish?
     private var restartAfterDismiss = false
     private var watchTimer: Timer?
     private var shownAt: TimeInterval = 0 // monotonic
@@ -50,21 +56,36 @@ final class SaverController {
         if SaverController.now - shownAt >= inputGrace { dismiss() }
     }
 
-    func show(manual: Bool = false) {
+    /// The next view, from where it was when it last went; or the view `anew` names, from the beginning.
+    func show(manual: Bool = false, anew: Scene? = nil) {
         let screens = NSScreen.screens
         guard !isShowing, !awaitingReport, !screens.isEmpty else { return }
         dismissing = false
         let front = NSWorkspace.shared.frontmostApplication
         previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
         battery = settings.forceBattery || SystemState.onBattery()
-        shown = wanted
-        let microscope = shown.scene == .microscope || (shown.scene == .both && !Prefs.lastWasMicroscope)
-        if shown.scene == .both { Prefs.set("lastWasMicroscope", microscope) }
+        let choice = choices.first { if case .flight = $0 { return anew != .microscope } else { return anew != .flight } } ?? choices[0]
+        shown = choice
+        // A seed on the command line is a world to look at, not one to go on with.
+        let goesOn = settings.seed == 0 && anew == nil
         let base = settings.seed != 0 ? settings.seed : UInt32.random(in: 1...Biome.maxSeed)
-        let sessionSeed = microscope ? base : Biome.seed(base, biome: shown.biome)
-        let gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: microscope ? "Microscope" : "Saver") }
-        // One world for every display.
-        let dish = microscope ? gpu.flatMap { Dish(gpu: $0, slide: shown.slide, seed: sessionSeed, aspect: screens[0].frame.width / screens[0].frame.height, lifetime: 20 * 60 * 60) } : nil
+        let gpu: GPU?, voyage: Voyage?, sessionSeed: UInt32, microscope: Bool
+        switch choice {
+        case .flight(let biome):
+            gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0) }
+            voyage = goesOn ? Resume.voyage(biome: biome)?.onward() : nil
+            sessionSeed = voyage?.seed ?? Biome.seed(base, biome: biome)
+            microscope = false
+        case .microscope(let slide):
+            gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Microscope") }
+            voyage = nil
+            // One world for every display.
+            dish = gpu.flatMap { Dish(gpu: $0, slide: slide, seed: base, aspect: screens[0].frame.width / screens[0].frame.height,
+                                      lifetime: 20 * 60 * 60, kept: goesOn ? Resume.world(slide) : nil) }
+            sessionSeed = dish?.seed ?? base
+            microscope = true
+        }
+        if (settings.scene ?? Prefs.scene) == .both { Prefs.set("lastWasMicroscope", microscope) }
 
         screenFrames = screens.map(\.frame)
         for (index, screen) in screens.enumerated() {
@@ -89,7 +110,7 @@ final class SaverController {
                     show = Microscope(view: view, dish: dish, index: index, screen: screen, battery: battery)
                     pixels = view.drawableSize
                 } else if !microscope, let renderer = Renderer(view: view, gpu: gpu, screen: screen, seed: sessionSeed, screenIndex: index,
-                                                               battery: battery, dither: !settings.noDither && Prefs.dither) {
+                                                               battery: battery, dither: !settings.noDither && Prefs.dither, voyage: voyage) {
                     renderer.timeScale = settings.timeScale
                     renderer.pinnedPhase = settings.phase ?? Prefs.timeOfDay
                     show = renderer
@@ -125,7 +146,7 @@ final class SaverController {
         NSCursor.hide()
         NSApp.presentationOptions = [.hideDock, .hideMenuBar]
 
-        BugLog.note("show: seed \(sessionSeed), screens \(screens.count), scene \(microscope ? dish?.slide.rawValue ?? "microscope" : "flight"), renderers \(shows.count), battery \(battery), manual \(manual), active \(NSApp.isActive)")
+        BugLog.note("show: seed \(sessionSeed), screens \(screens.count), scene \(microscope ? dish?.slide.rawValue ?? "microscope" : "flight"), \(voyage.map { "on from \(Int($0.time)) s" } ?? dish.map { "at tick \($0.n)" } ?? "new"), renderers \(shows.count), battery \(battery), manual \(manual), active \(NSApp.isActive)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { dlog("show+1s: active=\(NSApp.isActive) keyWindow=\(NSApp.keyWindow != nil)") }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 2.0
@@ -235,6 +256,17 @@ final class SaverController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 310, execute: end)
     }
 
+    /// Puts what was showing away, to go on from when it next comes up.
+    private func keep() {
+        guard settings.seed == 0 else { return }
+        if let world = dish?.keep() { Resume.keep(world) }
+        let flights = shows.compactMap { $0.0 as? Renderer }
+        guard case .flight(let biome) = shown, let r = flights.first else { return }
+        // A display that is away keeps its place in the same world.
+        let away = Resume.voyage(biome: biome).flatMap { $0.seed == r.world.seed ? $0.places.dropFirst(flights.count) : nil } ?? []
+        Resume.keep(r.voyage(flights.dropFirst().map(\.camera.place) + away), biome: biome)
+    }
+
     func dismiss(animated: Bool = true) {
         guard isShowing, !dismissing else { return }
         dismissing = true
@@ -253,8 +285,10 @@ final class SaverController {
             for (_, v) in self.shows { v.isPaused = true; v.delegate = nil }
             for w in closing { w.orderOut(nil); w.contentView = nil; w.close() }
             for (s, _) in self.shows { s.drain() }
+            self.keep()
             self.windows.removeAll()
             self.shows.removeAll()
+            self.dish = nil
             NSApp.presentationOptions = []
             self.dismissing = false
             self.recorder?.discard()

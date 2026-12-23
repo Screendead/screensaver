@@ -7,27 +7,31 @@ enum Snapshot {
     // False if the renderer could not start or a PNG could not be written.
     static func run(settings: Settings, path: String, gpu shared: GPU? = nil) -> Bool {
         if settings.scene == .microscope { return microscope(settings: settings, path: path) }
-        guard let gpu = shared ?? MTLCreateSystemDefaultDevice().flatMap({ GPU(device: $0) }),
-              let r = Renderer(gpu: gpu, outputFormat: .rgba8Unorm, seed: Biome.seed(settings.seed == 0 ? 1 : settings.seed, biome: settings.biome ?? 0),
-                               screenIndex: 0, battery: settings.forceBattery, dither: !settings.noDither) else {
+        let w = Int(settings.screenshotSize.width), h = Int(settings.screenshotSize.height)
+        func begin(_ gpu: GPU, _ voyage: Voyage? = nil) -> Renderer? {
+            guard let r = Renderer(gpu: gpu, outputFormat: .rgba8Unorm, seed: Biome.seed(settings.seed == 0 ? 1 : settings.seed, biome: settings.biome ?? 0),
+                                   screenIndex: 0, battery: settings.forceBattery, dither: !settings.noDither, voyage: voyage) else { return nil }
+            r.debugMode = settings.debugMode
+            r.timeScale = settings.timeScale
+            r.world.synchronous = true
+            r.camera.pitchOverride = settings.pitch
+            r.renderScale = settings.renderScale ?? r.renderScale
+            r.pinnedPhase = settings.phase
+            if let day = settings.day { r.clock.day = day }
+            r.prepare(outputSize: CGSize(width: w, height: h))
+            r.headroom = settings.headroom ?? 0
+            return r
+        }
+        guard let gpu = shared ?? MTLCreateSystemDefaultDevice().flatMap({ GPU(device: $0) }), var r = begin(gpu) else {
             FileHandle.standardError.write("renderer init failed\n".data(using: .utf8)!)
             return false
         }
         let device = gpu.device
         var wrote = true
-        r.debugMode = settings.debugMode
-        r.timeScale = settings.timeScale
-        r.world.synchronous = true
-        r.camera.pitchOverride = settings.pitch
-        let w = Int(settings.screenshotSize.width), h = Int(settings.screenshotSize.height)
-        r.renderScale = settings.renderScale ?? r.renderScale
         let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: false)
         td.usage = [.renderTarget, .shaderRead]
         td.storageMode = .shared
         let tex = device.makeTexture(descriptor: td)!
-        r.pinnedPhase = settings.phase
-        r.prepare(outputSize: CGSize(width: w, height: h))
-        r.headroom = settings.headroom ?? 0
         let knobs = Knobs.current
         if let n = knobs.towerList { listTowers(r, cells: n) }
         if let n = knobs.isleList { listIsles(r, count: n) }
@@ -46,6 +50,14 @@ enum Snapshot {
         var simulated = 0.0
         for t in settings.screenshotTimes.sorted() {
             r.simulate(t - simulated)
+            if knobs.away {
+                r.drain()
+                guard let data = try? JSONEncoder().encode(r.voyage()), let v = try? JSONDecoder().decode(Voyage.self, from: data), let on = v.onward().flatMap({ begin(gpu, $0) }) else {
+                    print("the flight could not be taken up again")
+                    return false
+                }
+                r = on
+            }
             if let v = camSpec, v.count >= 5 {
                 let g = (v.count > 5 && v[5] == 1) ? 0 : max(r.world.terrain.height(x: v[0], z: v[1]) ?? 20, Sight.sea)
                 r.camera.freeze(position: SIMD3(v[0], g + v[2], v[1]), yaw: v[3] * .pi / 180, pitch: v[4] * .pi / 180,

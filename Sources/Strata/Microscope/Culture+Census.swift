@@ -37,7 +37,7 @@ extension Lab {
 extension NeuralCulture {
     func census() -> [(String, Double)] {
         lab.now(count)
-        let held = lab.read(living, NeuralCulture.slots, as: UInt32()), n = held.dropFirst().filter { $0 > 0 }.map(Double.init), all = n.reduce(0, +)
+        let held = lab.read(held, NeuralCulture.slots, as: UInt32()), n = held.dropFirst().filter { $0 > 0 }.map(Double.init), all = n.reduce(0, +)
         if let d = descends { return [("descendants", held.indices.dropFirst().filter { d[$0] }.reduce(0) { $0 + Double(held[$1]) } / max(all, 1))] }
         let table = lab.read(genomes, NeuralCulture.slots * NeuralCulture.genes, as: Float())
         func mean(_ gene: Int) -> Double { held.indices.dropFirst().reduce(0) { $0 + Double(held[$1]) * Double(table[$1 * NeuralCulture.genes + gene]) } / max(all, 1) }
@@ -67,7 +67,7 @@ extension NeuralCulture {
         func commonest(at t: Double) -> [ArraySlice<Float>] {
             while n < Int(t * 60) { lab.now { p in for _ in 0..<16 { tick(p, n); n += 1 } } }
             lab.now(count)
-            let held = lab.read(living, NeuralCulture.slots, as: UInt32()), table = lab.read(genomes, NeuralCulture.slots * genes, as: Float())
+            let held = lab.read(held, NeuralCulture.slots, as: UInt32()), table = lab.read(genomes, NeuralCulture.slots * genes, as: Float())
             return held.indices.dropFirst().sorted { held[$0] > held[$1] }.prefix(each).map { table[($0 * genes)..<(($0 + 1) * genes)] }
         }
         let early = commonest(at: 120), late = commonest(at: seconds)
@@ -99,7 +99,7 @@ extension DividingCulture {
 extension SoupCulture {
     func census() -> [(String, Double)] {
         lab.now(count)
-        let held = lab.read(living, SoupCulture.slots, as: UInt32()).map(Double.init), all = max(held.dropFirst().reduce(0, +), 1)
+        let held = lab.read(held, SoupCulture.slots, as: UInt32()).map(Double.init), all = max(held.dropFirst().reduce(0, +), 1)
         let table = lab.read(strains, SoupCulture.slots * SoupCulture.genes, as: Float())
         func mean(_ gene: Int) -> Double { held.indices.dropFirst().reduce(0) { held[$1] > 0 ? $0 + held[$1] * Double(table[$1 * SoupCulture.genes + gene]) : $0 } / all }
         var colours = [Double](repeating: 0, count: 12)

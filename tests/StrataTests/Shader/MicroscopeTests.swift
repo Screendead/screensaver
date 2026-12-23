@@ -55,6 +55,23 @@ final class MicroscopeTests: XCTestCase {
             XCTAssertEqual(once, again, "\(slide)")
         }
     }
+    // The saver puts a world away as it goes and takes it up as it next comes up: it must grow on as if it had never been away, or a
+    // bug report's slide, seed and tick would no longer name it.
+    func testAWorldPutAwayGrowsOnAsIfItHadStayed() throws {
+        let probes = try ShaderProbes.get("MicroscopeProbes")
+        for slide in Slide.allCases {
+            func dish(_ kept: Kept? = nil) throws -> Dish {
+                try XCTUnwrap(Dish(gpu: GPU(device: probes.device, library: probes.library), slide: slide, seed: 7, aspect: 1.5, overrides: ["across": 192], kept: kept))
+            }
+            let stayed = try dish()
+            stayed.run(to: 330)
+            let back = try dish(Kept(XCTUnwrap(stayed.keep()?.data)))
+            XCTAssertEqual(back.n, 330, "\(slide)")
+            let grown = [stayed, back].map { d in d.run(to: 480); return d.culture.lab.read(d.culture.body, as: SIMD4<Float16>()) }
+            XCTAssertTrue(grown[0].contains { $0.x > 0.35 }, "\(slide): nothing grew")
+            XCTAssertEqual(grown[0], grown[1], "\(slide)")
+        }
+    }
     // A world that has had its time gives way to another from a new seed, on the same command queue.
     func testTheSlideChangesAtTheEndOfAWorld() throws {
         let probes = try ShaderProbes.get("MicroscopeProbes")

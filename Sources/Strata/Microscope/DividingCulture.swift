@@ -11,7 +11,9 @@ final class DividingCulture: Culture {
         var copy0: Float, girth0: Float, flee0: Float, spread: Float, stale: Float, crowd: Float
         var n: UInt32 = 0, seed: UInt32
     }
-    struct Bump { var by: SIMD4<Float>, at: SIMD2<Int32>, r: Float }
+    struct Bump: Codable { var by: SIMD4<Float>, at: SIMD2<Int32>, r: Float }
+    private struct Change: Codable { var born: Int, bump: Bump }
+    private struct Aside: Codable { var dice: Dice, changes: [Change] }
     // The ticks a mutation takes to slide in, so that no colour jumps.
     private static let slide = 300
 
@@ -22,7 +24,7 @@ final class DividingCulture: Culture {
     private let flow: MTLTexture, specks: Specks
     private let mutation: Float, hue: Float, radius: Float, steps: Int, every: Int
     private var dice: Dice
-    private var changes: [(born: Int, bump: Bump)] = []
+    private var changes: [Change] = []
     let heave: Float = 0.09
 
     init(_ lab: Lab) {
@@ -62,13 +64,13 @@ final class DividingCulture: Culture {
             // Colour drifts a shade at a time; now and then a new one appears, so a lineage that has won can still split.
             let shade = dice.unit() < 0.45 ? hue * 12 : hue
             let by = SIMD4(dice.normal() * mutation, dice.normal() * mutation, dice.normal() * shade, dice.normal() * mutation * 2)
-            changes.append((n, Bump(by: by, at: SIMD2<Int32>(SIMD2(dice.unit(), dice.unit()) * SIMD2<Float>(lab.grid), rounding: .down), r: radius)))
+            changes.append(Change(born: n, bump: Bump(by: by, at: SIMD2<Int32>(SIMD2(dice.unit(), dice.unit()) * SIMD2<Float>(lab.grid), rounding: .down), r: radius)))
         }
         changes.removeAll { n - $0.born >= DividingCulture.slide }
         let d = Int(radius) * 2 + 1, slide = Float(DividingCulture.slide)
-        for (born, bump) in changes {
-            var b = bump
-            b.by *= (1 - cos(2 * .pi * (Float(n - born) + 0.5) / slide)) / slide
+        for c in changes {
+            var b = c.bump
+            b.by *= (1 - cos(2 * .pi * (Float(n - c.born) + 0.5) / slide)) / slide
             p.run("bump", SIMD2(d, d), textures: [gene[0]], b)
         }
     }
@@ -78,10 +80,16 @@ final class DividingCulture: Culture {
         specks.drift(p, body, flow, n, ticks: ticks)
     }
     func scatter(_ p: Pass, _ v: View, ticks: Int, into trail: MTLTexture) { specks.scatter(p, v, into: trail) }
+
+    var living: [MTLResource] { [chem[0], gene[0]] }
+    var aside: Data {
+        get { (try? PropertyListEncoder().encode(Aside(dice: dice, changes: changes))) ?? Data() }
+        set { if let a = try? PropertyListDecoder().decode(Aside.self, from: newValue) { (dice, changes) = (a.dice, a.changes) } }
+    }
 }
 
 /// A stream of random numbers from one seed.
-struct Dice {
+struct Dice: Codable {
     private var s: UInt64
     init(_ seed: UInt32) { s = UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 | 1 }
     private mutating func next() -> UInt64 { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s }

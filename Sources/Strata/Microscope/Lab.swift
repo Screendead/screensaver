@@ -11,15 +11,15 @@ package final class Lab {
     private let overrides: [String: Float]
     private var used: Set<String> = ["across"]
 
-    /// `across` cells wide, and as high as `aspect` (width over height) makes it, in sixteens.
-    package init?(gpu: GPU, queue: MTLCommandQueue, seed: UInt32, across: Int = 1728, aspect: Double, overrides: [String: Float] = [:]) {
+    /// `across` cells wide, and as high as `aspect` (width over height) makes it, in sixteens; or `grid`.
+    package init?(gpu: GPU, queue: MTLCommandQueue, seed: UInt32, across: Int = 1728, aspect: Double, grid: SIMD2<Int>? = nil, overrides: [String: Float] = [:]) {
         guard gpu.makeKernels() else { return nil }
         self.gpu = gpu
         self.queue = queue
         self.seed = seed
         self.overrides = overrides
         let across = overrides["across"].map { Int($0) } ?? across
-        grid = SIMD2(across, Int((Double(across) / aspect / 16).rounded()) * 16)
+        self.grid = grid ?? SIMD2(across, Int((Double(across) / aspect / 16).rounded()) * 16)
     }
 
     func number(_ name: String, _ value: Float) -> Float {
