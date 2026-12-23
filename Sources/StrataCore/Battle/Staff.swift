@@ -9,9 +9,9 @@ struct Sighting: Codable {
 }
 
 /// The same, for going over quickly: only units that still count for something.
-struct Known { var at: SIMD2<Float>, face: SIMD2<Float>, strength: Float, time: Float, unit: Int, arm: Arm }
+struct Known: Codable { var at: SIMD2<Float>, face: SIMD2<Float>, strength: Float, time: Float, unit: Int, arm: Arm }
 /// A unit of one's own that can still do something.
-struct Own { var at: SIMD2<Float>, half: Float, sight: Float, unit: Int }
+struct Own: Codable { var at: SIMD2<Float>, half: Float, sight: Float, unit: Int }
 
 /// Part of an army under one marshal. Its units lie together among the army's.
 struct Corps: Codable {
@@ -68,14 +68,24 @@ final class Staff {
         far.append(f)
     }
 
-    /// All of it that cannot be worked out again.
-    struct Kept: Codable { var corps: [Corps], raids: [Raid], mines: [Mine], sightings: [Sighting], mood: SIMD2<Float>, rockets: Float, whole: Float, mostFoes: Float }
+    /// All that its next decision rests on. The map and the lists are as old as the last look, so they cannot be made again from the units as
+    /// they are now.
+    struct Kept: Codable {
+        var corps: [Corps], raids: [Raid], mines: [Mine], sightings: [Sighting], known: [Known], own: [Own], map: Data, mood: SIMD2<Float>, rockets: Float
+        var at: SIMD2<Float>, strength: Float, whole: Float, foes: Float, mostFoes: Float, foesAt: SIMD2<Float>, foesSpread: Float, held: Float
+    }
     var kept: Kept {
-        get { Kept(corps: corps, raids: raids, mines: mines, sightings: Array(sightings), mood: mood, rockets: rockets, whole: whole, mostFoes: mostFoes) }
+        get {
+            Kept(corps: corps, raids: raids, mines: mines, sightings: Array(sightings), known: known, own: own, map: chart.data, mood: mood, rockets: rockets,
+                 at: at, strength: strength, whole: whole, foes: foes, mostFoes: mostFoes, foesAt: foesAt, foesSpread: foesSpread, held: held)
+        }
         set {
             for c in newValue.corps { raise(c) }
             _ = sightings.update(from: newValue.sightings)
-            (raids, mines, mood, rockets, whole, mostFoes) = (newValue.raids, newValue.mines, newValue.mood, newValue.rockets, newValue.whole, newValue.mostFoes)
+            chart.data = newValue.map
+            (raids, mines, known, own, mood, rockets) = (newValue.raids, newValue.mines, newValue.known, newValue.own, newValue.mood, newValue.rockets)
+            (at, strength, whole, foes, mostFoes) = (newValue.at, newValue.strength, newValue.whole, newValue.foes, newValue.mostFoes)
+            (foesAt, foesSpread, held) = (newValue.foesAt, newValue.foesSpread, newValue.held)
         }
     }
 }

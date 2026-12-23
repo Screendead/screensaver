@@ -9,19 +9,19 @@ final class CommandTests: XCTestCase {
     private func fight(_ r: Reckoning, _ seconds: Float) { while r.command.time < seconds { r.tick() } }
 
     // A bug report names a battle by its seed, its houses and its tick, and a battle put away must go on as if it had stayed: command may depend
-    // on nothing that is not in what it keeps.
+    // on nothing that is not in what it keeps. In steps as small as the saver's, for its officers do not all think in every one.
     func testABattlePutAwayGoesOnAsIfItHadStayed() throws {
         let field = Field(seed: 5, size: SIMD2(864, 560)), stayed = Reckoning(battle(field)), again = Reckoning(battle(field))
-        fight(stayed, 40)
-        fight(again, 40)
+        fight(stayed, 60)
+        fight(again, 60)
         XCTAssertEqual(stayed.command.units.map(\.at), again.command.units.map(\.at))
-        let back = Reckoning(try XCTUnwrap(Command(field: field, kept: XCTUnwrap(stayed.command.kept))), like: stayed)
-        fight(stayed, 70)
-        fight(back, 70)
-        XCTAssertEqual(stayed.command.units.map(\.at), back.command.units.map(\.at))
-        XCTAssertEqual(stayed.command.units.map(\.report.men), back.command.units.map(\.report.men))
-        XCTAssertEqual(stayed.command.will, back.command.will)
         XCTAssertLessThan(stayed.command.will.min()!, 1, "nothing happened")
+        for _ in 0..<7 { stayed.command.advance(by: 1 / 30, stayed.reports) }
+        let back = try XCTUnwrap(Command(field: field, kept: XCTUnwrap(stayed.command.kept)))
+        for tick in 0..<90 {
+            for c in [stayed.command, back] { c.advance(by: 1 / 30, stayed.reports) }
+            guard stayed.command.units.map(\.at) == back.units.map(\.at), stayed.command.units.map(\.shape) == back.units.map(\.shape), stayed.command.will == back.will else { return XCTFail("parted at tick \(tick)") }
+        }
     }
 
     // The router's buckets against the plain search over the same ways.

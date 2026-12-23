@@ -131,7 +131,6 @@ package final class Command {
             return staff
         }
         for s in staffs { for c in s.corps.indices { router.distances(to: s.corps[c].objective, into: s.far[c]) } }
-        for s in staffs { gather(s); chart(s) }
         for i in units.indices { post(i) }
     }
 

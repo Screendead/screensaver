@@ -19,6 +19,10 @@ final class Chart {
     }
     deinit { maps.deallocate() }
 
+    var data: Data {
+        get { Data(bytes: maps, count: count * Chart.layers * 4) }
+        set { _ = newValue.copyBytes(to: UnsafeMutableRawBufferPointer(start: maps, count: count * Chart.layers * 4)) }
+    }
     func clear() { maps.update(repeating: 0, count: count * Chart.layers) }
     @inline(__always) func put(_ layer: Int, _ at: SIMD2<Float>, _ x: Float) {
         let c = simd_clamp(SIMD2<Int>(at / Chart.square), .zero, size &- 1)
