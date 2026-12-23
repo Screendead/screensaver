@@ -11,9 +11,8 @@ static inline float2 inland(texture2d<float> shore, float2 at, constant Rules& r
     return o / max(length(o), 0.01);
 }
 // How far a man can walk straight from one place towards another, 1 for all the way.
-static inline float walk(texture2d<float> shore, float2 a, float2 b, constant Rules& r) {
-    // One who starts hard by a bank may go along it.
-    const float far = distance(a, b), least = clamp(room(shore, a, r) - 0.05, 0.3, 1.0);
+static inline float walk(texture2d<float> shore, float2 a, float2 b, float least, constant Rules& r) {
+    const float far = distance(a, b);
     float t = 0;
     for (int k = 0; k < 24 && t < far; k++) {
         const float free = room(shore, mix(a, b, t / far), r);
@@ -38,13 +37,14 @@ static inline float2 seek(texture2d<float> shore, const device ushort* roads, co
         where[k] = stands[s];
         cost[k] = far[s] / 8.0 + distance(where[k], at);
     }
-    for (int tries = 0; tries < 6; tries++) {
+    // He may brush a corner, which turns him aside; and the square he has reached is no place to make for.
+    for (int tries = 0; tries < 16; tries++) {
         int k = 0;
         for (int j = 1; j < 25; j++) if (cost[j] < cost[k]) k = j;
         if (cost[k] >= 1e9) break;
         const float2 to = where[k] + own * saturate((room(shore, where[k], r) - 1) / 8);
-        if (walk(shore, at, to, r) >= 1) return to;
         cost[k] = 1e9;
+        if (distance(where[k], at) > 5 && walk(shore, at, to, 0.1, r) >= 1) return to;
     }
     return at + inland(shore, at, r) * 4;
 }
@@ -128,11 +128,11 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         const float2 from = stand.from, place = stand.off;
         if (looks) {
             // Those whose place is over the water crowd in among the others.
-            const float some = walk(shore, from, from + place, r);
+            const float some = walk(shore, from, from + place, 0.7, r);
             const uint reach = uint((some < 1 ? some * (0.3 + 0.7 * unit(pcg3(uint3(self, a.rank, 13)).x)) : 1) * 127);
             const float2 there = from + place * (reach / 127.0);
             way = reach << 17;
-            if (distance(there, a.at) > 5 && walk(shore, a.at, there, r) < 1) {
+            if (distance(there, a.at) > 5 && walk(shore, a.at, there, 0.1, r) < 1) {
                 const float2 o = seek(shore, roads, stands, a.at, goalOf(there, r), self, r) - a.at;
                 if (length_squared(o) > 1) way |= ROUND | (uint(atan2(o.y, o.x) / (2 * M_PI_F) * 256 + 256.5) & 255) << 9;
             }

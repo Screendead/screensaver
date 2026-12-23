@@ -41,12 +41,14 @@ struct Stage {
     }
 }
 
-/// Go for a unit: up to it, and hold the post where the fronts have met.
+/// Go for a unit: up to it, and hold the post where the fronts have met. Horse ride on through, and turn for another go.
 func assault(_ c: Command, _ i: Int, _ foe: Int, charge: Bool = true, within: Float = 90) {
     let u = c.units[i], f = c.units[foe], far = simd_distance(u.report.at, f.report.at)
     guard u.report.men > 0, f.report.men > 0 else { c.units[i].way = []; c.units[i].charges = false; return }
     c.units[i].charges = charge && far < within + f.extent.x / 2 + u.extent.x / 2
-    c.units[i].way = u.report.engaged > 0.04 ? [] : [f.report.at]
+    if u.arm == .horse {
+        if u.way.isEmpty || far > 130 { c.units[i].way = [f.report.at + simd_normalize(f.report.at - u.at + 0.01) * 80] }
+    } else { c.units[i].way = u.report.engaged > 0.04 ? [] : [f.report.at] }
 }
 
 let east = SIMD2<Float>(1, 0), west = SIMD2<Float>(-1, 0), south = SIMD2<Float>(0, 1), north = SIMD2<Float>(0, -1)
