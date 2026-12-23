@@ -34,6 +34,7 @@ final class Battlefield: NSObject, Show {
     func setBattery(_ b: Bool, view: MTKView) {
         battery = b
         view.preferredFramesPerSecond = b ? 30 : rate
+        theatre.studious = !b
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}

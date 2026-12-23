@@ -27,8 +27,11 @@ package final class Theatre {
     private(set) var bout: Bout
     private var next: Next?
     package private(set) var league: League
-    /// Told of the league each time it has taken a result.
+    /// Told of the league each time it has taken a result, or a house has learnt something.
     var settled: ((League) -> Void)?
+    /// Whether the houses that lost may study the one that beat them while the next battle is on: two threads of the CPU, at the lowest call.
+    package var studious = false { didSet { if !studious { study?.stop() } } }
+    private var study: Study?
     /// Ticks since the first battle began.
     package private(set) var age = 0
     /// How far on from the last tick but one, in ticks.
@@ -78,10 +81,23 @@ package final class Theatre {
     }
     /// If the next is not ready the dark lasts a little longer, unless `waiting`.
     private func change(waiting: Bool) {
-        guard let next, next.made.wait(timeout: waiting ? .distantFuture : .now()) == .success, let bout = next.bout, let league = next.league else { return }
+        guard let next, next.made.wait(timeout: waiting ? .distantFuture : .now()) == .success, let bout = next.bout, var league = next.league else { return }
+        for (h, line, lesson) in late { league.taught(h, line: line, lesson) }
+        late = []
+        let beaten = self.bout.contenders.filter { $0 != league.champion }
         (self.bout, self.league, self.next) = (bout, league, nil)
         settled?(league)
+        study?.stop()
+        guard studious, let champion = league.champion else { return }
+        study = Study(league, beaten, of: champion, seed: seed) { [weak self] h, line, lesson in
+            guard let self else { return }
+            BugLog.note(String(format: "%@ learnt in %d terms: margin %.2f, was %.2f", league.houses[h].name, lesson.terms, lesson.after, lesson.before))
+            self.league.taught(h, line: line, lesson)
+            // A battle being made ready has a copy of the league of its own.
+            if self.next == nil { self.settled?(self.league) } else { self.late.append((h, line, lesson)) }
+        }
     }
+    private var late: [(Int, Int, Lesson.Learnt)] = []
 
     /// Command calls a battle once one side alone stands. If none does in nine minutes, or none is left, it goes to the most men in hand.
     private func judge() {
@@ -130,6 +146,27 @@ package final class Theatre {
     package func keep() -> Truce? {
         guard let command = battle.command.kept, let parts = battle.lab.pack(battle.living) else { return nil }
         return Truce(build: gpu.build, seed: seed, grid: battle.lab.grid, terrain: bout.terrain, contenders: bout.contenders, won: bout.won, tick: battle.n, command: command, parts: parts)
+    }
+}
+
+/// The beaten, one after another, at the table with the minds that beat them, for as long as nobody stops it.
+private final class Study {
+    private static let longest = 150.0
+    private let lock = NSLock()
+    private var over = false
+    private var going: Bool { lock.lock(); defer { lock.unlock() }; return !over }
+    func stop() { lock.lock(); over = true; lock.unlock() }
+
+    /// `learnt` is called on the main thread.
+    init(_ league: League, _ pupils: [Int], of master: Int, seed: UInt32, learnt: @escaping (Int, Int, Lesson.Learnt) -> Void) {
+        DispatchQueue.global(qos: .background).async { [self] in
+            for h in pupils where going {
+                let line = league.houses[h].line, end = CACurrentMediaTime() + Study.longest / Double(pupils.count)
+                let lesson = Lesson(pupil: league.houses[h].genome, master: league.houses[master].genome, seed: seed &+ UInt32(h))
+                guard let l = lesson.learn(threads: 2, while: { self.going && CACurrentMediaTime() < end }), going else { continue }
+                DispatchQueue.main.async { learnt(h, line, l) }
+            }
+        }
     }
 }
 
