@@ -53,9 +53,9 @@ static inline uint goalOf(float2 at, constant Rules& r) {
     return g.y * r.goals.x + g.x;
 }
 
-// What a man remembers of his way, beside the ticks until he can strike: whether he must go round, which way, and how far out towards his
-// place in the ranks his unit's ground lets him go.
-constant uint ROUND = 1 << 8;
+// What a man remembers of his way, beside the ticks until he can strike: whether he must go round, which way, how far out towards his
+// place in the ranks his unit's ground lets him go, and that he has run once and come back, and is not so easily carried off again.
+constant uint ROUND = 1 << 8, RALLIED = 1 << 24;
 static inline float2 headingOf(uint wait) { const float a = float((wait >> 9) & 255) * (2 * M_PI_F / 256); return float2(cos(a), sin(a)); }
 
 kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men [[buffer(1)]], const device uint* start [[buffer(2)]], constant Post* posts [[buffer(3)]],
@@ -100,21 +100,22 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     // friends run; it comes back in quiet. Some men stand longer than others, and some never come back.
     const float lost = lostOf(p.orders), running = runningOf(p.orders), crowd = s.friends + 1;
     const float grit = 0.55 + 0.9 * unit(pcg3(uint3(self, a.unit, 11)).x), rout = s.fleeing / crowd;
-    float drain = hurt * 0.4 + shock * (1 + 3 * lost) + DT * r.dread * max(rout - 0.08, 0.0);
+    uint proven = a.wait & RALLIED;
+    float drain = hurt * 0.4 + shock * (1 + 3 * lost) + DT * r.dread * max(rout - 0.08, 0.0) * (broken ? 0 : proven ? 0.1 : 1);
     if (s.foes > 0) drain += DT * r.fear * (max(s.foes / crowd - 1, 0.0) + 4 * smoothstep(0.12, 0.55, lost));
     drain += DT * r.fear * smoothstep(0.25, 0.8, running) * (broken ? 0 : 1);
-    a.nerve = min(a.nerve - drain / grit + (s.foes == 0 && rout < 0.4 ? DT * r.calm : 0), 1.0);
+    a.nerve = min(a.nerve - drain / grit + (s.foes == 0 && (broken || rout < 0.4) ? DT * r.calm : 0), 1.0);
     if (!broken && a.nerve < 0) { broken = true; a.nerve = -0.4; }
     if (broken) {
         a.nerve = max(a.nerve, -1.0);
-        if (a.nerve > 0.5 && self % 16 < 7) broken = false;
+        if (a.nerve > 0.4 && self % 16 < 10) { broken = false; proven = RALLIED; }
     }
     if (p.flags & BEATEN) broken = true;
     if (p.flags & (VICTOR | PHANTOM)) { broken = false; a.nerve = 1; }
 
     const float free = r.open ? 99 : room(shore, a.at, r), ease = max(going(land, a.at, r), 0.3);
     const bool looks = (r.n + self) % 8 == 0 && !r.open;
-    uint way = a.wait >> 8 << 8;
+    uint way = a.wait & 0xffff00;
     float2 want;
     const bool charging = arm == HORSE && length_squared(a.speed) > GALLOP * GALLOP;
     if (broken) {
@@ -181,7 +182,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     // A man held up by the press leans on it less.
     const float went = length(a.step) * (1 / DT), meant = length(a.speed);
     if (went < meant && !charging) a.speed *= mix(1.0, went / meant, 0.4);
-    a.wait = (did == 1 ? uint(d.beat) : max(a.wait & 255, 1u) - 1) | way;
+    a.wait = (did == 1 ? uint(d.beat) : max(a.wait & 255, 1u) - 1) | way | proven;
     const uint flash = did ? (did == 1 ? 4 : 6) : max(flashOf(a.mood), 1u) - 1, sore = hurt > 0.02 ? 6 : max(hurtOf(a.mood), 1u) - 1;
     a.mood = LIVING | (broken ? BROKEN : 0) | side << 2 | arm << 5 | flash << 8 | sore << 16 | self << 24;
     men[i] = a;

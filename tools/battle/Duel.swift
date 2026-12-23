@@ -174,7 +174,7 @@ func clash() -> Stage {
             guard let f = live.filter({ c.units[$0].side != u.side }).min(by: { simd_distance_squared(c.units[$0].report.at, u.report.at) < simd_distance_squared(c.units[$1].report.at, u.report.at) }) else { c.units[i].way = []; c.units[i].target = nil; continue }
             let far = simd_distance(c.units[f].report.at, u.report.at), range = u.drill.range, k = i % half - 17
             // Each line of foot sets off a while after the one before it.
-            let hold = u.arm == .foot ? Float(12 * min(k / 13, 5)) : u.arm == .horse ? 25 : 0
+            let hold = u.arm == .foot ? Float(18 * min(k / 13, 5)) : u.arm == .horse ? 25 : 0
             if range > 0 {
                 c.units[i].target = far < range ? f : nil
                 c.units[i].way = far < range * 0.8 ? [] : [c.units[f].report.at]
@@ -188,6 +188,7 @@ func clash() -> Stage {
 func play(scene name: String) {
     if name == "fair" { return fair() }
     if name == "cost" { return cost() }
+    if name == "foot" { return table() }
     guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
     let stage = make(), t = stage.trial(), out = target(a.size), full = (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x)), view = fixed ?? full
     func tick() {
@@ -198,10 +199,11 @@ func play(scene name: String) {
     func log() {
         print(measure(t.battle.command), t.battle.likeness)
         guard a.marks else { return }
-        let stir = t.stir
+        let men = Dictionary(grouping: t.battle.people, by: \.unit)
+        func stir(_ i: Int) -> Float { (men[i] ?? []).reduce(0) { $0 + $1.pace } / Float(max(men[i]?.count ?? 0, 1)) }
         for (i, u) in t.battle.command.units.enumerated() {
             print(String(format: "      %2d %@ %@ %3.0f in hand %3.0f run, %.0f from their place, spread %.0f, nerve %.2f, engaged %.2f, stirs %.2f", i, "\(u.arm)", "\(u.shape)", u.report.men, u.report.broken,
-                         simd_distance(u.report.at, u.middle), u.report.spread, u.report.nerve, u.report.engaged, stir[i]))
+                         simd_distance(u.report.at, u.middle), u.report.spread, u.report.nerve, u.report.engaged, stir(i)))
         }
     }
     if a.file.hasSuffix(".mp4") {
@@ -283,6 +285,7 @@ func table() {
     for x in [Arm.foot, .horse] { list.append((x, habit[x]!, .rifles, .line, .flank)) }
     for w in [Way.stand, .rear] { list.append((.raiders, .loose, .foot, .line, w)) }
     print("A on B                                breaks: A  B  neither   after s   fallen then, % A   B   15 s on A   B")
+    if a.scene == "foot" { return duels(Array(list[..<14])) }
     let half = (list.count + 1) / 2
     duels(Array(list[..<half]))
     duels(Array(list[half...]))
@@ -345,6 +348,16 @@ func cost() {
         } }
         print("at \(at) s: " + names.map { k in let v = each[k]!.sorted(); return String(format: "\(k) %.3f", v[v.count / 4]) }.joined(separator: "  "))
     }
+}
+
+/// Men in hand who stand about far from their unit: how many, and where most of them are.
+func astray(_ b: Battle) -> String {
+    let lost = b.people.filter { m in
+        let u = b.command.units[m.unit]
+        return !m.broken && m.pace < 1.5 && simd_distance(m.at, u.middle) > u.extent.x + u.extent.y + 40
+    }
+    let most = Dictionary(grouping: lost) { SIMD2<Int>($0.at / 32) }.max { $0.value.count < $1.value.count }
+    return "\(lost.count) astray" + (most.map { ", \($0.value.count) of them, unit \($0.value[0].unit), at \(Int($0.value[0].at.x)),\(Int($0.value[0].at.y))" } ?? "")
 }
 
 func fair() {

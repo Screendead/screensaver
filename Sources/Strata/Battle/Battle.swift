@@ -44,7 +44,7 @@ package final class Battle {
         count = command.soldiers
         paths = Paths(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
-                      fear: lab.number("fear", 0.085), calm: lab.number("calm", 0.08), dread: lab.number("dread", 1.5),
+                      fear: lab.number("fear", 0.05), calm: lab.number("calm", 0.08), dread: lab.number("dread", 1.1),
                       shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.05), shock: lab.number("shock", 0.22),
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0)
         ground = Ground(lab, field)
@@ -164,6 +164,23 @@ package final class Battle {
     }
 }
 
+extension Battle {
+    package struct Man { package var at: SIMD2<Float>, pace: Float, unit: Int, broken: Bool }
+    /// Every man on the field, for the workbench to look into.
+    package var people: [Man] {
+        let all = lab.buffer(men.length, shared: true), cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
+        e.copy(from: men, sourceOffset: 0, to: all, destinationOffset: 0, size: men.length)
+        e.endEncoding()
+        cb.commit()
+        cb.waitUntilCompleted()
+        return (0..<count).compactMap { i in
+            let m = all.contents() + i * Battle.soldier, mood = m.load(fromByteOffset: 44, as: UInt32.self)
+            guard mood & 1 != 0 else { return nil }
+            return Man(at: m.load(as: SIMD2<Float>.self), pace: simd_length(m.load(fromByteOffset: 8, as: SIMD2<Float>.self)) * Float(Battle.rate), unit: Int(m.load(fromByteOffset: 32, as: UInt32.self)), broken: mood & 2 != 0)
+        }
+    }
+}
+
 /// A battle that someone scripts, and a board to watch it on.
 package final class Trial {
     package private(set) var battle: Battle
@@ -180,21 +197,6 @@ package final class Trial {
         let also = battle.also
         battle = Battle(battle.lab, battle.command, n: battle.n, battle.lab.pack(battle.living)!)!
         battle.also = also
-    }
-    /// How fast each unit's men are moving, on average, in units a second: a unit at rest that stirs is one that trembles.
-    package var stir: [Float] {
-        let b = battle, all = b.lab.buffer(b.men.length, shared: true), cb = queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
-        e.copy(from: b.men, sourceOffset: 0, to: all, destinationOffset: 0, size: b.men.length)
-        e.endEncoding()
-        cb.commit()
-        cb.waitUntilCompleted()
-        var sum = [SIMD2<Float>](repeating: .zero, count: b.reports.count)
-        for i in 0..<b.count {
-            let man = all.contents() + i * Battle.soldier
-            guard man.load(fromByteOffset: 44, as: UInt32.self) & 1 != 0 else { continue }
-            sum[Int(man.load(fromByteOffset: 32, as: UInt32.self))] += SIMD2(simd_length(man.load(fromByteOffset: 8, as: SIMD2<Float>.self)) * Float(Battle.rate), 1)
-        }
-        return sum.map { $0.x / max($0.y, 1) }
     }
     package func tick() {
         let cb = queue.makeCommandBuffer()!
