@@ -6,8 +6,6 @@
 //   4. it feeds on broth and wears away, faster where it is thin; how greedily it feeds is a gene, and greed costs upkeep
 //   5. where matter mixes, a place takes the genome of one of the arrivals, the larger the likelier
 //   6. now and then a patch's copy of its genome is imperfect, and now and then a stranger drifts in
-// Colour is a family's surface. Disease passes best between surfaces alike, so matter wears faster the more of its own colour
-// lives around it: the commonest family always pays most, and one that drifts away in colour escapes.
 // Broth wells up in open water, in pools that drift across the slide, and half of what wears away is lost. A body feeds
 // through its surface, which is why bodies stay small.
 
@@ -38,7 +36,6 @@ struct Rules {
     float swirl;                           // speed of the water's eddies, in grid cells a tick
     float tempo;                           // speeds every signal up or down together
     float squeeze, pump;                   // how much harder a firing speck pulls, and how much faster it drinks, than at rest
-    float plague;                          // extra wear, in upkeeps, for a neighbourhood filled with one's own colour
     uint n, seed;
 };
 
@@ -154,26 +151,13 @@ kernel void think(texture2d<float> matter [[texture(0)]], texture2d<uint> ident 
     vy.write(float4(fy * k + swept.y, recovery), id);
 }
 
-static inline float2 surface(float gene) { return float2(cos(M_PI_F * gene), sin(M_PI_F * gene)); }
-// Matter by the colour of its surface, as a direction round the loop, for each 4x4 block.
-kernel void surfaces(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]], texture2d<float, access::write> out [[texture(2)]],
-                     const device Genome* g [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
-    float2 sum = 0;
-    for (uint k = 0; k < 16; k++) {
-        uint2 p = id * 4 + uint2(k & 3, k >> 2);
-        uint who = ident.read(p).r;
-        if (who != 0) sum += surface(g[who].make.w) * dot(matter.read(p).xyz, 1.0);
-    }
-    out.write(float4(sum / 16, 0, 0), id);
-}
-
 // 2 to 5. Matter lands spread over a box about where it was heading (reintegration tracking), its signal with it; one arrival
 // gives the place its genome; then it feeds and wears away.
 kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [[texture(1)]],
                  texture2d<float> vx [[texture(2)]], texture2d<float> vy [[texture(3)]],
                  texture2d<float, access::write> outMatter [[texture(4)]], texture2d<uint, access::write> outIdent [[texture(5)]],
                  texture2d<float, access::write> outMind [[texture(6)]], texture2d<float, access::write> outFelt [[texture(7)]],
-                 texture2d<float> near [[texture(8)]], texture2d<float> kin [[texture(9)]],
+                 texture2d<float> near [[texture(8)]],
                  const device Genome* g [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
     int2 n = int2(matter.get_width(), matter.get_height()), c = int2(id);
     float3 a = 0;
@@ -215,8 +199,7 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
         // A big appetite wins where broth is plentiful and starves where it is not; a pulse pumps.
         float hunger = exp(g[who].appetite);
         float fed = min(b * 0.5, r.eat * hunger * (1 + r.pump * (mind.x + 0.64)) * m * b / (b + r.half_));
-        float own = max(dot(kin.sample(wrap, u, level(0)).xy, surface(g[who].make.w)), 0.0);
-        float3 gone = a * min(0.5, r.die * (0.4 + 0.6 * hunger * hunger + r.plague * own + r.thin * exp(-m / r.thinAt)));
+        float3 gone = a * min(0.5, r.die * (0.4 + 0.6 * hunger * hunger + r.thin * exp(-m / r.thinAt)));
         a += fed * g[who].make.xyz - gone;
         b += r.keep * dot(gone, 1.0) - fed;
         m = dot(a, 1.0);

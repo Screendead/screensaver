@@ -14,7 +14,7 @@ final class MicroscopeTests: XCTestCase {
             ("View.fade", v.offset(of: \.fade)!), ("View.seed", v.offset(of: \.seed)!),
             ("Rules", r.stride), ("Rules.spread", r.offset(of: \.spread)!), ("Rules.thinAt", r.offset(of: \.thinAt)!), ("Rules.feed", r.offset(of: \.feed)!),
             ("Rules.mutation", r.offset(of: \.mutation)!), ("Rules.sigma", r.offset(of: \.sigma)!), ("Rules.swirl", r.offset(of: \.swirl)!),
-            ("Rules.squeeze", r.offset(of: \.squeeze)!), ("Rules.plague", r.offset(of: \.plague)!), ("Rules.seed", r.offset(of: \.seed)!),
+            ("Rules.squeeze", r.offset(of: \.squeeze)!), ("Rules.seed", r.offset(of: \.seed)!),
             ("Genome", NeuralCulture.genes), ("Genome.mind", NeuralCulture.excite), ("Genome.make", NeuralCulture.make),
             ("Genome.appetite", NeuralCulture.appetite), ("Genome.hears", NeuralCulture.hears),
             ("Rates", c.stride), ("Rates.feed", c.offset(of: \.feed)!), ("Rates.zeal", c.offset(of: \.zeal)!), ("Rates.girth", c.offset(of: \.girth)!),
