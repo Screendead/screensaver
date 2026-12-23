@@ -11,6 +11,8 @@ let usage = """
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
   map   <out.png>                  the ground alone, with its camps and places (no GPU)
   play  --secs 300                 fights it out and logs the armies every ten seconds
+  school <out.genome> --secs 600   schools a genome against itself on the staff's table, from --against or from noise (no GPU)
+  trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   all:  --seed n --size WxH --set name=value,... --span s [--center x,y]
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
@@ -19,6 +21,7 @@ let usage = """
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, set: [String: Float] = [:]
+    var rival = "", threads = 8
 
     init(_ a: [String]) {
         var i = 1
@@ -35,6 +38,8 @@ struct Arguments {
             case "--secs": secs = Double(next()) ?? 10
             case "--fps": fps = Int(next()) ?? 60
             case "--speed": speed = Double(next()) ?? 1
+            case "--against": rival = next()
+            case "--threads": threads = Int(next()) ?? 8
             case "--headroom": headroom = Float(next()) ?? 1
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
@@ -46,7 +51,7 @@ struct Arguments {
 
 let a = Arguments(CommandLine.arguments)
 setvbuf(stdout, nil, _IOLBF, 0)
-guard ["still", "clip", "map", "play", "bench"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
+guard ["still", "clip", "map", "play", "bench", "school", "trial"].contains(a.verb) else { print(usage); exit(a.verb == "help" ? 0 : 2) }
 
 switch a.verb {
 case "still":
@@ -96,6 +101,8 @@ case "bench":
         } }
         print("at \(Int(s)) s, \(a.size.x)x\(a.size.y): a tick, GPU ms \(line(life)); command, CPU ms \(line(mind)); a picture, GPU ms \(line(frame))")
     }
+case "school": school()
+case "trial": trial()
 case "map":
     let field = Field(seed: a.seed, size: SIMD2(1728, 1120)), g = field.grid
     var px = [UInt8](repeating: 0, count: g.x * g.y * 4)

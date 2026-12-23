@@ -5,7 +5,7 @@ package enum Arm: UInt32, CaseIterable, Codable {
     /// Line infantry; riflemen; cavalry; artillery, a man for each gun; light troops who see far and hide well; saboteurs.
     case foot, rifles, horse, guns, rangers, raiders
 
-    package var drill: Drill { Drill.of[Int(rawValue)] }
+    package var drill: Drill { Drill.table[Int(rawValue)] }
 }
 
 /// How a unit stands: a marching column that follows its own trail, a line three deep, a block, a wedge with its point at the post,
@@ -29,6 +29,8 @@ package struct Drill {
     /// How far it sees, and how close an enemy must come to see it when it hides.
     package var sight: Float, hides: Float
 
+    /// `of`, where a staff can look things up in it by the million.
+    static let table: UnsafePointer<Drill> = { let p = UnsafeMutablePointer<Drill>.allocate(capacity: of.count); p.initialize(from: of, count: of.count); return UnsafePointer(p) }()
     package static let of: [Drill] = [
         Drill(pace: 14, rush: 21, reach: 2.6, blow: 0.34, beat: 18, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
               health: 1.0, weight: 1, gap: 2.1, men: 500, sight: 190, hides: 55),
