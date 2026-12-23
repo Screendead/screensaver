@@ -2,27 +2,34 @@ import Metal
 import simd
 
 struct Rates {
-    var du: Float, dv: Float, dw: Float, dt: Float
-    var feed: Float, kill: Float, waste: Float, clear: Float, cost: Float
-    var mutation: Float, hue: Float, radius: Float, season: Float
+    var du: Float, dv: Float, dw: Float, dt: Float, rate: Float
+    var feed: Float, kill: Float, waste: Float, clear: Float, harm: Float, zeal: Float, cost: Float, toil: Float, strain: Float, thrift: Float
+    var girth: Float, haste: Float, flee: Float, season: Float, drift: Float
+    var copy0: Float, girth0: Float, flee0: Float, spread: Float, stale: Float, crowd: Float
     var n: UInt32 = 0, seed: UInt32
 }
-struct Bump { var at: SIMD2<Float>, by: SIMD2<Float>, hue: Float, r: Float }
+struct Bump { var by: SIMD4<Float>, at: SIMD2<Float>, r: Float }
 
 final class Chemistry: Culture {
     let c: Context
     var rates: Rates
     var chem: [MTLTexture], gene: [MTLTexture]
     let body: MTLTexture, pigment: MTLTexture
+    let mutation: Float, hue: Float, radius: Float
     let steps: Int, every: Int
     var dice: SystemSeeded
+    var changes: [(Int, Bump)] = []
+    let slide = 90
 
     init(_ c: Context) {
         self.c = c
-        rates = Rates(du: c.param("du", 1.0), dv: c.param("dv", 0.5), dw: c.param("dw", 0.3), dt: c.param("dt", 0.9),
-                      feed: c.param("feed", 0.03), kill: c.param("kill", 0.062), waste: c.param("waste", 0.0004), clear: c.param("clear", 0.002), cost: c.param("cost", 0.02),
-                      mutation: c.param("mutation", 0.05), hue: c.param("hue", 0.12), radius: c.param("radius", 6), season: c.param("season", 0.15), seed: c.seed)
-        steps = Int(c.param("steps", 12))
+        rates = Rates(du: c.param("du", 1), dv: c.param("dv", 0.5), dw: c.param("dw", 1), dt: c.param("dt", 0.9), rate: c.param("rate", 0.18),
+                      feed: c.param("feed", 0.024), kill: c.param("kill", 0.055), waste: c.param("waste", 0.0004), clear: c.param("clear", 0.002), harm: c.param("harm", 1),
+                      zeal: c.param("zeal", 1.1), cost: c.param("cost", 0.04), toil: c.param("toil", 0), strain: c.param("strain", 0.04), thrift: c.param("thrift", 0.045),
+                      girth: c.param("girth", 0.18), haste: c.param("haste", 0.08), flee: c.param("flee", 5),
+                      season: c.param("season", 0.25), drift: c.param("drift", 0.0004), copy0: c.param("copy0", 0), girth0: c.param("girth0", 0), flee0: c.param("flee0", 0), spread: c.param("spread", 1), stale: c.param("stale", 0.11), crowd: c.param("crowd", 0.8), seed: c.seed)
+        mutation = c.param("mutation", 0.3); hue = c.param("hue", 0.05); radius = c.param("radius", 12)
+        steps = Int(c.param("steps", 5))
         every = Int(c.param("every", 10))
         dice = SystemSeeded(UInt64(c.seed))
         // Half floats lose the small steps of a slow reaction.
@@ -38,10 +45,17 @@ final class Chemistry: Culture {
             cb.run(c.pipeline("react"), c.grid.x, c.grid.y, textures: [chem[0], gene[0], chem[1], gene[1]]) { $0.set(self.rates, 0) }
             chem.swapAt(0, 1); gene.swapAt(0, 1)
         }
-        if n % every == 0, rates.mutation > 0 {
-            let b = Bump(at: SIMD2(Float(dice.unit()) * Float(c.grid.x), Float(dice.unit()) * Float(c.grid.y)),
-                         by: SIMD2(dice.normal(), dice.normal()) * rates.mutation, hue: dice.normal() * rates.hue, r: rates.radius)
-            let d = Int(rates.radius) * 2 + 1
+        if n % every == 0, mutation > 0 {
+            // Colour drifts a shade at a time; now and then a new one appears, so a lineage that has won can still split.
+            let shade = dice.unit() < 0.3 ? hue * 12 : hue
+            let by = SIMD4(dice.normal() * mutation, dice.normal() * mutation, dice.normal() * shade, dice.normal() * mutation)
+            changes.append((n, Bump(by: by, at: SIMD2(Float(dice.unit()) * Float(c.grid.x), Float(dice.unit()) * Float(c.grid.y)), r: radius)))
+        }
+        changes.removeAll { n - $0.0 >= slide }
+        let d = Int(radius) * 2 + 1
+        for (born, b) in changes {
+            var b = b
+            b.by *= (1 - cos(2 * .pi * (Float(n - born) + 0.5) / Float(slide))) / Float(slide)
             cb.run(c.pipeline("bump"), d, d, textures: [gene[0]]) { $0.set(b, 0) }
         }
     }
@@ -54,11 +68,16 @@ final class Chemistry: Culture {
     /// Mean and spread of each gene over living matter.
     func stats() -> [(String, Double)] {
         let v = c.read(chem[0], SIMD4<Float>()), g = c.read(gene[0], SIMD4<Float>())
-        var w = 0.0, m = SIMD2<Double>(), s = SIMD2<Double>()
-        for i in 0..<v.count where v[i].y > 0.1 { let k = Double(v[i].y), x = SIMD2(Double(g[i].x), Double(g[i].y)); w += k; m += x * k; s += x * x * k }
+        var w = 0.0, m = SIMD4<Double>(), s = SIMD4<Double>(), turn = SIMD2<Double>()
+        for i in 0..<v.count where v[i].y > 0.1 {
+            let k = Double(v[i].y), x = SIMD4<Double>(g[i])
+            w += k; m += x * k; s += x * x * k
+            turn += SIMD2(cos(.pi * x.z), sin(.pi * x.z)) * k
+        }
         guard w > 0 else { return [("extinct", 1)] }
         m /= w; s = s / w - m * m
-        return [("copy", m.x), ("±", max(s.x, 0).squareRoot()), ("resist", m.y), ("±", max(s.y, 0).squareRoot())]
+        func sd(_ i: Int) -> Double { max(s[i], 0).squareRoot() }
+        return [("copy", m.x), ("±", sd(0)), ("girth", m.y), ("±", sd(1)), ("flee", m.w), ("±", sd(3)), ("one colour", simd_length(turn) / w)]
     }
 }
 
