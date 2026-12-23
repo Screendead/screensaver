@@ -12,12 +12,11 @@ extension Snapshot {
         return cb
     }
 
-    // `tex` is rgba8Unorm or bgra8Unorm, and CPU-readable.
+    // `tex` is rgba8Unorm and CPU-readable.
     static func save(_ tex: MTLTexture, to path: String, space: CFString = CGColorSpace.sRGB) -> Bool {
         let w = tex.width, h = tex.height
         var bytes = [UInt8](repeating: 0, count: w * h * 4)
         tex.getBytes(&bytes, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
-        if tex.pixelFormat == .bgra8Unorm { for i in stride(from: 0, to: bytes.count, by: 4) { bytes.swapAt(i, i + 2) } }
         return write(bytes: bytes, width: w, height: h, to: path, space: space)
     }
 
