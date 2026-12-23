@@ -32,10 +32,21 @@ struct Rules {
     float sigma;                           // the finest scale matter senses, in grid cells
     float season;                          // how far the supply swings between pool and desert
     float current;                         // how fast the pools drift
+    float swirl;                           // speed of the water's eddies, in grid cells a tick
     float tempo;                           // speeds every signal up or down together
     float squeeze, pump;                   // how much harder a firing speck pulls, and how much faster it drinks, than at rest
     uint n, seed;
 };
+
+// The water's own slow motion at a place: four crossing eddies, whole numbers of them round the wrapping world, so what flows
+// in flows out.
+static inline float2 water(float2 at, float2 grid, float t, float speed) {
+    const float2 k[4] = { float2(2, 1), float2(-1, 2), float2(3, -2), float2(1, 3) };
+    const float4 pace = float4(0.00021, -0.00016, 0.00027, -0.00023), start = float4(0.3, 2.1, 4.0, 5.2);
+    float2 v = 0;
+    for (int i = 0; i < 4; i++) v += float2(k[i].y / grid.y, -k[i].x / grid.x) * cos(6.2831853 * dot(k[i], at / grid) + pace[i] * t + start[i]);
+    return v * speed * 260;
+}
 
 kernel void birth(texture2d<float, access::write> matter [[texture(0)]], texture2d<uint, access::write> ident [[texture(1)]],
                   texture2d<float, access::write> mind [[texture(2)]], texture2d<float, access::write> felt [[texture(3)]],
@@ -142,14 +153,15 @@ kernel void think(texture2d<float> matter [[texture(0)]], texture2d<uint> ident 
     float3 fx = ux * pull * (1 - crowd) - push * crowd * dot(s[0].dx.xyz, 1.0);
     float3 fy = uy * pull * (1 - crowd) - push * crowd * dot(s[0].dy.xyz, 1.0);
     float3 l = sqrt(fx * fx + fy * fy) + 1e-6, k = min(1.0, r.most / l);
+    float2 swept = water(float2(id), n, float(r.n), r.swirl);
     // The signal excites itself and spreads; recovery builds for as long as it is above rest, so whatever sets it off it always
     // goes out again: single flashes, heartbeats, or waves where a body is large enough.
     float body = s[1].p.w / max(dot(s[1].p.xyz, 1.0), 0.05), crowdsay = s[3].p.w / max(dot(s[3].p.xyz, 1.0), 0.05);
     float to = tanh(x.mind.x * own.x - x.mind.y * own.y + x.mind.w * (body - own.x) + x.hears * (crowdsay - own.x) + drive);
     float signal = own.x + (to - own.x) * min(r.tempo * exp(-x.quick), 0.5);
     float recovery = clamp(own.y + (own.x - x.mind.z - 0.05 * own.y) * min(r.tempo * exp(-x.slow), 0.5), -3.0, 3.0);
-    vx.write(float4(fx * k, signal), id);
-    vy.write(float4(fy * k, recovery), id);
+    vx.write(float4(fx * k + swept.x, signal), id);
+    vy.write(float4(fy * k + swept.y, recovery), id);
 }
 
 // 2 to 5. Matter lands spread over a box about where it was heading (reintegration tracking), its signal with it; one arrival
@@ -184,9 +196,9 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     }
     mind /= max(arrived, 1e-6);
     float4 here = matter.read(id);
-    float b = here.w;
+    float b = matter.sample(wrap, (float2(id) + 0.5 - water(float2(id), float2(n), float(r.n), r.swirl)) / float2(n), level(0)).w;
     b += r.broth * (matter.read(uint2((c + int2(1, 0)) % n)).w + matter.read(uint2((c + int2(-1, 0) + n) % n)).w
-                    + matter.read(uint2((c + int2(0, 1)) % n)).w + matter.read(uint2((c + int2(0, -1) + n) % n)).w - 4 * b);
+                    + matter.read(uint2((c + int2(0, 1)) % n)).w + matter.read(uint2((c + int2(0, -1) + n) % n)).w - 4 * here.w);
     // Three slow waves cross to make the pools; whole numbers of them fit the wrapping world. Only open water is fed.
     float2 u = float2(id) / float2(n);
     float t = float(r.n) * r.current, w = 6.2831853;
@@ -304,7 +316,7 @@ static inline float lineage(texture2d<float> tone, float2 at, int2 n) {
     return tint;
 }
 
-struct Look { float firing, lit, food, organ; };   // the signal that shows as firing, its fill, food dots' brightness, the third kind's level
+struct Look { float firing, lit, food, organ, swirl; };   // the signal that shows as firing, its fill, food's brightness, the third kind's level, the water
 
 // Flat line art. Lines are contours of matter; a firing place has a brighter flat fill; food is a stipple that thins as it is eaten.
 kernel void flat(texture2d<float> body [[texture(0)]], texture2d<float> tone [[texture(1)]],
@@ -316,16 +328,17 @@ kernel void flat(texture2d<float> body [[texture(0)]], texture2d<float> tone [[t
     int2 n = int2(v.grid);
     float3 c = 0;
     if (b.r < v.skin * 0.9) {
-        // One grain of food to a square of water, as large as there is broth.
-        const float square = 7.5;
+        // One grain of food to a square of water, as large as there is broth, carried by the water for a few seconds at a time.
+        const float square = 7.5, life = 9;
         for (int k = 0; k < 4; k++) {
             float2 q = floor(at / square - 0.5) + float2(k & 1, k >> 1);
             float2 per = round(v.grid / square), home = q - per * floor(q / per);
             float3 u = rand3(uint3(uint2(home), v.seed + 41));
-            float2 drift = 0.28 * float2(sin(v.time * (0.11 + 0.1 * u.z) + u.x * 6.28), cos(v.time * (0.13 + 0.08 * u.x) + u.y * 6.28));
-            float2 p = (q + 0.5 + (u.xy - 0.5) * 0.8 + drift) * square;
+            float age = fract(v.time / life + u.z * 7.13);
+            float2 home0 = (q + 0.5 + (u.xy - 0.5) * 0.7) * square;
+            float2 p = home0 + water(home0, v.grid, v.time * 60, look.swirl) * (age - 0.5) * life * 60;
             float broth = tone.read(uint2((int2(floor(p)) % n + n) % n)).z;
-            float size = 0.9 * v.line * sqrt(saturate((broth - 0.10 - 0.16 * u.z) * 3.2));
+            float size = 0.9 * v.line * sqrt(saturate((broth - 0.10 - 0.16 * u.z) * 3.2)) * saturate(4 * min(age, 1 - age));
             c = max(c, look.food * saturate(size + 0.5 - length(at - p) / perPixel) * float3(0.62, 0.70, 1.0));
         }
     }
