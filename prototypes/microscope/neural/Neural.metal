@@ -1,10 +1,10 @@
 // Neural matter. Three kinds of matter and a broth on a wrapping grid. Every speck of matter carries the weights of a small
 // neural network and climbs the slope of that network's output: nothing else moves it. Rules:
 //   1. matter flows toward what its own network scores higher (step 2), and cannot be squeezed past a limit
-//   2. it feeds on broth, and dissolves back into broth, faster where it is thin
+//   2. it feeds on broth and wears away, faster where it is thin; how greedily it feeds is a gene, and greed costs upkeep
 //   3. where matter mixes, a place takes the genome of one of the arrivals, the larger the likelier
 //   4. now and then a patch's copy of its genome is imperfect
-// Total matter plus broth never changes.
+// Broth wells up in pools that drift across the slide, and half of what wears away is lost, so standing still is not an option.
 
 constant int IN = 4, HIDDEN = 8;           // inputs in float4s (3 matters + broth at 4 scales), hidden units
 struct Genome {
@@ -12,7 +12,8 @@ struct Genome {
     float4 w2[HIDDEN];                     // output weights: one affinity per kind of matter; w unused
     float bias[HIDDEN];
     float4 make;                           // what new matter is made of (xyz, summing to 1); w: the neutral colour gene
-    float4 spare;
+    float appetite;                        // how fast it feeds, as a power of e; upkeep rises with its square
+    float spare[3];
 };
 struct Rules {
     float pull, push, limit, most;         // affinity gain, crowding pressure, crowding density, fastest step
@@ -20,9 +21,12 @@ struct Rules {
     float eat, half_, die, thin, thinAt;   // feeding rate, broth at half rate, dissolving rate, extra when thin, and how thin
     float broth;                           // diffusion of broth
     float total;                           // matter + broth per grid cell at birth
+    float feed, keep;                      // broth welling up a tick, and the share of worn matter that returns to it
     float mutation, hue, radius;           // weight noise, colour drift, radius of a mutated patch
     float scale;                           // birth: size of the random weights
     float sigma;                           // the finest scale matter senses, in grid cells
+    float season;                          // how far the supply swings between pool and desert
+    float current;                         // how fast the pools drift
     uint n, seed;
 };
 
@@ -56,7 +60,7 @@ kernel void founders(device Genome* g [[buffer(0)]], constant Rules& r [[buffer(
     }
     float3 m = float3(d.uniform(), d.uniform(), d.uniform()) + 0.15;
     x.make = float4(m / dot(m, 1.0), d.uniform() * 2);
-    x.spare = 0;
+    x.appetite = d.normal() * 0.5;
 }
 
 struct Blur { float2 step; float sigma; int radius; };
@@ -141,12 +145,19 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     float b = matter.read(id).w;
     b += r.broth * (matter.read(uint2((c + int2(1, 0)) % n)).w + matter.read(uint2((c + int2(-1, 0) + n) % n)).w
                     + matter.read(uint2((c + int2(0, 1)) % n)).w + matter.read(uint2((c + int2(0, -1) + n) % n)).w - 4 * b);
+    // Three slow waves cross to make the pools; whole numbers of them fit the wrapping world.
+    float2 u = float2(id) / float2(n);
+    float t = float(r.n) * r.current, w = 6.2831853;
+    float pool = sin(w * (2 * u.x + u.y) - 3 * t) + sin(w * (u.y * 2 - u.x) + 2 * t) + sin(w * (3 * u.x - u.y) + 1.3 * t);
+    b += r.feed * max(1 + r.season * pool * 0.55, 0.0);
     float m = dot(a, 1.0);
     if (who != 0) {
-        float fed = min(b * 0.5, r.eat * m * b / (b + r.half_));
-        float3 gone = a * min(0.5, r.die * (1 + r.thin * exp(-m / r.thinAt)));
+        // A big appetite wins where broth is plentiful and starves where it is not.
+        float hunger = exp(g[who].appetite);
+        float fed = min(b * 0.5, r.eat * hunger * m * b / (b + r.half_));
+        float3 gone = a * min(0.5, r.die * (0.4 + 0.6 * hunger * hunger + r.thin * exp(-m / r.thinAt)));
         a += fed * g[who].make.xyz - gone;
-        b += dot(gone, 1.0) - fed;
+        b += r.keep * dot(gone, 1.0) - fed;
         m = dot(a, 1.0);
     }
     if (m < 2e-3) { b += m; a = 0; who = 0; }
@@ -185,6 +196,7 @@ kernel void slip(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     }
     float3 m = max(x.make.xyz + d.normal3() * r.mutation * 0.3, 0.02);
     x.make = float4(m / dot(m, 1.0), x.make.w + d.normal() * r.hue);
+    x.appetite = clamp(x.appetite + d.normal() * r.mutation * 0.6, -2.5, 2.5);
 }
 kernel void stamp(texture2d<uint, access::read_write> ident [[texture(0)]], const device Slip& s [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
     if (s.parent == 0) return;

@@ -4,8 +4,8 @@ import simd
 struct Rules {
     var pull: Float, push: Float, limit: Float, most: Float, spread: Float
     var eat: Float, half: Float, die: Float, thin: Float, thinAt: Float
-    var broth: Float, total: Float
-    var mutation: Float, hue: Float, radius: Float, scale: Float, sigma: Float
+    var broth: Float, total: Float, feed: Float, keep: Float
+    var mutation: Float, hue: Float, radius: Float, scale: Float, sigma: Float, season: Float, current: Float
     var n: UInt32 = 0, seed: UInt32
 }
 struct Blur { var step: SIMD2<Float>, sigma: Float, radius: Int32 }
@@ -29,9 +29,9 @@ final class Neural: Culture {
         let pace = c.param("pace", 0.4)
         rules = Rules(pull: c.param("pull", 6) * pace, push: c.param("push", 3) * pace, limit: c.param("limit", 1.5), most: 1.3 * pace, spread: 0.5 / (1 - 0.2308 * pace),
                       eat: c.param("eat", 0.012) * pace, half: c.param("half", 0.15), die: c.param("die", 0.002) * pace, thin: c.param("thin", 12), thinAt: c.param("thinAt", 0.12),
-                      broth: c.param("broth", 0.2) * pace, total: c.param("total", 0.34),
-                      mutation: c.param("mutation", 0.12), hue: c.param("hue", 0.07), radius: c.param("radius", 9), scale: c.param("scale", 2.2), sigma: c.param("sigma", 3.2), seed: c.seed)
-        every = max(1, Int(c.param("every", 8) / pace))
+                      broth: c.param("broth", 0.2) * pace, total: c.param("total", 0.34), feed: c.param("feed", 0.00038) * pace, keep: c.param("keep", 0.5),
+                      mutation: c.param("mutation", 0.2), hue: c.param("hue", 0.07), radius: c.param("radius", 8), scale: c.param("scale", 2.2), sigma: c.param("sigma", 3.2), season: c.param("season", 0.8), current: c.param("current", 0.0002) * pace, seed: c.seed)
+        every = max(1, Int(c.param("every", 1.2) / pace))
         soft = c.param("soft", 1.6)
         let finest = rules.sigma
         sigmas = [finest, finest * 2, finest * 4, finest * 8]
@@ -135,10 +135,14 @@ final class Neural: Culture {
         let n = held.dropFirst().filter { $0 > 0 }.map(Double.init)
         let all = n.reduce(0, +)
         if let d = isDescendant { return [("descendants", held.indices.dropFirst().filter { d[$0] }.reduce(0.0) { $0 + Double(held[$1]) } / max(all, 1))] }
+        let floats = Neural.genome / 4, table = c.read(genomes, Float(), Neural.slots * floats)
+        func mean(_ gene: Int) -> Double { held.indices.dropFirst().reduce(0.0) { $0 + Double(held[$1]) * Double(table[$1 * floats + gene]) } / max(all, 1) }
+        let make = Neural.genome / 4 - 8
         // Simpson's: how many equally common strains would be this diverse.
         let effective = all > 0 ? 1 / n.map { ($0 / all) * ($0 / all) }.reduce(0, +) : 0
         let total = c.read(matter[0], SIMD4<Float>()).reduce(0.0) { $0 + Double($1.sum()) } / Double(c.grid.x * c.grid.y)
-        return [("total", total), ("strains", Double(n.count)), ("effective", effective)]
+        return [("total", total), ("strains", Double(n.count)), ("effective", effective), ("appetite", exp(mean(make + 4))),
+                ("dense", mean(make + 1))]
     }
 }
 
