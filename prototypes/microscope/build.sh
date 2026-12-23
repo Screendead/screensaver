@@ -4,5 +4,5 @@ set -euo pipefail
 cd "$(dirname "$0")"
 name=$1 out=../../build/microscope
 mkdir -p $out
-swiftc -O -swift-version 5 -o $out/$name.new host/Host.swift $name/*.swift
+swiftc -O -swift-version 5 -o $out/$name.new host/*.swift $name/*.swift
 mv -f $out/$name.new $out/$name

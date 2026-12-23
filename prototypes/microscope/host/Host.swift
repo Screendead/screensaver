@@ -49,7 +49,7 @@ final class Context {
         // Read at launch, so a shader edit needs no rebuild.
         let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent()
         let root = exe.appendingPathComponent("../../prototypes/microscope").standardized.path
-        let files = ["host/Common.metal", "host/Optics.metal", "\(name)/\(name.capitalized).metal"]
+        let files = ["host/Common.metal", "host/Optics.metal", "host/Survey.metal", "\(name)/\(name.capitalized).metal"]
         let source = files.map { f in
             let p = root + "/" + f
             guard let s = try? String(contentsOfFile: p, encoding: .utf8) else { fatalError("no \(p)") }
@@ -145,13 +145,15 @@ final class Scope {
     let size: SIMD2<Int>
     var view = View()
     let zoom: Float, drift: Float, at: SIMD2<Float>?
+    let survey: Survey?
 
-    init(_ c: Context, size: SIMD2<Int>, zoom: Float, drift: Float, at: SIMD2<Float>?) {
+    init(_ c: Context, size: SIMD2<Int>, zoom: Float, drift: Float, at: SIMD2<Float>?, survey: Survey?) {
         self.c = c
         self.size = size
         self.zoom = zoom
         self.drift = drift
         self.at = at
+        self.survey = survey
         view.seed = c.seed
         view.grid = SIMD2<Float>(c.grid)
         view.out = SIMD2<Float>(size)
@@ -164,11 +166,16 @@ final class Scope {
 
     func draw(_ cb: MTLCommandBuffer, _ culture: Culture, seconds t: Double, into out: MTLTexture) {
         culture.expose(cb)
-        let across = view.grid.x * zoom, t = Float(t)
+        let t = Float(t)
+        var across = view.grid.x * zoom
+        if let hand = survey?.hand {
+            across = Float(hand.span)
+            view.center = SIMD2<Float>(hand.center - hand.grid * (hand.center / hand.grid).rounded(.down))
+        } else {
+            // The stage creeps on for ever; the world wraps.
+            view.center = (at ?? view.grid * 0.5) + SIMD2(t, 26 * sin(t * 0.017)) * drift
+        }
         view.span = SIMD2(across, across * view.out.y / view.out.x)
-        // The stage creeps on for ever; the world wraps.
-        let wander = SIMD2(t, 26 * sin(t * 0.017)) * drift
-        view.center = (at ?? view.grid * 0.5) + wander
         view.time = t
         cb.run(c.pipeline(culture.optics), size.x, size.y, textures: [culture.body, culture.pigment, out]) { $0.set(self.view, 0); culture.dress($0) }
     }
@@ -249,6 +256,7 @@ struct Arguments {
     var size = SIMD2(1728, 1116), across = 0, seed: UInt32 = 1
     var zoom: Float?, drift: Float?, at: SIMD2<Float>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, every = 60.0, speed = 1
+    var operated = false
     var set: [String: Float] = [:]
     var sweeps: [(String, [Float])] = []
 
@@ -270,6 +278,7 @@ struct Arguments {
             case "--fps": fps = Int(next())!
             case "--every": every = Double(next())!
             case "--speed": speed = Int(next())!
+            case "--operator": operated = true
             case "--set": for s in next().split(separator: ",") { let p = pair(String(s)); set[p[0]] = Float(p[1])! }
             case "--sweep": let p = pair(next()); sweeps.append((p[0], p[1].split(separator: ",").compactMap { Float($0) }))
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
@@ -288,10 +297,12 @@ let usage = """
   bench                            whole-frame GPU ms (run it under tools/vrgpu --time)
   live  [--secs n]                 full screen; any key or click closes it
   all:  --seed n --size WxH --grid across --zoom z --center x,y --drift d --set name=value,...
+        --operator  someone at the microscope moves the view; live and clip have it already where the stage drifts, and
+                    --zoom, --center or --drift takes it away. A clip's path is written beside it, a line a tick.
 """
 
 /// Runs the prototype named `name`. What the flags don't say: the grid's width, how much of it the picture shows, and how fast
-/// the stage creeps (grid cells a second).
+/// the stage creeps (grid cells a second); one that creeps is handed to the operator in `live` and `clip`.
 func prototype(_ name: String, across: Int, zoom: Float = 1, drift: Float = 0, threshold: Float = 0.25, _ make: @escaping (Context) -> Culture) {
     let a = Arguments(CommandLine.arguments)
     setvbuf(stdout, nil, _IOLBF, 0)
@@ -299,16 +310,19 @@ func prototype(_ name: String, across: Int, zoom: Float = 1, drift: Float = 0, t
     func bench(_ size: SIMD2<Int>, _ set: [String: Float]) -> (Context, Culture, Scope) {
         let c = Context(name: name, seed: a.seed, across: a.across > 0 ? a.across : across, aspect: Double(a.size.x) / Double(a.size.y), set: set)
         let culture = make(c)
-        let s = Scope(c, size: size, zoom: a.zoom ?? zoom, drift: a.drift ?? drift, at: a.at)
+        let free = a.zoom == nil && a.at == nil && a.drift == nil, shown = a.verb == "live" || a.verb == "clip"
+        let survey = free && (a.operated || (shown && drift > 0))
+            ? Survey(c, start: a.verb == "clip" ? Int(a.from * 60) : 0, aspect: Double(size.y) / Double(size.x), patient: a.verb != "live") : nil
+        let s = Scope(c, size: size, zoom: a.zoom ?? zoom, drift: a.drift ?? drift, at: a.at, survey: survey)
         for u in c.unknown { print("warning: nothing reads --set \(u)") }
         return (c, culture, s)
     }
     // Committed in batches: one command buffer a tick would spend longer in the driver than on the GPU.
-    func advance(_ c: Context, _ culture: Culture, _ from: Int, _ to: Int) {
+    func advance(_ c: Context, _ culture: Culture, _ from: Int, _ to: Int, _ s: Scope? = nil) {
         var n = from
         while n < to { autoreleasepool {
             let cb = c.queue.makeCommandBuffer()!
-            for _ in 0..<min(8, to - n) { culture.tick(cb, n); n += 1 }
+            for _ in 0..<min(8, to - n) { s?.survey?.tick(cb, culture, n); culture.tick(cb, n); n += 1 }
             cb.commit()
             if n % 64 < 8 || n >= to { cb.waitUntilCompleted() }
             if let e = cb.error { print("GPU error: \(e.localizedDescription)"); exit(1) }
@@ -342,7 +356,7 @@ func prototype(_ name: String, across: Int, zoom: Float = 1, drift: Float = 0, t
         let (c, culture, s) = bench(a.size, a.set)
         var n = 0, last: [SIMD4<Float16>] = []
         for t in a.times {
-            advance(c, culture, n, Int(t * 60)); n = Int(t * 60)
+            advance(c, culture, n, Int(t * 60), s); n = Int(t * 60)
             png(picture(c, culture, s, t), s.size.x, s.size.y, named(a.file, t))
             print(measure(c, culture, t, &last))
         }
@@ -380,11 +394,18 @@ func prototype(_ name: String, across: Int, zoom: Float = 1, drift: Float = 0, t
                         "-c:v", "libx264", "-preset", "slow", "-crf", "19", "-pix_fmt", "yuv420p", "-movflags", "+faststart", a.file]
         ff.standardInput = pipe
         try! ff.run()
+        var path = ""
+        s.survey?.onShot = { n, shot, move in
+            print(String(format: "%7.1f s  %@  span %.0f  move %.1f s  hold %.0f s", Double(n) / 60, shot.kind.rawValue, shot.span, move, shot.hold))
+            path += "# \(n) \(shot.kind.rawValue) \(shot.span)\n"
+        }
+        s.survey?.onStep = { path += "\($0) \($1.center.x) \($1.center.y) \($1.span)\n" }
         for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
             let to = Int(a.from * 60) + (f + 1) * a.speed * 60 / a.fps
-            advance(c, culture, n, to); n = to
+            advance(c, culture, n, to, s); n = to
             pipe.fileHandleForWriting.write(Data(picture(c, culture, s, Double(n) / 60)))
         } }
+        if s.survey != nil { try? path.write(toFile: a.file + ".path", atomically: true, encoding: .utf8) }
         try! pipe.fileHandleForWriting.close()
         ff.waitUntilExit()
     case "soak":
@@ -396,7 +417,7 @@ func prototype(_ name: String, across: Int, zoom: Float = 1, drift: Float = 0, t
         var lines = ""
         var marks = Set(stride(from: a.every, through: end, by: a.every)); marks.formUnion(a.times)
         for t in marks.sorted() { autoreleasepool {
-            advance(c, culture, n, Int(t * 60)); n = Int(t * 60)
+            advance(c, culture, n, Int(t * 60), s); n = Int(t * 60)
             let line = measure(c, culture, t, &last)
             print(line)
             lines += line + "\n"
@@ -478,7 +499,7 @@ final class Live: NSObject, MTKViewDelegate, NSApplicationDelegate {
         debt = min(debt + (now - last) * 60, 4)
         last = now
         guard let d = view.currentDrawable, let cb = parts.0.queue.makeCommandBuffer() else { return }
-        while debt >= 0.5 { parts.1.tick(cb, n); n += 1; debt -= 1 }
+        while debt >= 0.5 { parts.2.survey?.tick(cb, parts.1, n); parts.1.tick(cb, n); n += 1; debt -= 1 }
         parts.2.draw(cb, parts.1, seconds: Double(n) / 60, into: d.texture)
         cb.present(d)
         cb.commit()
