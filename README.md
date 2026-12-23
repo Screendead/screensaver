@@ -15,7 +15,7 @@ A second view, chosen from the menu bar item. It is a look down a microscope at 
 
 - **Wild Culture.** A fluid in which every speck carries the weights of a small recurrent neural network, inherited with errors. The network says where to go and when to fire; a firing patch contracts, feeds faster and burns. Food wells up in drifting pools of open water, so a body feeds through its surface, and strains that find food and hold together are the ones still there. Every forty seconds a stranger with a random network germinates in the emptiest water.
 - **Dividing Cells.** Three chemicals that react and diffuse, their rates inherited with errors. Spots of the living one swell and pinch in two, and burn where they copy themselves fastest.
-- **Primordial Soup.** Tens of thousands of molecules with inherited attractions, which gather into colonies that swim, eat each other and split. A molecule burns for a moment when it comes to life or is taken by another strain. Colour decides who can eat whom, so when a mutation's colour leaps, part of a colony may turn on the rest.
+- **Primordial Soup.** A quarter of a million molecules with inherited attractions, which gather into colonies that swim, eat each other and split. A molecule burns for a moment when it comes to life or is taken by another strain. Colour decides who can eat whom, so when a mutation's colour leaps, part of a colony may turn on the rest.
 
 What is seen is specks, hundreds of thousands of them, that ride the living matter over pure black. Each leaves a trail that cools from its own neon towards blue and goes out. On a screen with room above white (HDR), resting colours are about half as strong again as an ordinary screen can show and burning ones four times as strong, each in its own hue; on one without, what burns turns towards white instead. Nothing blooms: light never spreads past the speck that gives it off.
 
@@ -54,7 +54,7 @@ A battle runs at thirty steps a second and is drawn between them at the display'
 It comes back where it was. As it goes it puts away what it was showing, in `~/Library/Application Support/STRATA/Resume/`, and goes on from there the next time:
 
 - the flight's world, its place in it for each display, its hour and its weather: one flight for each biome the menu can pin, and one for all of them;
-- each slide's living world, which grows on exactly as if it had never been away (4 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules;
+- each slide's living world, which grows on exactly as if it had never been away (13 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules;
 - the battle, which goes on to the same end as if it had never been away (about 6 MB). Any update starts a new one, as does another choice of terrain or armies.
 
 What the houses have learned is kept apart from these, in `~/Library/Application Support/STRATA/League.json`, and outlives updates, unless one changes what the networks are told: then the houses begin again as they left school. It is written whole after each battle and each lesson.

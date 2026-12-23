@@ -2,7 +2,7 @@ import Metal
 import simd
 import StrataCore
 
-/// Primordial soup: tens of thousands of molecules with inherited attractions (Shaders/Microscope/Soup.metal, whose Laws this
+/// Primordial soup: a quarter of a million molecules with inherited attractions (Shaders/Microscope/Soup.metal, whose Laws this
 /// mirrors).
 final class SoupCulture: Culture {
     struct Laws {
@@ -10,7 +10,7 @@ final class SoupCulture: Culture {
         var reach: Float, core: Float, push: Float, pull: Float, drag: Float, stir: Float, heat: Float, wander: Float
         var touch: Float, take: Float, die: Float, lone: Float, rest: Float, digest: Float, eat: Float, spark: Float
         var shy: Float, nose: Float, hunger: Float, leak: Float, spread: Float, fade: Float
-        var mutation: Float, hue: Float, leap: Float, slip: Float, top: Float, room: Float, drive: Float, own: Float, fang: Float, bonds: Float, settle: Float, cool: Float
+        var mutation: Float, hue: Float, leap: Float, slip: Float, top: Float, room: Float, drive: Float, own: Float, fang: Float, bonds: Float, settle: Float, cool: Float, jostle: Float
         var cellsX: Int32, cellsY: Int32
         var count: UInt32, n: UInt32 = 0, seed: UInt32, slots: UInt32
     }
@@ -24,18 +24,19 @@ final class SoupCulture: Culture {
     let lab: Lab
     private(set) var laws: Laws
     private let count: Int, cells: Int, every: Int, look: SIMD2<Float>
-    private var molecules: [MTLBuffer], scent: [MTLTexture]
-    let strains: MTLBuffer, held: MTLBuffer
-    private let tally: MTLBuffer, start: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
+    private var molecules: [MTLBuffer]
+    private(set) var scent: [MTLTexture]
+    let strains: MTLBuffer, held: MTLBuffer, start: MTLBuffer
+    private let tally: MTLBuffer, row: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
     private let dots: MTLRenderPipelineState, puffs: MTLRenderPipelineState
     let body: MTLTexture
     let heave: Float = 0.045
 
     init(_ lab: Lab) {
         self.lab = lab
-        count = Int(lab.number("count", 64_000))
-        // The world is always as many units across; the grid only sets how finely it is drawn.
-        let g = lab.grid, scale = Float(g.x) / lab.number("units", 740), world = SIMD2<Float>(g) / scale, reach = lab.number("reach", 8), fade = lab.number("fade", 0.0008)
+        count = Int(lab.number("count", 256_000))
+        // As wide as makes the soup equally thick however many molecules it has; the grid only sets how finely it is drawn.
+        let g = lab.grid, scale = Float(g.x) / lab.number("units", 2.925 * Float(count).squareRoot()), world = SIMD2<Float>(g) / scale, reach = lab.number("reach", 8), fade = lab.number("fade", 0.0008)
         laws = Laws(world: world, reach: reach, core: lab.number("bump", 3), push: lab.number("push", 0.5), pull: lab.number("pull", 0.014), drag: lab.number("drag", 0.9),
                     stir: lab.number("stir", 0.6), heat: lab.number("heat", 0.02), wander: lab.number("wander", 0.6), touch: lab.number("touch", 4),
                     take: lab.number("take", 0.03), die: lab.number("die", 0.0004), lone: lab.number("lone", 70), rest: lab.number("rest", 12),
@@ -43,15 +44,17 @@ final class SoupCulture: Culture {
                     nose: lab.number("nose", 0.3), hunger: lab.number("hunger", 0.15), leak: fade * 0.35, spread: lab.number("spread", 0.1), fade: fade,
                     mutation: lab.number("mutation", 0.1), hue: lab.number("hue", 0.012), leap: lab.number("leap", 0.15), slip: lab.number("slip", 9), top: lab.number("top", 0.8),
                     room: lab.number("room", 0.3), drive: lab.number("drive", 0.01), own: lab.number("own", 1), fang: lab.number("fang", 0.08),
-                    bonds: lab.number("bonds", 20), settle: lab.number("settle", 0.15), cool: lab.number("cool", 0.965), cellsX: Int32(world.x / reach), cellsY: Int32(world.y / reach),
+                    bonds: lab.number("bonds", 20), settle: lab.number("settle", 0.15), cool: lab.number("cool", 0.965), jostle: lab.number("jostle", 3), cellsX: Int32(world.x / reach), cellsY: Int32(world.y / reach),
                     count: UInt32(count), seed: lab.seed, slots: UInt32(SoupCulture.slots))
         cells = Int(laws.cellsX * laws.cellsY)
-        every = Int(lab.number("every", 6))
+        // One molecule of all is miscopied at a time, so in a small soup more seldom.
+        every = Int(lab.number("every", max(512_000 / Float(count), 1)))
         // How far a molecule's thickness reaches either side of it, and how thick it is at its middle.
         look = SIMD2(2 * lab.number("wide", 5) * scale / 4, lab.number("thick", 0.2))
         molecules = [lab.buffer(count * SoupCulture.molecule), lab.buffer(count * SoupCulture.molecule)]
         strains = lab.buffer(SoupCulture.slots * SoupCulture.genes * 4)
         tally = lab.buffer(cells * 4)
+        row = lab.buffer(Int(laws.cellsY) * 4)
         start = lab.buffer((cells + 1) * 4)
         held = lab.buffer(SoupCulture.slots * 4)
         freed = lab.buffer((SoupCulture.slots + 1) * 4)
@@ -76,10 +79,13 @@ final class SoupCulture: Culture {
         let all = SIMD2(count, 1)
         p.run("wipe", SIMD2(cells, 1), buffers: [tally])
         p.run("tally", all, buffers: [molecules[0], tally], laws)
-        p.run("offsets", SIMD2(1, 1), buffers: [tally, start], laws)
+        let rows = SIMD2(Int(laws.cellsY), 1)
+        p.run("rowTotals", rows, buffers: [tally, row], laws)
+        p.run("offsets", rows, buffers: [tally, start, row], laws)
         p.run("place", all, buffers: [molecules[0], molecules[1], tally], laws)
-        p.run("order", SIMD2(cells, 1), buffers: [molecules[1], start])
-        p.run("interact", all, textures: [scent[0]], buffers: [molecules[1], molecules[0], start, strains], laws)
+        p.run("order", all, buffers: [molecules[1], molecules[0], start], laws)
+        p.run("interact", all, textures: [scent[0]], buffers: [molecules[0], molecules[1], start, strains], laws)
+        molecules.swapAt(0, 1)
         if n % 64 == 0 { count(p) }
         if n % every == 0, laws.mutation > 0 {
             p.run("miscopy", SIMD2(1, 1), buffers: [molecules[0], strains, freed, copy], laws)
