@@ -26,7 +26,7 @@ struct View {
     var mode: Int32 = 0
     var seed: UInt32 = 0
 }
-struct Finish { var exposure: Float = 1.3, bloom: Float = 0.30, grain: Float = 0.05, vignette: Float = 0.35, cells: Float = 0; var frame: UInt32 = 0 }
+struct Finish { var exposure: Float = 1.3, burn: Float = 0.30, grain: Float = 0.05, vignette: Float = 0.35, cells: Float = 0; var frame: UInt32 = 0 }
 
 final class Context {
     let device = MTLCreateSystemDefaultDevice()!
@@ -158,7 +158,7 @@ final class Scope {
         view.out = SIMD2<Float>(size)
         view.gain = c.param("gain", 1)
         finish.exposure = c.param("exposure", finish.exposure)
-        finish.bloom = c.param("bloom", finish.bloom)
+        finish.burn = c.param("burn", finish.burn)
         finish.grain = c.param("grain", finish.grain)
         finish.vignette = c.param("vignette", finish.vignette)
         finish.cells = dither ? 864 : 0
@@ -174,7 +174,7 @@ final class Scope {
         view.time = t
         finish.frame &+= 1
         cb.run(c.pipeline(culture.optics), size.x, size.y, textures: [culture.body, culture.pigment, hdr]) { $0.set(self.view, 0) }
-        cb.mips(hdr)
+        if finish.cells > 0 { cb.mips(hdr) }
         cb.run(c.pipeline("finish"), size.x, size.y, textures: [hdr, out]) { $0.set(self.finish, 0) }
     }
 }
