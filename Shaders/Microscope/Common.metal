@@ -67,6 +67,15 @@ static inline float3 lineageColor(float g) {
     for (int i = 0; i < 10; i++) if (t < at[i + 1]) return mix(neon[i], neon[i + 1], smoothstep(at[i], at[i + 1], t));
     return neon[0];
 }
+// Each world has a few neons that belong together, as places on lineageColor's loop; its founders start near one of them, and
+// drift takes the families away from there.
+static inline float palette(uint seed, thread Dice& d) {
+    const float moods[7][4] = { { 0.04, 0.04, 0.30, 0.56 }, { 0.04, 0.56, 0.66, 0.91 }, { 0.04, 0.18, 0.56, 0.78 }, { 0.04, 0.44, 0.56, 0.85 },
+                                { 0.04, 0.20, 0.31, 0.90 }, { 0.31, 0.43, 0.56, 0.67 }, { 0.04, 0.32, 0.66, 0.77 } };
+    float t = moods[pcg3(uint3(seed, 11, 5)).x % 7][min(uint(d.uniform() * 4), 3u)];
+    return 2 * (t + d.normal() * 0.012);
+}
+
 // The neon across the wheel from c, for a second stain.
 static inline float3 counterstain(float3 c) {
     float y = dot(c, float3(0.333));

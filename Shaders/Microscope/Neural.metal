@@ -59,15 +59,6 @@ kernel void birth(texture2d<float, access::write> matter [[texture(0)]], texture
     felt.write(float4(a, s.x * dot(a, 1.0)), id);
 }
 
-// Each world has a few neons that belong together, as places on lineageColor's loop; its founders start near one of them, and
-// drift takes the families away from there.
-static inline float palette(uint seed, thread Dice& d) {
-    const float moods[7][4] = { { 0.04, 0.04, 0.30, 0.56 }, { 0.04, 0.56, 0.66, 0.91 }, { 0.04, 0.18, 0.56, 0.78 }, { 0.04, 0.44, 0.56, 0.85 },
-                                { 0.04, 0.20, 0.31, 0.90 }, { 0.31, 0.43, 0.56, 0.67 }, { 0.04, 0.32, 0.66, 0.77 } };
-    float t = moods[pcg3(uint3(seed, 11, 5)).x % 7][min(uint(d.uniform() * 4), 3u)];
-    return 2 * (t + d.normal() * 0.012);
-}
-
 // A genome out of nowhere: random weights and a restless signal.
 static inline void found(device Genome& x, thread Dice& d, constant Rules& r) {
     for (int h = 0; h < HIDDEN; h++) {

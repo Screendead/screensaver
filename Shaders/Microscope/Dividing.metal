@@ -31,7 +31,8 @@ kernel void sow(texture2d<float, access::write> chem [[texture(0)]], texture2d<f
     float2 aside = 13 * float2(cos(6.2831853 * h.y), sin(6.2831853 * h.y));
     float old = u.z < r.crowd ? r.stale * smoothstep(34.0, 6.0, length(float2(id) + 0.5 - c - aside)) : 0;
     chem.write(float4(1 - 0.5 * on, 0.5 * on, old, 0), id);
-    gene.write(float4(r.copy0 + (k.x - 0.5) * r.spread, r.girth0 + (k.y - 0.5) * r.spread, k.z * 2, r.flee0 + (h.x - 0.5) * r.spread), id);
+    Dice colours(t.x + 97 * t.y, r.seed);
+    gene.write(float4(r.copy0 + (k.x - 0.5) * r.spread, r.girth0 + (k.y - 0.5) * r.spread, palette(r.seed, colours), r.flee0 + (h.x - 0.5) * r.spread), id);
 }
 
 kernel void react(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[texture(1)]],
