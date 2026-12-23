@@ -15,7 +15,10 @@ protocol Culture: AnyObject {
     var pigment: MTLTexture { get }
     /// Measurements for the log, read back after the queue is idle: strains alive, mean genes and so on.
     func stats() -> [(String, Double)]
+    /// The kernel that draws it: the shared microscope, or the culture's own with the same bindings.
+    var optics: String { get }
 }
+extension Culture { var optics: String { "microscope" } }
 
 struct View {
     var center = SIMD2<Float>(), span = SIMD2<Float>(), grid = SIMD2<Float>(), out = SIMD2<Float>()
@@ -170,7 +173,7 @@ final class Scope {
         view.center = (at ?? view.grid * 0.5) + wander
         view.time = t
         finish.frame &+= 1
-        cb.run(c.pipeline("microscope"), size.x, size.y, textures: [culture.body, culture.pigment, hdr]) { $0.set(self.view, 0) }
+        cb.run(c.pipeline(culture.optics), size.x, size.y, textures: [culture.body, culture.pigment, hdr]) { $0.set(self.view, 0) }
         cb.mips(hdr)
         cb.run(c.pipeline("finish"), size.x, size.y, textures: [hdr, out]) { $0.set(self.finish, 0) }
     }
@@ -179,6 +182,8 @@ final class Scope {
 /// What a frame holds, counted from the thickness map: measurement only, never read by a culture.
 struct Census {
     var bodies = 0, cover = 0.0, median = 0.0, mass = 0.0, broth = 0.0, largest = 0.0
+    /// Each place's body (0 for none) and each body's area, for following bodies from one look to the next.
+    var label: [Int32] = [], areas: [Int32: Int] = [:]
 
     init(_ px: [SIMD4<Float16>], _ g: SIMD2<Int>, threshold: Float) {
         // Labels on a half-size grid, joined across the wrap.
@@ -199,11 +204,38 @@ struct Census {
         } }
         var area: [Int: Int] = [:]
         for i in 0..<(w * h) where on[i] { area[root(i), default: 0] += 4 }
+        label = (0..<(w * h)).map { on[$0] ? Int32(root($0) + 1) : 0 }
+        areas = Dictionary(uniqueKeysWithValues: area.filter { $0.value >= 24 }.map { (Int32($0.key + 1), $0.value) })
         let sizes = area.values.filter { $0 >= 24 }.sorted()
         bodies = sizes.count
         cover = Double(area.values.reduce(0, +)) / Double(g.x * g.y)
         median = sizes.isEmpty ? 0 : Double(sizes[sizes.count / 2])
         largest = Double(sizes.last ?? 0) / Double(g.x * g.y)
+    }
+}
+
+/// What became of the bodies between two looks half a second apart.
+struct Changes {
+    var divided = 0, merged = 0, vanished = 0
+
+    init(_ a: Census, _ b: Census) {
+        var shared: [Int64: Int] = [:]
+        for i in 0..<a.label.count where a.areas[a.label[i]] != nil && b.areas[b.label[i]] != nil {
+            shared[Int64(a.label[i]) << 32 | Int64(b.label[i]), default: 0] += 4
+        }
+        var from: [Int32: [Int32: Int]] = [:], to: [Int32: Int] = [:]
+        for (k, n) in shared {
+            let x = Int32(k >> 32), y = Int32(truncatingIfNeeded: k & 0xffffffff)
+            from[y, default: [:]][x] = n
+            to[x, default: 0] += n
+        }
+        var young: [Int32: Int] = [:]
+        for (_, parents) in from {
+            young[parents.max { $0.value < $1.value }!.key, default: 0] += 1
+            merged += max(0, parents.filter { Double($0.value) > 0.3 * Double(a.areas[$0.key]!) }.count - 1)
+        }
+        divided = young.values.reduce(0) { $0 + $1 - 1 }
+        vanished = a.areas.keys.filter { to[$0] == nil }.count
     }
 }
 
@@ -259,6 +291,7 @@ let usage = """
   sheet <out.png> --at 60 --sweep feed=0.02,0.03 [--sweep kill=...]   a contact sheet over one or two numbers
   clip  <out.mp4> --from 30 --secs 10 [--speed 1]
   soak  <out dir> --at 10,60,600,3600 --every 60   a long run: a line of measurements every so often, pictures at the times
+  life  --from 60 --secs 60        how many bodies divide, merge and vanish a minute, looking every half second
   bench                            whole-frame GPU ms (run it under tools/vrgpu --time)
   live  [--secs n]                 full screen; any key or click closes it
   all:  --seed n --size WxH --grid across --mode 0..3 --zoom z --center x,y --drift d --dither --set name=value,...
@@ -365,12 +398,30 @@ func prototype(_ name: String, across: Int, threshold: Float = 0.25, _ make: @es
         try? FileManager.default.createDirectory(atPath: a.file, withIntermediateDirectories: true)
         var n = 0, last: [SIMD4<Float16>] = []
         let end = a.times.max()!
+        let log = a.file + "/s\(a.seed).txt"
+        var lines = ""
         var marks = Set(stride(from: a.every, through: end, by: a.every)); marks.formUnion(a.times)
         for t in marks.sorted() { autoreleasepool {
             advance(c, culture, n, Int(t * 60)); n = Int(t * 60)
-            print(measure(c, culture, t, &last))
+            let line = measure(c, culture, t, &last)
+            print(line)
+            lines += line + "\n"
+            try? lines.write(toFile: log, atomically: true, encoding: .utf8)
             if a.times.contains(t) { png(picture(c, culture, s, t), s.size.x, s.size.y, a.file + "/s\(a.seed)_\(Int(t)).png") }
         } }
+    case "life":
+        let (c, culture, _) = bench(a.size, a.set)
+        var n = Int(a.from * 60), before: Census?, sum = SIMD3<Int>(), bodies = 0, looks = 0
+        advance(c, culture, 0, n)
+        for _ in 0...Int(a.secs * 2) { autoreleasepool {
+            c.now { culture.expose($0) }
+            let k = Census(c.read(culture.body, SIMD4<Float16>()), c.grid, threshold: threshold)
+            if let b = before { let d = Changes(b, k); sum &+= SIMD3(d.divided, d.merged, d.vanished) }
+            before = k; bodies += k.bodies; looks += 1
+            advance(c, culture, n, n + 30); n += 30
+        } }
+        print(String(format: "%@ seed %d from %.0f s: %d bodies on average; a minute: %.0f divide, %.0f merge, %.0f vanish", name, a.seed, a.from,
+                     bodies / looks, Double(sum.x) * 60 / a.secs, Double(sum.y) * 60 / a.secs, Double(sum.z) * 60 / a.secs))
     case "bench":
         let (c, culture, s) = bench(a.size, a.set)
         advance(c, culture, 0, Int(a.from * 60))
