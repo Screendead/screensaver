@@ -26,7 +26,7 @@ struct View {
     var mode: Int32 = 0
     var seed: UInt32 = 0
 }
-struct Finish { var exposure: Float = 1.35, bloom: Float = 0.16, grain: Float = 0.012, vignette: Float = 0.55, cells: Float = 0; var frame: UInt32 = 0 }
+struct Finish { var exposure: Float = 1.3, bloom: Float = 0.30, grain: Float = 0.05, vignette: Float = 0.35, cells: Float = 0; var frame: UInt32 = 0 }
 
 final class Context {
     let device = MTLCreateSystemDefaultDevice()!

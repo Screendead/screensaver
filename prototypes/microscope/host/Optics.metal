@@ -35,17 +35,12 @@ kernel void microscope(texture2d<float> body [[texture(0)]], texture2d<float> pi
     float rim = length(g), rimd = length(gd);
     float relief = dot(g + 0.7 * gd, normalize(float2(-0.6, -0.8)));
 
-    // The same culture deeper in the drop, far out of focus.
-    float2 deep = (v.center * 0.55 + (uv - 0.5) * v.span * 1.5) / v.grid + 0.37;
-    float3 haze = cubic(pigment, wrap, deep, 4).rgb;
-
     float3 c;
     if (v.mode == 1) {
         // Zernike phase contrast: retarded light darkens the body and the ring leaks a bright halo round it.
         float around = cubic(body, wrap, w, 4).r, near = cubic(body, wrap, w, 2.0).r;
         float wide = 1 - exp(-1.6 * (0.6 * around + 0.4 * near));
         float I = 0.36 + 0.62 * (wide - path) - 0.35 * b.g + 0.30 * rim + 1.1 * relief + 0.03 * b.a;
-        I -= 0.10 * dot(haze, float3(0.33));
         c = max(I, 0.0) * mix(float3(0.62, 0.78, 0.60), float3(0.95, 0.98, 0.86), saturate(I * 1.3));
     } else if (v.mode == 2) {
         // Differential interference with a full-wave plate: slope turns into the retardation colours either side of magenta.
@@ -54,23 +49,22 @@ kernel void microscope(texture2d<float> body [[texture(0)]], texture2d<float> pi
         c = s * s * (0.42 + 0.10 * b.a) * (1 - 0.25 * path);
         c += 0.25 * rim;
     } else {
-        // Fluorescence: each lineage glows in its own colour; dense matter takes a second stain; edges scatter light.
-        bool dark = v.mode == 3;
-        float3 broth = mix(float3(0.0025, 0.0065, 0.012), float3(0.006, 0.030, 0.040), saturate(b.a));
-        c = broth + haze * 0.045;
-        float3 core = mix(tint.brg, float3(1.0, 0.93, 0.80), 0.55);
-        float lit = clamp(1 + 3.2 * relief, 0.25, 2.2);
-        c += tint * path * (dark ? 0.05 : 0.20) * lit;
-        c += mix(tint, float3(0.85, 0.95, 1.0), dark ? 0.6 : 0.25) * (rim * rim * 9 + rim * 0.9) * (dark ? 1.4 : 0.8) * lit;
-        c += core * (0.85 * b.g * b.g / (0.35 + b.g) + 1.2 * rimd) * lit * 0.7;
-        c += (tint * 0.6 + 0.4) * b.b * 1.2;
+        // Fluorescence on black: where there is no matter there is no light. Each lineage glows in its own neon, faint through
+        // the body and brightest at its edge; dense matter takes the neon across the wheel.
+        float lit = clamp(1 + 3.0 * relief, 0.35, 2.0);
+        float shell = rim / (rim + 0.10);
+        c = tint * lit * (0.20 * path * path + 2.6 * shell * shell);
+        float dense = b.g / (b.g + 0.35);
+        c = mix(c, counterstain(tint) * lit * (0.25 + 1.5 * dense), smoothstep(0.25, 0.75, dense));
+        c += (tint * 0.7 + 0.3) * b.b * 1.5;
+        c *= smoothstep(0.01, 0.08, b.r);
     }
     hdr.write(float4(c * v.gain, 1), id);
 }
 
 struct Finish { float exposure, bloom, grain, vignette; float cells; uint frame; };
 
-// Bloom from the picture's own mips, a soft shoulder, vignette, sensor grain. cells > 0: STRATA's dither grid.
+// Bloom from the picture's own mips, the shoulder, vignette, grain on the light. cells > 0: STRATA's dither grid.
 kernel void finish(texture2d<float> hdr [[texture(0)]], texture2d<float, access::write> out [[texture(1)]],
                    constant Finish& f [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
     float2 n = float2(out.get_width(), out.get_height());
@@ -85,10 +79,14 @@ kernel void finish(texture2d<float> hdr [[texture(0)]], texture2d<float, access:
     float3 glow = 0;
     float weight[5] = {0.30, 0.26, 0.20, 0.14, 0.10};
     for (int i = 0; i < 5; i++) glow += weight[i] * cubic(hdr, edge, uv, 2 + i).rgb;
-    c = mix(c, glow, f.bloom);
+    c += glow * f.bloom;
     float2 q = uv - 0.5;
     c *= 1 - f.vignette * smoothstep(0.1, 0.75, dot(q, q) * 1.9);
-    c = 1 - exp(-c * f.exposure);
+    // The shoulder works on the strongest channel, so a bright neon keeps its hue; only the very brightest burn toward white.
+    c *= f.exposure;
+    float top = max(c.r, max(c.g, c.b));
+    c *= (1 - exp(-top)) / max(top, 1e-5);
+    c = mix(c, float3(max(c.r, max(c.g, c.b))), 0.55 * smoothstep(1.6, 6.0, top));
     float3 enc = select(1.055 * pow(max(c, 1e-6), 1 / 2.4) - 0.055, 12.92 * c, c < 0.0031308);
     if (f.cells > 0) {
         uint2 b = cell & 7u; uint x = b.x ^ b.y;
@@ -97,7 +95,7 @@ kernel void finish(texture2d<float> hdr [[texture(0)]], texture2d<float, access:
         enc = select(floor(enc * 7.0 + th) / 7.0, floor(enc * 28.0 + th) / 28.0, enc < 2.0 / 7.0);
     } else {
         float3 r = rand3(uint3(id, f.frame));
-        enc += (r.x + r.y - 1) * f.grain * (0.4 + 0.6 * (1 - enc));
+        enc *= 1 + (r.x + r.y - 1) * f.grain;
     }
     out.write(float4(saturate(enc), 1), id);
 }

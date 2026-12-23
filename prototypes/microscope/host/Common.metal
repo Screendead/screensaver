@@ -9,7 +9,7 @@ struct View {
     float2 out;     // picture pixels
     float time;     // seconds of life
     float gain;
-    int mode;       // microscope: 0 brainbow, 1 phase contrast, 2 interference, 3 darkfield
+    int mode;       // microscope: 0 neon fluorescence, 1 phase contrast, 2 interference
     uint seed;
 };
 
@@ -52,19 +52,22 @@ static inline float4 cubic(texture2d<float> t, sampler s, float2 uv, float lod =
     return r + g1.y * (g0.x * t.sample(s, float2(a.x, b.y), level(lod)) + g1.x * t.sample(s, float2(b.x, b.y), level(lod)));
 }
 
-static inline float3 oklch(float L, float C, float deg) {
-    float h = deg * M_PI_F / 180, a = C * cos(h), b = C * sin(h);
-    float3 m = float3(L + 0.3963377774 * a + 0.2158037573 * b, L - 0.1055613458 * a - 0.0638541728 * b, L - 0.0894841775 * a - 1.2914855480 * b);
-    m = m * m * m;
-    return max(float3(4.0767416621 * m.x - 3.3077115913 * m.y + 0.2309699292 * m.z,
-                      -1.2684380046 * m.x + 2.6097574011 * m.y - 0.3413193965 * m.z,
-                      -0.0041960863 * m.x - 0.7034186147 * m.y + 1.7076147010 * m.z), 0);
-}
-// A lineage's fluorescent colour from its neutral gene g (any real; the ramp folds back on itself, so drift never jumps):
-// teal, blue, violet, magenta, coral, amber.
+// A lineage's neon from its neutral gene g (any real; the ramp is a loop, so drift never jumps): hot pink, magenta, violet,
+// electric blue, cyan, spring green, acid lime, orange. Linear light; pinks, violets and cyans take most of the loop.
 static inline float3 lineageColor(float g) {
-    float t = abs(fract(g * 0.5) * 2 - 1);
-    return oklch(0.74, 0.155, 172 + 272 * t);
+    const float3 neon[9] = { float3(1.00, 0.015, 0.33), float3(0.95, 0.00, 0.90), float3(0.34, 0.02, 1.00), float3(0.02, 0.20, 1.00), float3(0.00, 0.82, 1.00),
+                             float3(0.00, 1.00, 0.34), float3(0.50, 1.00, 0.00), float3(1.00, 0.36, 0.00), float3(1.00, 0.015, 0.33) };
+    const float at[9] = { 0, 0.17, 0.33, 0.45, 0.60, 0.72, 0.81, 0.90, 1 };
+    float t = fract(g * 0.5);
+    for (int i = 0; i < 8; i++) if (t < at[i + 1]) return mix(neon[i], neon[i + 1], smoothstep(at[i], at[i + 1], t));
+    return neon[0];
+}
+// The neon across the wheel from c, for a second stain.
+static inline float3 counterstain(float3 c) {
+    float y = dot(c, float3(0.333));
+    float3 k = max(2 * y - c, 0.0);
+    k += 0.25 * k.gbr;
+    return k / max(max(k.r, max(k.g, k.b)), 1e-3);
 }
 
 static inline float smoothNoise(float2 p, uint seed) {
