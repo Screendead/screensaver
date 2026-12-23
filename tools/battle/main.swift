@@ -14,7 +14,7 @@ let usage = """
   play  --secs 300                 fights it out and logs the armies every ten seconds, or --every 1
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
-  live  --secs 60                  the saver's own clock and frames, 60 a second in real time; logs what was late
+  live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   all:  --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
@@ -111,31 +111,29 @@ case "war":
     } }
     print(measure(t.battle.command))
 case "live":
-    let t = theatre(), out = target(a.size), start = CACurrentMediaTime(), room = DispatchSemaphore(value: 3)
-    var fought = t.seed, clock: [Double] = [], work: [Double] = [], took: [(Double, Double)] = []
-    let lock = NSLock()
-    for f in 0..<Int(a.secs * 60) { autoreleasepool {
-        let due = start + Double(f) / 60
-        Thread.sleep(forTimeInterval: max(due - CACurrentMediaTime(), 0))
+    let t = theatre(), out = target(a.size), start = CACurrentMediaTime(), room = DispatchSemaphore(value: 3), slot = 1000 / Double(a.fps)
+    var fought = t.seed, kinds: [String: [Double]] = [:]
+    for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
+        Thread.sleep(forTimeInterval: max(start + Double(f) / Double(a.fps) - CACurrentMediaTime(), 0))
         room.wait()
-        let began = CACurrentMediaTime()
+        let began = CACurrentMediaTime(), n = t.battle.n, making = t.preparing
         t.advance(to: began)
-        clock.append((CACurrentMediaTime() - began) * 1000)
         let cb = t.queue.makeCommandBuffer()!
         t.draw(cb, display: 0, into: out, headroom: a.headroom, fixed: fixed)
-        cb.addCompletedHandler { _ in
-            lock.withLock { took.append((due - start, (CACurrentMediaTime() - began) * 1000)) }
-            room.signal()
-        }
+        cb.addCompletedHandler { _ in room.signal() }
         cb.commit()
-        work.append((CACurrentMediaTime() - began) * 1000)
-        if t.seed != fought { fought = t.seed; print(String(format: "%5.1f s: the next battle, seed \(fought), a frame of %.1f ms", due - start, clock.last!)) }
+        let took = (CACurrentMediaTime() - began) * 1000
+        let kind = t.seed != fought ? "the change of battles" : t.battle.n == n ? "no tick" : making ? "a tick, the next battle being made" : t.preparing ? "the verdict" : "a tick"
+        kinds[kind, default: []].append(took)
+        if t.seed != fought { fought = t.seed; print(String(format: "%5.1f s: the next battle, seed \(fought)", began - start)) }
     } }
     for _ in 0..<3 { room.wait() }
     for _ in 0..<3 { room.signal() }
-    func worst(_ v: [Double]) -> String { v.enumerated().sorted { $0.1 > $1.1 }.prefix(5).map { String(format: "%.1f at %.1f s", $0.1, Double($0.0) / 60) }.joined(separator: ", ") }
-    print("CPU ms of the clock, worst: \(worst(clock))\nCPU ms of a frame, worst: \(worst(work))")
-    print("frames done later than 16.7 ms after they began: \(took.filter { $0.1 > 16.7 }.count) of \(took.count), worst " + took.sorted { $0.1 > $1.1 }.prefix(5).map { String(format: "%.1f at %.1f s", $0.1, $0.0) }.joined(separator: ", "))
+    print(String(format: "CPU ms of the frames, of %.1f there are:", slot))
+    for (k, v) in kinds.sorted(by: { $0.key < $1.key }) {
+        let s = v.sorted()
+        print(String(format: "  \(k): %d frames, median %.1f, p95 %.1f, worst %.1f, %d over", s.count, s[s.count / 2], s[s.count * 95 / 100], s.last!, s.filter { $0 > slot }.count))
+    }
 case "bench":
     let t = theatre(), out = target(a.size)
     for s in a.times.sorted() {

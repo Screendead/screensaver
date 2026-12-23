@@ -135,12 +135,14 @@ package final class Theatre {
 
 // Offline.
 extension Theatre {
+    /// Whether the next battle is being made just now.
+    package var preparing: Bool { next.map { $0.made.wait(timeout: .now()) == .timedOut } ?? false }
     /// Fights on to `seconds` since the battle began; false if it was over first.
     @discardableResult package func run(to seconds: Double) -> Bool {
         let ticks = seconds * Double(Battle.rate)
-        while Double(battle.n) < ticks, battle.command.victor == nil { autoreleasepool { tick(waiting: true) } }
+        while Double(battle.n) < ticks, bout.won == nil { autoreleasepool { tick(waiting: true) } }
         part = Float(min(ticks - Double(battle.n - 1), 1))
-        return battle.command.victor == nil
+        return bout.won == nil
     }
     /// Goes on to `seconds` since the first battle began, through as many as that takes.
     package func pass(to seconds: Double) {
