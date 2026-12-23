@@ -13,7 +13,7 @@
 
 constant int ROLES = 5;
 struct Molecule {
-    float2 at, v;
+    float2 at, v, seen;           // seen: where it is drawn, trailing its thermal tremble by a few ticks
     half4 show;                   // colour and size as drawn, which follow the truth slowly so that nothing pops
     ushort strain, role;
     half badge, rest;             // rest: seconds until a broken-down molecule is of use again
@@ -30,7 +30,7 @@ struct Laws {
     float reach, core, push, pull, drag, stir, heat, wander;
     float touch, take, die, lone, rest, digest, eat, spark;
     float shy, nose, hunger, leak, spread, fade;
-    float mutation, hue, slip, top, room, drive, own, fang, bonds;
+    float mutation, hue, slip, top, room, drive, own, fang, bonds, settle;
     int cellsX, cellsY;
     uint count, n, seed, slots;
 };
@@ -80,7 +80,7 @@ static uint recipe(const device Strain& x, float u) {
 kernel void seedSoup(device Molecule* m [[buffer(0)]], constant Laws& l [[buffer(1)]], const device Strain* s [[buffer(2)]], uint i [[thread_position_in_grid]]) {
     Dice d(i, l.seed * 104729 + 1);
     Molecule x = {};
-    x.at = float2(d.uniform(), d.uniform()) * l.world;
+    x.at = x.seen = float2(d.uniform(), d.uniform()) * l.world;
     int2 n = int2(l.world / 110), t = int2(x.at / l.world * float2(n));
     for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
         int2 q = t + int2(b, a), w = (q + n) % n;
@@ -163,6 +163,8 @@ kernel void interact(const device Molecule* m [[buffer(0)]], device Molecule* ou
     } else a.v = float2(d.normal(), d.normal()) * l.wander;
     a.at += a.v;
     a.at -= l.world * floor(a.at / l.world);
+    a.seen += apart(a.at - a.seen, l) * (alive || a.show.a > 0.03h ? l.settle : 1.0);
+    a.seen -= l.world * floor(a.seen / l.world);
     a.near = half(kin);
 
     const float u = d.uniform();
@@ -262,7 +264,7 @@ struct Dot { float4 at [[position]]; float size [[point_size]]; float4 pigment [
 vertex Dot dotVertex(const device Molecule* m [[buffer(0)]], constant Laws& l [[buffer(1)]], constant float2& look [[buffer(2)]], uint i [[vertex_id]]) {
     Molecule a = m[i];
     Dot o;
-    float2 p = a.at / l.world * 2 - 1;
+    float2 p = a.seen / l.world * 2 - 1;
     float k = a.show.a > 0.01h ? float(a.show.a) : 0;
     o.at = float4(p.x, -p.y, k > 0 ? 0 : -9, 1);
     o.size = look.x * float(a.size);
@@ -297,12 +299,15 @@ kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> pigme
     float4 p = cubic(pigment, wrap, w);
     float2 g = float2(cubic(pigment, wrap, w + float2(e.x, 0)).a - cubic(pigment, wrap, w - float2(e.x, 0)).a,
                       cubic(pigment, wrap, w + float2(0, e.y)).a - cubic(pigment, wrap, w - float2(0, e.y)).a) * perPixel;
+    // A stray molecule or two hovers at the line's level and would blink, so a line needs matter around it.
+    float company = smoothstep(0.12, 0.28, cubic(body, wrap, w, 4).r);
     float shine = cubic(body, wrap, w).b / max(p.a, 1e-3);
 
     float3 skin = saturated(stain.rgb), heart = saturated(1 - skin);
     Contour edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line), core = contour(b.g, float2(dx.g, dy.g), v.core, v.line);
     // Against the local crowding, so that packed molecules stay separate dots.
     float dot = contour(p.a, g, max(BEAD, stain.a + min(0.45 * stain.a, 0.06)), v.line).inside * edge.inside;
+    edge.line *= company; edge.inside *= company; dot *= company;
     core.line *= edge.inside; core.inside *= edge.inside;
 
     float3 c = mix(skin * edge.inside, heart * 2, core.inside) * v.fill;

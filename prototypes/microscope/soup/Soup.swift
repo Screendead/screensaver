@@ -6,7 +6,7 @@ struct Laws {
     var reach: Float, core: Float, push: Float, pull: Float, drag: Float, stir: Float, heat: Float, wander: Float
     var touch: Float, take: Float, die: Float, lone: Float, rest: Float, digest: Float, eat: Float, spark: Float
     var shy: Float, nose: Float, hunger: Float, leak: Float, spread: Float, fade: Float
-    var mutation: Float, hue: Float, slip: Float, top: Float, room: Float, drive: Float, own: Float, fang: Float, bonds: Float
+    var mutation: Float, hue: Float, slip: Float, top: Float, room: Float, drive: Float, own: Float, fang: Float, bonds: Float, settle: Float
     var cellsX: Int32, cellsY: Int32
     var count: UInt32, n: UInt32 = 0, seed: UInt32, slots: UInt32
 }
@@ -25,7 +25,7 @@ final class Soup: Culture {
     let strains: MTLBuffer, tally: MTLBuffer, start: MTLBuffer, alive: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
     let body: MTLTexture, pigment: MTLTexture
     private var dots: MTLRenderPipelineState!, puffs: MTLRenderPipelineState!
-    static let slots = 4096, molecule = 40
+    static let slots = 4096, molecule = 48
 
     init(_ c: Context) {
         self.c = c
@@ -37,7 +37,7 @@ final class Soup: Culture {
                     touch: c.param("touch", 4), take: c.param("take", 0.03), die: c.param("die", 0.0004), lone: c.param("lone", 70), rest: c.param("rest", 12),
                     digest: c.param("digest", 0.8), eat: c.param("eat", 0.01), spark: c.param("spark", 0.02),
                     shy: c.param("shy", 0.09), nose: c.param("nose", 0.3), hunger: c.param("hunger", 0.15), leak: fade * 0.35, spread: c.param("spread", 0.1), fade: fade,
-                    mutation: c.param("mutation", 0.1), hue: c.param("hue", 0.012), slip: c.param("slip", 9), top: c.param("top", 0.8), room: c.param("room", 0.3), drive: c.param("drive", 0.01), own: c.param("own", 1), fang: c.param("fang", 0.08), bonds: c.param("bonds", 20),
+                    mutation: c.param("mutation", 0.1), hue: c.param("hue", 0.012), slip: c.param("slip", 9), top: c.param("top", 0.8), room: c.param("room", 0.3), drive: c.param("drive", 0.01), own: c.param("own", 1), fang: c.param("fang", 0.08), bonds: c.param("bonds", 20), settle: c.param("settle", 0.15),
                     cellsX: Int32(world.x / reach), cellsY: Int32(world.y / reach), count: UInt32(count), seed: c.seed, slots: UInt32(Soup.slots))
         every = Int(c.param("every", 6))
         look = SIMD2(c.param("dot", 8) * scale, c.param("ink", 0.3))
