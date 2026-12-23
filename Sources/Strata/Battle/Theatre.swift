@@ -25,7 +25,7 @@ package final class Theatre {
 
     package func draw(_ cb: MTLCommandBuffer, display i: Int, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
         while boards.count <= i { boards.append(Board()) }
-        boards[i].draw(cb, battle, part: part, into: out, headroom: headroom, fade: 1, fixed: fixed)
+        boards[i].draw(cb, battle, part: part, into: out, headroom: headroom, fixed: fixed)
     }
 }
 

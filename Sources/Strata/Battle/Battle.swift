@@ -20,7 +20,7 @@ package final class Battle {
     package let command: Command
     package private(set) var n = 0
     private(set) var rules: Rules
-    let count: Int, ground: Ground
+    let count: Int, ground: Ground, havoc: Havoc
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
     private let sorted: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer, senses: MTLBuffer, wounds: MTLBuffer, rolls: MTLBuffer
@@ -39,6 +39,7 @@ package final class Battle {
                       fear: lab.number("fear", 0.10), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.5),
                       shove: lab.number("shove", 0.35), blast: lab.number("blast", 60), wrath: lab.number("wrath", 0.05))
         ground = Ground(lab, field)
+        havoc = Havoc(lab, field)
         let cells = Int(rules.cells.x * rules.cells.y)
         men = lab.buffer(count * Battle.soldier)
         sorted = lab.buffer(count * Battle.soldier)
@@ -125,6 +126,7 @@ package final class Battle {
         p.run("fight", all, textures: [ground.relief], buffers: [sorted, start, posts[slot], drills, senses, wounds, shots, heads], rules)
         p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, sorted, start, drills, wounds, bursts, heads], rules)
         p.run("move", all, textures: [ground.land], buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], homes, musters[slot], rolls, graves, heads], rules)
+        havoc.tick(p, self)
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         flying[slot] = cb
