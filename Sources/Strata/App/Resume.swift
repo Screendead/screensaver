@@ -2,9 +2,10 @@ import Foundation
 import StrataCore
 
 /// Where each view had got to when the saver last went, on disk, as the agent does not outlive a showing: a world for each slide of
-/// the microscope, and a flight for each biome the menu can pin, with one for all of them.
+/// the microscope, a flight for each biome the menu can pin, with one for all of them, and the battle last fought.
 enum Resume {
-    private static let folder = BugReport.folder.deletingLastPathComponent().appendingPathComponent("Resume", isDirectory: true)
+    private static let strata = BugReport.folder.deletingLastPathComponent()
+    private static let folder = strata.appendingPathComponent("Resume", isDirectory: true)
     private static func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
     private static func write(_ data: Data?, to name: String) {
         guard let data, (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
@@ -27,4 +28,27 @@ enum Resume {
     static func voyage(biome: Int) -> Voyage? {
         (try? Data(contentsOf: file("flight-\(biome).json"))).flatMap { try? JSONDecoder().decode(Voyage.self, from: $0) }
     }
+
+    static func keep(_ truce: Truce) { write(truce.data, to: "battle.truce") }
+    static var truce: Truce? { (try? Data(contentsOf: file("battle.truce"))).flatMap(Truce.init) }
+
+    // What the houses have learned is no place to go on from but the work of every battle so far: not with the rest, and backed up.
+    private static let houses = strata.appendingPathComponent("League.json"), clerk = DispatchQueue(label: "strata.league", qos: .utility)
+    static var league: League {
+        guard FileManager.default.fileExists(atPath: houses.path) else { return League() }
+        if let league = League(contentsOf: houses) { return league }
+        // Set aside, or the next battle's end would write over it.
+        BugLog.note("league: could not be read, set aside")
+        let aside = strata.appendingPathComponent("League \(Int(Date().timeIntervalSince1970)).json")
+        try? FileManager.default.moveItem(at: houses, to: aside)
+        return League()
+    }
+    static func keep(_ league: League) {
+        clerk.async {
+            guard let data = try? JSONEncoder().encode(league), (try? FileManager.default.createDirectory(at: strata, withIntermediateDirectories: true)) != nil,
+                  (try? data.write(to: houses, options: .atomic)) != nil else { BugLog.note("league: was not kept"); return }
+        }
+    }
+    /// Waits for a league still being written: the agent exits when a showing ends.
+    static func settle() { clerk.sync {} }
 }

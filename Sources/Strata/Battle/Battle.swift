@@ -7,8 +7,8 @@ package final class Battle {
     struct Rules {
         var size: SIMD2<Float>, cells: SIMD2<Int32>
         var n: UInt32 = 0, seed: UInt32, shots: UInt32, bursts: UInt32, units: UInt32
-        var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float, shock: Float
-        var squares: SIMD2<Int32>, goals: SIMD2<Int32>, open: UInt32
+        var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float, shock: Float = 0
+        var squares = SIMD2<Int32>(), goals = SIMD2<Int32>(), open: UInt32 = 1
     }
     static let soldier = 48, figure = 16, sense = 32, shot = 32, burst = 32, grave = 16, burstTicks = 64, fallen = 1024
     /// A thirtieth of a second.
@@ -159,22 +159,6 @@ package final class Battle {
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         flying[slot] = cb
-    }
-
-    /// A digest of every man and of the ground: two battles that agree in it are the same battle.
-    package var likeness: UInt64 {
-        let g = ground.relief.size, all = lab.buffer(men.length + g.x * g.y * 4, shared: true), cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
-        e.copy(from: men, sourceOffset: 0, to: all, destinationOffset: 0, size: men.length)
-        e.copy(from: ground.relief, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: g.x, height: g.y, depth: 1),
-               to: all, destinationOffset: men.length, destinationBytesPerRow: g.x * 4, destinationBytesPerImage: g.x * g.y * 4)
-        e.endEncoding()
-        cb.commit()
-        cb.waitUntilCompleted()
-        let w = all.contents().bindMemory(to: UInt32.self, capacity: all.length / 4)
-        var h: UInt64 = 0xCBF2_9CE4_8422_2325
-        for i in 0..<count where w[i * 12 + 11] & 1 != 0 { for k in 0..<12 { h = (h ^ UInt64(w[i * 12 + k])) &* 0x100_0000_01B3 } }
-        for i in (men.length / 4)..<(all.length / 4) { h = (h ^ UInt64(w[i])) &* 0x100_0000_01B3 }
-        return h
     }
 }
 

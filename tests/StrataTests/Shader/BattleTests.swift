@@ -1,0 +1,72 @@
+import Metal
+@testable import Strata
+@testable import StrataCore
+import XCTest
+
+final class BattleTests: XCTestCase {
+    // Each size or field offset (in probeLayouts' order) beside the CPU's.
+    private var layouts: [(String, Int)] {
+        let p = MemoryLayout<Post>.self, d = MemoryLayout<Drill>.self, r = MemoryLayout<Battle.Rules>.self, l = MemoryLayout<Board.Look>.self, s = MemoryLayout<Battle.Shot>.self
+        let t = MemoryLayout<Field.Tree>.self
+        return [
+            ("Post", p.stride), ("Post.face", p.offset(of: \.face)!), ("Post.aim", p.offset(of: \.aim)!), ("Post.around", p.offset(of: \.around)!), ("Post.files", p.offset(of: \.files)!),
+            ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.arm", p.offset(of: \.arm)!),
+            ("Post.shape", p.offset(of: \.shape)!), ("Post.flags", p.offset(of: \.flags)!), ("Post.men", p.offset(of: \.men)!), ("Post.first", p.offset(of: \.first)!),
+            ("Post.colours", p.offset(of: \.colours)!), ("Post.orders", p.offset(of: \.orders)!),
+            ("Drill", d.stride), ("Drill.reach", d.offset(of: \.reach)!), ("Drill.range", d.offset(of: \.range)!), ("Drill.flight", d.offset(of: \.flight)!),
+            ("Drill.burst", d.offset(of: \.burst)!), ("Drill.weight", d.offset(of: \.weight)!), ("Drill.gap", d.offset(of: \.gap)!), ("Drill.hides", d.offset(of: \.hides)!),
+            ("Rules", r.stride), ("Rules.cells", r.offset(of: \.cells)!), ("Rules.n", r.offset(of: \.n)!), ("Rules.seed", r.offset(of: \.seed)!), ("Rules.shots", r.offset(of: \.shots)!),
+            ("Rules.bursts", r.offset(of: \.bursts)!), ("Rules.units", r.offset(of: \.units)!), ("Rules.fear", r.offset(of: \.fear)!), ("Rules.shove", r.offset(of: \.shove)!),
+            ("Rules.wrath", r.offset(of: \.wrath)!), ("Rules.squares", r.offset(of: \.squares)!), ("Rules.goals", r.offset(of: \.goals)!), ("Rules.open", r.offset(of: \.open)!),
+            ("Look", l.stride), ("Look.span", l.offset(of: \.span)!), ("Look.out", l.offset(of: \.out)!), ("Look.line", l.offset(of: \.line)!), ("Look.part", l.offset(of: \.part)!),
+            ("Look.time", l.offset(of: \.time)!), ("Look.headroom", l.offset(of: \.headroom)!), ("Look.encoded", l.offset(of: \.encoded)!), ("Look.n", l.offset(of: \.n)!),
+            ("Shot", s.stride), ("Shot.to", s.offset(of: \.to)!), ("Shot.born", s.offset(of: \.born)!), ("Shot.lands", s.offset(of: \.lands)!), ("Shot.side", s.offset(of: \.side)!),
+            ("Shot.burst", s.offset(of: \.burst)!),
+            ("Tree", t.stride), ("Tree.size", t.offset(of: \.size)!), ("Tree.shade", t.offset(of: \.shade)!),
+            // Buffers only the shader writes, and what both sides count by.
+            ("Soldier", Battle.soldier), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
+            ("Figure", Battle.figure), ("FALLEN", Battle.fallen),
+        ]
+    }
+
+    func testLayoutsMatchTheShader() throws {
+        let cpu = layouts
+        let gpu = try ShaderProbes.get("BattleProbes").run("probeLayouts", [Int32]?.none, count: cpu.count, as: Int32.self)
+        for ((name, c), g) in zip(cpu, gpu) { XCTAssertEqual(c, Int(g), name) }
+    }
+
+    // Two small armies on a quarter of a field, near enough to be fighting within seconds.
+    private func theatre(_ numbers: [String: Float] = [:], truce: Truce? = nil) throws -> Theatre {
+        let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400]
+        return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, armies: 2, overrides: small.merging(numbers) { $1 }, truce: truce))
+    }
+
+    // The saver puts a battle away as it goes and takes it up as it next comes up, and a bug report names one by its seed and tick: it
+    // must be the same battle to the last man, put away in the thick of it or never.
+    func testABattlePutAwayGoesOnAsIfItHadStayed() throws {
+        let stayed = try theatre()
+        stayed.run(to: 8)
+        let back = try theatre(truce: Truce(XCTUnwrap(stayed.keep()?.data)))
+        XCTAssertEqual(back.battle.n, 240)
+        XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
+        for t in [stayed, back] { t.run(to: 14) }
+        XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.8 * Float(stayed.battle.count), "nobody fought")
+        XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
+    }
+
+    // A battle that has gone on too long is given to somebody, the league takes the result, and the next has the victor in it.
+    func testANewBattleFollowsAWonOne() throws {
+        let t = try theatre(["longest": 1])
+        var told: [League] = []
+        t.settled = { told.append($0) }
+        t.pass(to: 13)
+        XCTAssertEqual(t.seed, 7)
+        t.pass(to: 14)
+        XCTAssertNotEqual(t.seed, 7)
+        XCTAssertEqual(t.battle.n, 30)
+        XCTAssertEqual(told, [t.league])
+        XCTAssertEqual(t.league.battles, 1)
+        let champion = try XCTUnwrap(t.league.champion)
+        XCTAssertTrue(t.battle.command.houses.contains(t.league.houses[champion]))
+    }
+}

@@ -83,8 +83,9 @@ let scenes: [String: () -> Stage] = [
         s.add(0, .horse, .wedge, SIMD2(420, 640), east)
         s.add(0, .foot, .block, SIMD2(1060, 500), west)
         s.script = { c, t in
-            guard t < 0.05 else { return }
-            for i in 0..<6 { c.units[i].way = c.field.ways.way(from: c.units[i].at, down: c.field.ways.distances(to: [i == 5 ? SIMD2(200, 390) : SIMD2(1040, 120 + Float(i) * 130)])) }
+            for i in 0..<6 where c.units[i].way.isEmpty {
+                c.units[i].way = Route(c.field.ways.way(from: c.units[i].at, down: c.field.ways.distances(to: [i == 5 ? SIMD2(200, 390) : SIMD2(1040, 120 + Float(i) * 130)])))
+            }
         }
         return s
     },
@@ -189,7 +190,7 @@ func play(scene name: String) {
     let stage = make(), t = stage.trial(), out = target(a.size), full = (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x)), view = fixed ?? full
     func tick() { stage.script(t.battle.command, t.battle.command.time); t.tick() }
     func log() {
-        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
+        print(measure(t.battle.command), t.battle.likeness)
         guard a.times.last == 0 else { return }
         for (i, u) in t.battle.command.units.enumerated() {
             print(String(format: "      %2d %@ %@ %3.0f in hand %3.0f run, %.0f from their place, spread %.0f, nerve %.2f, engaged %.2f", i, "\(u.arm)", "\(u.shape)", u.report.men, u.report.broken,
@@ -220,7 +221,7 @@ func play(scene name: String) {
 // The table.
 
 /// How each arm stands when it fights.
-let habit: [Arm: Shape] = [.foot: .line, .rifles: .line, .horse: .wedge, .guns: .line, .rangers: .loose, .raiders: .block]
+let habit: [Arm: Shape] = [.foot: .line, .rifles: .line, .horse: .wedge, .guns: .line, .rangers: .loose, .raiders: .loose]
 let short: [Arm: String] = [.foot: "foot", .rifles: "rifles", .horse: "horse", .guns: "guns", .rangers: "rangers", .raiders: "raiders"]
 
 /// Lanes one above another, each with a fight of its own, too far apart to disturb each other.
@@ -273,7 +274,7 @@ func table() {
     for (i, x) in arms.enumerated() { for y in arms[i...] where !(x == .foot && y == .foot) { list.append((x, habit[x]!, y, habit[y]!, .head)) } }
     for x in [Arm.foot, .horse, .raiders] { list.append((x, habit[x]!, .guns, .line, .stand)) }
     for x in [Arm.foot, .horse] { list.append((x, habit[x]!, .rifles, .line, .flank)) }
-    for w in [Way.stand, .rear] { list.append((.raiders, .block, .foot, .line, w)) }
+    for w in [Way.stand, .rear] { list.append((.raiders, .loose, .foot, .line, w)) }
     print("A on B                                breaks: A  B  neither   after s   fallen then, % A   B   15 s on A   B")
     let half = (list.count + 1) / 2
     duels(Array(list[..<half]))
@@ -348,7 +349,7 @@ func fire() {
         for x in shapes { for moves in [false, true] {
             lanes.add("") { s, at in
                 let a = s.add(0, arm, arm == .rangers ? .loose : .line, at - SIMD2(d / 2, 0), east)
-                return [a, s.add(1, .foot, x, at + SIMD2(d / 2, moves ? 100 : 0), moves ? north : west)]
+                return [a, s.add(1, .foot, x, at + SIMD2(d / 2, moves ? 100 : 0), moves ? north : west, men: x == .loose ? 120 : nil)]
             } act: { c, u, t in
                 c.units[u[0]].target = u[1]
                 if moves { c.units[u[1]].way = [c.units[u[1]].at + north * 200] }

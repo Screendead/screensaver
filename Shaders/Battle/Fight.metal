@@ -93,7 +93,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                 // A man in close order fights to his front.
                 if (p.shape != RING && p.shape != LOOSE && arm != HORSE) blow *= mix(0.45, 1.0, smoothstep(-0.5, 0.3, dot(p.face, to)));
                 blow *= clamp(1 + 0.2 * (relief.sample(ground, a.at / r.size, level(0)).r - relief.sample(ground, men[mark].at / r.size, level(0)).r), 0.6, 1.5);
-                atomic_fetch_add_explicit(&wounds[mark], wound(blow, 0.35 * behind * (arm == HORSE ? 3 : 1)), memory_order_relaxed);
+                atomic_fetch_add_explicit(&wounds[mark], wound(blow, 0.25 * behind * (arm == HORSE ? 3 : 1)), memory_order_relaxed);
                 s.did = 1;
             }
         } else if (d.range > 0 && p.aim.x >= 0 && !(p.flags & HOLD_FIRE) && best > 5) {
