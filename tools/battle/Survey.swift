@@ -41,6 +41,7 @@ private func look(at seed: UInt32, _ size: SIMD2<Int>) -> Finding {
     let far = f.ways.distances(to: [f.camps[0].at])
     for p in f.places where f.going[f.index(p.at)] <= 0 || far[f.ways.footing(p.at)] == .infinity { wrong.append("nobody can stand at the \(p.kind) at \(Int(p.at.x)),\(Int(p.at.y))") }
     if f.places.count < 3 { wrong.append("only \(f.places.count) places") }
+    if [.rivers, .delta].contains(f.landform), f.streams.isEmpty { wrong.append("no water runs") }
     return Finding(landform: f.landform, wrong: wrong, open: open.min()!, apart: apart, turn: abs(atan2(f.camps[0].face.y, abs(f.camps[0].face.x))), ms: ms, sum: hash(f))
 }
 

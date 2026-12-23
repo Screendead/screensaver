@@ -383,14 +383,13 @@ extension Maker {
                 s.course.append(plan.world(SIMD2(p.x, p.y * up)))
                 s.half.append(half * (1 + 0.2 * n.at(p / 60)))
                 a += 0.16 * n.at(SIMD2(Float(s.course.count) / 9, turn)) - 0.05 * a
-                let room = plan.gap * 0.5 - 14 * k - half, beside = plan.camps.prefix(plan.sides).contains { $0.off(s.course.last!) < 70 * k }
-                if beside, abs(p.x) > room - 50 * k { a -= 0.22 * (p.x > 0 ? 1 : -1) }
                 func free(_ b: Float) -> Float { let q = p + 46 * k * SIMD2(sin(a + b), cos(a + b)), w = plan.world(SIMD2(q.x, q.y * up)); return plan.camps.map { $0.off(w) }.min()! }
                 let left = free(-0.8), right = free(0.8)
-                if min(left, right) < 44 * k { a += left > right ? -0.2 : 0.2 }
+                if min(left, right) < 50 * k { a += left > right ? -0.22 : 0.22 }
                 p += SIMD2(sin(a), cos(a)) * 5
                 let w = plan.world(SIMD2(p.x, p.y * up))
-                guard height(w) > sea - 5, w.x > -30, w.y > -30, w.x < extent.x + 30, w.y < extent.y + 30, s.course.count < 400 else { s.course.append(w); s.half.append(half); streams.append(s); lay(s, bank: 0.15); return }
+                let off = simd_length(simd_max(simd_max(-w, w - extent), .zero))
+                guard height(w) > sea - 5, off < (depth == 0 ? 160 : 30), s.course.count < 400 else { s.course.append(w); s.half.append(half); streams.append(s); lay(s, bank: 0.15); return }
             }
             s.course.append(plan.world(SIMD2(p.x, p.y * up)))
             s.half.append(half)
