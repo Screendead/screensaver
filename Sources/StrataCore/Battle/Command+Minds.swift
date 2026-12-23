@@ -222,8 +222,16 @@ extension Command {
         withUnsafeBytes(of: x) { let v = $0.assumingMemoryBound(to: Float.self); for n in 0..<Minds.stanceInputs { stance.add(w, v[n], n, &sum) } }
         let y = stance.finish(w, sum)
         var shape = Shape.line, top = -Float.infinity
-        // What it is already is worth a little, or it would never be done changing. Shapes count from the line on.
-        for n in 0..<5 where u.arm.knows(Shape(rawValue: UInt32(n) + 1)!) { let to = Shape(rawValue: UInt32(n) + 1)!, v = y[n] + (to == u.shape ? 0.3 : 0); if v > top { top = v; shape = to } }
+        // What it is already is worth a little, or it would never be done changing. Shapes count from the line on. By the drill book no one
+        // stands in a ring but against horse, or when he is all but surrounded, and foot forms a wedge only to charge.
+        func fit(_ shape: Shape) -> Bool {
+            switch shape {
+            case .ring: return foeArm == .horse && close < 170 || turned > 0.5 * about && close < 120
+            case .wedge: return u.arm == .horse || close < 120
+            default: return true
+            }
+        }
+        for n in 0..<5 where u.arm.knows(Shape(rawValue: UInt32(n) + 1)!) && fit(Shape(rawValue: UInt32(n) + 1)!) { let to = Shape(rawValue: UInt32(n) + 1)!, v = y[n] + (to == u.shape ? 0.3 : 0); if v > top { top = v; shape = to } }
         // Nobody marches any distance in line.
         units[i].shape = close > 280 && away > 130 && chosen == 14 ? .column : u.arm == .guns ? .line : shape
         units[i].charges = y[5] > 0 && close < 110 && u.arm != .guns

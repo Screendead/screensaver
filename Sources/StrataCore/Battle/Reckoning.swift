@@ -43,13 +43,21 @@ package final class Reckoning {
                         edge: 57 * d.blow / (d.beat * gap), health: d.health)
         }
         reports.withUnsafeMutableBufferPointer { r in speed.withUnsafeMutableBufferPointer { speed in body.withUnsafeBufferPointer { body in
-            withUnsafeTemporaryAllocation(of: Float.self, capacity: 6 * n) { all in
+            withUnsafeTemporaryAllocation(of: Float.self, capacity: 7 * n) { all in
                 let lost = all.baseAddress!, busy = lost + n, fright = busy + n
                 // How far each may go before it runs into an enemy, and which way that one lies.
                 let room = fright + n, wayX = room + n, wayY = wayX + n
-                for i in 0..<(6 * n) { all[i] = 0 }
+                // How many battalions stand in the same place as each: they cannot use their arms, and no shot misses them.
+                let press = wayY + n
+                for i in 0..<(7 * n) { all[i] = 0 }
                 for i in 0..<n { room[i] = 1e6 }
 
+                for i in 0..<n where r[i].men >= 1 && !body[i].phantom {
+                    for j in (i + 1)..<n where body[j].side == body[i].side && r[j].men >= 1 && !body[j].phantom {
+                        let near = 0.45 * (body[i].reach + body[j].reach), far = simd_distance(r[j].at, r[i].at)
+                        if far < near { press[i] += (1 - far / near) * r[j].men / 500; press[j] += (1 - far / near) * r[i].men / 500 }
+                    }
+                }
                 // Hand to hand.
                 for i in 0..<n where r[i].men >= 1 {
                     for j in (i + 1)..<n where body[j].side != body[i].side && r[j].men >= 1 {
@@ -69,7 +77,7 @@ package final class Reckoning {
                         // `way`: from the one who strikes to the one struck.
                         func strike(_ x: Int, _ y: Int, _ way: SIMD2<Float>) {
                             let a = body[x], b = body[y], behind = simd_dot(b.face, way), ring = b.shape == .ring, horse = a.arm == 2 && b.arm != 2, pikes = b.arm == 2 && a.arm < 2
-                            var kills = front * a.edge * Reckoning.versus[a.arm][b.arm] / b.health
+                            var kills = front / (1 + press[x]) * a.edge * Reckoning.versus[a.arm][b.arm] / b.health
                             // Horse goes through a line, less far into a block, and not at all into a ring; a ring is death to it.
                             if horse { kills *= b.shape == .ring ? 0.45 : b.shape == .block ? 1.2 : 1.9 }
                             if pikes, a.shape == .ring { kills *= 3.4 }
@@ -100,12 +108,12 @@ package final class Reckoning {
                         guard far < g.range * 1.1 else { continue }
                         let moving = speed[t] > 5, sheltered = 1 - 0.6 * field.cover[field.index(r[t].at)], thick = 4.4 / (units[t].drill.gap * units[t].drill.gap)
                         if g.burst > 0 {
-                            let each = 24 * exp(-far / 420) * (loose ? 0.3 : b.shape == .ring ? 0.75 : 1) * (moving ? 0.55 : 1) * thick / b.health
+                            let each = 24 * exp(-far / 420) * (loose ? 0.3 : b.shape == .ring ? 0.75 : 1) * (moving ? 0.55 : 1) * thick * (1 + 0.8 * min(press[t], 2)) / b.health
                             shelled[t] += r[i].men * 0.068 * dt * min(each, 0.25 * r[t].men)
                         } else {
                             // Light troops pick their men; the others fire at a mass, and find little in open order.
                             let picked = units[i].arm == .rangers, hit = (picked ? 0.3 : 0.59) * (1 - 0.5 * far / g.range) * (loose ? (picked ? 0.6 : 0.36 * 2.1 / units[t].drill.gap) : b.shape == .ring ? 0.66 : 1) * (moving ? 0.75 : 1) * (b.arm == 2 ? 1.7 : 1)
-                            shot[t] += r[i].men * 30 / g.load * g.shot * hit * sheltered / b.health * dt * (b.phantom ? 9 : 1)
+                            shot[t] += r[i].men * 30 / g.load * g.shot * hit * sheltered * (1 + 0.5 * min(press[t], 2)) / b.health * dt * (b.phantom ? 9 : 1)
                         }
                     }
                     for k in command.strikes {
@@ -144,7 +152,7 @@ package final class Reckoning {
                         }
                         r[i].engaged = busy[i]
                         // They go where their post is, unless someone stands in the way.
-                        let to = u.middle - r[i].at, far = simd_length(to), pace = command.pace(u) * max(field.going[field.index(r[i].at)], 0.3) * 1.25
+                        let to = u.middle - r[i].at, far = simd_length(to), pace = command.pace(u) * max(field.going[field.index(r[i].at)], 0.3) * 1.25 / (1 + press[i])
                         var gait = min(pace, far / dt) * (busy[i] > 0 ? 0.04 : 1)
                         if busy[i] == 0, simd_dot(to, SIMD2(wayX[i], wayY[i])) > 0.3 * far { gait = min(gait, max(room[i] - 1, 0) / dt) }
                         if far > 0.01 { r[i].at += to / far * gait * dt }
