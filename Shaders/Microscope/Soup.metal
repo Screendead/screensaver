@@ -104,10 +104,17 @@ kernel void seedSoup(device Molecule* m [[buffer(0)]], const device Strain* s [[
 kernel void tally(const device Molecule* m [[buffer(0)]], device atomic_uint* n [[buffer(1)]], constant Laws& l [[buffer(2)]], uint i [[thread_position_in_grid]]) {
     atomic_fetch_add_explicit(&n[cellOf(m[i].at, l)], 1, memory_order_relaxed);
 }
-kernel void offsets(device uint* n [[buffer(0)]], device uint* start [[buffer(1)]], constant Laws& l [[buffer(2)]], uint i [[thread_position_in_grid]]) {
-    uint sum = 0, cells = uint(l.cellsX * l.cellsY);
-    for (uint c = 0; c < cells; c++) { start[c] = sum; sum += n[c]; n[c] = start[c]; }
-    start[cells] = sum;
+// Where each cell's molecules start, a row of cells at a time: one thread adding up every cell took longer than all the forces.
+kernel void rowTotals(const device uint* n [[buffer(0)]], device uint* row [[buffer(1)]], constant Laws& l [[buffer(2)]], uint y [[thread_position_in_grid]]) {
+    uint sum = 0;
+    for (int x = 0; x < l.cellsX; x++) sum += n[y * l.cellsX + x];
+    row[y] = sum;
+}
+kernel void offsets(device uint* n [[buffer(0)]], device uint* start [[buffer(1)]], const device uint* row [[buffer(2)]], constant Laws& l [[buffer(3)]], uint y [[thread_position_in_grid]]) {
+    uint sum = 0;
+    for (uint r = 0; r < y; r++) sum += row[r];
+    for (int x = 0; x < l.cellsX; x++) { const uint c = y * l.cellsX + x; start[c] = sum; sum += n[c]; n[c] = start[c]; }
+    if (int(y) == l.cellsY - 1) start[l.cellsX * l.cellsY] = sum;
 }
 kernel void place(const device Molecule* m [[buffer(0)]], device Molecule* out [[buffer(1)]], device atomic_uint* n [[buffer(2)]], constant Laws& l [[buffer(3)]], uint i [[thread_position_in_grid]]) {
     out[atomic_fetch_add_explicit(&n[cellOf(m[i].at, l)], 1, memory_order_relaxed)] = m[i];

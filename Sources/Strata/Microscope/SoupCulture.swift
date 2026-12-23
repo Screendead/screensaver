@@ -26,7 +26,7 @@ final class SoupCulture: Culture {
     private let count: Int, cells: Int, every: Int, look: SIMD2<Float>
     private var molecules: [MTLBuffer], scent: [MTLTexture]
     let strains: MTLBuffer, held: MTLBuffer
-    private let tally: MTLBuffer, start: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
+    private let tally: MTLBuffer, row: MTLBuffer, start: MTLBuffer, freed: MTLBuffer, copy: MTLBuffer
     private let dots: MTLRenderPipelineState, puffs: MTLRenderPipelineState
     let body: MTLTexture
     let heave: Float = 0.045
@@ -52,6 +52,7 @@ final class SoupCulture: Culture {
         molecules = [lab.buffer(count * SoupCulture.molecule), lab.buffer(count * SoupCulture.molecule)]
         strains = lab.buffer(SoupCulture.slots * SoupCulture.genes * 4)
         tally = lab.buffer(cells * 4)
+        row = lab.buffer(Int(laws.cellsY) * 4)
         start = lab.buffer((cells + 1) * 4)
         held = lab.buffer(SoupCulture.slots * 4)
         freed = lab.buffer((SoupCulture.slots + 1) * 4)
@@ -76,7 +77,9 @@ final class SoupCulture: Culture {
         let all = SIMD2(count, 1)
         p.run("wipe", SIMD2(cells, 1), buffers: [tally])
         p.run("tally", all, buffers: [molecules[0], tally], laws)
-        p.run("offsets", SIMD2(1, 1), buffers: [tally, start], laws)
+        let rows = SIMD2(Int(laws.cellsY), 1)
+        p.run("rowTotals", rows, buffers: [tally, row], laws)
+        p.run("offsets", rows, buffers: [tally, start, row], laws)
         p.run("place", all, buffers: [molecules[0], molecules[1], tally], laws)
         p.run("order", SIMD2(cells, 1), buffers: [molecules[1], start])
         p.run("interact", all, textures: [scent[0]], buffers: [molecules[1], molecules[0], start, strains], laws)
