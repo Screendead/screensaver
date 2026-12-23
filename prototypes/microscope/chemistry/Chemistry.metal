@@ -7,8 +7,8 @@ struct Rates {
     float rate;              // the pace of every reaction against diffusion: a slower one makes larger, calmer spots
     float feed, kill;        // broth in, V out: the same for every lineage
     float waste, clear, harm; // how fast waste builds and leaves, and how much it slows
-    float zeal, cost, toil, strain; // how fast V copies, and what copying faster, moving faster and any extreme cost in death
-    float thrift;            // how much longer matter that spreads faster lasts
+    float zeal, cost, strain; // how fast V copies, and what copying faster and any extreme cost in death
+    float thrift, ease;      // how much longer matter lasts that spreads faster, that flees faster
     float girth, haste, flee; // how far each gene can move its trait
     float season, drift;     // two slow swells of the feed cross the slide, and never line up the same way twice
     float copy0, girth0, flee0, spread; // the founders' genes
@@ -40,7 +40,7 @@ kernel void react(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[
     int2 n = int2(chem.get_width(), chem.get_height()), p = int2(id);
     float4 c = chem.read(id), lap = -c, g = gene.read(id);
     float4 e = tanh(g);
-    float spread = r.dv * exp(r.girth * e.y), flee = r.flee * (1 + e.w);
+    float spread = r.dv * exp(r.girth * e.y), flee = r.flee * exp(e.w);
     // V leaves for each neighbour by diffusion, faster toward less waste. What arrives brings its genes, the denser the
     // stronger, so a thick centre rules the body round it and two bodies that touch keep their own.
     float gone = 0, came = 0, say = 0;
@@ -52,21 +52,22 @@ kernel void react(texture2d<float> chem [[texture(0)]], texture2d<float> gene [[
         float4 o = chem.read(q), h = gene.read(q);
         lap += w * o;
         gone += w * max(0.0, spread + flee * (c.z - o.z));
-        float m = w * r.dt * o.y * max(0.0, r.dv * exp(r.girth * tanh(h.y)) + r.flee * (1 + tanh(h.w)) * (o.z - c.z));
+        float m = w * r.dt * o.y * max(0.0, r.dv * exp(r.girth * tanh(h.y)) + r.flee * exp(tanh(h.w)) * (o.z - c.z));
         came += m;
-        say += m * o.y;
-        told += m * o.y * h;
+        float voice = m * o.y * o.y * o.y;
+        say += voice;
+        told += voice * h;
     }
     float stay = c.y * (1 - gone * r.dt);
-    float all = say + stay * c.y;
-    if (all > 1e-12) g = (told + g * stay * c.y) / all;
+    float own = stay * c.y * c.y * c.y, all = say + own;
+    if (all > 1e-30) g = (told + g * own) / all;
     float2 at = float2(id) / float2(n);
     float t = float(r.n) * r.drift;
     float swing = r.season * (0.6 * sin(6.2831853 * (at.x + at.y) + t) + 0.4 * sin(6.2831853 * (at.x - 2 * at.y) - 1.618 * t));
     float feed = r.feed * (1 + swing);
     float U = c.x, V = c.y, W = c.z;
     float copy = (r.zeal + r.haste * e.x) * U * V * V;
-    float die = (feed + r.kill * (1 + r.cost * e.x + r.toil * e.w - r.thrift * e.y + r.strain * dot(e.xyw, e.xyw)) + r.harm * W) * V;
+    float die = (feed + r.kill * (1 + r.cost * e.x - r.thrift * e.y - r.ease * e.w + r.strain * dot(e.xyw, e.xyw)) + r.harm * W) * V;
     float dt = r.dt * r.rate;
     U += r.dt * r.du * lap.x + dt * (feed * (1 - U) - copy);
     V = stay + came + dt * (copy - die);

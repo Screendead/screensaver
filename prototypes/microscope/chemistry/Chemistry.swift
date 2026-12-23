@@ -3,7 +3,7 @@ import simd
 
 struct Rates {
     var du: Float, dv: Float, dw: Float, dt: Float, rate: Float
-    var feed: Float, kill: Float, waste: Float, clear: Float, harm: Float, zeal: Float, cost: Float, toil: Float, strain: Float, thrift: Float
+    var feed: Float, kill: Float, waste: Float, clear: Float, harm: Float, zeal: Float, cost: Float, strain: Float, thrift: Float, ease: Float
     var girth: Float, haste: Float, flee: Float, season: Float, drift: Float
     var copy0: Float, girth0: Float, flee0: Float, spread: Float, stale: Float, crowd: Float
     var n: UInt32 = 0, seed: UInt32
@@ -24,9 +24,9 @@ final class Chemistry: Culture {
     init(_ c: Context) {
         self.c = c
         rates = Rates(du: c.param("du", 1), dv: c.param("dv", 0.5), dw: c.param("dw", 1), dt: c.param("dt", 0.9), rate: c.param("rate", 0.18),
-                      feed: c.param("feed", 0.024), kill: c.param("kill", 0.055), waste: c.param("waste", 0.0004), clear: c.param("clear", 0.002), harm: c.param("harm", 1),
-                      zeal: c.param("zeal", 1.1), cost: c.param("cost", 0.04), toil: c.param("toil", 0), strain: c.param("strain", 0.04), thrift: c.param("thrift", 0.045),
-                      girth: c.param("girth", 0.18), haste: c.param("haste", 0.08), flee: c.param("flee", 5),
+                      feed: c.param("feed", 0.024), kill: c.param("kill", 0.055), waste: c.param("waste", 0.0006), clear: c.param("clear", 0.004), harm: c.param("harm", 1),
+                      zeal: c.param("zeal", 1.1), cost: c.param("cost", 0.04), strain: c.param("strain", 0.04), thrift: c.param("thrift", 0.1), ease: c.param("ease", 0.005),
+                      girth: c.param("girth", 0.25), haste: c.param("haste", 0.08), flee: c.param("flee", 5.5),
                       season: c.param("season", 0.25), drift: c.param("drift", 0.0004), copy0: c.param("copy0", 0), girth0: c.param("girth0", 0), flee0: c.param("flee0", 0), spread: c.param("spread", 1), stale: c.param("stale", 0.11), crowd: c.param("crowd", 0.8), seed: c.seed)
         mutation = c.param("mutation", 0.3); hue = c.param("hue", 0.05); radius = c.param("radius", 12)
         steps = Int(c.param("steps", 5))
@@ -47,8 +47,8 @@ final class Chemistry: Culture {
         }
         if n % every == 0, mutation > 0 {
             // Colour drifts a shade at a time; now and then a new one appears, so a lineage that has won can still split.
-            let shade = dice.unit() < 0.3 ? hue * 12 : hue
-            let by = SIMD4(dice.normal() * mutation, dice.normal() * mutation, dice.normal() * shade, dice.normal() * mutation)
+            let shade = dice.unit() < 0.45 ? hue * 12 : hue
+            let by = SIMD4(dice.normal() * mutation, dice.normal() * mutation, dice.normal() * shade, dice.normal() * mutation * 2)
             changes.append((n, Bump(by: by, at: SIMD2(Float(dice.unit()) * Float(c.grid.x), Float(dice.unit()) * Float(c.grid.y)), r: radius)))
         }
         changes.removeAll { n - $0.0 >= slide }
