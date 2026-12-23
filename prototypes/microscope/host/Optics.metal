@@ -5,11 +5,11 @@
 //   pigment: rgb lineage colour x thickness
 
 struct Contour { float line, inside; };
-// h and its slope per grid cell, against one level.
-static inline Contour contour(float h, float2 slope, float level, constant View& v) {
-    float steep = length(slope), d = (h - level) / max(steep * v.span.x / v.out.x, 1e-7);
+// h and its slope per picture pixel, against one level.
+static inline Contour contour(float h, float2 slope, float level, float width) {
+    float l = length(slope), d = (h - level) / max(l, 1e-7);
     // Where the matter is level to within its own noise there is no edge to draw.
-    return { saturate(0.5 * v.line + 0.5 - abs(d)) * smoothstep(0.0012, 0.003, steep), saturate(d + 0.5) };
+    return { saturate(0.5 * width + 0.5 - abs(d)) * smoothstep(0.0003, 0.0008, l), saturate(d + 0.5) };
 }
 
 static inline float3 encode(float3 c) {
@@ -20,12 +20,13 @@ struct Drawing { float fill, edge, inner, heart; };
 // What to draw at a grid position: inside a body, on its edge, inside its dense matter, on that edge.
 static inline Drawing draw(texture2d<float> body, constant View& v, float2 at) {
     float2 w = at / v.grid, e = 0.5 / v.grid;
+    float perPixel = v.span.x / v.out.x;
     float4 b = cubic(body, wrap, w);
     if (b.r < 0.02) return { 0, 0, 0, 0 };
-    float4 dx = cubic(body, wrap, w + float2(e.x, 0)) - cubic(body, wrap, w - float2(e.x, 0));
-    float4 dy = cubic(body, wrap, w + float2(0, e.y)) - cubic(body, wrap, w - float2(0, e.y));
-    Contour edge = contour(b.r, float2(dx.r, dy.r), v.skin, v);
-    Contour heart = contour(b.g, float2(dx.g, dy.g), v.core, v);
+    float4 dx = (cubic(body, wrap, w + float2(e.x, 0)) - cubic(body, wrap, w - float2(e.x, 0))) * perPixel;
+    float4 dy = (cubic(body, wrap, w + float2(0, e.y)) - cubic(body, wrap, w - float2(0, e.y))) * perPixel;
+    Contour edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line);
+    Contour heart = contour(b.g, float2(dx.g, dy.g), v.core, v.line);
     return { edge.inside, edge.line, heart.inside * edge.inside, heart.line * edge.inside };
 }
 // The drawing in a lineage's colour, dense matter in the opposite neon.
