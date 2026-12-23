@@ -16,7 +16,7 @@ let usage = """
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
-  all of these: --landform name    in place of the one the seed draws
+  all:  --landform name            on that kind of ground
   all:  --seed n --size WxH --set name=value,... --span s [--center x,y]
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
 """
@@ -50,6 +50,8 @@ struct Arguments {
             }
             i += 1
         }
+        // A battle is fought on the landform its seed draws: the next seed that draws the one asked for.
+        if let landform, ["still", "clip", "play", "bench"].contains(verb) { while Landform(drawnBy: seed) != landform { seed += 1 } }
     }
 }
 

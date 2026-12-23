@@ -241,7 +241,7 @@ extension Maker {
             guard low.x < high.x, low.y < high.y else { continue }
             for y in Int(low.y)...Int(high.y) { for x in Int(low.x)...Int(high.x) {
                 let o = spot(x, y) - c.at, a = simd_length(o) / (c.mouth * (1 + 0.13 * n.at(simd_normalize(o + 0.01) * 1.7 + 3) + 0.05 * n.at(o / 16))), i = y * g.x + x
-                h[i] = min(h[i], edge - deep + deep * 1.1 * pow(a, 5))
+                h[i] = min(h[i], edge - deep + deep * 1.1 * pow(a, 3.2))
             } }
         }
         let g = grid, lake = top.mouth * 0.62
@@ -261,7 +261,7 @@ extension Maker {
                 let t = Float(s.course.count) * 5 / long
                 s.half.append(wide * (0.9 + 1.7 * t * t) * (1 + 0.4 * n.at(p / 22)) * (1 - swell(0.93, 1, t) * 0.8))
                 let e: Float = 9, fall = SIMD2(height(p - SIMD2(e, 0)) - height(p + SIMD2(e, 0)), height(p - SIMD2(0, e)) - height(p + SIMD2(0, e)))
-                way = simd_normalize(way * 1.6 + (simd_length(fall) > 0.01 ? simd_normalize(fall) : way) + 1.2 * SIMD2(n.at(p / 42 + bend), n.at(p / 42 + bend + 60)))
+                way = simd_normalize(way * 1.3 + 0.7 * simd_normalize(p - top.at) + (simd_length(fall) > 0.01 ? simd_normalize(fall) : way) + 1.2 * SIMD2(n.at(p / 42 + bend), n.at(p / 42 + bend + 60)))
                 p += way * 5
                 guard p.x > 0, p.y > 0, p.x < extent.x, p.y < extent.y else { break }
             }

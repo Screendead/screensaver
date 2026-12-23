@@ -138,6 +138,7 @@ extension Maker {
         }
         guard line.count > 3 else { return }
         let n = line.count, h = h, wide: Float = 17
+        let walled = (0..<n).map { i in (max(i - 3, 0)...min(i + 3, n - 1)).contains { works[index(line[$0])] == Work.solid } }
         let deep = line.map { p -> Bool in let c = index(p); return shore[c] > 0 && works[c] != Work.deck && works[c] != Work.road && (going[c] <= 0 || shore[c] > 3.4) }
 
         // Water first: each run of it, with what little land lies between two.
@@ -189,10 +190,10 @@ extension Maker {
             along(line[i], line[i + 1], wide + 52) { c, d, t in
                 let z = level[i] + (level[i + 1] - level[i]) * t, e = max(d - wide, 0) * 1.3 + max(d - wide - 30, 0) * 3, w = self.works[c]
                 if w != Work.deck, self.shore[c] <= 0 || self.works[c] == Work.road { h[c] += (min(max(h[c], z - e), z + e) - h[c]) * part }
-                if w == Work.solid, d < wide { self.works[c] = Work.none }
+                if w == Work.solid, d < wide, walled[i] { self.works[c] = Work.none }
             }
         }
-        breach(line, wide)
+        if walled.contains(true) { breach(line.indices.filter { walled[$0] }.map { line[$0] }, wide) }
         guard road else { return }
         var gone: Float = 0
         for i in 0..<(n - 1) {
@@ -217,7 +218,7 @@ extension Maker {
         for p in line { low = simd_min(low, p); high = simd_max(high, p) }
         func off(_ p: SIMD2<Float>) -> Float { line.reduce(Float.infinity) { min($0, simd_distance_squared($1, p)) }.squareRoot() }
         strokes = strokes.flatMap { s -> [Field.Stroke] in
-            guard s.kind == .wall || s.kind == .house || s.kind == .ruin || s.kind == .trench else { return [s] }
+            guard s.kind == .wall || s.kind == .house || s.kind == .ruin else { return [s] }
             let l = simd_distance(s.a, s.b), a = simd_min(s.a, s.b), b = simd_max(s.a, s.b)
             guard b.x > low.x - half, b.y > low.y - half, a.x < high.x + half, a.y < high.y + half, off((s.a + s.b) / 2) < half + 6 + l / 2 else { return [s] }
             let n = max(Int(l / 3), 1)

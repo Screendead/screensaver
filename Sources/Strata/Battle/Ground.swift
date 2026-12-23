@@ -9,7 +9,7 @@ package final class Ground {
         var low: SIMD4<Float>, mid: SIMD4<Float>, high: SIMD4<Float>, shore: SIMD4<Float>, water: SIMD4<Float>, road: SIMD4<Float>, wall: SIMD4<Float>, tree: SIMD4<Float>, mote: SIMD4<Float>
         var bottom: Float = 0, top: Float = 1, interval: Float, still: Float
         /// Motes on the wind, over the whole field.
-        var drift = 0
+        var drift = 300
 
         init(_ l: Landform) {
             func ink(_ r: Float, _ g: Float, _ b: Float) -> SIMD4<Float> { SIMD4(r, g, b, 1) }
@@ -35,7 +35,7 @@ package final class Ground {
             case .volcano:
                 (low, mid, high) = (ink(0.06, 0.055, 0.06), ink(0.11, 0.085, 0.085), ink(0.24, 0.13, 0.10))
                 (interval, drift, mote, tree) = (6, 900, ink(0.14, 0.07, 0.05), ink(0.04, 0.07, 0.03))
-            case .city: (low, mid, high, wall, tree) = (ink(0.05, 0.055, 0.075), ink(0.07, 0.075, 0.10), ink(0.12, 0.12, 0.14), ink(0.22, 0.20, 0.17), ink(0.03, 0.08, 0.03))
+            case .city: (low, mid, high, wall, tree, drift, road) = (ink(0.05, 0.055, 0.075), ink(0.07, 0.075, 0.10), ink(0.12, 0.12, 0.14), ink(0.30, 0.25, 0.19), ink(0.03, 0.09, 0.03), 700, ink(0.20, 0.12, 0.05))
             case .fortress: (low, mid, high, wall) = (ink(0.04, 0.09, 0.04), ink(0.07, 0.12, 0.05), ink(0.16, 0.18, 0.08), ink(0.34, 0.31, 0.25))
             case .dunes: (low, mid, high, interval, drift, mote, tree) = (ink(0.13, 0.075, 0.02), ink(0.20, 0.125, 0.035), ink(0.30, 0.20, 0.07), 3, 5000, ink(0.20, 0.13, 0.04), ink(0.04, 0.13, 0.02))
             case .fjords: (low, mid, high, shore, water, interval, tree) = (ink(0.03, 0.11, 0.12), ink(0.08, 0.16, 0.18), ink(0.25, 0.32, 0.36), ink(0.02, 0.24, 0.32), ink(0.01, 0.12, 0.22), 6, ink(0.01, 0.09, 0.06))
