@@ -9,7 +9,7 @@ func tricks() {
     func note(_ name: String, _ x: Int = 1) { if totals[name] == nil { order.append(name) }; totals[name, default: 0] += x }
     for b in 0..<n {
         let field = Field(seed: a.seed &+ UInt32(b) &* 31, size: SIMD2(1728, 1120), landform: a.landform)
-        let houses = (0..<(a.armies ?? 2)).map { House(name: "\($0)", hue: 0, genome: genome(minds[$0 % minds.count])) }
+        let houses = League().houses.prefix(a.armies ?? 2).enumerated().map { k, h in var h = h; h.genome = genome(minds[k % minds.count]); return h }
         let c = Command(field: field, houses: houses, men: 100_000 / houses.count, seed: a.seed &+ UInt32(b)), r = Reckoning(c)
         var alive = c.officers.map(\.alive), masked = Set<Int>(), worn = Set<Int>(), phantoms = Set(c.units.indices.filter { c.units[$0].phantom }), lit = 0, dark = 0
         while c.victor == nil, c.time < 540 {

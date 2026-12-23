@@ -190,6 +190,11 @@ package final class Command {
         let standing = (0..<sides).filter { !beaten[$0] }
         if standing.count <= 1 { victor = standing.first ?? left.indices.max { left[$0] < left[$1] } }
     }
+    /// Ends the battle in a side's favour, whatever is left of the others.
+    package func award(to side: Int) {
+        for s in 0..<sides where s != side { beaten[s] = true; will[s] = 0 }
+        victor = side
+    }
     /// What part of the places worth holding a side holds.
     func holds(_ side: Int) -> Float {
         var mine: Float = 0, all: Float = 0

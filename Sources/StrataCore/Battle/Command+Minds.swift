@@ -64,6 +64,8 @@ extension Command {
         router.distances(to: here, into: far)
         let home = homes[s.side], theirs = staffs.filter { $0.side != s.side && !beaten[$0.side] }.map { field.camps[$0.side].at }
         var best = -Float.infinity, chosen = goals[0]
+        // Phantoms are for showing: they may not stay where no one sees them.
+        if k.phantom, goals.contains(where: { $0.1 == .place && $0.3 <= 0 || $0.1 == .foe }) { goals.removeAll { $0.1 == .here || $0.1 == .home || $0.1 == .friend || $0.1 == .place && $0.3 > 0 } }
         for g in goals {
             let sq = lie.square(g.0), way = far[field.ways.footing(g.0)]
             guard way < 4000 else { continue }

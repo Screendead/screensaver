@@ -108,6 +108,7 @@ package final class Theatre {
         for u in c.units where !u.phantom { men[u.side] += u.report.men }
         let won = Won(side: c.victor ?? men.indices.max { men[$0] < men[$1] }!, n: battle.n)
         bout.won = won
+        c.award(to: won.side)
         prepare(won)
     }
 

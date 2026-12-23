@@ -28,7 +28,8 @@ package final class Reckoning {
 
     /// How a unit stands, as those who strike it find it.
     private struct Body {
-        var side: Int, arm: Int, shape: Shape, phantom: Bool, face: SIMD2<Float>, wide: Float, deep: Float, reach: Float
+        /// `guise`: the side it is taken for.
+        var side: Int, guise: Int, arm: Int, shape: Shape, phantom: Bool, face: SIMD2<Float>, wide: Float, deep: Float, reach: Float
         /// Men it kills a second along each unit of front, of those whose health is 1.
         var edge: Float, health: Float
     }
@@ -39,7 +40,7 @@ package final class Reckoning {
         let units = command.units, dt = Reckoning.step, n = units.count, field = command.field
         let body = units.map { u -> Body in
             let e = u.extent, d = u.drill, gap = u.order(max(u.report.men, 1)).gap
-            return Body(side: u.side, arm: Int(u.arm.rawValue), shape: u.shape, phantom: u.phantom, face: u.face, wide: 2 * e.y, deep: e.x, reach: (e.y * e.y + 0.25 * e.x * e.x).squareRoot(),
+            return Body(side: u.side, guise: u.charges ? u.side : u.colours, arm: Int(u.arm.rawValue), shape: u.shape, phantom: u.phantom, face: u.face, wide: 2 * e.y, deep: e.x, reach: (e.y * e.y + 0.25 * e.x * e.x).squareRoot(),
                         edge: 57 * d.blow / (d.beat * gap), health: d.health)
         }
         reports.withUnsafeMutableBufferPointer { r in speed.withUnsafeMutableBufferPointer { speed in body.withUnsafeBufferPointer { body in
@@ -60,7 +61,8 @@ package final class Reckoning {
                 }
                 // Hand to hand.
                 for i in 0..<n where r[i].men >= 1 {
-                    for j in (i + 1)..<n where body[j].side != body[i].side && r[j].men >= 1 {
+                    // No one strikes a man he takes for one of his own.
+                    for j in (i + 1)..<n where body[j].side != body[i].side && r[j].men >= 1 && body[j].guise != body[i].side && body[i].guise != body[j].side {
                         let d = r[j].at - r[i].at, far = simd_length(d)
                         guard far < body[i].reach + body[j].reach + 40 else { continue }
                         // How far each reaches towards the other, which depends on how it stands to him.
