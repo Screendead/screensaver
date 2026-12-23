@@ -36,6 +36,8 @@ package final class Battle {
     private var flying: [MTLCommandBuffer?]
     /// Flags command does not give yet, by unit, for trials.
     package var also: [Int: UInt32] = [:]
+    /// Strikes of a trial's own, by side 0, for the next tick.
+    package var bolts: [(at: SIMD2<Float>, size: Float, kind: Strike.Kind)] = []
     package private(set) var reports: [Report]
 
     package init(_ lab: Lab, _ command: Command) {
@@ -128,10 +130,13 @@ package final class Battle {
     struct Shot { var from: SIMD2<Float>, to: SIMD2<Float>, born: UInt32, lands: UInt32, side: UInt32, burst: UInt32 }
     /// Command's own strikes join the shots in flight, as if units there are not had fired them.
     private func launch(_ p: Pass) {
-        let new = command.strikes.enumerated().map { k, s in
-            Shot(from: s.from, to: s.to, born: UInt32(n), lands: UInt32(n + max(2, Int(s.delay * Float(Battle.rate)))),
-                 side: UInt32(s.side) | Arm.guns.rawValue << 2 | UInt32(0xFFFFF - k) << 5, burst: UInt32(s.size) | s.kind.rawValue << 10)
+        func shot(_ k: Int, _ from: SIMD2<Float>, _ to: SIMD2<Float>, _ delay: Float, _ size: Float, _ side: Int, _ kind: Strike.Kind) -> Shot {
+            Shot(from: from, to: to, born: UInt32(n), lands: UInt32(n + max(2, Int(delay * Float(Battle.rate)))),
+                 side: UInt32(side) | Arm.guns.rawValue << 2 | UInt32(0xFFFFF - k) << 5, burst: UInt32(size) | kind.rawValue << 10)
         }
+        let new = command.strikes.enumerated().map { k, s in shot(k, s.from, s.to, s.delay, s.size, s.side, s.kind) }
+            + bolts.enumerated().map { k, b in shot(1000 + k, b.at, b.at, 0.1, b.size, 0, b.kind) }
+        bolts = []
         guard !new.isEmpty, let b = new.withUnsafeBytes({ lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
         p.run("launch", SIMD2(new.count, 1), buffers: [b, shots, heads], rules)
     }

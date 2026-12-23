@@ -109,7 +109,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     if (!broken && a.nerve < 0) { broken = true; a.nerve = -0.4; }
     if (broken) {
         a.nerve = max(a.nerve, -1.0);
-        if (a.nerve > 0.4 && self % 16 < 10) { broken = false; proven = RALLIED; }
+        if (a.nerve > 0.4 && self % 16 < 13) { broken = false; proven = RALLIED; }
     }
     if (p.flags & BEATEN) broken = true;
     if (p.flags & (VICTOR | PHANTOM)) { broken = false; a.nerve = 1; }
@@ -146,7 +146,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         float2 to = from + place * (((way >> 17) & 127) / 127.0);
         float pace = p.pace;
         bool melee = false;
-        if (s.near < 6 && did != 2 && (p.flags & CHARGE || s.near < 3.6) && !(p.flags & PHANTOM) && d.range < 200) {
+        if (s.near < 6 && did != 2 && (p.flags & CHARGE || s.near < 5) && !(p.flags & PHANTOM) && d.range < 200) {
             melee = true;
             // Horse in full career go through whom they meet, not up to him.
             if (!charging) { to = a.at + s.foe * (1 - min((d.reach + BODY[arm]) * 0.8 / max(s.near, 0.1), 1.0)); way &= ~ROUND; pace = max(pace, d.pace); }

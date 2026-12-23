@@ -88,6 +88,7 @@ let scenes: [String: () -> Stage] = [
         for (i, x) in [Shape.block, .column, .line, .loose].enumerated() { s.add(0, .foot, x, SIMD2(230, 160 + Float(i) * 150), east) }
         s.add(0, .horse, .wedge, SIMD2(420, 640), east)
         s.add(0, .foot, .block, SIMD2(1060, 500), west)
+        s.add(1, .raiders, .loose, SIMD2(1180, 750), west)
         s.script = { c, t in
             for i in 0..<6 where c.units[i].way.isEmpty {
                 c.units[i].way = Route(c.field.ways.way(from: c.units[i].at, down: c.field.ways.distances(to: [i == 5 ? SIMD2(200, 390) : SIMD2(1040, 120 + Float(i) * 130)])))
@@ -159,7 +160,7 @@ let scenes: [String: () -> Stage] = [
 func clash() -> Stage {
     var s = Stage(SIMD2(1728, 1120))
     for side in 0..<2 {
-        let face = side == 0 ? east : west, x0: Float = side == 0 ? 760 : 968
+        let face = side == 0 ? east : west, x0: Float = side == 0 ? 620 : 1108
         func row(_ arm: Arm, _ shape: Shape, _ back: Float, _ n: Int, _ from: Float = 40, _ to: Float = 1080) {
             for i in 0..<n { s.add(side, arm, shape, SIMD2(x0 - face.x * back, from + (Float(i) + 0.5) / Float(n) * (to - from)), face) }
         }
@@ -191,6 +192,7 @@ func clash() -> Stage {
 /// Plays a scene: into a film, or pictures at the times asked for, or a log, which tells of each unit with --marks 1.
 func play(scene name: String) {
     if name == "fair" { return fair() }
+    if name == "stuck" { return stuck() }
     if name == "cost" { return cost() }
     if name == "foot" { return table() }
     guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
@@ -260,9 +262,10 @@ final class Lanes {
         let bouts = bouts
         stage.script = { c, t in for b in bouts { b.act(c, b.units, t) } }
         let t = stage.trial(), c = t.battle.command
-        while c.time < secs { autoreleasepool {
+        while c.time < secs, c.victor == nil { autoreleasepool {
             stage.script(c, c.time)
             t.tick()
+            if let v = c.victor { print("a verdict for side \(v) at \(c.time) s: what follows in these lanes is no trial"); return }
             for (i, b) in bouts.enumerated() { watch(i, b.name, b.units.map { c.units[$0] }, c.time) }
         } }
     }
@@ -275,11 +278,12 @@ func engage(_ c: Command, _ i: Int, _ foe: Int) {
     } else { assault(c, i, foe, within: c.units[i].arm == .horse ? 200 : 90) }
 }
 
-enum Way: String { case head = "head-on", stand = "at a halt", flank = "flank", rear = "rear", uphill = "uphill" }
+enum Way: String { case walk = "at a walk, at a halt", head = "head-on", stand = "at a halt", flank = "flank", rear = "rear", uphill = "uphill" }
 
 typealias Pair = (a: Arm, stands: Shape, b: Arm, as: Shape, way: Way)
 func table() {
     var list: [Pair] = [(.foot, .line, .foot, .line, .head), (.foot, .line, .foot, .line, .flank), (.foot, .line, .foot, .line, .rear), (.foot, .line, .foot, .line, .uphill),
+                        (.foot, .line, .foot, .line, .stand), (.foot, .line, .foot, .line, .walk), (.horse, .wedge, .foot, .line, .walk),
                         (.foot, .block, .foot, .line, .head), (.foot, .block, .foot, .block, .head), (.foot, .block, .foot, .block, .flank), (.foot, .block, .foot, .ring, .stand),
                         (.horse, .wedge, .foot, .line, .stand), (.horse, .wedge, .foot, .line, .flank), (.horse, .wedge, .foot, .line, .rear), (.horse, .wedge, .foot, .block, .stand),
                         (.horse, .wedge, .foot, .ring, .stand), (.horse, .wedge, .foot, .line, .uphill)]
@@ -289,12 +293,13 @@ func table() {
     for x in [Arm.foot, .horse] { list.append((x, habit[x]!, .rifles, .line, .flank)) }
     for w in [Way.stand, .rear] { list.append((.raiders, .loose, .foot, .line, w)) }
     print("A on B                                breaks: A  B  neither   after s   fallen then, % A   B   15 s on A   B")
-    if a.scene == "foot" { return duels(Array(list[..<14])) }
+    if a.scene == "foot" { return duels(Array(list[..<17])) }
     let half = (list.count + 1) / 2
     duels(Array(list[..<half]))
     duels(Array(list[half...]))
     fire()
     nerve()
+    mines()
 }
 /// Fights each pair out, and prints how it went.
 private func duels(_ list: [Pair]) {
@@ -311,7 +316,7 @@ private func duels(_ list: [Pair]) {
             }
             return [a, b]
         } act: { c, u, t in
-            engage(c, u[0], u[1])
+            if w == .walk { assault(c, u[0], u[1], charge: false) } else { engage(c, u[0], u[1]) }
             if w == .head || y.drill.range > 0 { engage(c, u[1], u[0]) }
         }
     }
@@ -370,14 +375,40 @@ func trembling(_ t: Theatre) -> String {
     return "\(way.count) men, \(shaky.count) tremble" + (most.map { ", \($0.value.count) of them in unit \($0.key)" } ?? "")
 }
 
+/// Of the men who were astray before, how many are so still, by where they stood.
+var strays: Set<Int> = []
+func still(_ b: Battle) -> Int {
+    let now = lost(b), key = { (m: Battle.Man, o: SIMD2<Int>) -> Int in let q = SIMD2<Int>(m.at / 4) &+ o; return m.unit << 24 | q.y << 12 | q.x }
+    let same = now.filter { m in (-1...1).contains { y in (-1...1).contains { strays.contains(key(m, SIMD2($0, y))) } } }.count
+    strays = Set(now.map { key($0, .zero) })
+    return same
+}
+
 /// Men in hand who stand about far from their unit: how many, and where most of them are.
-func astray(_ b: Battle) -> String {
-    let lost = b.people.filter { m in
+func lost(_ b: Battle) -> [Battle.Man] {
+    b.people.filter { m in
         let u = b.command.units[m.unit]
         return !m.broken && m.pace < 1.5 && simd_distance(m.at, u.middle) > u.extent.x + u.extent.y + 40
     }
+}
+func astray(_ b: Battle) -> String {
+    let lost = lost(b)
     let most = Dictionary(grouping: lost) { SIMD2<Int>($0.at / 32) }.max { $0.value.count < $1.value.count }
-    return "\(lost.count) astray" + (most.map { ", \($0.value.count) of them, unit \($0.value[0].unit), at \(Int($0.value[0].at.x)),\(Int($0.value[0].at.y))" } ?? "")
+    return "\(lost.count) astray, \(still(b)) where some were before" + (most.map { ", \($0.value.count) of them, unit \($0.value[0].unit), at \(Int($0.value[0].at.x)),\(Int($0.value[0].at.y))" } ?? "")
+}
+
+/// Whether anyone is stuck for good, on every kind of ground: men astray at 90 and 120 s, and those who had not moved in between.
+func stuck() {
+    let gpu = GPU(device: device!, library: "Battle")!
+    for l in Landform.allCases { autoreleasepool {
+        guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: 1.55, terrain: l, armies: 2) else { return }
+        t.run(to: 90)
+        let then = lost(t.battle)
+        _ = still(t.battle)
+        t.run(to: 120)
+        let men = t.battle.command.units.reduce(0) { $0 + $1.report.men }
+        print("\(l): \(then.count) astray at 90 s, \(lost(t.battle).count) of \(Int(men)) at \(Int(t.battle.command.time)) s, \(still(t.battle)) of them where they were")
+    } }
 }
 
 func fair() {
@@ -426,6 +457,27 @@ func fire() {
             }.joined())
         }
     }
+}
+
+/// What one strike of each kind does to a battalion, and what fire does to one that is hidden.
+func mines() {
+    var s = Stage(SIMD2(1400, 1800))
+    let shapes: [Shape] = [.line, .block, .column], sizes: [(Float, Strike.Kind)] = [(46, .mine), (38, .magazine), (10, .rocket)]
+    for (i, _) in sizes.enumerated() { for (j, x) in shapes.enumerated() { s.add(1, .foot, x, SIMD2(200 + Float(j) * 400, 200 + Float(i) * 400), west) } }
+    for i in 0..<2 { s.add(0, .rifles, .line, SIMD2(200 + Float(i) * 600, 1500), east); s.add(1, .foot, .block, SIMD2(280 + Float(i) * 600, 1500), west) }
+    s.also = [12: Post.hidden]
+    s.script = { c, _ in c.units[9].target = 10; c.units[11].target = 12 }
+    let t = s.trial(), c = t.battle.command
+    func tick() { s.script(c, c.time); t.tick() }
+    for _ in 0..<30 { tick() }
+    for (i, k) in sizes.enumerated() { for j in 0..<3 { let at = c.units[i * 3 + j].report.at; t.battle.bolts.append((at, k.0, k.1)) } }
+    for _ in 0..<60 { tick() }
+    print("\none strike in the middle of a battalion, 2 s on: men dead + running in a line, a block, a column")
+    for (i, k) in sizes.enumerated() {
+        print("\(k.1), \(Int(k.0)) wide:  " + (0..<3).map { let r = c.units[i * 3 + $0].report; return "\(Int(500 - r.men - r.broken)) + \(Int(r.broken))" }.joined(separator: ",  "))
+    }
+    for _ in 0..<360 { tick() }
+    print("rifles 80 away for 15 s kill \(Int(500 - c.units[10].report.men - c.units[10].report.broken)) of a block, and \(Int(500 - c.units[12].report.men - c.units[12].report.broken)) of one that is hidden")
 }
 
 /// How a unit's nerve goes under two batteries for half a minute, and comes back after.
