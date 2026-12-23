@@ -97,7 +97,7 @@ case "play":
     while s < a.secs {
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
-        print(measure(t.battle.command), t.battle.likeness, a.marks ? astray(t.battle) : "")
+        print(measure(t.battle.command), t.battle.likeness, a.marks ? astray(t.battle) + "; " + trembling(t) : "")
         s += a.every
     }
     print(measure(t.battle.command), t.battle.likeness)

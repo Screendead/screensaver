@@ -55,7 +55,7 @@ MUTANTS = [
     ('MicroscopeTests/testTheSlideChangesAtTheEndOfAWorld', C + 'Microscope/Dish.swift', 'n >= lifetime { change() }', 'n > lifetime + 40 { change() }'),
     # The battlefield.
     ('BattleTests/testLayoutsMatchTheShader', C + 'Battle/Battle.swift', 'soldier = 48', 'soldier = 64'),
-    ('BattleTests/testABattlePutAwayGoesOnAsIfItHadStayed', C + 'Battle/Battle+Kept.swift', 'heads, rolls, ground.relief]', 'heads, ground.relief]'),
+    ('BattleTests/testABattlePutAwayGoesOnAsIfItHadStayed', C + 'Battle/Battle+Kept.swift', 'heads, numbers, ground.relief]', 'heads, ground.relief]'),
     ('BattleTests/testANewBattleFollowsAWonOne', C + 'Battle/Theatre.swift', '            league.settle(contenders, victor: won.side, seed: seed)\n', ''),
     # Table decoders.
     ('MapTablesTests/testSitesDecodeWithTheirLamps', S + 'World/MapTables.swift', 'code / 32 - 16', 'code / 32 - 15'),

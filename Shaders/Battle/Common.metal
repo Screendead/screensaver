@@ -57,7 +57,8 @@ static inline bool against(uint a, uint b) { return sideIn(a) != sideIn(b) && si
 struct Sense { float2 push, foe; half2 thrown; float near; ushort friends, foes, fleeing, did; };
 
 // A shot or a shell on its way.
-struct Shot { float2 from, to; uint born, lands, side, burst; };    // side: also his arm, from bit 2, and from bit 5 who fired; burst: 0, or the units it bursts over, with 1024 for each kind
+// side: also his arm, from bit 2, and from bit 5 who fired; burst: 0, or the units it bursts over, with 1024 for each kind.
+struct Shot { float2 from, to; uint born, lands, side, burst; };
 // A burst. 32 bytes.
 struct Burst { float2 at; float size, hurt; uint born, side, seed, kind; };
 struct Grave { float2 at; uint born, side; };

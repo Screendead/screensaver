@@ -51,6 +51,11 @@ func assault(_ c: Command, _ i: Int, _ foe: Int, charge: Bool = true, within: Fl
     } else { c.units[i].way = u.report.engaged > 0.04 ? [] : [f.report.at] }
 }
 
+func nearest(_ c: Command, _ i: Int, _ among: [Int]) -> Int? {
+    func far(_ k: Int) -> Float { simd_distance_squared(c.units[k].report.at, c.units[i].report.at) }
+    return among.min { far($0) < far($1) }
+}
+
 let east = SIMD2<Float>(1, 0), west = SIMD2<Float>(-1, 0), south = SIMD2<Float>(0, 1), north = SIMD2<Float>(0, -1)
 
 let scenes: [String: () -> Stage] = [
@@ -128,8 +133,7 @@ let scenes: [String: () -> Stage] = [
         s.add(0, .horse, .wedge, SIMD2(420, 560), SIMD2(0.8, -0.6)); s.add(0, .horse, .wedge, SIMD2(470, 590), SIMD2(0.7, -0.7))
         s.script = { c, t in
             for i in 6..<12 {
-                let foes = (0..<6).filter { c.units[$0].report.men > 40 }
-                if let f = foes.min(by: { simd_distance(c.units[$0].report.at, c.units[i].report.at) < simd_distance(c.units[$1].report.at, c.units[i].report.at) }) { assault(c, i, f, within: 200) } else { c.units[i].way = [] }
+                if let f = nearest(c, i, (0..<6).filter { c.units[$0].report.men > 40 }) { assault(c, i, f, within: 200) } else { c.units[i].way = [] }
             }
         }
         return s
@@ -171,7 +175,7 @@ func clash() -> Stage {
         let live = c.units.indices.filter { c.units[$0].report.men > 0.1 * Float(c.units[$0].men) }
         for i in c.units.indices where Int(t * 30) % 15 == i % 15 {
             let u = c.units[i]
-            guard let f = live.filter({ c.units[$0].side != u.side }).min(by: { simd_distance_squared(c.units[$0].report.at, u.report.at) < simd_distance_squared(c.units[$1].report.at, u.report.at) }) else { c.units[i].way = []; c.units[i].target = nil; continue }
+            guard let f = nearest(c, i, live.filter { c.units[$0].side != u.side }) else { c.units[i].way = []; c.units[i].target = nil; continue }
             let far = simd_distance(c.units[f].report.at, u.report.at), range = u.drill.range, k = i % half - 17
             // Each line of foot sets off a while after the one before it.
             let hold = u.arm == .foot ? Float(18 * min(k / 13, 5)) : u.arm == .horse ? 25 : 0
@@ -190,7 +194,7 @@ func play(scene name: String) {
     if name == "cost" { return cost() }
     if name == "foot" { return table() }
     guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
-    let stage = make(), t = stage.trial(), out = target(a.size), full = (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x)), view = fixed ?? full
+    let stage = make(), t = stage.trial(), out = target(a.size), view = fixed ?? (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x))
     func tick() {
         if let away = a.away, t.battle.n == Int(away * 30) { t.renew() }
         stage.script(t.battle.command, t.battle.command.time)
@@ -348,6 +352,22 @@ func cost() {
         } }
         print("at \(at) s: " + names.map { k in let v = each[k]!.sorted(); return String(format: "\(k) %.3f", v[v.count / 4]) }.joined(separator: "  "))
     }
+}
+
+/// Of the men in hand, how many tremble: they go back and forth, and get nowhere by it.
+func trembling(_ t: Theatre) -> String {
+    var way: [Int: (SIMD2<Float>, SIMD2<Float>, Float)] = [:]
+    let from = t.battle.n
+    for k in 0..<7 {
+        t.run(to: Double(from + k) / 30)
+        for m in t.battle.people where !m.broken {
+            let id = m.unit << 10 | m.rank
+            if let w = way[id] { way[id] = (w.0, m.at, w.2 + simd_distance(w.1, m.at)) } else if k == 0 { way[id] = (m.at, m.at, 0) }
+        }
+    }
+    let ids = way.filter { $0.value.2 > 0.5 && $0.value.2 < 12 && simd_distance($0.value.0, $0.value.1) < 0.3 * $0.value.2 }, shaky = Array(ids.values)
+    let most = Dictionary(grouping: ids.keys) { $0 >> 10 }.max { $0.value.count < $1.value.count }
+    return "\(way.count) men, \(shaky.count) tremble" + (most.map { ", \($0.value.count) of them in unit \($0.key)" } ?? "")
 }
 
 /// Men in hand who stand about far from their unit: how many, and where most of them are.

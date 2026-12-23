@@ -56,6 +56,7 @@ static inline uint goalOf(float2 at, constant Rules& r) {
 // What a man remembers of his way, beside the ticks until he can strike: whether he must go round, which way, how far out towards his
 // place in the ranks his unit's ground lets him go, and that he has run once and come back, and is not so easily carried off again.
 constant uint ROUND = 1 << 8, RALLIED = 1 << 24;
+static inline uint headed(float2 o) { return ROUND | (uint(atan2(o.y, o.x) / (2 * M_PI_F) * 256 + 256.5) & 255) << 9; }
 static inline float2 headingOf(uint wait) { const float a = float((wait >> 9) & 255) * (2 * M_PI_F / 256); return float2(cos(a), sin(a)); }
 
 kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men [[buffer(1)]], const device uint* start [[buffer(2)]], constant Post* posts [[buffer(3)]],
@@ -119,7 +120,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     float2 want;
     const bool charging = arm == HORSE && length_squared(a.speed) > GALLOP * GALLOP;
     if (broken) {
-        if (looks) { const float2 o = seek(shore, roads, stands, a.at, r.goals.x * r.goals.y + side, self, r) - a.at; way = ROUND | (uint(atan2(o.y, o.x) / (2 * M_PI_F) * 256 + 256.5) & 255) << 9; }
+        if (looks) way = headed(seek(shore, roads, stands, a.at, r.goals.x * r.goals.y + side, self, r) - a.at);
         want = r.open || !(way & ROUND) ? flights[side] : headingOf(way);
         if (s.near < 6 && !(p.flags & BEATEN && s.near > 3)) { want -= 1.2 * s.foe / max(s.near, 0.1); want /= max(length(want), 0.3); }
         want += 0.45 * gauss2(uint3(a.unit << 8 | self, (r.n + self) / 14, 3));
@@ -139,7 +140,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
             way = reach << 17;
             if (distance(there, a.at) > 5 && walk(shore, a.at, there, 0.1, r) < 1) {
                 const float2 o = seek(shore, roads, stands, a.at, goalOf(there, r), self, r) - a.at;
-                if (length_squared(o) > 1) way |= ROUND | (uint(atan2(o.y, o.x) / (2 * M_PI_F) * 256 + 256.5) & 255) << 9;
+                if (length_squared(o) > 1) way |= headed(o);
             }
         } else if (r.open) way = 127 << 17;
         float2 to = from + place * (((way >> 17) & 127) / 127.0);

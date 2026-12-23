@@ -28,7 +28,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
     for (uint k = 0; k < 6; k++) { body[k] = BODY[arm] + BODY[k]; heft[k] = 2 * drills[k].weight / (drills[arm].weight + drills[k].weight); }
     float2 push = 0, thrown = 0, foe = 0;
     uint friends = 0, foes = 0, fleeing = 0, mark = ~0u;
-    float best = 1e9, crush = 0;
+    float best = 1e9, crush = 0, pressed = 0;
     const float2 speed = float2(a.speed);
     for (int y = max(c.y - 1, 0); y <= min(c.y + 1, r.cells.y - 1); y++) {
         const uint from = start[y * r.cells.x + max(c.x - 1, 0)], to = start[y * r.cells.x + min(c.x + 1, r.cells.x - 1) + 1];
@@ -42,7 +42,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
             const bool hostile = against(a.tag, b.tag);
             const float2 to = far > 0.01 ? d / far : float2(i < j ? 1 : -1, 0);
             const float over = body[his] + (hostile ? 0.4 : 0.0) - far;
-            if (over > 0) push -= to * over * heft[his];
+            if (over > 0) { push -= to * over * heft[his]; pressed += over > 0.05; }
             if (hostile) {
                 const bool runs = b.tag & RUNS;
                 foes += !(b.tag & (RUNS | UNREAL));
@@ -65,7 +65,8 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
         }
     }
     Sense s;
-    s.push = push;
+    // In a press each gives way a little to all: more would throw him about.
+    s.push = push * min(1.0, 4 / max(pressed, 1.0));
     s.foe = foe;
     s.near = mark == ~0u ? 99 : length(foe);
     s.thrown = half2(thrown * min(1.0, 60 / max(length(thrown), 1.0)));
@@ -125,7 +126,8 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                         }
                     }
                     const uint k = atomic_fetch_add_explicit(&heads[0], 1, memory_order_relaxed) % r.shots;
-                    shots[k] = { a.at, clamp(to, float2(1), r.size - 1), r.n, r.n + max(uint(distance(to, a.at) / d.flight * 30), 2u), sideIn(a.tag) | arm << 2 | who << 5, uint(d.burst) };
+                    const uint lands = r.n + max(uint(distance(to, a.at) / d.flight * 30), 2u);
+                    shots[k] = { a.at, clamp(to, float2(1), r.size - 1), r.n, lands, sideIn(a.tag) | arm << 2 | who << 5, uint(d.burst) };
                     s.did = 2;
                 }
             }
@@ -147,7 +149,8 @@ kernel void land(device Shot* shots [[buffer(0)]], const device Figure* men [[bu
     const float hurt = drills[arm].shot;
     if (s.burst > 0) {
         const uint k = atomic_fetch_add_explicit(&heads[1], 1, memory_order_relaxed), kind = s.burst >> 10;
-        if (k < FALLEN) fallen[k] = { s.to, float(s.burst & 1023), hurt * (kind ? 2.5 : 1), r.n, s.side & 3, s.side >> 5 ^ s.born << 20, kind };
+        const uint seed = s.side >> 5 ^ s.born << 20;
+        if (k < FALLEN) fallen[k] = { s.to, float(s.burst & 1023), hurt * (kind ? 2.5 : 1), r.n, s.side & 3, seed, kind };
         return;
     }
     const int2 c = clamp(int2(s.to / CELL), int2(0), r.cells - 1);
