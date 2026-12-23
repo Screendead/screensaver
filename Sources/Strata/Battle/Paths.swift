@@ -34,8 +34,8 @@ struct Paths {
                 return [near.min { simd_distance_squared(ways.stand[$0], middle) < simd_distance_squared(ways.stand[$1], middle) } ?? ways.footing(middle)]
             } + ends
         }
-        let far = open ? [0] : ways.roads(to: ends)
-        roads = far.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: max($0.count, 16))! }
+        let far = open ? [UInt16](repeating: 0, count: 8) : ways.roads(to: ends)
+        roads = far.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }
         stands = ways.stand.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }
 
         shore = lab.texture(.r16Float, g)

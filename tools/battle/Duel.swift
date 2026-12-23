@@ -51,6 +51,11 @@ func assault(_ c: Command, _ i: Int, _ foe: Int, charge: Bool = true, within: Fl
     } else { c.units[i].way = u.report.engaged > 0.04 ? [] : [f.report.at] }
 }
 
+func nearest(_ c: Command, _ i: Int, _ among: [Int]) -> Int? {
+    func far(_ k: Int) -> Float { simd_distance_squared(c.units[k].report.at, c.units[i].report.at) }
+    return among.min { far($0) < far($1) }
+}
+
 let east = SIMD2<Float>(1, 0), west = SIMD2<Float>(-1, 0), south = SIMD2<Float>(0, 1), north = SIMD2<Float>(0, -1)
 
 let scenes: [String: () -> Stage] = [
@@ -58,10 +63,11 @@ let scenes: [String: () -> Stage] = [
     "shapes": {
         var s = Stage(SIMD2(1200, 776))
         let men = [300, 200, 500, 500, 500, 300]
-        for (i, x) in Shape.allCases.enumerated() { s.add(0, .foot, x, SIMD2(200 + Float(i % 2) * 460, 110 + Float(i / 2) * 200), east, men: men[i]) }
-        s.add(0, .horse, .wedge, SIMD2(200, 650), east); s.add(0, .horse, .line, SIMD2(660, 650), east)
+        for (i, x) in Shape.allCases.enumerated() { s.add(0, .foot, x, SIMD2(200 + Float(i % 2) * 460, 80 + Float(i / 2) * 150), east, men: men[i]) }
+        s.add(0, .horse, .wedge, SIMD2(200, 530), east); s.add(0, .horse, .line, SIMD2(660, 530), east)
+        s.add(1, .raiders, .loose, SIMD2(1160, 740), west)
         s.script = { c, t in
-            for i in c.units.indices {
+            for i in 0..<8 {
                 let u = c.units[i]
                 if t < 0.05 { c.units[i].way = [u.at + east * 200] }
                 if abs(t - 18) < 0.02 { c.units[i].way = [u.at + SIMD2(70, 70), u.at + SIMD2(70, 160)] }
@@ -82,10 +88,11 @@ let scenes: [String: () -> Stage] = [
         for (i, x) in [Shape.block, .column, .line, .loose].enumerated() { s.add(0, .foot, x, SIMD2(230, 160 + Float(i) * 150), east) }
         s.add(0, .horse, .wedge, SIMD2(420, 640), east)
         s.add(0, .foot, .block, SIMD2(1060, 500), west)
+        s.add(1, .raiders, .loose, SIMD2(1180, 750), west)
         s.script = { c, t in
-            // A unit keeps no more than the next few places of its way.
-            guard Int(t * 30 + 0.5) % 90 == 0 || t < 0.05 else { return }
-            for i in 0..<6 { c.units[i].way = Route(c.field.ways.way(from: c.units[i].at, down: c.field.ways.distances(to: [i == 5 ? SIMD2(200, 390) : SIMD2(1040, 120 + Float(i) * 130)]))) }
+            for i in 0..<6 where c.units[i].way.isEmpty {
+                c.units[i].way = Route(c.field.ways.way(from: c.units[i].at, down: c.field.ways.distances(to: [i == 5 ? SIMD2(200, 390) : SIMD2(1040, 120 + Float(i) * 130)])))
+            }
         }
         return s
     },
@@ -104,6 +111,13 @@ let scenes: [String: () -> Stage] = [
             s.add(0, .horse, .wedge, SIMD2(330, 130 + Float(i) * 190), east)
         }
         s.script = { c, t in for i in 0..<3 { assault(c, i * 2 + 1, i * 2, within: 200) } }
+        return s
+    },
+    // Foot who go up to foot without a charge.
+    "walk": {
+        var s = Stage(SIMD2(600, 388))
+        s.add(0, .foot, .line, SIMD2(200, 194), east); s.add(1, .foot, .line, SIMD2(370, 194), west)
+        s.script = { c, t in assault(c, 0, 1, charge: false) }
         return s
     },
     "volley": {
@@ -127,8 +141,7 @@ let scenes: [String: () -> Stage] = [
         s.add(0, .horse, .wedge, SIMD2(420, 560), SIMD2(0.8, -0.6)); s.add(0, .horse, .wedge, SIMD2(470, 590), SIMD2(0.7, -0.7))
         s.script = { c, t in
             for i in 6..<12 {
-                let foes = (0..<6).filter { c.units[$0].report.men > 40 }
-                if let f = foes.min(by: { simd_distance(c.units[$0].report.at, c.units[i].report.at) < simd_distance(c.units[$1].report.at, c.units[i].report.at) }) { assault(c, i, f, within: 200) } else { c.units[i].way = [] }
+                if let f = nearest(c, i, (0..<6).filter { c.units[$0].report.men > 40 }) { assault(c, i, f, within: 200) } else { c.units[i].way = [] }
             }
         }
         return s
@@ -138,7 +151,7 @@ let scenes: [String: () -> Stage] = [
         var s = Stage(SIMD2(1000, 646))
         s.add(1, .foot, .line, SIMD2(560, 200), west); s.add(0, .foot, .block, SIMD2(330, 200), east)
         s.add(1, .foot, .block, SIMD2(560, 480), west)
-        s.add(0, .raiders, .block, SIMD2(720, 420), west, men: 60)
+        s.add(0, .raiders, .loose, SIMD2(720, 420), west, men: 60)
         s.also = [1: Post.phantom]
         s.units[3].colours = 1
         s.script = { c, t in
@@ -154,7 +167,7 @@ let scenes: [String: () -> Stage] = [
 func clash() -> Stage {
     var s = Stage(SIMD2(1728, 1120))
     for side in 0..<2 {
-        let face = side == 0 ? east : west, x0: Float = side == 0 ? 760 : 968
+        let face = side == 0 ? east : west, x0: Float = side == 0 ? 620 : 1108
         func row(_ arm: Arm, _ shape: Shape, _ back: Float, _ n: Int, _ from: Float = 40, _ to: Float = 1080) {
             for i in 0..<n { s.add(side, arm, shape, SIMD2(x0 - face.x * back, from + (Float(i) + 0.5) / Float(n) * (to - from)), face) }
         }
@@ -170,10 +183,10 @@ func clash() -> Stage {
         let live = c.units.indices.filter { c.units[$0].report.men > 0.1 * Float(c.units[$0].men) }
         for i in c.units.indices where Int(t * 30) % 15 == i % 15 {
             let u = c.units[i]
-            guard let f = live.filter({ c.units[$0].side != u.side }).min(by: { simd_distance_squared(c.units[$0].report.at, u.report.at) < simd_distance_squared(c.units[$1].report.at, u.report.at) }) else { c.units[i].way = []; c.units[i].target = nil; continue }
+            guard let f = nearest(c, i, live.filter { c.units[$0].side != u.side }) else { c.units[i].way = []; c.units[i].target = nil; continue }
             let far = simd_distance(c.units[f].report.at, u.report.at), range = u.drill.range, k = i % half - 17
             // Each line of foot sets off a while after the one before it.
-            let hold = u.arm == .foot ? Float(12 * min(k / 13, 5)) : u.arm == .horse ? 25 : 0
+            let hold = u.arm == .foot ? Float(18 * min(k / 13, 5)) : u.arm == .horse ? 25 : 0
             if range > 0 {
                 c.units[i].target = far < range ? f : nil
                 c.units[i].way = far < range * 0.8 ? [] : [c.units[f].report.at]
@@ -183,18 +196,27 @@ func clash() -> Stage {
     return s
 }
 
-/// Plays a scene: into a film, or pictures at the times asked for, or a log.
+/// Plays a scene: into a film, or pictures at the times asked for, or a log, which tells of each unit with --marks 1.
 func play(scene name: String) {
     if name == "fair" { return fair() }
+    if name == "stuck" { return stuck() }
+    if name == "cost" { return cost() }
+    if name == "foot" { return table() }
     guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
-    let stage = make(), t = stage.trial(), out = target(a.size), full = (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x)), view = fixed ?? full
-    func tick() { stage.script(t.battle.command, t.battle.command.time); t.tick() }
+    let stage = make(), t = stage.trial(), out = target(a.size), view = fixed ?? (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x))
+    func tick() {
+        if let away = a.away, t.battle.n == Int(away * 30) { t.renew() }
+        stage.script(t.battle.command, t.battle.command.time)
+        t.tick()
+    }
     func log() {
         print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
-        guard a.times.last == 0 else { return }
+        guard a.marks else { return }
+        let men = Dictionary(grouping: t.battle.people, by: \.unit)
+        func stir(_ i: Int) -> Float { (men[i] ?? []).reduce(0) { $0 + $1.pace } / Float(max(men[i]?.count ?? 0, 1)) }
         for (i, u) in t.battle.command.units.enumerated() {
-            print(String(format: "      %2d %@ %@ %3.0f in hand %3.0f run, %.0f from their place, spread %.0f, nerve %.2f, engaged %.2f", i, "\(u.arm)", "\(u.shape)", u.report.men, u.report.broken,
-                         simd_distance(u.report.at, u.middle), u.report.spread, u.report.nerve, u.report.engaged))
+            print(String(format: "      %2d %@ %@ %3.0f in hand %3.0f run, %.0f from their place, spread %.0f, nerve %.2f, engaged %.2f, stirs %.2f", i, "\(u.arm)", "\(u.shape)", u.report.men, u.report.broken,
+                         simd_distance(u.report.at, u.middle), u.report.spread, u.report.nerve, u.report.engaged, stir(i)))
         }
     }
     if a.file.hasSuffix(".mp4") {
@@ -221,7 +243,7 @@ func play(scene name: String) {
 // The table.
 
 /// How each arm stands when it fights.
-let habit: [Arm: Shape] = [.foot: .line, .rifles: .line, .horse: .wedge, .guns: .line, .rangers: .loose, .raiders: .block]
+let habit: [Arm: Shape] = [.foot: .line, .rifles: .line, .horse: .wedge, .guns: .line, .rangers: .loose, .raiders: .loose]
 let short: [Arm: String] = [.foot: "foot", .rifles: "rifles", .horse: "horse", .guns: "guns", .rangers: "rangers", .raiders: "raiders"]
 
 /// Lanes one above another, each with a fight of its own, too far apart to disturb each other.
@@ -247,9 +269,10 @@ final class Lanes {
         let bouts = bouts
         stage.script = { c, t in for b in bouts { b.act(c, b.units, t) } }
         let t = stage.trial(), c = t.battle.command
-        while c.time < secs { autoreleasepool {
+        while c.time < secs, c.victor == nil { autoreleasepool {
             stage.script(c, c.time)
             t.tick()
+            if let v = c.victor { print("a verdict for side \(v) at \(c.time) s: what follows in these lanes is no trial"); return }
             for (i, b) in bouts.enumerated() { watch(i, b.name, b.units.map { c.units[$0] }, c.time) }
         } }
     }
@@ -262,11 +285,12 @@ func engage(_ c: Command, _ i: Int, _ foe: Int) {
     } else { assault(c, i, foe, within: c.units[i].arm == .horse ? 200 : 90) }
 }
 
-enum Way: String { case head = "head-on", stand = "at a halt", flank = "flank", rear = "rear", uphill = "uphill" }
+enum Way: String { case walk = "at a walk, at a halt", head = "head-on", stand = "at a halt", flank = "flank", rear = "rear", uphill = "uphill" }
 
 typealias Pair = (a: Arm, stands: Shape, b: Arm, as: Shape, way: Way)
 func table() {
     var list: [Pair] = [(.foot, .line, .foot, .line, .head), (.foot, .line, .foot, .line, .flank), (.foot, .line, .foot, .line, .rear), (.foot, .line, .foot, .line, .uphill),
+                        (.foot, .line, .foot, .line, .stand), (.foot, .line, .foot, .line, .walk), (.horse, .wedge, .foot, .line, .walk),
                         (.foot, .block, .foot, .line, .head), (.foot, .block, .foot, .block, .head), (.foot, .block, .foot, .block, .flank), (.foot, .block, .foot, .ring, .stand),
                         (.horse, .wedge, .foot, .line, .stand), (.horse, .wedge, .foot, .line, .flank), (.horse, .wedge, .foot, .line, .rear), (.horse, .wedge, .foot, .block, .stand),
                         (.horse, .wedge, .foot, .ring, .stand), (.horse, .wedge, .foot, .line, .uphill)]
@@ -274,13 +298,15 @@ func table() {
     for (i, x) in arms.enumerated() { for y in arms[i...] where !(x == .foot && y == .foot) { list.append((x, habit[x]!, y, habit[y]!, .head)) } }
     for x in [Arm.foot, .horse, .raiders] { list.append((x, habit[x]!, .guns, .line, .stand)) }
     for x in [Arm.foot, .horse] { list.append((x, habit[x]!, .rifles, .line, .flank)) }
-    for w in [Way.stand, .rear] { list.append((.raiders, .block, .foot, .line, w)) }
+    for w in [Way.stand, .rear] { list.append((.raiders, .loose, .foot, .line, w)) }
     print("A on B                                breaks: A  B  neither   after s   fallen then, % A   B   15 s on A   B")
+    if a.scene == "foot" { return duels(Array(list[..<17])) }
     let half = (list.count + 1) / 2
     duels(Array(list[..<half]))
     duels(Array(list[half...]))
     fire()
     nerve()
+    mines()
 }
 /// Fights each pair out, and prints how it went.
 private func duels(_ list: [Pair]) {
@@ -297,7 +323,7 @@ private func duels(_ list: [Pair]) {
             }
             return [a, b]
         } act: { c, u, t in
-            engage(c, u[0], u[1])
+            if w == .walk { assault(c, u[0], u[1], charge: false) } else { engage(c, u[0], u[1]) }
             if w == .head || y.drill.range > 0 { engage(c, u[1], u[0]) }
         }
     }
@@ -319,6 +345,77 @@ private func duels(_ list: [Pair]) {
         print(String(format: "%@ %6d %2d %6d %11.0f %15.0f %5.0f %9.0f %5.0f", b.first!.name.padding(toLength: 40, withPad: " ", startingAt: 0), done.filter { $0.loser == 0 }.count,
                      done.filter { $0.loser == 1 }.count, 3 - done.count, mean { $0.broke! - ($0.met ?? $0.broke!) }, mean { $0.lost.x }, mean { $0.lost.y }, mean { $0.after.x }, mean { $0.after.y }))
     }
+}
+
+/// GPU ms of each kernel of a tick, in the thick of the clash.
+func cost() {
+    let stage = clash(), t = stage.trial()
+    func tick() { stage.script(t.battle.command, t.battle.command.time); t.tick() }
+    for at in a.times {
+        while t.battle.n < Int(at * 30) { autoreleasepool { tick() } }
+        var each: [String: [Double]] = [:], names: [String] = [], cbs: [(String, MTLCommandBuffer)] = []
+        for _ in 0..<40 { autoreleasepool {
+            cbs = []
+            Pass.each = { cbs.append(($0, $1)) }
+            tick()
+            Pass.each = nil
+            cbs.last!.1.waitUntilCompleted()
+            for (k, b) in cbs { if each[k] == nil { names.append(k) }; each[k, default: []].append((b.gpuEndTime - b.gpuStartTime) * 1000) }
+        } }
+        print("at \(at) s: " + names.map { k in let v = each[k]!.sorted(); return String(format: "\(k) %.3f", v[v.count / 4]) }.joined(separator: "  "))
+    }
+}
+
+/// Of the men in hand, how many tremble: they go back and forth, and get nowhere by it.
+func trembling(_ t: Theatre) -> String {
+    var way: [Int: (SIMD2<Float>, SIMD2<Float>, Float)] = [:]
+    let from = t.battle.n
+    for k in 0..<7 {
+        t.run(to: Double(from + k) / 30)
+        for m in t.battle.people where !m.broken {
+            let id = m.unit << 10 | m.rank
+            if let w = way[id] { way[id] = (w.0, m.at, w.2 + simd_distance(w.1, m.at)) } else if k == 0 { way[id] = (m.at, m.at, 0) }
+        }
+    }
+    let ids = way.filter { $0.value.2 > 0.5 && $0.value.2 < 12 && simd_distance($0.value.0, $0.value.1) < 0.3 * $0.value.2 }, shaky = Array(ids.values)
+    let most = Dictionary(grouping: ids.keys) { $0 >> 10 }.max { $0.value.count < $1.value.count }
+    return "\(way.count) men, \(shaky.count) tremble" + (most.map { ", \($0.value.count) of them in unit \($0.key)" } ?? "")
+}
+
+/// Of the men who were astray before, how many are so still, by where they stood.
+var strays: Set<Int> = []
+func still(_ b: Battle) -> Int {
+    let now = lost(b), key = { (m: Battle.Man, o: SIMD2<Int>) -> Int in let q = SIMD2<Int>(m.at / 4) &+ o; return m.unit << 24 | q.y << 12 | q.x }
+    let same = now.filter { m in (-1...1).contains { y in (-1...1).contains { strays.contains(key(m, SIMD2($0, y))) } } }.count
+    strays = Set(now.map { key($0, .zero) })
+    return same
+}
+
+/// Men in hand who stand about far from their unit: how many, and where most of them are.
+func lost(_ b: Battle) -> [Battle.Man] {
+    b.people.filter { m in
+        let u = b.command.units[m.unit]
+        return !m.broken && m.pace < 1.5 && simd_distance(m.at, u.middle) > u.extent.x + u.extent.y + 40
+    }
+}
+func astray(_ b: Battle) -> String {
+    let lost = lost(b)
+    let most = Dictionary(grouping: lost) { SIMD2<Int>($0.at / 32) }.max { $0.value.count < $1.value.count }
+    return "\(lost.count) astray, \(still(b)) where some were before" + (most.map { ", \($0.value.count) of them, unit \($0.value[0].unit), at \(Int($0.value[0].at.x)),\(Int($0.value[0].at.y))" } ?? "")
+}
+
+/// Whether anyone is stuck for good, on every kind of ground: men astray at 90 and 120 s, and those who had not moved in between.
+func stuck() {
+    let gpu = GPU(device: device!, library: "Battle")!
+    for l in Landform.allCases { autoreleasepool {
+        guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: 1.55, terrain: l, armies: 2) else { return }
+        t.run(to: 90)
+        let then = lost(t.battle)
+        _ = still(t.battle)
+        t.run(to: 120)
+        let men = t.battle.command.units.reduce(0) { $0 + $1.report.men }
+        print("\(l): \(then.count) astray at 90 s, \(lost(t.battle).count) of \(Int(men)) at \(Int(t.battle.command.time)) s, \(still(t.battle)) of them where they were")
+    } }
 }
 
 func fair() {
@@ -349,7 +446,7 @@ func fire() {
         for x in shapes { for moves in [false, true] {
             lanes.add("") { s, at in
                 let a = s.add(0, arm, arm == .rangers ? .loose : .line, at - SIMD2(d / 2, 0), east)
-                return [a, s.add(1, .foot, x, at + SIMD2(d / 2, moves ? 100 : 0), moves ? north : west)]
+                return [a, s.add(1, .foot, x, at + SIMD2(d / 2, moves ? 100 : 0), moves ? north : west, men: x == .loose ? 120 : nil)]
             } act: { c, u, t in
                 c.units[u[0]].target = u[1]
                 if moves { c.units[u[1]].way = [c.units[u[1]].at + north * 200] }
@@ -367,6 +464,27 @@ func fire() {
             }.joined())
         }
     }
+}
+
+/// What one strike of each kind does to a battalion, and what fire does to one that is hidden.
+func mines() {
+    var s = Stage(SIMD2(1400, 1800))
+    let shapes: [Shape] = [.line, .block, .column], sizes: [(Float, Strike.Kind)] = [(46, .mine), (38, .magazine), (10, .rocket)]
+    for (i, _) in sizes.enumerated() { for (j, x) in shapes.enumerated() { s.add(1, .foot, x, SIMD2(200 + Float(j) * 400, 200 + Float(i) * 400), west) } }
+    for i in 0..<2 { s.add(0, .rifles, .line, SIMD2(200 + Float(i) * 600, 1500), east); s.add(1, .foot, .block, SIMD2(280 + Float(i) * 600, 1500), west) }
+    s.also = [12: Post.hidden]
+    s.script = { c, _ in c.units[9].target = 10; c.units[11].target = 12 }
+    let t = s.trial(), c = t.battle.command
+    func tick() { s.script(c, c.time); t.tick() }
+    for _ in 0..<30 { tick() }
+    for (i, k) in sizes.enumerated() { for j in 0..<3 { let at = c.units[i * 3 + j].report.at; t.battle.bolts.append((at, k.0, k.1)) } }
+    for _ in 0..<60 { tick() }
+    print("\none strike in the middle of a battalion, 2 s on: men dead + running in a line, a block, a column")
+    for (i, k) in sizes.enumerated() {
+        print("\(k.1), \(Int(k.0)) wide:  " + (0..<3).map { let r = c.units[i * 3 + $0].report; return "\(Int(500 - r.men - r.broken)) + \(Int(r.broken))" }.joined(separator: ",  "))
+    }
+    for _ in 0..<360 { tick() }
+    print("rifles 80 away for 15 s kill \(Int(500 - c.units[10].report.men - c.units[10].report.broken)) of a block, and \(Int(500 - c.units[12].report.men - c.units[12].report.broken)) of one that is hidden")
 }
 
 /// How a unit's nerve goes under two batteries for half a minute, and comes back after.

@@ -11,7 +11,8 @@ let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of battle (one file per time)
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
   map   <out.png>                  the ground alone, with its camps and places (no GPU)
-  play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1
+  play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
+                                   --marks 1: and how many men are astray, or tremble
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
   live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
@@ -109,7 +110,7 @@ case "play":
     while s < a.secs {
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
-        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
+        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness), a.marks ? astray(t.battle) + "; " + trembling(t) : "")
         s += a.every
     }
     print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))

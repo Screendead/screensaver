@@ -22,6 +22,7 @@ struct Rules {
     float shock;                    // what a burst close by does to nerve
     int2 squares, goals;            // the staff's squares, and the goals the roads lead to (Paths.swift)
     uint open;                      // nothing on the field stops a man: there are no roads
+    uint spare;
 };
 constant float CELL = 4, DT = 1.0 / 30;
 constant uint TRAIL = 32;
@@ -50,14 +51,15 @@ constant uint RUNS = 1 << 19, UNREAL = 1 << 20, UNSEEN = 1 << 21, BRACED = 1 << 
 static inline uint unitIn(uint tag) { return tag & 1023; }
 static inline uint armIn(uint tag) { return (tag >> 10) & 7; }
 static inline uint sideIn(uint tag) { return (tag >> 13) & 7; }
-// Whether one man takes another for an enemy. A man in false colours is no one's enemy until he charges.
+// Whether one man takes another for an enemy. A man in false colours is no enemy of theirs until he charges.
 static inline bool against(uint a, uint b) { return sideIn(a) != sideIn(b) && sideIn(a) != ((b >> 16) & 7) && !(a & COVERT); }
 
-// What he sees about him. near: how far the nearest foe is; did: 1 struck, 2 fired, and from bit 2 the weight of foes he runs into.
+// What he sees about him. near: how far the foe he minds is, one who runs only if no other is at hand; did: 1 struck, 2 fired, and from bit 2 the weight of foes he runs into.
 struct Sense { float2 push, foe; half2 thrown; float near; ushort friends, foes, fleeing, did; };
 
 // A shot or a shell on its way.
-struct Shot { float2 from, to; uint born, lands, side, burst; };    // side: also his arm, from bit 2, and from bit 5 who fired; burst: 0, or the units it bursts over, with 1024 for each kind
+// side: also his arm, from bit 2, and from bit 5 who fired; burst: 0, or the units it bursts over, with 1024 for each kind.
+struct Shot { float2 from, to; uint born, lands, side, burst; };
 // A burst. 32 bytes.
 struct Burst { float2 at; float size, hurt; uint born, side, seed, kind; };
 struct Grave { float2 at; uint born, side; };
