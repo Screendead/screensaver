@@ -61,6 +61,12 @@ fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(
     return float4(c, 1);
 }
 
+struct Tree { float2 at; float size, shade; };
+vertex Speck treeVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], uint i [[vertex_id]]) {
+    const Tree t = trees[i];
+    return speckAt(onScreen(t.at, v), t.size * 0.42 * pixelsPerUnit(v), mix(float3(0.00, 0.045, 0.022), float3(0.01, 0.10, 0.03), t.shade));
+}
+
 // A shell's crater, dug into the relief: a bowl with a rim.
 struct Dent { float4 at [[position]]; float box [[point_size]]; float deep [[flat]]; };
 vertex Dent dentVertex(const device Burst* bursts [[buffer(0)]], constant Rules& r [[buffer(1)]], constant float2& grid [[buffer(2)]], uint i [[vertex_id]]) {

@@ -66,7 +66,7 @@ package struct Post {
 }
 
 /// What a unit last reported of itself.
-package struct Report {
+package struct Report: Codable {
     /// Men in hand, and men running.
     package var men: Float = 0, broken: Float = 0
     /// The middle of the men in hand, and how far from it they stand, on average.

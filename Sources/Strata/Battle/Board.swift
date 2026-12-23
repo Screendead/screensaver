@@ -9,14 +9,17 @@ final class Board {
         var line: Float, part: Float, time: Float, fade: Float, headroom: Float
         var encoded: UInt32, n: UInt32
     }
+    /// The format light is gathered in: linear, and well above white.
+    static let light = MTLPixelFormat.rg11b10Float
+
     private var trails: [MTLTexture] = [], picture: MTLTexture!, drawn: Double?
 
     /// The battle `part` of the way from its last tick but one to its last, over the whole of `out`.
     func draw(_ cb: MTLCommandBuffer, _ battle: Battle, part: Float, into out: MTLTexture, headroom: Float, fade: Float, fixed: (SIMD2<Double>, Double)? = nil) {
         let inks = battle.command.houses.map(\.ink), lab = battle.lab, gpu = lab.gpu, size = out.size, field = SIMD2<Double>(battle.command.field.size), fresh = picture?.size != size
         if fresh {
-            trails = (0..<2).map { _ in lab.texture(.rg11b10Float, size, drawn: true) }
-            picture = lab.texture(.rg11b10Float, size, drawn: true)
+            trails = (0..<2).map { _ in lab.texture(Board.light, size, drawn: true) }
+            picture = lab.texture(Board.light, size, drawn: true)
         }
         let shape = Double(size.x) / Double(size.y), wide = min(field.x, field.y * shape) * 0.985, (center, across) = fixed ?? (field / 2, wide)
         let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4)
@@ -29,7 +32,7 @@ final class Board {
         compute.endEncoding()
         trails.swapAt(0, 1)
 
-        let soldiers = gpu.shape("soldierVertex", "speckFragment", .rg11b10Float, points: true), shots = gpu.shape("shotVertex", "strokeFragment", .rg11b10Float)
+        let soldiers = gpu.shape("soldierVertex", "speckFragment", Board.light, points: true), shots = gpu.shape("shotVertex", "strokeFragment", Board.light)
         func men(_ e: MTLRenderCommandEncoder, trails: Bool) {
             bind(e, soldiers, [battle.men], look, inks)
             e.setVertexBuffer(battle.latest, offset: 0, index: 3)
@@ -49,27 +52,18 @@ final class Board {
         e.endEncoding()
 
         e = target(cb, picture, .dontCare)
-        e.setRenderPipelineState(gpu.shape("wholeVertex", "groundFragment", .rg11b10Float))
-        var l = look, r = battle.rules
-        e.setFragmentBytes(&l, length: MemoryLayout<Look>.stride, index: 0)
-        e.setFragmentBytes(&r, length: MemoryLayout<Battle.Rules>.stride, index: 1)
-        e.setFragmentTextures([battle.relief, battle.land], range: 0..<2)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        if let trees = battle.trees {
-            bind(e, gpu.shape("treeVertex", "speckFragment", .rg11b10Float, points: true), [trees], look, inks)
-            e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.treeCount)
-        }
-        bind(e, gpu.shape("graveVertex", "speckFragment", .rg11b10Float, points: true), [battle.graves], look, inks)
+        battle.ground.draw(e, gpu, look, battle.rules)
+        bind(e, gpu.shape("graveVertex", "speckFragment", Board.light, points: true), [battle.graves], look, inks)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)
-        e.setRenderPipelineState(gpu.shape("wholeVertex", "trailFragment", .rg11b10Float))
+        e.setRenderPipelineState(gpu.shape("wholeVertex", "trailFragment", Board.light))
         e.setFragmentTexture(trails[0], index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         men(e, trails: false)
         fire(e, tail: 0.6)
         let bursts = Int(battle.rules.bursts) * Battle.burstTicks
-        bind(e, gpu.shape("splinterVertex", "speckFragment", .rg11b10Float, points: true), [battle.bursts], look, inks)
+        bind(e, gpu.shape("splinterVertex", "speckFragment", Board.light, points: true), [battle.bursts], look, inks)
         e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: 48, instanceCount: bursts)
-        bind(e, gpu.shape("blastVertex", "blastFragment", .rg11b10Float), [battle.bursts], look, inks)
+        bind(e, gpu.shape("blastVertex", "blastFragment", Board.light), [battle.bursts], look, inks)
         e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: bursts)
         e.endEncoding()
 

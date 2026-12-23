@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 /// Random numbers from a seed, the same on every run.
-package struct Dice {
+package struct Dice: Codable {
     private var a: UInt64
     package init(_ seed: UInt32, _ stream: UInt32 = 0) { a = (UInt64(seed) << 32 | UInt64(stream)) &* 0x9E37_79B9_7F4A_7C15 &+ 0x632B_E59B_D9B4_E019 }
     package mutating func bits() -> UInt64 {
@@ -77,5 +77,17 @@ extension Field {
             let p = SIMD2(d.uniform(), d.uniform()) * s
             if d.uniform() < cover[index(p)] * 0.8 { trees.append(Tree(at: p, size: d.uniform(1.0, 2.2), shade: d.uniform())) }
         }
+    }
+}
+
+extension Field {
+    /// Open, level ground, for trials: what is at stake there is the men and nothing else.
+    package init(flat size: SIMD2<Int>) {
+        let grid = size / Field.cell, n = grid.x * grid.y, open = [Float](repeating: 1, count: n), none = [Float](repeating: 0, count: n)
+        (seed, landform, self.size, self.grid) = (0, .rivers, size, grid)
+        (height, going, cover, water) = (none, open, none, none)
+        ways = Ways(size: size, grid: grid, going: open)
+        let s = SIMD2<Float>(size)
+        camps = [(0.25, 0.5, SIMD2<Float>(1, 0)), (0.75, 0.5, SIMD2(-1, 0)), (0.5, 0.2, SIMD2(0, 1)), (0.5, 0.8, SIMD2(0, -1))].map { Camp(at: s * SIMD2($0.0, $0.1), face: $0.2, width: s.y * 0.6, depth: s.x * 0.2) }
     }
 }

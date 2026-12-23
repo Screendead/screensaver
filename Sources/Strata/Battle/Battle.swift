@@ -9,7 +9,7 @@ package final class Battle {
         var n: UInt32 = 0, seed: UInt32, shots: UInt32, bursts: UInt32, units: UInt32
         var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float
     }
-    static let soldier = 48, sense = 32, shot = 32, burst = 32, grave = 16, tree = 16, roll = 32, burstTicks = 64
+    static let soldier = 48, sense = 32, shot = 32, burst = 32, grave = 16, roll = 32, burstTicks = 64
     /// A thirtieth of a second.
     package static let rate = 30
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
@@ -20,7 +20,7 @@ package final class Battle {
     package let command: Command
     package private(set) var n = 0
     private(set) var rules: Rules
-    let count: Int, relief: MTLTexture, land: MTLTexture, trees: MTLBuffer?, treeCount: Int
+    let count: Int, ground: Ground
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
     private let sorted: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer, senses: MTLBuffer, wounds: MTLBuffer, rolls: MTLBuffer
@@ -38,8 +38,7 @@ package final class Battle {
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 65536, bursts: 64, units: UInt32(units),
                       fear: lab.number("fear", 0.10), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.5),
                       shove: lab.number("shove", 0.35), blast: lab.number("blast", 60), wrath: lab.number("wrath", 0.05))
-        relief = lab.texture(.r32Float, field.grid, drawn: true)
-        land = lab.texture(.rgba8Unorm, field.grid)
+        ground = Ground(lab, field)
         let cells = Int(rules.cells.x * rules.cells.y)
         men = lab.buffer(count * Battle.soldier)
         sorted = lab.buffer(count * Battle.soldier)
@@ -60,33 +59,15 @@ package final class Battle {
         func filled<T>(_ values: [T]) -> MTLBuffer { values.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: max($0.count, 16))! } }
         drills = filled(Drill.of)
         homes = filled(command.homes)
-        treeCount = field.trees.count
-        trees = field.trees.isEmpty ? nil : filled(field.trees)
         posts = (0...Battle.late).map { _ in lab.buffer(units * MemoryLayout<Post>.stride, shared: true) }
         trails = (0...Battle.late).map { _ in lab.buffer(units * Command.trail * 8, shared: true) }
         musters = (0...Battle.late).map { _ in lab.buffer(units * 32, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
 
-        upload(field)
         let unitOf = filled(command.units.enumerated().flatMap { i, u in repeatElement(UInt32(i), count: u.men) })
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
-    }
-
-    private func upload(_ field: Field) {
-        let g = field.grid, n = g.x * g.y, heights = lab.buffer(n * 4, shared: true), kinds = lab.buffer(n * 4, shared: true)
-        heights.contents().bindMemory(to: Float.self, capacity: n).update(from: field.height, count: n)
-        let k = kinds.contents().bindMemory(to: SIMD4<UInt8>.self, capacity: n)
-        for i in 0..<n {
-            k[i] = SIMD4<UInt8>(simd_clamp(SIMD4(field.going[i] / 1.25, field.cover[i], field.water[i] / 16, 0), .zero, .one) * 255, rounding: .up)
-        }
-        let cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!, all = MTLSize(width: g.x, height: g.y, depth: 1)
-        for (from, to) in [(heights, relief), (kinds, land)] {
-            e.copy(from: from, sourceOffset: 0, sourceBytesPerRow: g.x * 4, sourceBytesPerImage: n * 4, sourceSize: all, to: to, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
-        }
-        e.endEncoding()
-        cb.commit()
     }
 
     private func tell(_ slot: Int) {
@@ -141,10 +122,10 @@ package final class Battle {
         p.run("wipe", SIMD2(musters[slot].length / 4, 1), buffers: [musters[slot]])
         p.run("newTick", SIMD2(Int(rules.bursts), 1), buffers: [heads, bursts], rules)
         launch(p)
-        p.run("fight", all, textures: [relief], buffers: [sorted, start, posts[slot], drills, senses, wounds, shots, heads], rules)
-        p.run("land", SIMD2(Int(rules.shots), 1), textures: [land], buffers: [shots, sorted, start, drills, wounds, bursts, heads], rules)
-        p.run("move", all, textures: [land], buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], homes, musters[slot], rolls, graves, heads], rules)
-        p.add(lab.gpu.points("dentVertex", "dentFragment", into: relief.pixelFormat), Int(rules.bursts), into: relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(relief.size))
+        p.run("fight", all, textures: [ground.relief], buffers: [sorted, start, posts[slot], drills, senses, wounds, shots, heads], rules)
+        p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, sorted, start, drills, wounds, bursts, heads], rules)
+        p.run("move", all, textures: [ground.land], buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], homes, musters[slot], rolls, graves, heads], rules)
+        p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         flying[slot] = cb
     }

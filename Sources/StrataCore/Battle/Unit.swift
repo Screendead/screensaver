@@ -1,7 +1,7 @@
 import simd
 
 /// A body of men under one captain. Its men are the battle's own; here is where they ought to be.
-package struct Unit {
+package struct Unit: Codable {
     package let side: Int, corps: Int, arm: Arm
     /// Men it began with, and the index of the first of them among all soldiers.
     package let men: Int, first: Int

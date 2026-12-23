@@ -7,12 +7,6 @@ vertex Speck graveVertex(const device Grave* graves [[buffer(0)]], constant Look
     const float age = (float(v.n) + v.part - float(g.born)) / 30;
     return speckAt(onScreen(g.at, v), 0.36 * v.line, inkOf(g.side, inks) * mix(0.16, 0.9, exp(-age * 1.5)));
 }
-struct Tree { float2 at; float size, shade; };
-vertex Speck treeVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], uint i [[vertex_id]]) {
-    const Tree t = trees[i];
-    return speckAt(onScreen(t.at, v), t.size * 0.42 * pixelsPerUnit(v), mix(float3(0.00, 0.045, 0.022), float3(0.01, 0.10, 0.03), t.shade));
-}
-
 vertex Speck soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
                            constant bool& trails [[buffer(4)]], uint i [[vertex_id]]) {
     const Soldier a = men[i];

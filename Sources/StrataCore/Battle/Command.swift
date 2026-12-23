@@ -9,7 +9,10 @@ package final class Command {
     package static let most = 512
 
     package let field: Field, sides: Int, seed: UInt32
-    package private(set) var units: [Unit] = [], posts: [Post] = [], trails: [SIMD2<Float>] = []
+    package var units: [Unit] = []
+    package private(set) var posts: [Post] = [], trails: [SIMD2<Float>] = []
+    /// Whether anyone commands. If not, units do as whoever set them up tells them, for trials.
+    package var staffed = true
     package private(set) var time: Float = 0
     /// Which sides have lost, and who has won.
     package private(set) var beaten: [Bool], victor: Int?
@@ -22,8 +25,8 @@ package final class Command {
     private var began: [Float]
     private var dice: Dice
 
-    /// `men`: how many a side brings.
-    package init(field: Field, houses: [House], men: Int, seed: UInt32) {
+    /// `men`: how many a side brings. Or the `units` given, for trials.
+    package init(field: Field, houses: [House], men: Int, seed: UInt32, units: [Unit]? = nil) {
         self.field = field
         self.houses = houses
         sides = houses.count
@@ -32,9 +35,30 @@ package final class Command {
         beaten = Array(repeating: false, count: sides)
         began = Array(repeating: 0, count: sides)
         homes = (0..<sides).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
-        for s in 0..<sides { draw(up: s, men: men) }
-        posts = units.map { _ in Post() }
-        trails = units.flatMap { u in (0..<Command.trail).map { u.at - u.face * Float($0) * Command.apart } }
+        if let units {
+            self.units = units
+            for u in units { began[u.side] += Float(u.men) }
+        } else {
+            for s in 0..<sides { draw(up: s, men: men) }
+        }
+        posts = self.units.map { _ in Post() }
+        trails = self.units.flatMap { u in (0..<Command.trail).map { u.at - u.face * Float($0) * Command.apart } }
+        for i in self.units.indices { post(i) }
+    }
+
+    /// All that its next tick depends on beside the field, to be put away and taken up again.
+    private struct Kept: Codable {
+        var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32
+    }
+    package var kept: Data? {
+        let e = PropertyListEncoder()
+        e.outputFormat = .binary
+        return try? e.encode(Kept(units: units, trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed))
+    }
+    package convenience init?(field: Field, kept: Data) {
+        guard let k = try? PropertyListDecoder().decode(Kept.self, from: kept) else { return nil }
+        self.init(field: field, houses: k.houses, men: 0, seed: k.seed, units: k.units)
+        (trails, time, beaten, victor, officers, began, dice) = (k.trails, k.time, k.beaten, k.victor, k.officers, k.began, k.dice)
         for i in units.indices { post(i) }
     }
 
@@ -77,7 +101,7 @@ package final class Command {
         let standing = (0..<sides).filter { !beaten[$0] }
         if standing.count == 1 { victor = standing[0] }
         for i in units.indices where units[i].report.men > 0 {
-            if Int(time * 2 + Float(i) * 0.37) != Int((time - dt) * 2 + Float(i) * 0.37) { decide(i) }
+            if staffed, Int(time * 2 + Float(i) * 0.37) != Int((time - dt) * 2 + Float(i) * 0.37) { decide(i) }
             march(i, dt)
         }
         for i in units.indices { post(i) }
