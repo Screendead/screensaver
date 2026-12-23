@@ -17,7 +17,7 @@ A second scene, chosen from the menu bar item (Scene: Flight, Microscope or Take
 - **Dividing Cells.** Three chemicals that react and diffuse, their rates inherited with errors. Spots of the living one swell, split their nuclei and pinch in two.
 - **Primordial Soup.** Tens of thousands of molecules with inherited attractions, which gather into bodies with a skin and a core. Each is drawn as a speck, so a body is a stipple that streams.
 
-An operator moves the view: it surveys the whole world twice a second, moves in on something worth watching, follows it, and now and then pulls back. Every display looks at the same dish through an operator of its own. Each start is a new world with its own palette, and the slide changes every twenty minutes. Colour is inherited and drifts, and a body has one, that of its core, so a colour spreading is a family winning; in the soup it is also how molecules tell kin from prey.
+An operator moves the view: it surveys the whole world twice a second, moves in on something worth watching, follows it, and now and then pulls back. Every display looks at the same dish through an operator of its own. Each start is a new world with its own palette, and the slide changes every twenty minutes. Colour is inherited, drifts and now and then leaps; a body has one, that of its core, so a colour spreading is a family winning; in the soup it is also how molecules tell kin from prey.
 
 ## How it runs
 

@@ -6,7 +6,7 @@
 //   4. it feeds on broth and wears away, faster where it is thin; how greedily it feeds is a gene, and greed costs upkeep
 //   5. where matter mixes, a place takes the genome of one of the arrivals, the larger the likelier
 //   6. now and then a patch's copy of its genome is imperfect, and now and then a stranger drifts in
-//   7. matter also carries a dye, which does nothing: a place takes that of the thickest place beside it
+//   7. matter also carries a dye, which does nothing: sooner or later a place takes that of the thickest place beside it
 // Broth wells up in open water, in pools that drift across the slide, and half of what wears away is lost. A body feeds
 // through its surface, which is why bodies stay small.
 
@@ -34,7 +34,7 @@ struct Rules {
     float broth;                           // diffusion of broth
     float total;                           // matter + broth per grid cell at birth
     float feed, keep;                      // broth welling up a tick, and the share of worn matter that returns to it
-    float mutation, hue, radius;           // weight noise, colour drift, radius of a mutated patch
+    float mutation, hue, leap, radius;     // weight noise, colour drift, how often a colour leaps instead, radius of a mutated patch
     float scale;                           // birth: size of the random weights
     float sigma;                           // the finest scale matter senses, in grid cells
     float season;                          // how far the supply swings between pool and desert
@@ -157,14 +157,14 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     uint who = 0, colour = 0;
     float s = r.spread, area = 1 / (4 * s * s);
     // The finest sense reaches further than matter can step, so where it finds nothing nothing can arrive.
-    bool open = all(near.read(id).xyz == 0);
+    bool open = all(near.read(id).xyz == 0), washed = rand3(uint3(id, r.n * 25 + 25)).y < 0.25;
     for (int y = open ? 3 : -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
         uint2 q = onto(c + int2(x, y), n);
         uint from = ident.read(q).r;
         if (from == 0) continue;
         if (abs(x) < 2 && abs(y) < 2) {
-            // One colour spreads from the core of each body, and two families meet in the valley between them.
-            float thick = dot(near.read(q).xyz, 1.0);
+            // One colour washes out from the core of each body, and two families meet in the valley between them.
+            float thick = x == 0 && y == 0 && !washed ? INFINITY : dot(near.read(q).xyz, 1.0);
             if (thick > thickest) { thickest = thick; colour = from; }
         }
         float4 wx = vx.read(q), wy = vy.read(q);
@@ -248,6 +248,7 @@ kernel void slip(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     x.mind = clamp(x.mind, float4(2.9, 1.8, -0.74, 0.3), float4(4.2, 3.0, -0.5, 2.5));
     x.hears = clamp(x.hears, -0.6, 1.0);
     x.slow = clamp(x.slow, 3.6, 4.7);
+    if (d.uniform() < r.leap) x.make.w += d.normal() * 0.5;
 }
 struct Spore { uint2 at; uint child, spare; };
 // 7. A stranger drifts in: a genome out of nowhere, for the emptiest of a dozen random places.

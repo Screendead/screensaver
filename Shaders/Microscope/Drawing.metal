@@ -1,6 +1,6 @@
-// What every culture is seen through: a flat line drawing on black. Every line closes on itself and no two touch. A family's
-// matter has its outline, whether it ends at open water or at another family; inside, its dense matter has one, and a third kind
-// of matter a thinner one; the fill is flat and faint. No light, shading, depth or glow.
+// What every culture is seen through: a flat line drawing on black. Every line closes on itself, and no two outlines touch. A
+// family's matter has its outline, whether it ends at open water or at another family; inside, its dense matter has one, and a
+// third kind of matter a thinner one; the fill is flat and faint. No light, shading, depth or glow.
 
 // How far inside a level's contour a place is, in picture pixels (negative outside), from the slope there in texels and the texels
 // a pixel: a line drawn by it is as wide wherever it runs.
