@@ -55,9 +55,9 @@ It comes back where it was. As it goes it puts away what it was showing, in `~/L
 
 - the flight's world, its place in it for each display, its hour and its weather: one flight for each biome the menu can pin, and one for all of them;
 - each slide's living world, which grows on exactly as if it had never been away (4 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules;
-- the battle, which goes on to the same end as if it had never been away (about 6 MB). It too is dropped by an update that changes its shaders, or by another choice of terrain or armies.
+- the battle, which goes on to the same end as if it had never been away (about 6 MB). Any update starts a new one, as does another choice of terrain or armies.
 
-What the houses have learned is kept apart from these, in `~/Library/Application Support/STRATA/League.json`, and outlives every update. It is written whole after each battle.
+What the houses have learned is kept apart from these, in `~/Library/Application Support/STRATA/League.json`, and outlives updates, unless one changes what the networks are told: then the houses begin again as they left school. It is written whole after each battle and each lesson.
 
 It replaces the system screensaver. If you like, set System Settings › Lock Screen › "Start Screen Saver when inactive" to Never, so the two don't compete.
 
@@ -92,7 +92,7 @@ Begin a New Flight, World or Battle starts the saver at once, in place of what t
 | `--scene S` | `flight`, `microscope`, `battle` or `both` (all three by turns); overrides the menu's choice |
 | `--slide S` | The microscope's slide: `wild`, `dividing` or `soup`; unset, each world draws one |
 | `--terrain T`, `--armies N` | The battlefield's country, by name, and how many armies (2 to 4); unset, each battle draws them |
-| `--league file` | The houses that fight, from a bug report's `league.json`; unset, a snapshot's have learned nothing |
+| `--league file` | The houses that fight, from a bug report's `league.json`; unset, a snapshot's are as they left school |
 | `--headroom X` | Snapshots: EDR headroom to render with (default 0, none) |
 | `--serve path` | Serve `--screenshot` jobs on a Unix socket (what `tools/vrr` starts) |
 | `--screenshot out.png --times 10,60 --size WxH --scale S` | Render offscreen PNGs after simulating to each time |
