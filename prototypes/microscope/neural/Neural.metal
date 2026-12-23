@@ -33,7 +33,7 @@ struct Rules {
     float season;                          // how far the supply swings between pool and desert
     float current;                         // how fast the pools drift
     float tempo;                           // speeds every signal up or down together
-    float squeeze, pump;                   // how much harder a firing speck pulls, and how much faster it drinks
+    float squeeze, pump;                   // how much harder a firing speck pulls, and how much faster it drinks, than at rest
     uint n, seed;
 };
 
@@ -138,7 +138,7 @@ kernel void think(texture2d<float> matter [[texture(0)]], texture2d<uint> ident 
     }
     // Crowding: past the limit the slope of the total density takes over.
     float crowd = saturate(pow(dot(s[0].p.xyz, 1.0), 2.0) / (r.limit * r.limit));
-    float pull = r.pull * r.sigma / 1.6 * (1 + r.squeeze * own.x), push = r.push * r.sigma / 1.6;
+    float pull = r.pull * r.sigma / 1.6 * (1 + r.squeeze * (own.x + 0.64)), push = r.push * r.sigma / 1.6;
     float3 fx = ux * pull * (1 - crowd) - push * crowd * dot(s[0].dx.xyz, 1.0);
     float3 fy = uy * pull * (1 - crowd) - push * crowd * dot(s[0].dy.xyz, 1.0);
     float3 l = sqrt(fx * fx + fy * fy) + 1e-6, k = min(1.0, r.most / l);
@@ -196,7 +196,7 @@ kernel void flow(texture2d<float> matter [[texture(0)]], texture2d<uint> ident [
     if (who != 0) {
         // A big appetite wins where broth is plentiful and starves where it is not; a pulse pumps.
         float hunger = exp(g[who].appetite);
-        float fed = min(b * 0.5, r.eat * hunger * (1 + r.pump * mind.x) * m * b / (b + r.half_));
+        float fed = min(b * 0.5, r.eat * hunger * (1 + r.pump * (mind.x + 0.64)) * m * b / (b + r.half_));
         float3 gone = a * min(0.5, r.die * (0.4 + 0.6 * hunger * hunger + r.thin * exp(-m / r.thinAt)));
         a += fed * g[who].make.xyz - gone;
         b += r.keep * dot(gone, 1.0) - fed;

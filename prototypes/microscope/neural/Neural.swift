@@ -36,7 +36,7 @@ final class Neural: Culture {
                       eat: c.param("eat", 0.012) * pace, half: c.param("half", 0.15), die: c.param("die", 0.002) * pace, thin: c.param("thin", 12), thinAt: c.param("thinAt", 0.12),
                       broth: c.param("broth", 0.2) * pace, total: c.param("total", 0.34), feed: c.param("feed", 0.0007) * pace, keep: c.param("keep", 0.5),
                       mutation: c.param("mutation", 0.2), hue: c.param("hue", 0.035), radius: c.param("radius", 8), scale: c.param("scale", 2.2),
-                      sigma: c.param("sigma", 3.2), season: c.param("season", 0.8), current: c.param("current", 0.0002) * pace, tempo: c.param("tempo", 1), squeeze: c.param("squeeze", 0.5), pump: c.param("pump", 0.7), seed: c.seed)
+                      sigma: c.param("sigma", 3.2), season: c.param("season", 0.8), current: c.param("current", 0.0002) * pace, tempo: c.param("tempo", 1), squeeze: c.param("squeeze", 0.4), pump: c.param("pump", 0.5), seed: c.seed)
         look = Look(firing: c.param("firing", 0.3), lit: c.param("lit", 0.05), food: c.param("food", 0.10), organ: c.param("organ", 0.55))
         every = max(1, Int(c.param("every", 1.2) / pace))
         soft = c.param("soft", 1.6)
