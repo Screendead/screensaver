@@ -164,13 +164,20 @@ package final class Battle {
 
 /// A battle that someone scripts, and a board to watch it on.
 package final class Trial {
-    package let battle: Battle, queue: MTLCommandQueue
+    package private(set) var battle: Battle
+    package let queue: MTLCommandQueue
     private let board = Board()
 
     package init?(gpu: GPU, seed: UInt32, command: Command, overrides: [String: Float] = [:]) {
         guard let queue = gpu.device.makeCommandQueue(), let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: 1, grid: command.field.size, overrides: overrides) else { return nil }
         self.queue = queue
         battle = Battle(lab, command)
+    }
+    /// Puts the soldiers away and takes them up again, under the same command.
+    package func renew() {
+        let also = battle.also
+        battle = Battle(battle.lab, battle.command, n: battle.n, battle.lab.pack(battle.living)!)!
+        battle.also = also
     }
     package func tick() {
         let cb = queue.makeCommandBuffer()!

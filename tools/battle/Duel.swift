@@ -188,7 +188,11 @@ func play(scene name: String) {
     if name == "fair" { return fair() }
     guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
     let stage = make(), t = stage.trial(), out = target(a.size), full = (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x)), view = fixed ?? full
-    func tick() { stage.script(t.battle.command, t.battle.command.time); t.tick() }
+    func tick() {
+        if let away = a.away, t.battle.n == Int(away * 30) { t.renew() }
+        stage.script(t.battle.command, t.battle.command.time)
+        t.tick()
+    }
     func log() {
         print(measure(t.battle.command), t.battle.likeness)
         guard a.times.last == 0 else { return }
