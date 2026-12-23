@@ -42,9 +42,43 @@ final class MenuController: NSObject, NSMenuDelegate {
             i.state = on ? .on : .off
             i.representedObject = value
         }
-        add("Start Now", #selector(startNow))
-        menu.addItem(.separator())
+        func section(_ title: String) {
+            menu.addItem(.separator())
+            menu.addItem(.sectionHeader(title: title))
+        }
+        // A setting that is one of several, under what it is now. `whole`: the choice of none in particular, set apart.
+        func pick<V: Equatable>(_ title: String, _ action: Selector, now: V?, whole: String? = nil, _ options: [(String, V)]) {
+            let i = NSMenuItem(title: "\(title): \(options.first { $0.1 == now }?.0 ?? whole ?? "")", action: nil, keyEquivalent: "")
+            let sub = NSMenu()
+            if let whole {
+                add(whole, action, on: !options.contains { $0.1 == now }, to: sub)
+                sub.addItem(.separator())
+            }
+            for (name, value) in options { add(name, action, on: value == now, value: value, to: sub) }
+            i.submenu = sub
+            menu.addItem(i)
+        }
+        let scene = Prefs.scene
+
+        add("Start Now", #selector(startNow(_:)))
+        section("Show")
+        for s in Scene.allCases { add(s.title, #selector(setScene(_:)), on: s == scene, value: s.rawValue) }
+        // Each view has settings of its own, here only while that view can come up.
+        if scene != .microscope {
+            section(Scene.flight.title)
+            pick("Biome", #selector(setBiome(_:)), now: Prefs.biome == 0 ? nil : Biome.names[Prefs.biome - 1], whole: "All", Biome.names.map { ($0, $0) })
+            pick("Time of Day", #selector(setTime(_:)), now: Prefs.timeOfDay, whole: "Day Cycle", MenuController.times)
+            add("Dithering", #selector(toggleDither), on: Prefs.dither)
+            add("Begin a New Flight", #selector(startNow(_:)), value: Scene.flight.rawValue)
+        }
+        if scene != .flight {
+            section(Scene.microscope.title)
+            pick("Slide", #selector(setSlide(_:)), now: Prefs.slide?.rawValue, whole: "Any", Slide.allCases.map { ($0.title, $0.rawValue) })
+            add("Begin a New World", #selector(startNow(_:)), value: Scene.microscope.rawValue)
+        }
+        section("Starting")
         add("Start Automatically", #selector(toggleAuto), on: Prefs.autoStart)
+        pick("After", #selector(setDelay(_:)), now: Prefs.idleDelay, MenuController.delays)
         if let until = Prefs.pauseUntil {
             let f = DateFormatter()
             f.dateFormat = "HH:mm"
@@ -54,44 +88,6 @@ final class MenuController: NSObject, NSMenuDelegate {
             let tomorrow = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: 6, minute: 0), matchingPolicy: .nextTime)
             add("Pause Until Tomorrow", #selector(pause(_:)), value: tomorrow)
         }
-        let after = NSMenuItem(title: "Start After", action: nil, keyEquivalent: "")
-        let sub = NSMenu()
-        let current = Prefs.idleDelay
-        for (title, secs) in MenuController.delays { add(title, #selector(setDelay(_:)), on: secs == current, value: secs, to: sub) }
-        after.submenu = sub
-        menu.addItem(after)
-        let scene = NSMenuItem(title: "Scene", action: nil, keyEquivalent: "")
-        let sceneSub = NSMenu()
-        let showing = Prefs.scene, slide = Prefs.slide
-        for s in Scene.allCases { add(s.title, #selector(setScene(_:)), on: s == showing, value: s.rawValue, to: sceneSub) }
-        scene.submenu = sceneSub
-        menu.addItem(scene)
-        if showing != .flight {
-            let slides = NSMenuItem(title: "Slide", action: nil, keyEquivalent: "")
-            let slideSub = NSMenu()
-            add("Any", #selector(setSlide(_:)), on: slide == nil, to: slideSub)
-            slideSub.addItem(.separator())
-            for s in Slide.allCases { add(s.title, #selector(setSlide(_:)), on: s == slide, value: s.rawValue, to: slideSub) }
-            slides.submenu = slideSub
-            menu.addItem(slides)
-        }
-        let tod = NSMenuItem(title: "Time of Day", action: nil, keyEquivalent: "")
-        let todSub = NSMenu()
-        let pinned = Prefs.timeOfDay
-        add("Day Cycle", #selector(setTime(_:)), on: pinned == nil, to: todSub)
-        todSub.addItem(.separator())
-        for (title, phase) in MenuController.times { add(title, #selector(setTime(_:)), on: phase == pinned, value: phase, to: todSub) }
-        tod.submenu = todSub
-        menu.addItem(tod)
-        let biome = NSMenuItem(title: "Biome", action: nil, keyEquivalent: "")
-        let biomeSub = NSMenu()
-        let chosen = Prefs.biome
-        add("All", #selector(setBiome(_:)), on: chosen == 0, to: biomeSub)
-        biomeSub.addItem(.separator())
-        for (i, name) in Biome.names.enumerated() { add(name, #selector(setBiome(_:)), on: chosen == i + 1, value: name, to: biomeSub) }
-        biome.submenu = biomeSub
-        menu.addItem(biome)
-        add("Dithering", #selector(toggleDither), on: Prefs.dither)
         menu.addItem(.separator())
         add("Screenshots…", #selector(openScreenshots))
         add("Bug Reports…", #selector(openBugReports))
@@ -99,8 +95,8 @@ final class MenuController: NSObject, NSMenuDelegate {
         add("Quit Menu Item", #selector(quit))
     }
 
-    @objc private func startNow() {
-        DistributedNotificationCenter.default().postNotificationName(Prefs.startNow, object: nil, userInfo: nil, deliverImmediately: true)
+    @objc private func startNow(_ sender: NSMenuItem) {
+        DistributedNotificationCenter.default().postNotificationName(Prefs.startNow, object: sender.representedObject as? String, userInfo: nil, deliverImmediately: true)
     }
     @objc private func toggleAuto() { Prefs.set("autoStart", !Prefs.autoStart); refreshIcon() }
     @objc private func toggleDither() { Prefs.set("dither", !Prefs.dither) }

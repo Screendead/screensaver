@@ -131,8 +131,9 @@ final class Renderer: NSObject, Show {
 
     var hazeCount = 0
 
-    init?(gpu: GPU, outputFormat: MTLPixelFormat, seed: UInt32, screenIndex: Int, battery: Bool, dither: Bool) {
-        let device = gpu.device
+    /// `voyage`: a flight to go on with, in place of a new one in the world of `seed`.
+    init?(gpu: GPU, outputFormat: MTLPixelFormat, seed: UInt32, screenIndex: Int, battery: Bool, dither: Bool, voyage: Voyage? = nil) {
+        let device = gpu.device, seed = voyage?.seed ?? seed
         guard let queue = device.makeCommandQueue() else { return nil }
         let sceneStates = [false, true].map { s in
             [false, true].map { t in GPU.sceneVariants.compactMap { gpu.scene(towers: t, sea: s, $0) } }
@@ -208,18 +209,21 @@ final class Renderer: NSObject, Show {
         wildlife.islesAt = { [unowned(unsafe) terrain] in terrain.isles }
         camera.towersAt = { [unowned(unsafe) towers] in towers.list }
         camera.islesAt = { [unowned(unsafe) terrain] in terrain.isles }
-        if let v = Knobs.current.start, v.count >= 3 {
+        if let v = voyage { (clock, simTime, exposure) = (v.clock, v.time, v.exposure) }
+        // A display that was not there when the flight was put away starts at its own place in the same world.
+        let place = voyage.flatMap { $0.places.indices.contains(screenIndex) ? $0.places[screenIndex] : nil }
+        if let place { camera.resume(place) } else if let v = Knobs.current.start, v.count >= 3 {
             camera.start(at: SIMD2(v[0], v[1]), yaw: v[2] * .pi / 180)
         }
         world.placeGiants(around: camera.xz)
-        if Knobs.current.start == nil, camera.startNearGiant() {
+        if place == nil, Knobs.current.start == nil, camera.startNearGiant() {
             world.placeGiants(around: camera.xz)
         }
         let pre = camera.xz
         towers.update(center: pre, queue: queue, wait: true)
         // Placing the camera reads only the far heights, which level 3 holds: the CPU waits for that level alone.
         refreshFar(only: 3)
-        camera.moveToOpenGround()
+        if place == nil { camera.moveToOpenGround() }
         let post = camera.xz
         // The lift reads the map centred on `pre` where it reaches round `post`, else the far heights: that map is built only
         // if it reaches.
@@ -228,7 +232,8 @@ final class Renderer: NSObject, Show {
                            && post.y + r >= Double(o.y) && post.y - r < Double(o.y) + Double(MapLayout.size)) {
             world.ensureCentered(on: pre)
         }
-        camera.liftOverGround()
+        // A place it has flown to is clear already, unless another build has raised the ground there.
+        if place == nil || camera.position.y < (world.terrain.height(x: post.x, z: post.y) ?? 0) + 2 { camera.liftOverGround() }
         // A start moved off the massifs needs its own map now: on the first frame it would wait behind the coarse rings.
         world.ensureCentered(on: post)
         // The other rings are built ahead of the first frame on the same queue, which orders that frame after them;
@@ -244,6 +249,9 @@ final class Renderer: NSObject, Show {
             cb.commit()
         }
     }
+
+    /// This flight put away; `away`: the places of other displays in it.
+    func voyage(_ away: [FlightCamera.Place] = []) -> Voyage { Voyage(seed: world.seed, clock: clock, places: [camera.place] + away, time: simTime, exposure: exposure) }
 
     // Coarse levels kept up to date: on battery the outermost is dropped once the edge has eased inside it.
     var activeLevels: Int {

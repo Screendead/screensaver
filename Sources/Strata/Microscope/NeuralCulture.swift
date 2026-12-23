@@ -25,7 +25,7 @@ final class NeuralCulture: Culture {
     private let senses: [MTLTexture], mids: [MTLTexture], broths: [MTLTexture], brothMid: MTLTexture
     private let vx: MTLTexture, vy: MTLTexture, flow: MTLTexture
     let body: MTLTexture
-    let genomes: MTLBuffer, living: MTLBuffer            // the places each strain holds
+    let genomes: MTLBuffer, held: MTLBuffer              // the places each strain holds
     private let freed: MTLBuffer, slip: MTLBuffer, spore: MTLBuffer
     private let sight: [Lens], smell: [Lens], every: Int, visits: Int
     let heave: Float = 0.1
@@ -66,7 +66,7 @@ final class NeuralCulture: Culture {
         flow = lab.texture(.rg16Float)
         specks = Specks(lab, jitter: 0.12)
         genomes = lab.buffer(NeuralCulture.slots * NeuralCulture.genes * 4)
-        living = lab.buffer(NeuralCulture.slots * 4)
+        held = lab.buffer(NeuralCulture.slots * 4)
         freed = lab.buffer((NeuralCulture.slots + 1) * 4)
         slip = lab.buffer(16)
         spore = lab.buffer(16)
@@ -105,10 +105,12 @@ final class NeuralCulture: Culture {
     }
 
     func count(_ p: Pass) {
-        p.run("wipe", SIMD2(NeuralCulture.slots, 1), buffers: [living])
-        p.run("census", lab.grid, textures: [ident[0]], buffers: [living])
-        p.run("recycle", SIMD2(1, 1), buffers: [living, freed], UInt32(NeuralCulture.slots))
+        p.run("wipe", SIMD2(NeuralCulture.slots, 1), buffers: [held])
+        p.run("census", lab.grid, textures: [ident[0]], buffers: [held])
+        p.run("recycle", SIMD2(1, 1), buffers: [held, freed], UInt32(NeuralCulture.slots))
     }
+
+    var living: [MTLResource] { [matter[0], ident[0], mind, felt, genomes, freed, slip, spore] }
 
     func show(_ p: Pass, _ n: Int, ticks: Int) {
         p.run("showNeural", lab.grid, textures: [matter[0], ident[0], senses[0], vx, vy, body, flow])

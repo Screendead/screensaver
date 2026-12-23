@@ -46,9 +46,11 @@ MUTANTS = [
     ('SettingsTests/testBiomeByNameOrNumber', S + 'Config/Biome.swift', '$0.caseInsensitiveCompare(name) == .orderedSame', '$0 == name'),
     ('SettingsTests/testBiomeRoundTripsThroughTheSeed', S + 'Config/Biome.swift', 'UInt32(biome) << 20', 'UInt32(biome) << 19'),
     ('SettingsTests/testSceneAndSlide', S + 'Config/Settings.swift', 's.scene = Scene(rawValue: next())', 's.scene = Scene(rawValue: next()) ?? .flight'),
+    ('VoyageTests/testAFlightComesBackWhereItWas', S + 'Camera/Voyage.swift', 'pitch: pitch, roll: roll, time: time', 'pitch: pitch, roll: 0, time: time'),
     # The microscope.
     ('MicroscopeTests/testLayoutsMatchTheShader', C + 'Microscope/NeuralCulture.swift', 'excite = 300', 'excite = 304'),
     ('MicroscopeTests/testAWorldGrowsTheSameFromItsSeed', C + 'Microscope/DividingCulture.swift', 'dice = Dice(lab.seed)', 'dice = Dice(.random(in: 1...9999))'),
+    ('MicroscopeTests/testAWorldPutAwayGrowsOnAsIfItHadStayed', C + 'Microscope/SoupCulture.swift', '[molecules[0], scent[0], strains, freed, copy]', '[molecules[0], strains, freed, copy]'),
     ('MicroscopeTests/testTheSlideChangesAtTheEndOfAWorld', C + 'Microscope/Dish.swift', 'n >= lifetime { change() }', 'n > lifetime + 40 { change() }'),
     # Table decoders.
     ('MapTablesTests/testSitesDecodeWithTheirLamps', S + 'World/MapTables.swift', 'code / 32 - 16', 'code / 32 - 15'),

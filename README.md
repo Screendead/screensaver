@@ -11,7 +11,7 @@ Everything is procedural, including terrain, mesas and arches, rock strata, wate
 
 ## The microscope
 
-A second scene, chosen from the menu bar item (Scene: Flight, Microscope or Take Turns; Slide pins one culture). It is a look down a microscope at life that nobody drew: each slide runs a compute shader of local rules, and cells, nuclei, colonies and division are what the rules turn out to do. No code holds a cell, a size or a rule to divide. Nearly the whole slide is in view, so a cell is a few pixels wide and there are thousands of them.
+A second view, chosen from the menu bar item. It is a look down a microscope at life that nobody drew: each slide runs a compute shader of local rules, and cells, nuclei, colonies and division are what the rules turn out to do. No code holds a cell, a size or a rule to divide. Nearly the whole slide is in view, so a cell is a few pixels wide and there are thousands of them.
 
 - **Wild Culture.** A fluid in which every speck carries the weights of a small recurrent neural network, inherited with errors. The network says where to go and when to fire; a firing patch contracts, feeds faster and burns. Food wells up in drifting pools of open water, so a body feeds through its surface, and strains that find food and hold together are the ones still there. Every forty seconds a stranger with a random network germinates in the emptiest water.
 - **Dividing Cells.** Three chemicals that react and diffuse, their rates inherited with errors. Spots of the living one swell and pinch in two, and burn where they copy themselves fastest.
@@ -21,7 +21,7 @@ What is seen is specks, hundreds of thousands of them, that ride the living matt
 
 Over the slide lies water. What moves displaces it, and its swell bends the light of what lies beneath. It is loose only in a few wide pockets, about a quarter of the slide, which drift; everywhere else it is dead still.
 
-Every display shows the same slide. Each start is a new world with its own palette, and the slide changes every twenty minutes. Colour is inherited, drifts and now and then leaps, so a colour spreading is a family winning; in the soup it is also how molecules tell kin from prey.
+Every display shows the same slide. A world is on show for twenty minutes in all, however many showings that takes; then a new one with its own palette takes its place, on another slide unless the menu pins one. Colour is inherited, drifts and now and then leaps, so a colour spreading is a family winning; in the soup it is also how molecules tell kin from prey.
 
 ## How it runs
 
@@ -36,12 +36,26 @@ Every display shows the same slide. Each start is a new world with its own palet
 - On battery or in Low Power Mode it renders at a lower scale and 30 fps.
 - On EDR-capable displays, highlights extend into HDR headroom: lit step lips, sun glitter on water, the sun, the moon and bright stars. Headroom is capped at 4x.
 
+It comes back where it was. As it goes it puts away what it was showing, in `~/Library/Application Support/STRATA/Resume/`, and goes on from there the next time:
+
+- the flight's world, its place in it for each display, its hour and its weather: one flight for each biome the menu can pin, and one for all of them;
+- each slide's living world, which grows on exactly as if it had never been away (4 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules.
+
 It replaces the system screensaver. If you like, set System Settings › Lock Screen › "Start Screen Saver when inactive" to Never, so the two don't compete.
 
 ```sh
 ./install.sh      # build + install + start the agent
 ./uninstall.sh    # stop the agent and move the app to the Bin
 ```
+
+## The menu
+
+The menu bar item says what comes up: Voxel Flight, Microscope, or both by turns. Under that are the settings of that view alone, and none of the other's:
+
+- **Voxel Flight:** Biome, Time of Day and Dithering, and Begin a New Flight.
+- **Microscope:** Slide (Any, or one of the three), and Begin a New World.
+
+Begin a New Flight and Begin a New World start the saver at once, in place of what it had put away. Start Now goes on from it. The rest is when the saver starts, the folders of screenshots and bug reports, and quitting the item.
 
 ## Flags
 
@@ -52,7 +66,7 @@ It replaces the system screensaver. If you like, set System Settings › Lock Sc
 | `--idle N` | Idle threshold in seconds; overrides the menu's setting (default 30) |
 | `--menu` | Run the menu bar item (the installed second agent) |
 | `--nodither` | Flat quantised colour, no ordered-dither pattern |
-| `--seed N` | Fixed world seed (default: random per activation) |
+| `--seed N` | A new world from this seed, which is not put away (default: go on from the last showing) |
 | `--speed X` | Time multiplier (soak testing). Snapshots honour it too: `--times 60 --speed 20` simulates 1200 s |
 | `--battery` | Force the battery-quality path |
 | `--biome N` | Pin the biome, by number (1 to 9) or name; 0 or unset: the seed's own |
@@ -61,13 +75,14 @@ It replaces the system screensaver. If you like, set System Settings › Lock Sc
 | `--headroom X` | Snapshots: EDR headroom to render with (default 0, none) |
 | `--serve path` | Serve `--screenshot` jobs on a Unix socket (what `tools/vrr` starts) |
 | `--screenshot out.png --times 10,60 --size WxH --scale S` | Render offscreen PNGs after simulating to each time |
-| `--phase P`, `--pitch R`, `--debug M` | Snapshot overrides: day phase (0 = sunrise), camera pitch, debug view |
+| `--phase P`, `--day N`, `--pitch R`, `--debug M` | Snapshot overrides: day phase (0 = sunrise), the day (it picks each night's lit beacons and rites), camera pitch, debug view |
 
 Environment: `VR_TIMING=1` logs GPU frame times and world regeneration, and `VR_DEBUG=1` logs idle and activation decisions.
 Snapshot test switches: `VR_MOTION=1` (with `VR_MOTION_FRAMES=n`, `VR_FRAMES=n`) advances the camera between frames and dumps them,
 `VR_CHUNKED=1` updates the LOD rings a piece per frame as live, `VR_COARSE_FULL=1` rebuilds them whole every frame,
 `VR_LODSHIFT=v` moves the rings' centre v voxels ahead of the camera, `VR_POWER_FLIP=i` switches power source at frame i,
 and `VR_PIECES=1` regenerates a map one timed command buffer per piece.
+`VR_AWAY=1` puts the flight away and takes it up again before each picture, as between two showings.
 `VR_EXPOSURE=e` holds a bug report's recorded exposure, and `VR_BUGTEST=s` flies s seconds recording as the saver does, then
 writes a report into `<screenshot>_reports/`. `VR_PATH=file` renders a recorded camera path frame by frame, and
 `./bugclip.sh "<bug report folder>" [app] [out.mp4]` uses it to prove a fix: the report's clip over the same camera path
@@ -88,7 +103,7 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
 
 - `Package.swift`: three SwiftPM targets and two test targets, built by `make` (`swift build -c release`); `make test` runs `swift test` and `tools/golden.sh`.
 - `Sources/StrataCore/`: everything without Metal or AppKit, unit-tested in `tests/StrataCoreTests/` (`Support/` flies the camera and the birds over a synthetic world).
-  - `Camera/`: the valley- and ridge-following autopilot, its shot director, placement and terrain sampling.
+  - `Camera/`: the valley- and ridge-following autopilot, its shot director, placement and terrain sampling, and `Voyage`, a flight put away.
   - `Wildlife/`: the flocks (species, spawning, flight, upload), `Sight` (what a frame can show of a bird) and `PopLog`.
   - `World/`: `Terrain` (the shown map's CPU copy and what stands on it), `FarHeights`, the map's table layouts and decoders, `Provinces`, sites, giants and towers.
   - `Islands/`: floating islands' records, bounds and shading table. `Sky/`: the day clock and the key light. `Render/`: scene tiles.
@@ -98,9 +113,9 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   - `GPU/`: the shader library and pipelines, and the uniform layouts the shader shares (`Frame`, `ShadowBake`, `VineBake`).
   - `World/`: the 1-voxel map (`World`: async double-buffered regeneration in pieces, landing a finished map), the LOD rings (`Clipmap`), towers and the giants' strands.
   - `Render/`: `Renderer` (simulation and frame setup) and its passes: bakes, scene, resolve and post, lamps, shadows, clouds, far heights, display.
-  - `Microscope/`: the cultures (`Culture` and its three kinds, on a `Lab`), the `Dish` every display shares, what it is seen as (`Specks`, `Water`, and a `Plate` of trails for each display), and `Microscope`, one display's look at it.
+  - `Microscope/`: the cultures (`Culture` and its three kinds, on a `Lab`), the `Dish` every display shares, what it is seen as (`Specks`, `Water`, and a `Plate` of trails for each display), `Kept`, a world put away, and `Microscope`, one display's look at it.
   - `Snapshot/`: `--screenshot` runs and their test modes (poses, listings, the VR_FLIGHT soak, VR_PATH replay, PNG).
-  - `App/`: the idle agent, power and lock probes, fullscreen windows, dismissal, prefs and the menu bar item. `BugReport/`: the B-key report. `Server/`: `--serve`.
+  - `App/`: the idle agent, power and lock probes, fullscreen windows, dismissal, what is put away between showings (`Resume`), prefs and the menu bar item. `BugReport/`: the B-key report. `Server/`: `--serve`.
 - `Sources/voxelreverie/main.swift`: the executable's entry point.
 - `Shaders/`: one Metal library. `Saver.metal` is its only translation unit and includes the rest in declaration order:
   `Common` (Frame, constants, function constants), `Noise`, `World` (climate, relief, towers, islands, caves), `Life` (trees,

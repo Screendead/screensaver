@@ -35,8 +35,8 @@ EOF
 )}")
 cam=$args[1] exposure=$args[2] simTime=$args[3] seed=$args[4] size=$args[5] clipSize=$args[6] scale=$args[7] battery=$args[8] nodither=$args[9]
 speed=$args[10]
-# The report's replay commands carry --phase when the menu pinned Time of Day: the warm-up before the path then runs at
-# the recorded hour too, so the wildlife in the air at the first frame is the recorded hour's.
+# The report's replay commands carry --phase: the warm-up before the path then runs at the recorded hour too, so the wildlife in the
+# air at the first frame is the recorded hour's.
 pinned=(${=$(grep -o -m1 -E -- '--phase [-0-9.]+' "$rep/replay.txt" 2>/dev/null || true)})
 
 VR_PATH=$tmp/path.txt VR_CAM=$cam VR_EXPOSURE=$exposure "${0:A:h}/tools/vrgpu" -- "$app/Contents/MacOS/voxelreverie" --screenshot "$tmp/f.png" \

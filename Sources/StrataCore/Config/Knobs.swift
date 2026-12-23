@@ -49,6 +49,9 @@ package struct Knobs {
     package let bugTest: Double?
     // VR_EXPOSURE=e: the exposure a bug report recorded (snapshots jump straight to the target the saver eases toward).
     package let exposure: Double?
+    // VR_AWAY: put the flight away and take it up again before each picture, as between two showings of the saver: the picture shows
+    // the same place, hour and clouds.
+    package let away: Bool
     // VR_PATH=file: render a recorded camera path frame by frame (Snapshot.replay).
     package let path: String?
     // VR_BIRDTEST=d and VR_MURMUR=d: replace the flocks with a test pattern or a murmuration d ahead.
@@ -89,6 +92,7 @@ package struct Knobs {
         flightTrace = env["VR_FTRACE"] != nil
         bugTest = Double(env["VR_BUGTEST"] ?? "")
         exposure = Double(env["VR_EXPOSURE"] ?? "")
+        away = env["VR_AWAY"] != nil
         path = env["VR_PATH"]
         birdTest = Double(env["VR_BIRDTEST"] ?? "")
         murmur = Double(env["VR_MURMUR"] ?? "")

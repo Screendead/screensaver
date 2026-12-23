@@ -15,8 +15,15 @@ package protocol Culture: AnyObject {
     var heave: Float { get }
     /// Its specks, into the trails of a display that last drew them `ticks` ago.
     func scatter(_ pass: Pass, _ view: View, ticks: Int, into trail: MTLTexture)
+    /// All that the next tick starts from: what is on the GPU, and what is beside it.
+    var living: [MTLResource] { get }
+    var aside: Data { get set }
     /// Measurements for the microscope tool's log.
     func census() -> [(String, Double)]
+}
+
+extension Culture {
+    var aside: Data { get { Data() } set {} }
 }
 
 /// View in Shaders/Microscope/Common.metal.
@@ -33,10 +40,6 @@ extension Slide {
         case .dividing: return DividingCulture(lab)
         case .soup: return SoupCulture(lab)
         }
-    }
-    /// `aspect`: width over height.
-    func culture(_ gpu: GPU, _ queue: MTLCommandQueue, seed: UInt32, aspect: Double, overrides: [String: Float]) -> Culture? {
-        Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, overrides: overrides).map(culture(on:))
     }
 }
 

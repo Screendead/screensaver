@@ -6,24 +6,25 @@ import Metal
 package final class GPU {
     package let device: MTLDevice
     let library: MTLLibrary
+    /// Which build of the shaders this is.
+    let build: String
     private var compute: [String: MTLComputePipelineState] = [:]
     private var render: [String: MTLRenderPipelineState] = [:]
 
     package init?(device: MTLDevice, library name: String = "Saver") {
         self.device = device
-        if let url = Bundle.main.url(forResource: name, withExtension: "metallib"), let lib = try? device.makeLibrary(URL: url) {
-            library = lib
-            return
-        }
         // Loose build: metallib next to the binary.
-        let exe = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
-        guard let lib = try? device.makeLibrary(URL: exe.appendingPathComponent(name + ".metallib")) else { return nil }
+        let beside = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent(name + ".metallib")
+        guard let url = [Bundle.main.url(forResource: name, withExtension: "metallib"), beside].compactMap({ $0 }).first(where: { FileManager.default.fileExists(atPath: $0.path) }),
+              let lib = try? device.makeLibrary(URL: url) else { return nil }
         library = lib
+        build = GPU.build(of: url)
     }
 
     init(device: MTLDevice, library: MTLLibrary) {
         self.device = device
         self.library = library
+        build = ""
     }
 
     func pipeline(_ name: String) -> MTLComputePipelineState? {

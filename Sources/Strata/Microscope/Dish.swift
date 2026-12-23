@@ -18,24 +18,39 @@ package final class Dish {
     private var plates: [Plate] = []
     private var debt = 0.0, last: CFTimeInterval?, changed = false
 
-    /// `aspect`: a display's width over its height. A world lasts `lifetime` ticks, or for ever if nil.
-    package init?(gpu: GPU, slide: Slide?, seed: UInt32, aspect: Double, lifetime: Int? = nil, overrides: [String: Float] = [:]) {
-        self.slide = slide ?? .drawn(by: seed)
-        guard let queue = gpu.device.makeCommandQueue(), let culture = self.slide.culture(gpu, queue, seed: seed, aspect: aspect, overrides: overrides) else { return nil }
+    /// `aspect`: a display's width over its height. A world lasts `lifetime` ticks, or for ever if nil. It is a new one, unless there
+    /// is one `kept` that this build can take up.
+    package init?(gpu: GPU, slide: Slide?, seed: UInt32, aspect: Double, lifetime: Int? = nil, overrides: [String: Float] = [:], kept: Kept? = nil) {
+        guard let queue = gpu.device.makeCommandQueue() else { return nil }
+        let kept = kept.flatMap { $0.build == gpu.build && (slide == nil || slide == $0.slide) ? $0 : nil }
+        func culture(_ slide: Slide, _ seed: UInt32, _ grid: SIMD2<Int>?) -> Culture? {
+            Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, grid: grid, overrides: overrides).map(slide.culture(on:))
+        }
+        if let k = kept, var world = culture(k.slide, k.seed, k.grid), world.lab.unpack(k.parts, into: world.living) {
+            world.aside = k.aside
+            (self.slide, self.seed, self.culture, n, age) = (k.slide, k.seed, world, k.tick, k.tick)
+        } else {
+            let first = slide ?? .drawn(by: seed)
+            guard let world = culture(first, seed, nil) else { return nil }
+            (self.slide, self.seed, self.culture) = (first, seed, world)
+        }
         self.queue = queue
         self.gpu = gpu
         self.lifetime = lifetime
         chosen = slide
         self.aspect = aspect
         self.overrides = overrides
-        self.seed = seed
-        self.culture = culture
-        water = Water(culture)
+        water = Water(self.culture)
+    }
+
+    /// The world as it stands, to be put away.
+    package func keep() -> Kept? {
+        culture.lab.pack(culture.living).map { Kept(build: gpu.build, slide: slide, seed: seed, tick: n, grid: culture.lab.grid, aside: culture.aside, parts: $0) }
     }
 
     private func change() {
         let next = seed &* 1_664_525 &+ 1_013_904_223, slide = chosen ?? .drawn(by: next)
-        guard let new = slide.culture(gpu, queue, seed: next, aspect: aspect, overrides: overrides) else { return }
+        guard let new = Lab(gpu: gpu, queue: queue, seed: next, aspect: aspect, overrides: overrides).map(slide.culture(on:)) else { return }
         (seed, self.slide, culture, water) = (next, slide, new, Water(new))
         n = 0
         changed = true
@@ -72,7 +87,8 @@ package final class Dish {
     /// slides by slowly, or a `fixed` place and span of it.
     package func draw(_ cb: MTLCommandBuffer, display i: Int, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
         var v = View()
-        let g = SIMD2<Double>(culture.lab.grid), (c, across) = fixed ?? (g / 2 + Double(n) * SIMD2(0.05, 0.02), g.x * 0.96)
+        let g = SIMD2<Double>(culture.lab.grid), wide = min(g.x, g.y * Double(out.width) / Double(out.height)) * 0.96
+        let (c, across) = fixed ?? (g / 2 + Double(n) * SIMD2(0.05, 0.02), wide)
         // By whole pixels, so that the trails need no resampling.
         let pixel = across / Double(out.width)
         v.center = SIMD2<Float>((c - g * (c / g).rounded(.down)) / pixel).rounded(.down) * Float(pixel)

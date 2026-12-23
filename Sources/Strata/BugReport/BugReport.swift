@@ -72,7 +72,7 @@ enum BugReport {
             if rec.battery { a.append("--battery") }
             a += ["--scale", "\(rec.renderScale)"]
             if !dither { a.append("--nodither") }
-            if let p = r.pinnedPhase { a += ["--phase", "\(p)"] }
+            a += ["--phase", "\(rec.phase)", "--day", "\(rec.day)"]
             return a.joined(separator: " ")
         }
         var text = "STRATA bug report \(dir.lastPathComponent)\n\n"

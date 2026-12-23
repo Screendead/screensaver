@@ -5,6 +5,7 @@ import StrataCore
 enum Prefs {
     static let domain = "com.jacklusher.voxelreverie" as CFString
     static let changed = Notification.Name("com.jacklusher.voxelreverie.changed")
+    // Its object names the view to begin anew; without one the saver goes on from where it was.
     static let startNow = Notification.Name("com.jacklusher.voxelreverie.startNow")
 
     private static func read<T>(_ key: String) -> T? {

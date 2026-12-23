@@ -15,6 +15,7 @@ package struct Settings {
     package var debugMode: Float = 0
     package var renderScale: Double?
     package var phase: Double?
+    package var day: Int?
     package var biome: Int?
     package var timeScale: Double = 1
     package var pitch: Double?
@@ -44,6 +45,7 @@ package struct Settings {
             case "--debug": s.debugMode = Float(next()) ?? 0
             case "--scale": s.renderScale = Double(next())
             case "--phase": s.phase = Double(next())
+            case "--day": s.day = Int(next())
             case "--biome": s.biome = Biome.number(next())
             case "--speed": s.timeScale = Double(next()) ?? 1
             case "--pitch": s.pitch = Double(next())
