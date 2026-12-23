@@ -16,6 +16,8 @@ let usage = """
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
   live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
   school <out.genome> --secs 600   schools a genome against itself on the staff's table, from --against or from noise (no GPU)
+        --house Rosalind           within that house's leaning among the arms
+  graduate <House+Schooled.swift> --against <folder>   writes the houses' genomes into the source that ships them (no GPU)
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200               makes that many fields and says which fall short, and how long they take (no GPU)
@@ -30,7 +32,7 @@ let usage = """
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, away: Double?, every = 10.0, set: [String: Float] = [:]
-    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", threads = 8, count = 200, marks = false
+    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 8, count = 200, marks = false
 
     init(_ a: [String]) {
         var i = 1
@@ -48,6 +50,7 @@ struct Arguments {
             case "--fps": fps = Int(next()) ?? 60
             case "--speed": speed = Double(next()) ?? 1
             case "--against": rival = next()
+            case "--house": bent = next()
             case "--minds": minds = next().split(separator: ",").map(String.init)
             case "--threads": threads = Int(next()) ?? 8
             case "--every": every = Double(next()) ?? 10
@@ -167,6 +170,7 @@ case "bench":
     }
 case "school": school()
 case "trial": trial()
+case "graduate": graduate()
 case "map":
     let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform), g = field.grid
     var px = [UInt8](repeating: 0, count: g.x * g.y * 4)

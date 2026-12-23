@@ -49,16 +49,17 @@ final class Reckoning {
                         // A phantom is gone at a touch.
                         if a.phantom || b.phantom { if a.phantom { lost[i] = 1e6 }; if b.phantom { lost[j] = 1e6 }; continue }
                         let to = far > 0.1 ? d / far : a.face, front = min(ea.y, eb.y) * 2 + 6
-                        func blows(_ x: Unit, _ y: Unit, _ way: SIMD2<Float>, _ men: Float, _ v: Float) -> Float {
-                            let g = x.drill, many = min(men, front / x.order(men).gap * 1.7)
+                        // The wider of the two laps round the other.
+                        func blows(_ x: Unit, _ y: Unit, _ way: SIMD2<Float>, _ men: Float, _ v: Float, _ lap: Float) -> Float {
+                            let g = x.drill, many = min(men, (front + 0.5 * max(lap, 0)) / x.order(men).gap * 1.7)
                             var b = many * g.blow * Reckoning.versus[Int(x.arm.rawValue)][Int(y.arm.rawValue)] * 30 / g.beat * odds.melee / y.drill.health
-                            b *= 1 + odds.flank * min(max(simd_dot(y.face, way) * 1.6, 0), 1)
-                            if v > 16, !(y.arm == .foot && y.shape == .ring) { b *= 1 + odds.charge * (v - 16) / 20 }
+                            if y.shape != .ring { b *= 1 + odds.flank * min(max(simd_dot(y.face, way) * 1.6, 0), 1) }
+                            if v > 16, !(y.arm == .foot && y.shape == .ring) { b *= 1 + odds.charge * (v - 16) / 20 * (x.shape == .wedge ? 1.3 : 1) }
                             return b
                         }
                         let h = min(max(1 + odds.high * (field.height(at: r[i].at) - field.height(at: r[j].at)), 0.7), 1.4)
-                        lost[j] += blows(a, b, to, r[i].men, speed[i]) * h * dt
-                        lost[i] += blows(b, a, -to, r[j].men, speed[j]) / h * dt
+                        lost[j] += blows(a, b, to, r[i].men, speed[i], 2 * (ea.y - eb.y)) * h * dt
+                        lost[i] += blows(b, a, -to, r[j].men, speed[j], 2 * (eb.y - ea.y)) / h * dt
                         busy[i] = min(busy[i] + front / a.drill.gap * 1.7 / max(r[i].men, 1), 1)
                         busy[j] = min(busy[j] + front / b.drill.gap * 1.7 / max(r[j].men, 1), 1)
                     }
