@@ -3,11 +3,11 @@
 // shading, depth or glow.
 
 struct Contour { float line, inside; };
-// h and its slope per picture pixel, against one level.
-static inline Contour contour(float h, float2 slope, float level, float width) {
-    float l = length(slope), d = (h - level) / max(l, 1e-7);
-    // Where the matter is level to within its own noise there is no edge to draw.
-    return { saturate(0.5 * width + 0.5 - abs(d)) * smoothstep(0.0003, 0.0008, l), saturate(d + 0.5) };
+// h against one level, from its slope per grid cell and the cells to a picture pixel.
+static inline Contour contour(float h, float2 slope, float level, float width, float perPixel) {
+    float steep = length(slope), d = (h - level) / max(steep * perPixel, 1e-7);
+    // Where the matter is level to within its own noise there is no edge to draw, whatever the picture's size.
+    return { saturate(0.5 * width + 0.5 - abs(d)) * smoothstep(0.0012, 0.003, steep), saturate(d + 0.5) };
 }
 
 // The colour gene holding most of the sixteen places round a point, weighted as a cubic spline: one flat colour, and a curve
@@ -63,10 +63,10 @@ kernel void drawing(texture2d<float> body [[texture(0)]], texture2d<float> tone 
         if (min(min(abs(b.r - v.skin), abs(b.g - v.core)), min(v.organ > 0 ? abs(b.a - v.organ) : INFINITY, abs(s - v.firing))) < reach) {
             float4 x1 = cubic(body, wrap, w + float2(e.x, 0)), x0 = cubic(body, wrap, w - float2(e.x, 0));
             float4 y1 = cubic(body, wrap, w + float2(0, e.y)), y0 = cubic(body, wrap, w - float2(0, e.y));
-            float4 dx = (x1 - x0) * perPixel, dy = (y1 - y0) * perPixel;
-            edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line);
-            heart = contour(b.g, float2(dx.g, dy.g), v.core, v.line);
-            if (v.organ > 0) organ = contour(b.a, float2(dx.a, dy.a), v.organ, v.line * 0.7);
+            float4 dx = x1 - x0, dy = y1 - y0;
+            edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line, perPixel);
+            heart = contour(b.g, float2(dx.g, dy.g), v.core, v.line, perPixel);
+            if (v.organ > 0) organ = contour(b.a, float2(dx.a, dy.a), v.organ, v.line * 0.7, perPixel);
             float2 ds = float2(x1.b / max(x1.r, 0.05) - x0.b / max(x0.r, 0.05), y1.b / max(y1.r, 0.05) - y0.b / max(y0.r, 0.05)) * perPixel;
             fires = saturate((s - v.firing) / max(length(ds), 1e-4) + 0.5);
         }

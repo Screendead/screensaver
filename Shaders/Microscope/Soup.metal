@@ -307,19 +307,19 @@ kernel void drawSoup(texture2d<float> body [[texture(0)]], texture2d<float> pigm
     float2 w = (v.center + ((float2(id) + 0.5) / v.out - 0.5) * v.span) / v.grid, e = 0.5 / v.grid, E = 2 / v.grid;
     float perPixel = v.span.x / v.out.x;
     float4 b = cubic(body, wrap, w, SOFT), stain = cubic(pigment, wrap, w, 2);
-    float2 dx = (cubic(body, wrap, w + float2(E.x, 0), SOFT).rg - cubic(body, wrap, w - float2(E.x, 0), SOFT).rg) * perPixel * 0.25;
-    float2 dy = (cubic(body, wrap, w + float2(0, E.y), SOFT).rg - cubic(body, wrap, w - float2(0, E.y), SOFT).rg) * perPixel * 0.25;
+    float2 dx = (cubic(body, wrap, w + float2(E.x, 0), SOFT).rg - cubic(body, wrap, w - float2(E.x, 0), SOFT).rg) * 0.25;
+    float2 dy = (cubic(body, wrap, w + float2(0, E.y), SOFT).rg - cubic(body, wrap, w - float2(0, E.y), SOFT).rg) * 0.25;
     float4 p = cubic(pigment, wrap, w);
     float2 g = float2(cubic(pigment, wrap, w + float2(e.x, 0)).a - cubic(pigment, wrap, w - float2(e.x, 0)).a,
-                      cubic(pigment, wrap, w + float2(0, e.y)).a - cubic(pigment, wrap, w - float2(0, e.y)).a) * perPixel;
+                      cubic(pigment, wrap, w + float2(0, e.y)).a - cubic(pigment, wrap, w - float2(0, e.y)).a);
     // A stray molecule or two hovers at the line's level and would blink, so a line needs matter around it.
     float company = smoothstep(0.12, 0.28, cubic(body, wrap, w, 4).r);
     float shine = cubic(body, wrap, w).b / max(p.a, 1e-3);
 
     float3 skin = saturated(stain.rgb), heart = saturated(1 - skin);
-    Contour edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line), core = contour(b.g, float2(dx.g, dy.g), v.core, v.line);
+    Contour edge = contour(b.r, float2(dx.r, dy.r), v.skin, v.line, perPixel), core = contour(b.g, float2(dx.g, dy.g), v.core, v.line, perPixel);
     // Against the local crowding, so that packed molecules stay separate dots.
-    float dot = contour(p.a, g, max(BEAD, stain.a + min(0.45 * stain.a, 0.06)), v.line).inside * edge.inside;
+    float dot = contour(p.a, g, max(BEAD, stain.a + min(0.45 * stain.a, 0.06)), v.line, perPixel).inside * edge.inside;
     edge.line *= company; edge.inside *= company; dot *= company;
     core.line *= edge.inside; core.inside *= edge.inside;
 
