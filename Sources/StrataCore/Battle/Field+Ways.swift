@@ -59,6 +59,7 @@ extension Maker {
             let main = Int32(held.firstIndex(of: held.max()!)!)
             for c in 0..<n where field[c] != main { going[c] = 0 }
         }
+        free = Maker.room(grid) { going[$0] <= 0 }
     }
     /// Whether the water in a cell is a brook that men can wade: no water within reach is deep.
     @inline(__always) private func small(_ c: Int) -> Bool {
@@ -87,7 +88,7 @@ extension Maker {
         var d = Dice(seed, 13)
         func forced() -> Ways {
             Ways(size: size, grid: grid, going: (0..<going.count).map { c in
-                going[c] > 0 ? going[c] : works[c] == Work.solid ? 0.012 : lava[c] > -1 ? 0.015 : shore[c] > 0 ? (h[c] <= sea ? 0.045 : 0.03) : 0.05
+                going[c] > 0 ? (free[c] >= Maker.gate ? going[c] : 0.1) : works[c] == Work.solid ? 0.012 : lava[c] > -1 ? 0.015 : shore[c] > 0 ? (h[c] <= sea ? 0.045 : 0.03) : 0.05
             })
         }
         let lanes: [Float] = [[-0.3, 0.3], [-0.36, 0, 0.36], [0.05, -0.38, 0.38], [-0.42, -0.14, 0.14, 0.42]][d.below(4)], over = forced()
@@ -106,7 +107,7 @@ extension Maker {
         }
         judge()
         for _ in 0..<5 {
-            let ways = Maker.slim(size, grid) { going[$0] }
+            let ways = Ways(size: size, grid: grid, going: (0..<going.count).map { free[$0] >= Maker.gate ? going[$0] : 0 })
             var missing: [[SIMD2<Float>]] = [], over: Ways?
             for i in 0..<3 { for j in (i + 1)..<4 {
                 let r = ways.routes(from: camps[i], to: camps[j], apart: apart)
@@ -138,8 +139,10 @@ extension Maker {
         }
         guard line.count > 3 else { return }
         let n = line.count, h = h, wide: Float = 17
+        // Where men could pass but not a body of them, it is made wider.
+        let tight = line.map { free[index($0)] < Maker.gate + 4 }
         let walled = (0..<n).map { i in (max(i - 3, 0)...min(i + 3, n - 1)).contains { works[index(line[$0])] == Work.solid } }
-        let deep = line.map { p -> Bool in let c = index(p); return shore[c] > 0 && works[c] != Work.deck && works[c] != Work.road && (going[c] <= 0 || shore[c] > 3.4) }
+        let deep = zip(line, tight).map { p, tight -> Bool in let c = index(p); return shore[c] > (tight ? -13 : 0) && works[c] != Work.deck && works[c] != Work.road && (going[c] <= 0 || shore[c] > 3.4 || tight) }
 
         // Water first: each run of it, with what little land lies between two.
         var spans: [(Int, Int)] = [], i = 0
@@ -181,7 +184,7 @@ extension Maker {
         for i in stride(from: n - 2, through: 0, by: -1) { up[i] = min(up[i], up[i + 1] + grade); down[i] = max(down[i], down[i + 1] - grade) }
         let level = zip(up, down).map { $0 * 0.8 + $1 * 0.2 }, cut = zip(level, z).map { abs($0 - $1) }
         // Where it is no trouble the land is left as it is.
-        let work = cut.indices.map { i in swell(1.5, 5, cut[max(i - 5, 0)...min(i + 5, n - 1)].max()!) }
+        let work = cut.indices.map { i in let near = max(i - 5, 0)...min(i + 5, n - 1); return tight[near].contains(true) ? 1 : swell(1.5, 5, cut[near].max()!) }
         var pass = 0
         for i in 0..<n where !over[i] && cut[i] > 9 && cut[i] >= cut[pass] { pass = i }
         if cut[pass] > 9 { places.append(Field.Place(at: line[pass], kind: .pass, worth: 0.75)) }
