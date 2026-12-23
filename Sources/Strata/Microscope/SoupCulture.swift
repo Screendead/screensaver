@@ -2,7 +2,7 @@ import Metal
 import simd
 import StrataCore
 
-/// Primordial soup: tens of thousands of molecules with inherited attractions (Shaders/Microscope/Soup.metal, whose Laws this
+/// Primordial soup: a quarter of a million molecules with inherited attractions (Shaders/Microscope/Soup.metal, whose Laws this
 /// mirrors).
 final class SoupCulture: Culture {
     struct Laws {
@@ -33,9 +33,9 @@ final class SoupCulture: Culture {
 
     init(_ lab: Lab) {
         self.lab = lab
-        count = Int(lab.number("count", 64_000))
-        // The world is always as many units across; the grid only sets how finely it is drawn.
-        let g = lab.grid, scale = Float(g.x) / lab.number("units", 740), world = SIMD2<Float>(g) / scale, reach = lab.number("reach", 8), fade = lab.number("fade", 0.0008)
+        count = Int(lab.number("count", 256_000))
+        // As wide as makes the soup equally thick however many molecules it has; the grid only sets how finely it is drawn.
+        let g = lab.grid, scale = Float(g.x) / lab.number("units", 2.925 * Float(count).squareRoot()), world = SIMD2<Float>(g) / scale, reach = lab.number("reach", 8), fade = lab.number("fade", 0.0008)
         laws = Laws(world: world, reach: reach, core: lab.number("bump", 3), push: lab.number("push", 0.5), pull: lab.number("pull", 0.014), drag: lab.number("drag", 0.9),
                     stir: lab.number("stir", 0.6), heat: lab.number("heat", 0.02), wander: lab.number("wander", 0.6), touch: lab.number("touch", 4),
                     take: lab.number("take", 0.03), die: lab.number("die", 0.0004), lone: lab.number("lone", 70), rest: lab.number("rest", 12),
@@ -46,7 +46,8 @@ final class SoupCulture: Culture {
                     bonds: lab.number("bonds", 20), settle: lab.number("settle", 0.15), cool: lab.number("cool", 0.965), cellsX: Int32(world.x / reach), cellsY: Int32(world.y / reach),
                     count: UInt32(count), seed: lab.seed, slots: UInt32(SoupCulture.slots))
         cells = Int(laws.cellsX * laws.cellsY)
-        every = Int(lab.number("every", 6))
+        // One molecule of all is miscopied at a time, so in a small soup more seldom.
+        every = Int(lab.number("every", max(512_000 / Float(count), 1)))
         // How far a molecule's thickness reaches either side of it, and how thick it is at its middle.
         look = SIMD2(2 * lab.number("wide", 5) * scale / 4, lab.number("thick", 0.2))
         molecules = [lab.buffer(count * SoupCulture.molecule), lab.buffer(count * SoupCulture.molecule)]

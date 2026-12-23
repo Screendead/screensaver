@@ -9,17 +9,17 @@
 //      kind's above all; living ones break down, sooner when alone, when they live fast or too slowly to mend, and what is left
 //      of them is no use to anyone for a while
 //   5. a copy is now and then imperfect; its badge moves a hair, or now and then anywhere on the wheel, and so may prey on its parents
-// Lengths are in world units (740 across), rates per tick of its own, two to a sixtieth of a second.
+// Lengths are in world units (1480 across), rates per tick of its own, two to a sixtieth of a second.
 
 constant int ROLES = 5;
 struct Molecule {
     float2 at, v, seen;           // seen: where it is drawn, trailing its thermal tremble by a few ticks
     half4 show;                   // badge as a direction, shine and presence as drawn, which follow the truth slowly so that nothing
                                   // pops; the badge is the mean of the kin around it, so that a body has one colour
-    ushort strain, role;
+    uint id;                      // its own for good, so that a neighbourhood can always be listed in one order
+    ushort strain : 13, role : 3;
     half badge, rest;             // rest: seconds until a broken-down molecule is of use again
     half size, near;
-    ushort id;                    // its own for good, so that a neighbourhood can always be listed in one order: no more than 65,536
     half heat;                    // 1 when it has just come to life or changed hands, and soon over
 };
 struct Strain {
@@ -87,7 +87,7 @@ static inline uint recipe(const device Strain& x, float u) {
 kernel void seedSoup(device Molecule* m [[buffer(0)]], const device Strain* s [[buffer(1)]], constant Laws& l [[buffer(2)]], uint i [[thread_position_in_grid]]) {
     Dice d(i, l.seed * 104729 + 1);
     Molecule x = {};
-    x.id = ushort(i);
+    x.id = i;
     x.at = x.seen = float2(d.uniform(), d.uniform()) * l.world;
     int2 n = int2(l.world / 110), t = int2(x.at / l.world * float2(n));
     for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) {
