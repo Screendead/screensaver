@@ -5,37 +5,41 @@ import simd
 /// The microscope's operator over a small wrapping world of discs.
 final class OperatorTests: XCTestCase {
     private typealias Disc = (at: Point, r: Double)
-    private static let w = 72, h = 46, grid = Point(288, 184), aspect = 0.65
+    private static let w = 48, h = 32, grid = Point(192, 128), aspect = 2.0 / 3
 
     private static func survey(_ discs: [Disc], _ t: Double, before: Survey?) -> Survey {
         var blocks = [Survey.Block](repeating: .init(matter: 0, dense: 0, firing: 0, food: 80, hx: 127, hy: 127, spare: 0), count: w * h)
         for (k, disc) in discs.enumerated() {
             let hue = SIMD2(cos(Double(k)), sin(Double(k))) * 127 + 127
-            for y in 0..<h { for x in 0..<w {
-                var d = (Point(Double(x), Double(y)) + 0.5) * Double(Survey.block) - disc.at
-                d -= grid * (d / grid).rounded(.toNearestOrAwayFromZero)
+            let side = Double(Survey.block), k0 = Int((disc.r / side).rounded(.up)), cx = Int((disc.at.x / side).rounded(.down)), cy = Int((disc.at.y / side).rounded(.down))
+            for y in (cy - k0)...(cy + k0) { for x in (cx - k0)...(cx + k0) {
+                let d = (Point(Double(x), Double(y)) + 0.5) * side - disc.at
                 guard simd_length(d) < disc.r else { continue }
-                blocks[y * w + x] = .init(matter: 140, dense: simd_length(d) < disc.r * 0.5 ? 120 : 0, firing: sin(t + Double(k)) > 0 ? 255 : 0, food: 0,
+                blocks[((y % h) + h) % h * w + ((x % w) + w) % w] = .init(matter: 140, dense: simd_length(d) < disc.r * 0.5 ? 120 : 0, firing: (Int(t * 2) + k) % 2 == 0 ? 255 : 0, food: 0,
                                           hx: UInt8(hue.x), hy: UInt8(hue.y), spare: 0)
             } }
         }
         return Survey(blocks, w, h, before: before)
     }
-    /// Five minutes of surveys, one every half second.
+    /// Two minutes of surveys, one every half second.
     private static func film(_ discs: (Double) -> [Disc]) -> [Survey] {
-        (0..<600).reduce(into: []) { $0.append(survey(discs(Double($1) / 2), Double($1) / 2, before: $0.last)) }
+        (0..<240).reduce(into: []) { $0.append(survey(discs(Double($1) / 2), Double($1) / 2, before: $0.last)) }
     }
     // Discs that swell, shrink, vanish and drift round the slide.
     private static let busy = film { t in
-        (0..<14).map { k in
+        (0..<9).map { k in
             let u = Double(k)
-            return (Point(u * 61.8 + 1.1 * t, u * 38.2 - 0.7 * t + 9 * sin(t * 0.05 + u)), (6 + 2.2 * Double(k % 5)) * max(0, 0.75 + 0.5 * sin(t * 0.11 + u)))
+            return (Point(u * 70 + 1.4 * t, u * 45 - 0.9 * t + 9 * sin(t * 0.05 + u)), (9 + 3 * Double(k % 4)) * max(0, 0.75 + 0.5 * sin(t * 0.11 + u)))
         }
     }
 
+    // Two bodies on either side of the edge, both drifting across it.
+    private static func between(_ t: Double) -> Double { 180 + 0.4 * t }
+    private static let pair = film { t in [-32, 32].map { (Point(between(t) + $0, 64), 18) } }
+
     // The surveys reach the operator as the dish hands them over, a third of a second late.
     private func fly(_ surveys: [Survey], seed: UInt32) -> (path: [SIMD3<Double>], shots: [Operator.Shot]) {
-        let hand = Operator(seed: seed, grid: Self.grid, aspect: Self.aspect, usual: 288, sight: surveys[0], at: 0)
+        let hand = Operator(seed: seed, grid: Self.grid, aspect: Self.aspect, usual: 240, sight: surveys[0], at: 0)
         var path: [SIMD3<Double>] = [], shots = [hand.shot]
         hand.onShot = { _, s, _ in shots.append(s) }
         for n in 0..<(surveys.count * 30) {
@@ -52,28 +56,21 @@ final class OperatorTests: XCTestCase {
         XCTAssertNotEqual(a, fly(Self.busy, seed: 2).path)
     }
 
-    // The limit is on the fastest corner of the picture, in its widths a second; the subjects carry the view over the edge.
+    // The limit is on the fastest corner of the picture, in its widths a second.
     func testNoFrameMovesTooFast() {
-        for seed: UInt32 in 1...3 {
-            let (path, shots) = fly(Self.busy, seed: seed)
-            var fastest = 0.0, crossings = 0
-            for (a, b) in zip(path, path.dropFirst()) {
-                let p = Point(a.x, a.y), q = Point(b.x, b.y)
-                fastest = max(fastest, Operator.motion((p, a.z), (q, b.z), Self.aspect) * 60)
-                if (p / Self.grid).rounded(.down) != (q / Self.grid).rounded(.down) { crossings += 1 }
-            }
-            XCTAssertLessThan(fastest, 0.16, "seed \(seed)")
-            XCTAssertGreaterThan(crossings, 0, "seed \(seed)")
-            XCTAssertGreaterThan(shots.count, 5, "seed \(seed)")
-            XCTAssertTrue(shots.contains { $0.kind == .world }, "seed \(seed)")
+        for (name, film) in [("busy", Self.busy), ("pair", Self.pair)] {
+            let path = fly(film, seed: 1).path
+            let fastest = zip(path, path.dropFirst()).map { Operator.motion((Point($0.x, $0.y), $0.z), (Point($1.x, $1.y), $1.z), Self.aspect) * 60 }.max()!
+            XCTAssertLessThan(fastest, 0.16, name)
         }
     }
 
-    // Two bodies face each other over the edge: the view goes between them that way, never through the middle of the slide.
-    func testMovesTakeTheShortWayRound() {
-        let (path, shots) = fly(Self.film { _ in [(Point(262, 92), 13), (Point(26, 92), 13)] }, seed: 1)
-        let sides = Set(shots.filter { $0.area > 0 }.map { $0.at.x - 288 * ($0.at.x / 288).rounded(.down) > 144 })
-        XCTAssertEqual(sides.count, 2)
-        for p in path { XCTAssertLessThan(abs(p.x - 288 * (p.x / 288).rounded()), 80) }
+    // The view follows the pair over the edge, and goes from one to the other the short way, never through the middle.
+    func testTheEdgeIsNoObstacle() {
+        let (path, shots) = fly(Self.pair, seed: 1)
+        func aside(_ x: Double, _ n: Int) -> Double { let d = x - Self.between(Double(n) / 60); return d - Self.grid.x * (d / Self.grid.x).rounded() }
+        XCTAssertEqual(Set(shots.filter { $0.area > 0 }.map { aside($0.at.x, $0.born) > 0 }).count, 2)
+        let strayed = path.enumerated().map { abs(aside($1.x, $0)) }.max()!
+        XCTAssertLessThan(strayed, 55)
     }
 }

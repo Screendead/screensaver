@@ -128,7 +128,7 @@ package final class Operator {
 
     private func track(_ s: inout Shot) {
         let cover = look.cover(s.center, frame(s.span))
-        s.empty = cover < 0.035
+        s.empty = cover < 0.045
         var dull = s.empty || cover > (s.kind == .world ? 1 : 0.5)
         defer { s.dull = dull ? s.dull + 1 : 0 }
         guard !s.blocks.isEmpty else { return }
@@ -181,7 +181,7 @@ package final class Operator {
             add(.giant, b, fit(4.6, 120, 330), apart * big * (0.35 + 0.65 * ramp(Double(b.nuclei), 1, 4)) * (0.6 + 0.4 * lively))
             add(.pulse, b, fit(4.6, 110, 260), 1.1 * apart * ramp(b.area, 150, 1200) * lively)
             if b.nuclei >= 2, b.area > 200, b.area < 2000 { add(.dividing, b, fit(6, 110, 170), 1.1 * apart * (0.6 + 0.4 * clear) * ramp(b.long / b.short, 1.3, 2.1) * (0.6 + 0.4 * lively)) }
-            add(.lone, b, fit(6.5, 120, 180), 0.6 * clear * ramp(b.area, 90, 400) * (0.5 + 0.5 * lively))
+            add(.lone, b, fit(6.5, 120, 180), 0.6 * clear * ramp(b.area, 200, 700) * (0.5 + 0.5 * lively))
             if b.area > 300 {
                 let prey = look.bodies.filter { o in
                     o.area < 0.3 * b.area && simd_dot(o.hue, b.hue) < 0.6 && simd_distance(near(o.at, b.at), b.at) < 2.5 * R + 60
@@ -262,7 +262,7 @@ package final class Operator {
                 rest += q - o
             }
             let cover = n / 260
-            let q = ramp(cover, 0.04, 0.11) * (1 - ramp(cover, 0.26, 0.46)) * (1 - 0.5 * ramp(edge / 105, 0.25, 0.6))
+            let q = ramp(cover, 0.06, 0.13) * (1 - ramp(cover, 0.26, 0.46)) * (1 - 0.5 * ramp(edge / 105, 0.25, 0.6))
             let lead = n > 0 ? -simd_dot(rest / n, o) * 6 : 0
             let v = q * (1 + min(max(lead, -0.2), 0.25) + (ox == 0 && oy == 0 ? 0 : 0.03))
             if v > (best?.1 ?? 0) { best = (o, v) }
@@ -274,6 +274,7 @@ package final class Operator {
     private func around() -> Shot {
         var s = Shot(.around, at: center, span: unit * (240 + 50 * chance()), hold: 9 + 5 * chance())
         s.creep = 0.002
+        if let (o, _) = compose(s) { s.offset = o; s.settle() }
         return s
     }
     /// Straight back from where we are, until all of it is in view, or as much as one move can reach.
