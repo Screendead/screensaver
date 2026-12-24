@@ -4,7 +4,7 @@ import XCTest
 
 final class CommandTests: XCTestCase {
     private func battle(_ field: Field, seed: UInt32 = 5) -> Command {
-        Command(field: field, houses: League().contenders(seed, sides: 2).map { League().houses[$0] }, men: 6000, seed: seed)
+        Command(field: field, houses: League().contenders(seed, sides: 2).map { League().houses[$0] }, men: 3000, seed: seed, wit: .quick)
     }
     private func fight(_ r: Reckoning, _ seconds: Float) { while r.command.time < seconds { r.tick() } }
 
@@ -12,8 +12,9 @@ final class CommandTests: XCTestCase {
     // on nothing that is not in what it keeps. In steps as small as the saver's, for its officers do not all think in every one.
     func testABattlePutAwayGoesOnAsIfItHadStayed() throws {
         let field = Field(seed: 5, size: SIMD2(864, 560)), stayed = Reckoning(battle(field)), again = Reckoning(battle(field))
-        fight(stayed, 60)
-        fight(again, 60)
+        // By then both generals are thinking something over, and are heard before the end.
+        fight(stayed, 20)
+        fight(again, 20)
         XCTAssertEqual(stayed.command.units.map(\.at), again.command.units.map(\.at))
         XCTAssertLessThan(stayed.command.will.min()!, 1, "nothing happened")
         for _ in 0..<7 { stayed.command.advance(by: 1 / 30, stayed.reports) }

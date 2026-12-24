@@ -37,7 +37,7 @@ final class BattleTests: XCTestCase {
 
     // Two small armies on a quarter of a field, near enough to be fighting within seconds: both go by the drill book, which no schooling changes.
     private func theatre(_ numbers: [String: Float] = [:], truce: Truce? = nil) throws -> Theatre {
-        let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400]
+        let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2]
         var league = League()
         for h in league.houses.indices { league.houses[h].genome = Minds.drilled(7) }
         return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, armies: 2, league: league, overrides: small.merging(numbers) { $1 }, truce: truce))

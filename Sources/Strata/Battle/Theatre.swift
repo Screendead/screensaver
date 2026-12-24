@@ -68,7 +68,8 @@ package final class Theatre {
         var dice = StrataCore.Dice(lab.seed, 31)
         let luck = dice.uniform(), sides = Int(lab.number("sides", Float(armies ?? (luck < 0.7 ? 2 : luck < 0.87 ? 3 : 4))))
         let contenders = league.contenders(lab.seed, sides: sides), field = Field(seed: lab.seed, size: lab.grid, landform: terrain, sides: sides)
-        let command = Command(field: field, houses: contenders.map { league.houses[$0] }, men: Int(lab.number("men", Float(Command.men(sides) * sides))) / sides, seed: lab.seed)
+        let command = Command(field: field, houses: contenders.map { league.houses[$0] }, men: Int(lab.number("men", Float(Command.men(sides) * sides))) / sides, seed: lab.seed,
+                              wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)])
         return Bout(seed: lab.seed, terrain: terrain, contenders: contenders, battle: Battle(lab, command))
     }
 

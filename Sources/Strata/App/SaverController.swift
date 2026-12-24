@@ -305,11 +305,11 @@ final class SaverController {
             for (_, v) in self.shows { v.isPaused = true; v.delegate = nil }
             for w in closing { w.orderOut(nil); w.contentView = nil; w.close() }
             for (s, _) in self.shows { s.drain() }
+            NSApp.presentationOptions = []
             self.keep()
             self.windows.removeAll()
             self.shows.removeAll()
             (self.dish, self.theatre) = (nil, nil)
-            NSApp.presentationOptions = []
             self.dismissing = false
             self.recorder?.discard()
             self.recorder = nil
