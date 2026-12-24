@@ -8,8 +8,10 @@ struct Drill {
     packed_float4 bars;
     float round_, deep, worth, heads;
     float long_, turn, swing, armour, pierce, low, rounds, pole;
-    uint arm, knows, craft, missile;
+    uint arm, knows, craft, missile, dress;
 };
+// Whether what they shoot is loosed or thrown, without fire or smoke.
+static inline bool quiet(constant Drill& d) { return (d.missile >= 1 && d.missile <= 4) || d.missile == 10; }
 // orders is for the soldiers alone (Battle.orders): 1 if the unit dresses its ranks in this tick; how much of it is lost, and how much of it
 // runs, each of 127; the unit its men shoot at, counted from 1; and how much of it has a foe within reach, of 127.
 struct Post { float2 at, face, aim; float around, files, gap, pace; uint side, kind, shape, flags, men, first, colours, orders; };

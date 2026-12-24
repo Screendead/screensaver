@@ -58,10 +58,10 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     const bool fires = flash > 8;
     const float ago = flash ? ((fires ? 12.0 : 4.0) - flash + v.part - own.z) / v.rate : -1;
     if (ago >= 0 && ago < 0.16) {
-        light = max(light, ago < 0.07 ? 4.0 : 2.4);
+        light = max(light, fires && quiet(kind) ? 1.9 : ago < 0.07 ? 4.0 : 2.4);
         // Who strikes throws himself at his man.
         if (!fires) at += normalize(a.speed + p.face) * 1.1 * sin(M_PI_F * ago / 0.16);
-        if (fires && p.aim.x >= 0 && ago < 0.07) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
+        if (fires && p.aim.x >= 0 && ago < 0.07 && !quiet(kind)) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
     }
     for (uint k = 0; k < 4; k++) {
         const Tale::Fall f = tale.falls[k];

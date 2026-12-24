@@ -72,6 +72,13 @@ final class Camera {
         e.setVertexBuffer(battle.drills, offset: 0, index: 4)
         e.setVertexBytes(&wind, length: 8, index: 5)
         e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
+        if battle.command.era.troops.contains(where: { $0.drill.pole > 0 }) {
+            bind(e, "poleVertex", "strokeFragment", [battle.men])
+            e.setVertexBuffer(battle.latest, offset: 0, index: 3)
+            zip(atlas.stirred, atlas.stir).map { $0 + ($1 - $0) * part }.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 5) }
+            e.setVertexBuffer(battle.drills, offset: 0, index: 6)
+            strips(e, battle.count)
+        }
         lay(.men, e)
         var tail = 0.6 * battle.pace / 30, cells = UInt32(havoc.blaze.width), dust = simd_mix(ground.country.soil, ground.country.sand, SIMD4(repeating: 0.6)) * 1.25
         bind(e, "shotVertex", "strokeFragment", [battle.shots])

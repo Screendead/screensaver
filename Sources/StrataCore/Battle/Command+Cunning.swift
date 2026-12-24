@@ -4,17 +4,19 @@ import simd
 /// Subterfuge, and what goes off without a gun: saboteurs in the enemy's colours, mines under the places he must pass, and rockets.
 extension Command {
     func cunning(_ s: Staff, _ dt: Float) {
+        // Before powder nothing goes off.
+        let powder = era.number >= Era.powder.number
         for k in s.raids.indices where !imagined && Int((time + Float(k)) / 2.5) != Int((time - dt + Float(k)) / 2.5) { raid(s, k) }
-        for k in s.mines.indices where !s.mines[k].spent {
+        for k in s.mines.indices where powder && !s.mines[k].spent {
             // Sappers count heads; phantoms have heads.
             var foes: Float = 0, friends: Float = 0
             for u in units where simd_distance(u.report.at, s.mines[k].at) < 34 { if u.side == s.side { friends += u.heads } else { foes += u.heads } }
             if foes > 260, friends < 60 {
                 s.mines[k].spent = true
-                strikes.append(Strike(from: s.mines[k].at, to: s.mines[k].at, delay: 0.1, size: 46, side: s.side, kind: .mine))
+                strikes.append(Strike(from: s.mines[k].at, to: s.mines[k].at, delay: 0.1, size: era.number > Era.greatWar.number ? 18 : 46, side: s.side, kind: .mine))
             }
         }
-        if time > s.rockets { salvo(s) }
+        if powder, time > s.rockets { salvo(s) }
     }
 
     /// Rockets come down where the enemy is believed to be thickest.
@@ -59,10 +61,10 @@ extension Command {
         if simd_distance(to, here) < 17 {
             s.raids[k].struck = true
             if let b = s.raids[k].battery {
-                strikes.append(Strike(from: here, to: units[b].report.at, delay: 0.8, size: 38, side: s.side, kind: .magazine))
+                strikes.append(Strike(from: here, to: units[b].report.at, delay: 0.8, size: era.number < Era.powder.number ? 12 : 38, side: s.side, kind: era.number < Era.powder.number ? .rocket : .magazine))
             } else if let o = s.raids[k].officer {
                 fall(o)
-                strikes.append(Strike(from: here, to: to, delay: 0.2, size: 14, side: s.side, kind: .magazine))
+                strikes.append(Strike(from: here, to: to, delay: 0.2, size: era.number < Era.powder.number ? 7 : 14, side: s.side, kind: era.number < Era.powder.number ? .rocket : .magazine))
             }
             return
         }
