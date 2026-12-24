@@ -53,6 +53,8 @@ package struct Unit: Codable {
     package var fights: Bool { report.men >= 1 && !phantom }
     /// Its strength in battalions of foot.
     package var strength: Float { report.men * drill.worth / 500 }
+    /// How fast it is to go, whatever its drill says; 0 for as that has it. And whether it goes over the top, where a line stays a line.
+    package var gait: Float = 0, level = false
     /// Whether its camp is a park or picket lines, not rings of men round their fires.
     var parks: Bool { drill.long > 0 || arm == .horse || arm == .guns && drill.dress == 0 }
     /// What its men are told it is (Post.kind).

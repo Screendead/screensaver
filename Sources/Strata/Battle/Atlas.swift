@@ -29,7 +29,7 @@ final class Atlas {
     var heads: [SIMD2<Float>] { arrows.filter { $0.sweep.great == 1 && $0.sweep.ends == 0 && $0.sweep.kind != Scheme.Kind.hold.rawValue }.flatMap { [$0.line[Atlas.joints - 1], $0.line[Atlas.joints - 5]] } }
     /// The small marks first, so that the great arrows lie over them.
     private(set) var arrows: [Arrow] = [], citadels: [Citadel], ruins: [Burst] = []
-    /// Of each unit, 0 to 1: how much it has on its hands, at the last tick and the one before.
+    /// Of each unit, 0 to 1: how much it has on its hands, and in trenches how much of it is to be seen (Command.stirs), at the last tick and the one before.
     private(set) var stir: [Float], stirred: [Float]
     /// Who held each square at the last tick and the one before.
     private(set) var held: [SIMD4<Float>], before: [SIMD4<Float>]
@@ -93,6 +93,7 @@ final class Atlas {
         stirred = stir
         for (i, u) in c.units.enumerated() {
             let busy: Float = u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : c.over(i) ? 0.7 : 0
+            if c.campaign != nil { stir[i] += (c.stirs(i) - stir[i]) * 0.12; continue }
             stir[i] += (busy - stir[i]) * (busy > stir[i] ? 0.15 : 0.04)
         }
         before = held

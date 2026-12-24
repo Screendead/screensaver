@@ -14,6 +14,8 @@ final class Fronts: Layer {
     private let plots: MTLBuffer?, lines: MTLBuffer?, holes: MTLBuffer?, cars: MTLBuffer?, trees: MTLBuffer?, snags: MTLBuffer?, churn: MTLTexture?, plotCount: Int, lineCount: Int, runs: [Pieces.Run]
     /// Which of the works are dug, which are wire and which are houses.
     private let dug: [Int], wire: [Int], houses: [Int]
+    /// The three lines of each side, piece by piece, as the map has them: how bright each is, and whose; and the ways between them.
+    private var fronts: [Span] = [], drawn: MTLBuffer?, ways: (MTLBuffer?, Int) = (nil, 0)
     private var spans: [Span], strung: [Span], roofs: [House], made: (dug: MTLBuffer?, wire: MTLBuffer?, roofs: MTLBuffer?)
 
     init?(_ lab: Lab, _ field: Field, wet: MTLTexture) {
@@ -60,12 +62,30 @@ final class Fronts: Layer {
         strung = wire.map { span(field.works[$0]) }
         roofs = houses.map { i in let b = setting.buildings[i - setting.first], w = field.works[i]; return House(at: b.at, way: b.way, half: b.half, height: b.height, tone: b.tone, stands: w.stands, roof: b.roof.rawValue, side: Fronts.sides(w.side, w.side)) }
         made = (filled(spans), filled(strung), filled(roofs))
+        for (s, all) in setting.trace.enumerated() { for line in all { for i in stride(from: 0, to: line.count - 2, by: 2) { fronts.append(Span(a: line[i], b: line[i + 2], width: 0, stands: 0, kind: 9, side: Fronts.sides(s, s))) } } }
+        let short = setting.trace.isEmpty ? [] : dug.filter { field.works[$0].kind == .trench && field.works[$0].width < 4.5 }.map { span(field.works[$0]) }
+        ways = (filled(short), short.count)
+    }
+    /// Follows the war: the trench an attack starts from and the one it is after stand out, the other foremost ones less, what lies behind them hardly.
+    private func trace(_ c: Campaign, _ now: Float, _ pace: Float) {
+        let a = c.attack.flatMap { $0.over == nil ? $0 : nil }, each = fronts.count / 6
+        guard each > 0 else { return }
+        for i in fronts.indices {
+            let s = i / each / 3, k = i / each % 3, part = min(i % each * Campaign.parts / each, Campaign.parts - 1), sector = part * Campaign.sectors / Campaign.parts, owner = c.held[s][k][part]
+            let foremost = owner != s || !(0..<Campaign.sectors).contains { $0 == sector && c.has(owner, $0) } && (k == 0 || c.held[s][k - 1][part] != s)
+            let light: Float = !foremost ? 0.10 : a?.plan.sector == sector ? 1.7 : 0.55
+            fronts[i].stands += (light - fronts[i].stands) * min(4 / pace, 1)
+            fronts[i].width = 0
+            if fronts[i].side & 255 != UInt32(owner) { (fronts[i].side, fronts[i].since) = (UInt32(owner) | (fronts[i].side & 255) << 8, now); fronts[i].stands = 4 }
+        }
+        drawn = fronts.withUnsafeBytes { gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
     }
     private static func sides(_ now: Int, _ was: Int) -> UInt32 { UInt32(now < 0 ? 4 : now) | UInt32(was < 0 ? 4 : was) << 8 }
 
     /// Takes over what has changed of the works.
     func tick(_ p: Pass, _ battle: Battle) {
         let works = battle.command.works, now = battle.seconds
+        if let c = battle.command.campaign { trace(c, now, battle.pace) }
         func follow<T>(_ list: [Int], _ to: inout [T], _ buffer: inout MTLBuffer?, _ stands: WritableKeyPath<T, Float>, _ side: WritableKeyPath<T, UInt32>, _ since: WritableKeyPath<T, Float>) {
             var changed = false
             for (k, i) in list.enumerated() where i < works.count {
@@ -111,8 +131,9 @@ final class Fronts: Layer {
             e.setFragmentTexture(churn, index: 0)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
-        bind(e, "holeVertex", "holeFragment", holes, look, inks)
-        strips(e, setting.craters.count)
+        // On the map of a front there is one thing to look at, and it is not the ground.
+        let bare = look.optic == 0 && !city
+        if !bare { bind(e, "holeVertex", "holeFragment", holes, look, inks); strips(e, setting.craters.count) }
         func coat(_ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ n: Int, _ c: Coat) {
             var c = c
             bind(e, vertex, fragment, b, look, inks)
@@ -121,6 +142,7 @@ final class Fronts: Layer {
             strips(e, n)
         }
         coat("spanVertex", "spanFragment", lines, lineCount, Coat(units: 0, points: 0, layer: 0))
+        if bare { return coat("spanVertex", "digFragment", ways.0, ways.1, Coat(units: -1.4, points: 0, layer: 3)) }
         coat("spanVertex", "wireFragment", made.wire, strung.count, Coat(units: 0, points: 0, layer: 0))
         coat("spanVertex", "digFragment", made.dug, spans.count, look.optic == 0 ? Coat(units: 0, points: 0.55, layer: 1) : Coat(units: 5, points: 0, layer: 0))
         coat("spanVertex", "digFragment", made.dug, spans.count, Coat(units: 0, points: 0, layer: 2))
@@ -145,6 +167,11 @@ final class Fronts: Layer {
         // On the map the ground lays the floor, under its trees; in a photograph there is only this.
         if look.optic != 0 { floor(e, look, inks) }
         rise(e, look, inks)
+        guard look.optic == 0, let drawn else { return }
+        var coat = Coat(units: 0, points: 0.62, layer: 0)
+        bind(e, "spanVertex", "trenchFragment", drawn, look, paints(inks))
+        e.setVertexBytes(&coat, length: 16, index: 3)
+        strips(e, fronts.count)
     }
 
     /// For each cell of the ground the way to the nearest trench, or to the inside of the nearest wall of a house; nothing where none is near, and a single cell for a field without any.
@@ -177,13 +204,12 @@ final class Fronts: Layer {
     }
 }
 
-/// What hangs over the trenches by night: star shells, and on the map, where sappers are at work under them.
+/// What hangs over the trenches: gas, and by night star shells.
 final class Flares: Layer {
     struct Flare { var at: SIMD2<Float>, from: SIMD2<Float>, lit: Float, r: Float, side: UInt32, spare: UInt32 = 0 }
     struct Gas { var at: SIMD2<Float>, wide: Float, thick: Float }
     /// The gas there is, for the men and for the eye.
     static func gas(_ c: Command) -> [Gas] { c.clouds.map { Gas(at: $0.at, wide: $0.wide, thick: $0.thick(at: c.time)) } }
-    struct Gallery { var from: SIMD2<Float>, to: SIMD2<Float>, part: Float, side: UInt32 }
     let depth = Depth.air
     /// Seconds of battle that one burns, and that pass from one to the next.
     private static let burns: Float = 3.4, every: Float = 0.8
@@ -218,12 +244,11 @@ final class Flares: Layer {
         }
         var wind = battle.command.field.wind
         e.setFragmentBytes(&wind, length: 8, index: 1)
-        lay(Flares.gas(battle.command).map { var g = $0; g.at += wind * 17 * look.part / Float(Battle.rate); return g }, "gasVertex", "gasFragment", 0)
+        lay(Flares.gas(battle.command).map { var g = $0; g.at += wind * Command.gale * look.part / Float(Battle.rate); return g }, "gasVertex", "gasFragment", 0)
         // On the map they would be one more sign to ask about: only a camera sees them.
         if look.optic != Optic.strategic.number {
             lay(all, "flareVertex", "flareLight", 0, .veil)
             lay(all, "flareVertex", "flareStar", 1)
         }
-        lay(battle.command.galleries.map { Gallery(from: $0.from, to: $0.to, part: $0.part, side: UInt32($0.side)) }, "galleryVertex", "galleryFragment", 0)
     }
 }

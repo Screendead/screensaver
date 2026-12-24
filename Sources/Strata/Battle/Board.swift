@@ -32,7 +32,8 @@ final class Board: Easel {
         }
         frame += 1
         let sway = sways[frame % sways.count]
-        zip(atlas.before, atlas.held).map { simd_mix($0, $1, SIMD4(repeating: part)) }.withUnsafeBytes {
+        // Where there are trenches they are the front.
+        zip(atlas.before, atlas.held).map { battle.command.campaign != nil ? .zero : simd_mix($0, $1, SIMD4(repeating: part)) }.withUnsafeBytes {
             sway.replace(region: MTLRegionMake2D(0, 0, sway.width, sway.height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: sway.width * 16)
         }
         // `gone`: thirtieths of the onlooker's seconds since the last picture.

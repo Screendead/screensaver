@@ -88,7 +88,6 @@ package final class Council {
 
     /// What each corps of `side` is to do for this idea, from where it stands now.
     func orders(_ idea: Idea, _ side: Int, _ all: [Counter], now: Float) -> [[Leg]] {
-        if atlas.dugIn { return orders(dugIn: idea, side, all, now: now) }
         let mine = all.filter { $0.side == side && $0.strength > 0 }, seat = atlas.spots[side], to = simd_normalize(atlas.spots[idea.foe] - seat + SIMD2(1e-3, 0)), right = SIMD2(-to.y, to.x)
         let ways = atlas.approaches(of: side, to: idea.foe), hour = idea.hour > 0 ? now + idea.hour : 0, foe = idea.foe
         var legs = [[Leg]](repeating: [], count: (all.filter { $0.side == side }.map(\.corps).max() ?? -1) + 1)
@@ -171,7 +170,6 @@ package final class Council {
         for foe in 0..<atlas.sides where foe != side && all.contains(where: { $0.side == foe }) {
             let k = atlas.approaches(of: side, to: foe).count
             guard k > 0 else { continue }
-            if atlas.dugIn { out += ideas(dugIn: foe, k, &dice); continue }
             for main in 0..<k {
                 let far = main < k / 2 ? k - 1 : 0
                 out.append(Idea(kind: .through, foe: foe, main: main, feint: far))
@@ -207,14 +205,14 @@ package final class Council {
     /// Every side's opening. Each idea of each is tried against several of all the others', at first any of them and then those that have done well; so each
     /// general reckons with an enemy who thinks as well as he does. `fight`: what each side makes of a battle in which they go by these orders, and how every
     /// corps of each fares in it. With the choices, all that each side weighed.
-    func openings(_ all: [Counter], _ tempers: [Temper], rounds: [Int] = [3, 2, 2], _ dice: inout Dice,
+    func openings(_ all: [Counter], _ tempers: [Temper], _ dice: inout Dice,
                   fight: @escaping (_ orders: [[[Leg]]], _ luck: UInt32) -> (SIMD4<Float>, [[SIMD3<Float>]])) -> (choices: [Choice], weighed: [[Weighed]]) {
         let sides = atlas.sides, lists = (0..<sides).map { ideas($0, all, &dice) }, plans = lists.enumerated().map { s, l in l.map { orders($0, s, all, now: 0) } }
         guard lists.allSatisfy({ !$0.isEmpty }) else { return (whims(all, tempers, &dice), []) }
         var sum = lists.map { $0.map { _ in Float(0) } }, tried = lists.map { $0.map { _ in Float(0) } }, ends = plans.map { $0.map { $0.map { _ in SIMD3<Float>() } } }
         /// Few trials say little: what has been tried less counts for nearer to nothing.
         func worth(_ s: Int) -> [Float] { lists[s].indices.map { sum[s][$0] / (tried[s][$0] + 0.7) + tempers[s].fancy(lists[s][$0]) } }
-        for (r, each) in rounds.enumerated() {
+        for (r, each) in [3, 2, 2].enumerated() {
             var hands: [[Int]] = []
             for _ in 0..<(each * lists.map(\.count).max()!) {
                 // The first time round every idea has its turn.
@@ -349,7 +347,7 @@ package final class Council {
         func push(_ k: Int) -> (Counter) -> [Leg] { { [self] c in atlas.far[ways[k].beyond][c.square] < 150 ? [leg(foe, .strike)] : [leg(ways[k].gate, .strike), leg(ways[k].beyond, .strike), leg(foe, .strike)] } }
         send(ways[worst].gate, push(worst))
         if best != worst { send(ways[best].gate, push(best)); if ways.count > 1 { let next = best == 0 ? 1 : best - 1; send(ways[best].beyond, { _ in [leg(ways[next].beyond, .strike), leg(foe, .strike)] }) } }
-        for left in [true, false] where !atlas.dugIn { if let w = atlas.round(left, of: side, to: foe) { send(w.near, { _ in [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank), leg(ways[ways.count / 2].beyond, .strike), leg(foe, .strike)] }, horse: true) } }
+        for left in [true, false] { if let w = atlas.round(left, of: side, to: foe) { send(w.near, { _ in [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank), leg(ways[ways.count / 2].beyond, .strike), leg(foe, .strike)] }, horse: true) } }
         send(foe, { _ in [leg(foe, .strike)] }, horse: true)
         // Whoever of them has come nearer to his seat than his own line is.
         let line = free.map { atlas.far[side][$0.square] }.reduce(0, +) / Float(free.count)
