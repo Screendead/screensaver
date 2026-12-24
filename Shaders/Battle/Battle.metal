@@ -9,6 +9,7 @@ using namespace metal;
 #include "Ranks.metal"
 #include "Fight.metal"
 #include "Move.metal"
+#include "Din.metal"
 #include "Look.metal"
 #include "Optic.metal"
 #include "Lettering.metal"
