@@ -136,7 +136,7 @@ extension Command {
         if pours(k) {
             (s.corps[c].objective, s.corps[c].face, s.corps[c].there, s.corps[c].wary) = (spot, face, false, leg.kind == .flank)
             if leg.kind == .flank { stealthily(s, to: spot, into: s.far[c]) } else { s.far[c].update(from: atlas!.far[Int(leg.spot)], count: field.ways.stand.count) }
-            for i in k.units where units[i].report.men >= 1 { signals.append(Signal(from: officers[k.marshal].at, to: units[i].report.at, side: s.side, rank: 1)) }
+            pass(s, c, sounded: leg.kind == .strike)
             return
         }
         // To hold, and to wait, is to stand where one stands, if that is near enough.
@@ -169,14 +169,14 @@ extension Command {
 
     /// Sends a corps to a place, to draw up there facing one way. `wary`: by a way where the enemy does not see it, if there is one.
     func march(_ s: Staff, _ c: Int, to at: SIMD2<Float>, face: SIMD2<Float>, most: Float = .infinity, reach: Float, wary: Bool = false) {
-        let k = s.corps[c], wide = dugIn && !k.horse && most < .infinity ? most : footprint(s, c, most: most).x, f = front(s, c, at, face, wide, reach: reach)
+        let wide = dugIn && !s.corps[c].horse && most < .infinity ? most : footprint(s, c, most: most).x, f = front(s, c, at, face, wide, reach: reach)
         (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there, s.corps[c].wary) = (at, face, wide, false, wary)
         if wary { stealthily(s, to: at, into: s.far[c]) } else { router.distances(to: at, into: s.far[c]) }
         // How far back it can stand there before it comes to the edge of the field.
         var room: Float = 0
         while case let p = at - face * room, p.x > 14, p.y > 14, p.x < Float(field.size.x) - 14, p.y < Float(field.size.y) - 14 { room += 10 }
         arrange(s, c, on: f, room: room)
-        for i in k.units where units[i].report.men >= 1 { signals.append(Signal(from: officers[k.marshal].at, to: units[i].report.at, side: s.side, rank: 1)) }
+        pass(s, c)
     }
 
     /// What a general believes: his own corps as they are, and the enemy's where they were last seen, as strong as they looked then.
@@ -217,24 +217,21 @@ extension Command {
             s.thought = nil
             s.ponders = time + 4
             if let new = t.choice {
-                if zip(new.legs, s.corps).filter({ !$0.isEmpty && $0 != $1.ahead }).count > 1 { s.turned = time }
-                s.idea = new.idea
+                if zip(new.legs, s.corps).filter({ !$0.isEmpty && $0 != bidden($1) }).count > 1 { s.turned = time }
                 // Whoever is told nothing new goes on as he was.
-                for c in s.corps.indices where c < new.legs.count && !new.legs[c].isEmpty && new.legs[c] != s.corps[c].ahead { (s.corps[c].legs, s.corps[c].leg, s.corps[c].sent) = (new.legs[c], 0, false) }
-                if let g = officers.first(where: { $0.side == s.side && $0.rank == 0 }) {
-                    for k in s.corps where k.strength > 0 { signals.append(Signal(from: g.at, to: officers[k.marshal].at, side: s.side, rank: 0)) }
-                }
+                proclaim(s, new, was: s.idea)
+                s.idea = new.idea
                 schemes[s.side].made = time
                 sketch()
             }
         }
         guard s.thought == nil, time >= s.ponders, !waits(s), officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
-        let (all, now) = belief(s), going = s.corps.map(\.ahead), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
+        let (all, now) = belief(s), going = s.corps.map(bidden), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
         let done = idea.map { beaten[$0.foe] } ?? true
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
         let turning = at > (dugIn ? lull(s) : s.turned + 25)
         s.thought = Thought(due: at + 3) {
-            func fight(_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float> { Command(field: field, imagined: now, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
+            func fight(_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float> { Command(field: field, imagined: now, of: side, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
             return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, turning: turning, &dice, fight: fight)
         }
     }

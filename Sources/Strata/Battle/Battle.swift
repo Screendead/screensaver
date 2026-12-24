@@ -62,7 +62,7 @@ package final class Battle: Fight {
         self.lab = lab
         self.command = command
         self.engagement = engagement
-        pace = command.tempo ?? lab.number("pace", 8)
+        pace = command.cadence ?? lab.number("pace", 8)
         seconds = -1 / pace
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
         count = command.soldiers
@@ -113,6 +113,7 @@ package final class Battle: Fight {
         musters = (0...Battle.late).map { _ in lab.buffer(units * 32, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
+        layers = [Mail(self)]
 
         layers = [works]
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
@@ -182,6 +183,7 @@ package final class Battle: Fight {
     /// A tick of battle. Each needs a command buffer that is committed before the next `late` are asked for.
     package func tick(_ cb: MTLCommandBuffer) {
         hear()
+        command.tempo = pace
         command.advance(by: 1 / Float(Battle.rate), reports)
         let slot = n % posts.count
         tell(slot)
@@ -190,7 +192,7 @@ package final class Battle: Fight {
         n += 1
         seconds += 1 / pace
         rules.n = UInt32(n)
-        if let t = command.tempo { pace = t }
+        if let t = command.cadence { pace = t }
         rules.pace = pace
         let p = Pass(cb, lab.gpu), all = SIMD2(count, 1), cells = Int(rules.cells.x * rules.cells.y), lines = SIMD2(Int(rules.cells.y), 1), one = SIMD2(1, 1), was = posts[(slot + posts.count - 1) % posts.count]
         p.run("clearPlaces", all, buffers: [places])
@@ -270,7 +272,7 @@ extension Battle {
     /// Fights on out of sight until the lines are within musket shot, which at the pace of men takes a minute.
     package func begin(gently: Bool) {
         // The night in the trenches and the way into a city are there to be seen.
-        guard command.tempo == nil, let queue = lab.gpu.device.makeCommandQueue() else { return }
+        guard command.cadence == nil, let queue = lab.gpu.device.makeCommandQueue() else { return }
         var last: MTLCommandBuffer?
         while command.time < 26, command.met < 0.1 { autoreleasepool {
             let cb = queue.makeCommandBuffer()!
