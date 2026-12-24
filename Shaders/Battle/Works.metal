@@ -29,27 +29,31 @@ static float shotThrough(texture2d<float> built, float2 from, float2 to, constan
 // Before the shots of a tick come down: those that something stops go no further than the muzzle, where nobody is hit.
 kernel void ward(device Shot* shots [[buffer(0)]], constant Rules& r [[buffer(1)]], texture2d<float> built [[texture(0)]], uint i [[thread_position_in_grid]]) {
     const Shot s = shots[i];
-    if (s.lands != r.n || s.burst > 0) return;
+    if (s.lands != r.n || (s.burst & 1023) > 0) return;
     if (rand3(uint3(s.side, s.born, r.seed ^ 0x57a11)).y >= shotThrough(built, s.from, s.to, r)) shots[i].to = s.from;
 }
 // Before the men move: whoever stands in shelter is given beforehand what the bursts of the tick would take from him and his shelter spares him; horse that
 // ride onto stakes, or into wire, are stopped there, and the faster they came the worse for them; and foot are held up by what is harder to cross than
 // any ground.
-kernel void shield(device Soldier* men [[buffer(0)]], const device uint* start [[buffer(1)]], constant Drill* drills [[buffer(2)]], const device Burst* bursts [[buffer(3)]],
+// In two makes, as the men's own (Fight.metal).
+template <bool RICH>
+kernel void shieldOf(device Soldier* men [[buffer(0)]], const device uint* start [[buffer(1)]], constant Drill* drills [[buffer(2)]], const device Burst* bursts [[buffer(3)]],
                    constant Rules& r [[buffer(4)]], texture2d<float> built [[texture(0)]], texture2d<float> land [[texture(1)]], uint i [[thread_position_in_grid]]) {
     if (i >= start[r.cells.x * r.cells.y]) return;
     Soldier a = men[i];
     const float4 here = builtAt(built, a.at, r), lies = land.sample(ground, a.at / r.size, level(0));
     if (all(here == 0)) return;
-    const uint arm = armOf(a.mood);
-    constant Drill& d = drills[arm];
+    constant Drill& d = drills[kindOf(a.mood)];
+    const uint arm = d.arm;
+    // A tank rolls over what men have dug and strung.
+    if (RICH && d.long_ > 0 && d.armour > 1.5) return;
     if (here.g > 0) {
         float spared = 0;
         for (uint k = 0; k < r.bursts; k++) {
             const device Burst& b = bursts[(r.n % BURST_TICKS) * r.bursts + k];
             if (b.size <= 0) break;
             const float far = distance(a.at, b.at) / b.size;
-            if (far < 1) spared += b.hurt * (1 - far * far) * (1 - 0.5 * lies.g) / d.health;
+            if (far < 1) spared += b.hurt * (1 - far * far) * (1 - 0.5 * lies.g) * (RICH && d.low < 1 && length_squared(a.speed) < 25 ? mix(1.0, d.low, 0.7) : 1.0) / d.health;
         }
         a.health += spared * here.g;
     }
@@ -59,6 +63,9 @@ kernel void shield(device Soldier* men [[buffer(0)]], const device uint* start [
     } else if (lies.r * 1.25 < 0.3) a.speed *= max(lies.r * 1.25 / 0.3, 0.2);
     men[i] = a;
 }
+
+template [[host_name("shield")]] kernel decltype(shieldOf<false>) shieldOf<false>;
+template [[host_name("shieldRich")]] kernel decltype(shieldOf<true>) shieldOf<true>;
 
 // A work as the GPU is told of it (Works.Laid). kind: Work.Kind, and from bit 8 that it is open, that it is down, that it carries men over.
 struct Laid { float2 a, b; float half_, stands; uint kind, side; };

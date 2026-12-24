@@ -7,10 +7,11 @@
 // In BattleTests.layouts' order.
 kernel void probeLayouts(device int* out [[buffer(0)]]) {
     const int v[] = {
-        SIZE(Post), AT(Post, face), AT(Post, aim), AT(Post, around), AT(Post, files), AT(Post, gap), AT(Post, pace), AT(Post, side), AT(Post, arm), AT(Post, shape), AT(Post, flags),
+        SIZE(Post), AT(Post, face), AT(Post, aim), AT(Post, around), AT(Post, files), AT(Post, gap), AT(Post, pace), AT(Post, side), AT(Post, kind), AT(Post, shape), AT(Post, flags),
         AT(Post, men), AT(Post, first), AT(Post, colours), AT(Post, orders),
         SIZE(Drill), AT(Drill, reach), AT(Drill, range), AT(Drill, flight), AT(Drill, burst), AT(Drill, weight), AT(Drill, gap), AT(Drill, hides),
-        SIZE(Rules), AT(Rules, cells), AT(Rules, n), AT(Rules, seed), AT(Rules, shots), AT(Rules, bursts), AT(Rules, units), AT(Rules, fear), AT(Rules, shove), AT(Rules, wrath), AT(Rules, shock), AT(Rules, squares), AT(Rules, goals), AT(Rules, open), AT(Rules, works),
+        AT(Drill, wide), AT(Drill, bars), AT(Drill, round_), AT(Drill, long_), AT(Drill, pole), AT(Drill, arm), AT(Drill, missile),
+        SIZE(Rules), AT(Rules, cells), AT(Rules, n), AT(Rules, seed), AT(Rules, shots), AT(Rules, bursts), AT(Rules, units), AT(Rules, fear), AT(Rules, shove), AT(Rules, wrath), AT(Rules, shock), AT(Rules, squares), AT(Rules, goals), AT(Rules, open), AT(Rules, kinds), AT(Rules, rigs), AT(Rules, works),
         SIZE(Look), AT(Look, span), AT(Look, out), AT(Look, line), AT(Look, part), AT(Look, time), AT(Look, dawn), AT(Look, dusk), AT(Look, headroom), AT(Look, encoded), AT(Look, n), AT(Look, optic), AT(Look, sun), AT(Look, metre),
         SIZE(Shot), AT(Shot, to), AT(Shot, born), AT(Shot, lands), AT(Shot, side), AT(Shot, burst),
         SIZE(Tree), AT(Tree, size), AT(Tree, shade),
@@ -28,7 +29,7 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(RaidMan), AT(RaidMan, stride), AT(RaidMan, notice), AT(RaidMan, side), AT(RaidMan, flags),
         SIZE(RaidPoint), AT(RaidPoint, ink), SIZE(RaidTrace), AT(RaidTrace, kind), AT(RaidTrace, spare),
         SIZE(Burst), AT(Burst, size), AT(Burst, born), AT(Burst, kind),
-        SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), int(TRAIL), int(BURST_TICKS),
+        SIZE(Rig), SIZE(Crew), SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), int(TRAIL), int(BURST_TICKS),
         int(DIN_ACROSS), int(DIN_DOWN), int(DIN_COUNTS), int(DIN_FIRED), int(DIN_MOVING), int(DIN_SPEED), int(DIN_HAND), int(DIN_BURSTS),
     };
     for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];

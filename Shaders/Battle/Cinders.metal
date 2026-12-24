@@ -15,25 +15,27 @@ static inline float2 aloft(Shot s, float t) {
     const float2 way = s.to - s.from;
     const float far = length(way), up = 4 * t * (1 - t);
     float2 at = mix(s.from, s.to, t);
-    if (s.burst == 0) return at;
+    const uint what = s.side >> 26;
+    if (what == 1 || what == 4) { at.y -= (what == 1 ? min(far * 0.12, 24.0) : min(far * 0.2, 90.0)) * up; return at; }
+    if ((s.burst & 1023) == 0 || what == 6 || what == 9 || what == 10) return at;
     at.y -= min(far * 0.11, 42.0) * up;
-    if (s.burst >> 10 == 3) {
+    if (blastOf(s.burst) == 3) {
         const float3 u = rand3(uint3(s.born, uint(s.to.x * 64), uint(s.to.y * 64)));
         at += float2(-way.y, way.x) * up * (0.10 * (u.x - 0.5) + 0.022 * sin(t * (14 + 14 * u.y) + 6 * u.z));
     }
     return at;
 }
 // Mines and magazines go up where they lie: nothing is seen to fly there.
-static inline bool flies(Shot s) { return s.burst == 0 || distance(s.from, s.to) > 4; }
+static inline bool flies(Shot s) { return (s.burst & 1023) == 0 || distance(s.from, s.to) > 4; }
 
 // A shell shows for more than the ground it clears.
-static inline Burst shown(Burst b) { if (b.kind == 0) b.size *= 1.7; return b; }
+static inline Burst shown(Burst b) { if ((b.kind & 255) == 0) b.size *= 1.7; return b; }
 // What a burst throws out. No two alike: each has a few jets of its own, and its own share of fire and earth.
 static void scatter(Burst b, uint k, device Cinder* cinders, device atomic_uint* head, float2 wind, uint late) {
-    const uint kind = min(b.kind, 3u);
+    const uint kind = min(b.kind & 255, 4u);
     if (b.size <= 0) return;
     // Sparks, earth, smoke, embers, sparks in the colour of whoever fired.
-    const uint counts[4][5] = { { 34, 16, 5, 7, 8 }, { 170, 300, 60, 90, 0 }, { 300, 60, 50, 60, 30 }, { 10, 4, 2, 2, 14 } };
+    const uint counts[5][5] = { { 34, 16, 5, 7, 8 }, { 170, 300, 60, 90, 0 }, { 300, 60, 50, 60, 30 }, { 10, 4, 2, 2, 14 }, { 0, 46, 14, 0, 0 } };
     const float3 own = rand3(uint3(b.seed, b.born, 1));
     const float rich = 0.55 + 0.9 * own.x;
     uint left = k, what = 0;
@@ -97,7 +99,7 @@ kernel void ruin(device Cinder* cinders [[buffer(0)]], device atomic_uint* head 
 kernel void trail(const device Shot* shots [[buffer(0)]], device Cinder* cinders [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
                   uint i [[thread_position_in_grid]]) {
     const Shot s = shots[i];
-    if (s.burst >> 10 != 3 || s.lands <= r.n || s.born >= r.n || !flies(s)) return;
+    if ((blastOf(s.burst) != 3 && s.side >> 26 != 9) || s.lands <= r.n || s.born >= r.n || !flies(s)) return;
     // Thirty sparks to a second of whoever looks on.
     const uint sparks = max(uint(30 / r.pace + 0.5), 1u);
     const float lasts = float(s.lands - s.born), d = 1 / (lasts * sparks);

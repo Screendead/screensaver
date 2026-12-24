@@ -13,15 +13,16 @@ final class BattleTests: XCTestCase {
         let rv = MemoryLayout<RaidEasel.View>.self, rl = MemoryLayout<RaidEasel.Line>.self, rm = MemoryLayout<RaidEasel.Man>.self, rp = MemoryLayout<RaidEasel.Point>.self, rt = MemoryLayout<RaidEasel.Trace>.self, rb = MemoryLayout<RaidEasel.Burst>.self
         return [
             ("Post", p.stride), ("Post.face", p.offset(of: \.face)!), ("Post.aim", p.offset(of: \.aim)!), ("Post.around", p.offset(of: \.around)!), ("Post.files", p.offset(of: \.files)!),
-            ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.arm", p.offset(of: \.arm)!),
+            ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.kind", p.offset(of: \.kind)!),
             ("Post.shape", p.offset(of: \.shape)!), ("Post.flags", p.offset(of: \.flags)!), ("Post.men", p.offset(of: \.men)!), ("Post.first", p.offset(of: \.first)!),
             ("Post.colours", p.offset(of: \.colours)!), ("Post.orders", p.offset(of: \.orders)!),
             ("Drill", d.stride), ("Drill.reach", d.offset(of: \.reach)!), ("Drill.range", d.offset(of: \.range)!), ("Drill.flight", d.offset(of: \.flight)!),
             ("Drill.burst", d.offset(of: \.burst)!), ("Drill.weight", d.offset(of: \.weight)!), ("Drill.gap", d.offset(of: \.gap)!), ("Drill.hides", d.offset(of: \.hides)!),
+            ("Drill.wide", d.offset(of: \.wide)!), ("Drill.bars", d.offset(of: \.bars)!), ("Drill.round", d.offset(of: \.round)!), ("Drill.long", d.offset(of: \.long)!), ("Drill.pole", d.offset(of: \.pole)!), ("Drill.arm", d.offset(of: \.arm)!), ("Drill.missile", d.offset(of: \.missile)!),
             ("Rules", r.stride), ("Rules.cells", r.offset(of: \.cells)!), ("Rules.n", r.offset(of: \.n)!), ("Rules.seed", r.offset(of: \.seed)!), ("Rules.shots", r.offset(of: \.shots)!),
             ("Rules.bursts", r.offset(of: \.bursts)!), ("Rules.units", r.offset(of: \.units)!), ("Rules.fear", r.offset(of: \.fear)!), ("Rules.shove", r.offset(of: \.shove)!),
             ("Rules.wrath", r.offset(of: \.wrath)!), ("Rules.shock", r.offset(of: \.shock)!), ("Rules.squares", r.offset(of: \.squares)!), ("Rules.goals", r.offset(of: \.goals)!),
-            ("Rules.open", r.offset(of: \.open)!), ("Rules.works", r.offset(of: \.works)!),
+            ("Rules.open", r.offset(of: \.open)!), ("Rules.kinds", r.offset(of: \.kinds)!), ("Rules.rigs", r.offset(of: \.rigs)!), ("Rules.works", r.offset(of: \.works)!),
             ("Look", l.stride), ("Look.span", l.offset(of: \.span)!), ("Look.out", l.offset(of: \.out)!), ("Look.line", l.offset(of: \.line)!), ("Look.part", l.offset(of: \.part)!),
             ("Look.time", l.offset(of: \.time)!), ("Look.dawn", l.offset(of: \.dawn)!), ("Look.dusk", l.offset(of: \.dusk)!), ("Look.headroom", l.offset(of: \.headroom)!), ("Look.encoded", l.offset(of: \.encoded)!), ("Look.n", l.offset(of: \.n)!),
             ("Look.optic", l.offset(of: \.optic)!), ("Look.sun", l.offset(of: \.sun)!), ("Look.metre", l.offset(of: \.metre)!),
@@ -50,7 +51,7 @@ final class BattleTests: XCTestCase {
             ("RaidPoint", rp.stride), ("RaidPoint.ink", rp.offset(of: \.ink)!), ("RaidTrace", rt.stride), ("RaidTrace.kind", rt.offset(of: \.kind)!), ("RaidTrace.spare", rt.offset(of: \.spare)!),
             ("Burst", rb.stride), ("Burst.size", rb.offset(of: \.size)!), ("Burst.born", rb.offset(of: \.born)!), ("Burst.kind", rb.offset(of: \.kind)!),
             // Buffers only the shader writes, and what both sides count by.
-            ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
+            ("Rig", c.stride), ("Crew", Rigs.crew), ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
             ("DIN_ACROSS", Battle.heardAcross), ("DIN_DOWN", Battle.heardDown), ("DIN_COUNTS", Battle.heardCounts), ("DIN_FIRED", Battle.heardFired), ("DIN_MOVING", Battle.heardMoving),
             ("DIN_SPEED", Battle.heardSpeed), ("DIN_HAND", Battle.heardHand), ("DIN_BURSTS", Battle.heardBursts),
         ]
@@ -63,24 +64,27 @@ final class BattleTests: XCTestCase {
     }
 
     // Two small armies on a quarter of a field, near enough to be fighting within seconds: both go by the drill book, which no schooling changes.
-    private func theatre(_ numbers: [String: Float] = [:], truce: Truce? = nil) throws -> Theatre {
+    private func theatre(_ numbers: [String: Float] = [:], era: Era = .powder, truce: Truce? = nil) throws -> Theatre {
         let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2, "eve": 0]
         var league = League()
         for h in league.houses.indices { league.houses[h].genome = Minds.drilled(7) }
-        return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, wish: Wish(era: .powder, action: .battle, armies: 2), league: league, overrides: small.merging(numbers) { $1 }, truce: truce))
+        return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, wish: Wish(era: era, action: .battle, armies: 2), league: league, overrides: small.merging(numbers) { $1 }, truce: truce))
     }
 
     // The saver puts a battle away as it goes and takes it up as it next comes up, and a bug report names one by its seed and tick: it
     // must be the same battle to the last man, put away in the thick of it or never.
     func testABattlePutAwayGoesOnAsIfItHadStayed() throws {
-        let stayed = try theatre()
-        stayed.run(to: 8)
-        let back = try theatre(truce: Truce(XCTUnwrap(stayed.keep()?.data)))
-        XCTAssertEqual(back.battle.n, 240)
-        XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
-        for t in [stayed, back] { t.run(to: 14) }
-        XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.9 * Float(stayed.battle.count), "nobody fought")
-        XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
+        // Chariots live in buffers of their own, as tanks do, which have to go along.
+        for era in [Era.powder, .bronze] {
+            let stayed = try theatre(era: era)
+            stayed.run(to: 8)
+            let back = try theatre(era: era, truce: Truce(XCTUnwrap(stayed.keep()?.data)))
+            XCTAssertEqual(back.battle.n, 240)
+            XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
+            for t in [stayed, back] { t.run(to: 14) }
+            XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.9 * Float(stayed.battle.count), "nobody fought")
+            XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
+        }
     }
 
     // A battle that has gone on too long is given to somebody, the league takes the result, and the next has the victor in it.
