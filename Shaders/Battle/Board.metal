@@ -24,13 +24,16 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     if (!(a.mood & LIVING)) return noMan();
     constant Post& p = posts[a.unit];
     constant Drill& kind = drills[kindOf(a.mood)];
+    if (kind.long_ > 0) return noMan();
     const uint arm = kind.arm, flash = flashOf(a.mood), hurt = hurtOf(a.mood);
     const bool broken = a.mood & BROKEN;
     const float3 own = rand3(uint3(a.unit, a.rank, 3));
     const float hue = unit(pcg3(uint3(a.unit, 12, 3)).x);
     float2 at = a.at - a.step * (1 - v.part), along = p.face;
     const float pace = length(a.step) * 30;
-    float4 bar = float4(kind.bars) * v.line;
+    // No smaller than can be seen, and from near by as large as life.
+    const float point = max(v.line, 1.1 * pixelsPerUnit(v));
+    float4 bar = float4(kind.bars) * point;
     float light = 1.4 * (0.84 + 0.32 * own.x) * (0.94 + 0.12 * hue), pale = 0;
     float3 ink = inkOf(p.colours, inks);
 
@@ -90,7 +93,7 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     // What is thinner than the pixels is fainter instead.
     const float4 drawn = select(max(bar, float4(0.5)), float4(0), bar <= 0);
     const float thin = bar.x * bar.y / (drawn.x * drawn.y), reach = max(max(length(drawn.xy), length(drawn.zw)), 1.0) + 1;
-    return { float4(onScreen(at, v), 0, 1), 2 * reach, reach, along, drawn, kind.round_ * v.line * (broken ? 0.86 : 1.0), float4(c, thin) };
+    return { float4(onScreen(at, v), 0, 1), 2 * reach, reach, along, drawn, kind.round_ * point * (broken ? 0.86 : 1.0), float4(c, thin) };
 }
 static inline float inBar(float2 q, float2 half_, float round_) {
     const float2 d = abs(q) - half_ + round_;
@@ -102,6 +105,27 @@ fragment float4 soldierFragment(Man in [[stage_in]], float2 p [[point_coord]]) {
     if (in.bar.z > 0) d = min(d, inBar(q, in.bar.zw, 0));
     const float a = in.ink.a * saturate(0.5 - d);
     return float4(in.ink.rgb * a, a);
+}
+// The spears, pikes and lances of those who have them: levelled by the first ranks when there is an enemy to level them at, upright otherwise, and then hardly seen
+// from above.
+vertex Stroke poleVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
+                         constant float* stir [[buffer(5)]], constant Drill* drills [[buffer(6)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const Soldier a = men[i];
+    constant Drill& kind = drills[kindOf(a.mood)];
+    if (!(a.mood & LIVING) || a.mood & BROKEN || kind.pole <= 0) return noStroke();
+    constant Post& p = posts[a.unit];
+    if (p.flags & (PHANTOM | HIDDEN)) return noStroke();
+    const float3 own = rand3(uint3(a.unit, a.rank, 3));
+    const uint row = rowOf(a.rank, p).row;
+    const float turn = turnOf(a.unit, a.rank, p.files), there = smoothstep(0.7 + 0.2 * turn, 0.9 + 0.1 * turn, v.dawn) * (1 - smoothstep(0.0, 0.3, v.dusk)), pace = length(a.step) * 30;
+    // How far each has come down.
+    const float down = there * smoothstep(0.12 + 0.05 * row, 0.4 + 0.05 * row, stir[a.unit]) * (row * 2.4 < kind.pole ? 1 : 0);
+    if (down <= 0.02) return noStroke();
+    float2 way = p.shape == RING ? normalize(a.at - (p.at - p.face * ringOf(p)) + 1e-3) : p.face;
+    if (engagedOf(p.orders) > 0.02 && pace > 1) way = normalize(way + 0.8 * normalize(a.speed + 1e-3) + 0.3 * (own.xy - 0.5));
+    way = normalize(way + 0.12 * (own.yz - 0.5));
+    const float2 at = a.at - a.step * (1 - v.part), side = float2(-way.y, way.x) * 0.5;
+    return strokeAt(at + side - way * kind.pole * 0.12, at + side + way * kind.pole * 0.88 * down, v.line * 0.26, v.line * 0.26, seen(v, inkOf(p.colours, inks) * 0.75, float3(0.11, 0.075, 0.04) * daylight(v, 0.8), 0.15), corner, v);
 }
 // What the fast and the fleeing leave behind them. A marching block leaves nothing, or it would fill in.
 vertex Speck wakeVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
@@ -115,7 +139,7 @@ vertex Speck wakeVertex(const device Soldier* men [[buffer(0)]], constant Look& 
     return speckAt(onScreen(a.at - a.step * (1 - v.part), v), 0.34 * v.line, broken ? mix(c, float3(dot(c, float3(0.3))), 0.55) * 0.26 : c * 0.55 * fast);
 }
 
-vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& tail [[buffer(3)]],
+vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& tail [[buffer(3)]], constant uint& cools [[buffer(4)]],
                          uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Shot s = shots[i];
     const float lasts = float(s.lands - s.born), t = (since(s.born, v) * v.rate - momentOf(s.side >> 5)) / lasts;
@@ -123,8 +147,27 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
     const bool wake = tail > 1;
     const float back = max(t - tail / lasts, 0.0);
     const float3 c = inkOf(s.side & 3, inks);
+    const uint what = s.side >> 26;
+    if (what != BALL && what != STRIKES && blastOf(s.burst) != 3) {
+        // Drawn among the trails, to cool there, or as it flies.
+        const bool wake = cools;
+        const float far = max(distance(s.from, s.to), 0.1), px = v.line / pixelsPerUnit(v), up = 4 * t * (1 - t);
+        const float3 pale = mix(c, float3(dot(c, float3(0.33))), 0.45);
+        // How long each is drawn, in units; how wide, at its head and its tail, in points; and what light it has.
+        switch (what) {
+            case ARROW: if (wake) return noStroke(); return strokeAt(aloft(s, max(t - 3.4 * px / far, 0.0)), aloft(s, t), v.line * 0.42, v.line * 0.2, seen(v, pale * 1.5, float3(0.02), 0.1), corner, v);
+            case STONE: if (wake) return noStroke(); return strokeAt(mix(s.from, s.to, max(t - 1.2 * px / far, 0.0)), mix(s.from, s.to, t), v.line * 0.6, v.line * 0.5, seen(v, pale * 1.1, float3(0.05), 0.15), corner, v);
+            case BOLT: if (wake) return noStroke(); return strokeAt(mix(s.from, s.to, max(t - 9 / far, 0.0)), mix(s.from, s.to, t), v.line * 0.8, v.line * 0.3, seen(v, c * 3.4, float3(0.03), 0.15), corner, v);
+            case BOULDER: { if (wake) return noStroke(); const float wide = max(v.line * 1.6, 2.2 * pixelsPerUnit(v)) * (1 + 0.8 * up); return strokeAt(aloft(s, max(t - 0.7 * px / far, 0.0)), aloft(s, t), wide, wide, seen(v, pale * 2.6, float3(0.12) * daylight(v, 0.8), 0.2), corner, v); }
+            case BULLET: return strokeAt(mix(s.from, s.to, max(t - (wake ? 30 : 13) / far, 0.0)), mix(s.from, s.to, t), v.line * (wake ? 0.3 : 0.5), v.line * 0.1, wake ? seen(v, c * 0.10, float3(0), 0) : seen(v, c * 3.4, float3(1.2, 0.8, 0.4), 1.2), corner, v);
+            case GUN: return strokeAt(mix(s.from, s.to, max(t - (wake ? 90 : 40) / far, 0.0)), mix(s.from, s.to, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.15, wake ? seen(v, c * 0.35, float3(0), 0) : seen(v, mix(c * 4, float3(4.0, 3.4, 2.4), 0.5), float3(3, 2.2, 1.2), 2.5), corner, v);
+            case SHELL: return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.6 + 0.8 * up), v.line * 0.3, wake ? seen(v, c * 0.16, float3(0), 0) : seen(v, c * 3.2, float3(0.03), 0.7), corner, v);
+            case STEERED: return strokeAt(mix(s.from, s.to, max(t - (wake ? 20 : 8) / far, 0.0)), mix(s.from, s.to, t), v.line * (wake ? 0.9 : 1.1), v.line * 0.3, wake ? seen(v, float3(0.5, 0.42, 0.40), float3(0), 0) : seen(v, float3(4.0, 3.0, 1.4), float3(3, 2, 1), 2.8), corner, v);
+            default: { if (wake) return noStroke(); const float wide = max(v.line * 1.5, 1.3 * pixelsPerUnit(v)); return strokeAt(mix(s.from, s.to, max(t - 1.0 * px / far, 0.0)), mix(s.from, s.to, t), wide, wide, seen(v, c * (2.0 + 1.6 * sin(v.time * 40 + s.born)), float3(0.03), 0.8), corner, v); }
+        }
+    }
     if (s.burst == 0) return strokeAt(mix(s.from, s.to, back), mix(s.from, s.to, t), v.line * 0.42, v.line * (wake ? 0.42 : 0.1), c * (wake ? 0.20 : 3.6), corner, v);
-    if (s.burst >> 10 == 3) return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.4, wake ? float3(0.9, 0.16, 0.02) : float3(4.0, 2.6, 0.8), corner, v);
+    if (blastOf(s.burst) == 3) return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.4, wake ? float3(0.9, 0.16, 0.02) : float3(4.0, 2.6, 0.8), corner, v);
     const float up = 4 * t * (1 - t);
     return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.7 + 1.2 * up), v.line * (wake ? 0.42 : 0.45 + 0.8 * up), c * (wake ? 0.22 : 3.4), corner, v);
 }
