@@ -75,7 +75,7 @@ package enum Optic: String, CaseIterable, Codable {
     /// Its number in Shaders/Battle/Optic.metal.
     package var number: UInt32 { UInt32(Optic.allCases.firstIndex(of: self)!) }
     /// Those that are made and fit to be seen, as the menu offers them; the V key goes from one to the next.
-    package static let ready: [Optic] = [.strategic]
+    package static let ready: [Optic] = [.strategic, .satellite, .thermal]
     package var next: Optic { Optic.ready[((Optic.ready.firstIndex(of: self) ?? -1) + 1) % Optic.ready.count] }
 }
 
