@@ -144,7 +144,7 @@ func lands() {
     var px = [UInt8](repeating: 24, count: sheet.x * sheet.y * 4)
     for (i, l) in all.enumerated() {
         let shape = Double(a.size.x) / Double(a.size.y), across = Int(a.set["across"] ?? 1728), f = Field(seed: a.seed, size: SIMD2(across, Int((Double(across) / shape / 16).rounded()) * 16), landform: l, sides: a.sides)
-        guard Ground.picture(gpu, a.marks ? marked(f) : f, at: a.times[0], into: out, fixed: fixed) != nil else { print("no picture"); exit(1) }
+        guard Ground.picture(gpu, a.marks ? marked(f) : f, at: a.times[0], into: out, optic: a.optic, sun: a.set["sun"] ?? 1, fixed: fixed) != nil else { print("no picture"); exit(1) }
         let one = pixels(out)
         for y in 0..<(a.size.y - (all.count > 1 ? 4 : 0)) {
             let from = y * a.size.x * 4, to = ((i / columns * a.size.y + y) * sheet.x + i % columns * a.size.x) * 4, n = (a.size.x - (all.count > 1 ? 4 : 0)) * 4
@@ -179,7 +179,7 @@ func groundBench() {
     let out = target(a.size)
     for l in a.landform.map({ [$0] }) ?? Landform.allCases {
         let f = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: l)
-        guard let ms = Ground.picture(gpu, f, at: 10, into: out, times: 40) else { print("no picture"); exit(1) }
+        guard let ms = Ground.picture(gpu, f, at: 10, into: out, optic: a.optic, times: 40) else { print("no picture"); exit(1) }
         print(l.rawValue.padding(toLength: 10, withPad: " ", startingAt: 0) + String(format: "%.2f ms", ms))
     }
 }
