@@ -16,7 +16,7 @@ kernel void drift(texture2d<float> old [[texture(0)]], texture2d<float, access::
     for (int k = 0; k < 4; k++) all += old.sample(ground, from + float2(k & 1 ? 1.2 : -1.2, k & 2 ? 1.2 : -1.2) * cell);
     s = mix(s, all / 4, 0.12) * exp(-dt / float4(14, 5, 22, 0.35));
     const float burns = blaze.sample(ground, at / r.size).r;
-    s.b += burns * dt * (0.25 + 1.1 * lattice(at / 9 + seconds * 0.7, 63));
+    s.b += burns * dt * (0.15 + 0.75 * lattice(at / 9 + seconds * 0.7, 63));
     s.a += burns * dt * 1.5;
     reek.write(select(s, float4(0), s < 0.002), id);
 }
@@ -79,7 +79,7 @@ fragment float4 reekFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     const float rises = (past.r + past.b + 0.5 * past.g) - (ahead.r + ahead.b + 0.5 * ahead.g), lit = saturate(0.50 + 1.1 * (puffs - 0.40) + 0.9 * clamp(rises, -0.5, 0.5));
     float3 c = skin * (skylight(v) * (0.75 + 0.5 * puffs) + sunlight(v) * (0.30 + 0.70 * lit) * mix(0.28, 1.0, flatOf(v)));
     // Fire shows from within.
-    c += float3(1.3, 0.36, 0.04) / exposureOf(v) * min(s.a, 1.0) * smoothstep(0.45, 0.9, puffs + 0.5 * (n3.g - 0.5)) * 0.8;
+    c += float3(1.3, 0.36, 0.04) / exposureOf(v) * min(s.a, 1.0) * smoothstep(0.45, 0.9, puffs + 0.5 * (n3.g - 0.5)) * 0.35;
     if (v.optic == THERMAL) {
         // Smoke hides little from it, and is a little warm where it is fresh.
         a *= 0.10 * parts.r + 0.25 * parts.g + 0.30 * parts.b;
@@ -87,4 +87,16 @@ fragment float4 reekFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
         a = max(a, 0.5 * min(s.a, 1.0) * smoothstep(0.4, 0.9, puffs));
     }
     return float4(c * a, a);
+}
+
+// Woods on fire, as a camera sees them: sheets of flame between the crowns, white in the middle, that tear and close as they are blown along.
+fragment float4 pyreFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant float2& wind [[buffer(2)]], texture2d<float> blaze [[texture(0)]], texture2d<float> grain [[texture(1)]]) {
+    const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
+    if (blaze.sample(ground, at / r.size).r < 0.02) discard_fragment();
+    const float2 way = wind / max(length(wind), 1e-3), side = float2(-way.y, way.x);
+    const float4 n1 = grainAt(grain, at - way * v.time * 6, 47), n2 = grainTurned(grain, at - way * v.time * 10 + side * v.time * 3, 24);
+    const float burns = smoothAt(blaze, at + 7 * (n1.rg - 0.5) + 5 * (n2.gr - 0.5), r.size).r;
+    const float hot = 0.72 * burns + 1.0 * (n1.r - 0.5) + 0.9 * (n2.g - 0.5) + 0.8 * (n2.b - 0.45) - 0.52, a = smoothstep(0.0, 0.05, hot) * smoothstep(0.02, 0.10, burns);
+    const float3 fire = mix(float3(0.95, 0.20, 0.02), mix(float3(2.0, 0.85, 0.14), float3(3.2, 2.3, 0.95), smoothstep(0.26, 0.55, hot)), smoothstep(0.02, 0.24, hot));
+    return float4(seen(v, 0, fire / exposureOf(v), 1.0 + 2.0 * hot) * a, a);
 }
