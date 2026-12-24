@@ -40,21 +40,29 @@ static inline float3 slopeAt(texture2d<float> t, float2 at, float2 size) {
     return float3(sum.x, sum.yz * n / size);
 }
 // The same smoothing, of a texture the sampler can mix.
-static inline float2 smoothAt(texture2d<float> t, float2 at, float2 size) {
+static inline float4 smoothAt(texture2d<float> t, float2 at, float2 size) {
     const float2 n = float2(t.get_width(), t.get_height()), p = at / size * n - 0.5, i = floor(p), f = p - i, g = 1 - f;
     const float2 w0 = g * g * g / 6, w1 = (4 - 6 * f * f + 3 * f * f * f) / 6, w3 = f * f * f / 6, w2 = 1 - w0 - w1 - w3, one = w0 + w1, two = w2 + w3;
     const float2 a = (i - 0.5 + w1 / one) / n, b = (i + 1.5 + w3 / two) / n;
-    return (t.sample(ground, float2(a.x, a.y)).rg * one.x + t.sample(ground, float2(b.x, a.y)).rg * two.x) * one.y
-         + (t.sample(ground, float2(a.x, b.y)).rg * one.x + t.sample(ground, float2(b.x, b.y)).rg * two.x) * two.y;
+    return (t.sample(ground, float2(a.x, a.y)) * one.x + t.sample(ground, float2(b.x, a.y)) * two.x) * one.y
+         + (t.sample(ground, float2(a.x, b.y)) * one.x + t.sample(ground, float2(b.x, b.y)) * two.x) * two.y;
 }
 // A line `half_` pixels to either side of where `far`, in pixels, is nothing.
 static inline float inked(float far, float half_) { return saturate(half_ + 0.5 - abs(far)); }
 
-fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant Tint& t [[buffer(2)]],
-                               texture2d<float> relief [[texture(0)]], texture2d<float> wet [[texture(1)]]) {
+fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant Tint& t [[buffer(2)]], constant float4* inks [[buffer(3)]],
+                               texture2d<float> relief [[texture(0)]], texture2d<float> wet [[texture(1)]], texture2d<float> sway [[texture(2)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float px = pixelsPerUnit(v);
-    const float2 in_ = smoothAt(wet, at, r.size);
+    const float2 in_ = smoothAt(wet, at, r.size).xy;
+    // Whose it is: the two who have most of it, taken in order, so that what lies between them runs smoothly through nothing.
+    const float4 held = smoothAt(sway, at, float2(sway.get_width(), sway.get_height()) * 32);
+    uint one = 0, two = 1;
+    if (held.y > held.x) { one = 1; two = 0; }
+    if (held.z > held[one]) { two = one; one = 2; } else if (held.z > held[two]) two = 2;
+    if (held.w > held[one]) { two = one; one = 3; } else if (held.w > held[two]) two = 3;
+    const float lead = held[one] - held[two], between = one < two ? lead : -lead, lean = smoothstep(0.04, 0.45, lead);
+    const float3 own = inks[one].rgb;
     float3 c = 0;
     if (in_.x < 1.5 && in_.y < 1.5) {
         const float3 h = slopeAt(relief, at, r.size);
@@ -67,13 +75,14 @@ fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(
         const float facing = dot(h.yz / slope, normalize(float2(0.6, 0.8)));
         ink *= (fifth ? 1.7 : 1.15) * mix(0.14, 1.0, smoothstep(-0.75, 0.9, facing));
         const float high = saturate((h.x - t.bottom) / (t.top - t.bottom));
-        c = mix(mix(t.low.rgb, t.mid.rgb, smoothstep(0.0, 0.5, high)), t.high.rgb, smoothstep(0.5, 1.0, high)) * ink * saturate(1 - max(in_.x, in_.y));
+        c = mix(mix(t.low.rgb, t.mid.rgb, smoothstep(0.0, 0.5, high)), t.high.rgb, smoothstep(0.5, 1.0, high));
+        c = mix(c, own * (0.14 + 1.15 * max(c.r, max(c.g, c.b))), 0.9 * lean) * ink * saturate(1 - max(in_.x, in_.y));
     }
     // Water: its edge, and lines along it that come in to the shore, closest there.
     if (in_.x > -2) {
         const float deep = max(in_.x, 0.0), wave = 2 * (sqrt(1 + deep / 3) - 1), grow = 3 * (1 + wave / 2), beat = wave + v.time * 0.12;
         const float glint = 0.35 + 0.65 * smoothstep(-0.4, 0.8, sin(at.x * 0.071 + sin(at.y * 0.053 + v.time * 0.10) * 2.1) * sin(at.y * 0.083 - at.x * 0.021 + v.time * 0.07));
-        c += t.shore.rgb * inked(in_.x * px, v.line * 0.34);
+        c += mix(t.shore.rgb, own * 0.6, 0.85 * lean) * inked(in_.x * px, v.line * 0.34);
         c += t.water.rgb * inked((beat - round(beat)) * grow * px, v.line * 0.1) * smoothstep(0.35, 1.0, wave) * exp(-wave * 0.34) * glint;
     }
     // Lava, likewise, but slow, and hottest inside.
@@ -81,13 +90,24 @@ fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(
         const float deep = max(in_.y, 0.0), beat = deep * 0.22 - v.time * 0.035 + 0.25 * sin(at.x * 0.11 + sin(at.y * 0.09) * 2);
         c = c * saturate(-in_.y) + float3(0.42, 0.035, 0.0) * inked(in_.y * px, v.line * 0.42) + float3(0.36, 0.06, 0.0) * inked((beat - round(beat)) / 0.22 * px, v.line * 0.16) * smoothstep(1.0, 4.0, deep);
     }
+    // Where two sides meet, a line half in the ink of each, and behind it, on either side, three more that thin out, as a chart draws a coast.
+    // `between` leaps where the second of the two changes, though `lead` does not.
+    const float met = smoothstep(0.55, 0.8, held[one] + held[two]), steep = max(length(float2(dfdx(between), dfdy(between))), 1e-6), back = lead / max(length(float2(dfdx(lead), dfdy(lead))), 1e-6) / px;
+    const float front = inked(between / steep, 0.85 * v.line) * met * step(lead, 0.2);
+    float shade = 0;
+    for (int k = 1; k < 4; k++) shade = max(shade, inked((back - (2.5 * k + 1.5 * k * k)) * px, 0.16 * v.line) * (0.62 - 0.15 * k));
+    c = max(c, own * shade * met * step(lead, 0.7));
+    c = mix(c, own * 1.7, front);
     return float4(c, 1);
 }
 
 struct Tree { float2 at; float size, shade; };
-vertex Speck treeVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant Tint& t [[buffer(2)]], uint i [[vertex_id]]) {
+vertex Speck treeVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant Tint& t [[buffer(2)]], constant float4* inks [[buffer(3)]],
+                         texture2d<float> sway [[texture(0)]], uint i [[vertex_id]]) {
     const Tree a = trees[i];
-    return speckAt(onScreen(a.at, v), a.size * 0.4 * pixelsPerUnit(v), t.tree.rgb * mix(0.4, 1.0, a.shade));
+    const float4 held = sway.sample(ground, a.at / (float2(sway.get_width(), sway.get_height()) * 32), level(0));
+    const float3 own = inks[0].rgb * held.x + inks[1].rgb * held.y + inks[2].rgb * held.z + inks[3].rgb * held.w;
+    return speckAt(onScreen(a.at, v), a.size * 0.4 * pixelsPerUnit(v), mix(t.tree.rgb, own * 0.17, 0.75 * min(held.x + held.y + held.z + held.w, 1.0)) * mix(0.4, 1.0, a.shade));
 }
 
 // What men have built (Field.Stroke): a strip from end to end, on which its lines are drawn.

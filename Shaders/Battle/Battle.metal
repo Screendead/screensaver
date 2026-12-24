@@ -14,6 +14,7 @@ using namespace metal;
 #include "Blaze.metal"
 #include "Blast.metal"
 #include "Banner.metal"
+#include "Plan.metal"
 #include "Veil.metal"
 #include "Board.metal"
 #include "../Passes/Capture.metal"
