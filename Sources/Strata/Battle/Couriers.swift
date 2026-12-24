@@ -124,7 +124,11 @@ final class Couriers {
             e.setRenderPipelineState(gpu.shape("traceVertex", "strokeFragment", format))
             e.setVertexBuffer(b, offset: 0, index: 0)
             e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
-            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: out.count)
+            var count = UInt32(out.count)
+            e.setVertexBytes(&count, length: 4, index: 2)
+            // On the map there is black enough round them.
+            let edged = look.optic != Optic.strategic.number
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: edged ? 2 * out.count : out.count, baseInstance: edged ? 0 : out.count)
         }
         letters.draw(e, gpu, look, into: format)
     }
