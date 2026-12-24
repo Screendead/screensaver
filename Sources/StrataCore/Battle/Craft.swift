@@ -95,7 +95,7 @@ package struct Piece {
     package var lift: Float = 0, scale: Float = 1
     /// How warm its engine and its guns are, 0 to 1: with none, its engine stands still, and its rotors with it. From 1 to 1.6 its guns run back, white hot, as they fire.
     /// How often whatever goes round in it has gone round: rotor, propeller, a stroke of its oars, the step of its beasts, a throw of its arm, which is loosed at every whole
-    /// number and wound back before the next; its tracks and wheels move on by twice their own length or once round. How badly it is hurt: 1, a wreck.
+    /// number and wound back before the next; its tracks move on by twice their own length, its wheels by once round. For the eye's sake no faster than two or three to a second for whoever looks on. How badly it is hurt: 1, a wreck.
     package var heat: Float = 0, beat: Float = 0, harm: Float = 0
     /// A side that is not in the fight makes it nobody's, and grey. flags, bits 0 to 7: a number of its own that stays with it, by which its coat or its paint differs from the next one's.
     package var craft: UInt32, side: UInt32, flags: UInt32 = 0
