@@ -8,7 +8,7 @@ extension Command {
         for k in s.mines.indices where !s.mines[k].spent {
             // Sappers count heads; phantoms have heads.
             var foes: Float = 0, friends: Float = 0
-            for u in units where simd_distance(u.report.at, s.mines[k].at) < 34 { if u.side == s.side { friends += u.report.men } else { foes += u.report.men } }
+            for u in units where simd_distance(u.report.at, s.mines[k].at) < 34 { if u.side == s.side { friends += u.heads } else { foes += u.heads } }
             if foes > 260, friends < 60 {
                 s.mines[k].spent = true
                 strikes.append(Strike(from: s.mines[k].at, to: s.mines[k].at, delay: 0.1, size: 46, side: s.side, kind: .mine))
@@ -32,7 +32,7 @@ extension Command {
     /// A few men go round the enemy's strength and in among his guns or up to his marshals, in his own colours for the last of the way.
     private func raid(_ s: Staff, _ k: Int) {
         let i = s.raids[k].unit, u = units[i], here = u.report.at
-        guard u.report.men >= 3 else { return }
+        guard u.heads >= 3 else { return }
         if s.raids[k].struck {
             // The deed done, they sell themselves dearly.
             units[i].colours = u.side
@@ -45,7 +45,7 @@ extension Command {
         let liking = s.minds.trait(10)
         var best = Float.infinity
         (s.raids[k].officer, s.raids[k].battery) = (nil, nil)
-        for j in units.indices where units[j].arm == .guns && s.sightings[j].strength > 0 && units[j].report.men >= 3 {
+        for j in units.indices where units[j].arm == .guns && s.sightings[j].strength > 0 && units[j].heads >= 3 {
             let cost = simd_distance(s.sightings[j].at, here) * (1 - 0.4 * liking)
             if cost < best { best = cost; (s.raids[k].officer, s.raids[k].battery) = (nil, j) }
         }

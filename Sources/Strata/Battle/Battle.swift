@@ -8,7 +8,7 @@ package final class Battle: Fight {
         var size: SIMD2<Float>, cells: SIMD2<Int32>
         var n: UInt32 = 0, seed: UInt32, shots: UInt32, bursts: UInt32, units: UInt32
         var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float, shock: Float = 0, cut: Float = 0
-        var squares = SIMD2<Int32>(), goals = SIMD2<Int32>(), open: UInt32 = 1, pace: Float = 8
+        var squares = SIMD2<Int32>(), goals = SIMD2<Int32>(), open: UInt32 = 1, pace: Float = 8, kinds: UInt32 = 6
     }
     static let soldier = 48, figure = 16, sense = 32, shot = 32, burst = 32, grave = 16, burstTicks = 64, fallen = 1024
     /// Ticks in a second of battle, by which soldiers and command reckon.
@@ -33,7 +33,9 @@ package final class Battle: Fight {
     private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer
     private let senses: MTLBuffer, wounds: MTLBuffer
     let shots: MTLBuffer, bursts: MTLBuffer, graves: MTLBuffer, heads: MTLBuffer
-    private let fallen: MTLBuffer, drills: MTLBuffer, unitOf: MTLBuffer, places: MTLBuffer, ranks: MTLBuffer, dressed: MTLBuffer, hosts: MTLBuffer
+    private let fallen: MTLBuffer, versus: MTLBuffer, unitOf: MTLBuffer, places: MTLBuffer, ranks: MTLBuffer, dressed: MTLBuffer, hosts: MTLBuffer
+    /// What its troops can do (Drill).
+    let drills: MTLBuffer
     /// How many men each unit had in hand when it last dressed its ranks.
     let numbers: MTLBuffer
     private let paths: Paths, flights: MTLBuffer
@@ -58,7 +60,7 @@ package final class Battle: Fight {
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
                       fear: lab.number("fear", 0.035), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.32),
                       shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22), cut: lab.number("cut", 0.028),
-                      squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace)
+                      squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace, kinds: UInt32(command.era.troops.count))
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
         let cells = Int(rules.cells.x * rules.cells.y)
@@ -86,7 +88,8 @@ package final class Battle: Fight {
         lab.write([0, 0, 0, 1, 0, 0] as [UInt32], to: heads)
         let device = lab.gpu.device
         func filled<T>(_ values: [T]) -> MTLBuffer { values.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: max($0.count, 16))! } }
-        drills = filled(Drill.of)
+        drills = filled(command.era.troops.map(\.drill))
+        versus = filled(command.era.age.versus)
         flights = filled(paths.flights)
         unitOf = filled(command.units.enumerated().flatMap { i, u in repeatElement(UInt32(i), count: u.men) })
         posts = (0...Battle.late).map { _ in lab.buffer(units * MemoryLayout<Post>.stride, shared: true) }
@@ -144,7 +147,7 @@ package final class Battle: Fight {
     private func launch(_ p: Pass) {
         func shot(_ k: Int, _ from: SIMD2<Float>, _ to: SIMD2<Float>, _ delay: Float, _ size: Float, _ side: Int, _ kind: Strike.Kind) -> Shot {
             Shot(from: from, to: to, born: UInt32(n), lands: UInt32(n + max(2, Int(delay * Float(Battle.rate)))),
-                 side: UInt32(side) | Arm.guns.rawValue << 2 | UInt32(0xFFFFF - k) << 5, burst: UInt32(size) | kind.rawValue << 10)
+                 side: UInt32(side) | UInt32(command.era.troop(.guns)?.slot ?? 0) << 2 | UInt32(0xFFFFF - k) << 5, burst: UInt32(size) | kind.rawValue << 10)
         }
         let new = command.strikes.enumerated().map { k, s in shot(k, s.from, s.to, s.delay, s.size, s.side, s.kind) }
             + bolts.enumerated().map { k, b in shot(1000 + k, b.at, b.at, 0.1, b.size, 0, b.kind) }
@@ -178,7 +181,7 @@ package final class Battle: Fight {
         p.run("host", all, buffers: [figures, start, hosts], rules)
         p.run("newTick", SIMD2(Int(rules.bursts), 1), buffers: [heads, bursts], rules)
         launch(p)
-        p.run("fight", all, textures: [ground.relief], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot], was], rules)
+        p.run("fight", all, textures: [ground.relief], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot], was, versus], rules)
         p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, figures, start, drills, wounds, fallen, heads], rules)
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
         p.run("move", all, textures: [ground.land, paths.shore],

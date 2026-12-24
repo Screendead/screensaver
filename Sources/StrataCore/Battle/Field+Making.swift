@@ -221,7 +221,8 @@ extension Field {
         }
     }
     /// Open, level ground, for trials: what is at stake there is the men and nothing else.
-    package init(flat size: SIMD2<Int>) {
+    package init(flat size: SIMD2<Int>, _ era: Era = .powder) {
+        engagement = Engagement(Wish(era: era, action: .battle), seed: 0)
         let grid = size / Field.cell, n = grid.x * grid.y, open = [Float](repeating: 1, count: n), none = [Float](repeating: 0, count: n)
         (seed, landform, self.size, self.grid) = (0, .rivers, size, grid)
         (height, going, cover, water, shore) = (none, open, none, none, [Float](repeating: -64, count: n))
