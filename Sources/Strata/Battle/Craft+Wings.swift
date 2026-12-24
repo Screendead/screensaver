@@ -27,6 +27,7 @@ extension Pen {
         line(oval(x, y, r, r, 64), ink: 0.20, fine: 99, for: .map, when: .running, closed: true)
         on(.spin, x, y, a: rate, gone: true) { for k in 0..<blades {
             let t = Float(k) / Float(blades) * 2 * .pi
+            place(x, y, turn: t) { shadow([r * 0.05, 0], [r, 0], w, from: high, to: high) }
             for g in (0..<7).reversed() { place(x, y, turn: t - 0.055 * Float(g)) {
                 let faint = g == 0 ? Float(1) : 0.16 * (1 - Float(g) / 7), when: CraftPart.When = g == 0 ? .always : .running
                 fill([[r * 0.06, -w * 0.35], [r * 0.18, -w / 2], [r, -w / 2], [r, w / 2], [r * 0.06, w * 0.35]], .grey, ink: 0, glow: 0, fine: r * 0.5, alpha: faint, for: .real, when: when)
@@ -114,7 +115,7 @@ extension Pen {
 
     /// An engine in its nacelle on a wing, its propeller before it.
     private func nacelle(_ x: Float, _ y: Float, _ long: Float, _ r: Float, _ made: Made, prop: Float, rate: Float = 1) {
-        fill(whole([long * 0.45, r * 0.8, long * 0.36, r, -long * 0.1, r * 0.92, -long * 0.55, r * 0.35]).map { $0 + Spot(x, y) }, made, ink: 0.8, dome: 1.7, tall: 0.3, stands: 1.6, fine: r * 4)
+        fill(whole([long * 0.45, r * 0.8, long * 0.36, r, -long * 0.1, r * 0.92, -long * 0.55, r * 0.35]).map { $0 + Spot(x, y) }, made, ink: 0.8, dome: 1.7, tall: 0.3, stands: 1.6, fine: r * 6.5)
         fill(whole([long * 0.42, r * 0.6, long * 0.3, r * 0.75, 0, r * 0.6]).map { $0 + Spot(x, y) }, .engine, ink: 0, fine: r, alpha: 0.8, for: .heat)
         bar([x + long * 0.12, y + r * 0.8], [x - long * 0.35, y + r * 0.8], r * 0.22, nil, .engine, ink: 0.35, fine: r * 0.8)
         propeller(x + long * 0.48, y, prop, rate: rate, spinner: r * 0.34)

@@ -1,5 +1,6 @@
 import AppKit
 import Metal
+import QuartzCore
 import Strata
 import StrataCore
 import simd
@@ -42,14 +43,17 @@ private func plan(_ t: Float, _ width: Float) -> (pieces: [Piece], names: [(Stri
     return (pieces, names, y)
 }
 
-/// `--scene chariot,jet` picks some of them, large; `--set turn=,aim=,heat=,beat=,harm=,lift=,sun=,side=,names=0` holds them so, and in a clip spin=, sweep= and dies= turn, aim and wreck them.
+/// `bench` in place of a file: the GPU's time for --count of them. `--zoom chariot,jet` picks some of them, large; `--set turn=,aim=,heat=,at=,harm=,lift=,sun=,side=,names=0` holds them so, and in a clip beat= times a second, spin=, sweep= and dies= move, turn, aim and wreck them; apart=1 lays their shadows in a pass of their own.
 func craftSheet() {
     guard let device, let gpu = GPU(device: device, library: "Battle") else { print("no GPU, or no Battle.metallib beside me"); exit(1) }
+    let start = CACurrentMediaTime()
+    CraftSheet.ready()
+    print(String(format: "all of them drawn as triangles in %.0f ms", (CACurrentMediaTime() - start) * 1000))
     // In points of a 1728-point screen, from the top left.
     let width: Float = 1728, k = Float(a.size.x) / width, queue = device.makeCommandQueue()!, out = target(a.size)
     func picture(_ t: Float) -> [UInt8] {
         let p = plan(t, width), cb = queue.makeCommandBuffer()!
-        CraftSheet.draw(cb, gpu, p.pieces, center: [width / 2, Float(a.size.y) / k / 2 - max(Float(a.size.y) / k - p.height, 0) / 2], span: width, into: out, optic: a.optic, sun: a.set["sun"] ?? 0.62, time: t, headroom: a.headroom)
+        CraftSheet.draw(cb, gpu, p.pieces, center: [width / 2, Float(a.size.y) / k / 2 - max(Float(a.size.y) / k - p.height, 0) / 2], span: width, into: out, optic: a.optic, sun: a.set["sun"] ?? 0.62, time: t, apart: a.set["apart"] == 1, headroom: a.headroom)
         cb.commit()
         cb.waitUntilCompleted()
         var px = pixels(out)
@@ -64,6 +68,23 @@ func craftSheet() {
             }
         }
         return px
+    }
+    if a.file == "bench" {
+        // A field of a mass battle, 2.5 pixels to a metre, with --count of them on it at twice their size.
+        let some = a.scene.isEmpty ? rows[1].1 + rows[2].1 : a.scene.split(separator: ",").compactMap { s in Craft.allCases.first { "\($0)" == s } }
+        var dice = Dice(1, 1)
+        let span = Float(a.span ?? 691), all = (0..<a.count).map { i -> Piece in let t = dice.uniform(0, 6.28); return Piece(some[i % some.count], side: i % 2, at: [dice.uniform(0, span), dice.uniform(0, span * 0.646)], head: [cos(t), sin(t)], scale: a.set["scale"] ?? 2, heat: 0.5, beat: t) }
+        for optic in Optic.allCases { for some in [all, []] {
+            let times = (0..<40).map { i -> Double in
+                let cb = queue.makeCommandBuffer()!
+                CraftSheet.draw(cb, gpu, some, center: [span / 2, span * 0.323], span: span, into: out, optic: optic, sun: 0.62, time: Float(i) / 60)
+                cb.commit()
+                cb.waitUntilCompleted()
+                return (cb.gpuEndTime - cb.gpuStartTime) * 1000
+            }.sorted()
+            print(String(format: "%@, %d craft: median %.2f ms, p95 %.2f", optic.rawValue, some.count, times[20], times[37]))
+        } }
+        return
     }
     guard a.file.hasSuffix(".mp4") else { png(picture(a.times == [30] ? 0 : Float(a.times[0])), a.size, a.file); return }
     let film = Film(a.file, a.size, fps: a.fps)

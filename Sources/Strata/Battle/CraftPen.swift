@@ -24,7 +24,7 @@ enum Made: UInt32, CaseIterable {
         case .oak: return Stuff(0.20, 0.115, 0.055)
         case .plank: return Stuff(0.36, 0.245, 0.135)
         case .tarred: return Stuff(0.050, 0.034, 0.024)
-        case .canvas: return Stuff(0.70, 0.63, 0.50)
+        case .canvas: return Stuff(0.56, 0.50, 0.39)
         case .hide: return Stuff(0.165, 0.145, 0.130, warmth: 0.58)
         case .coat: return Stuff(0.125, 0.060, 0.030, gloss: 0.10, warmth: 0.64, coat: 1)
         case .mane: return Stuff(0.022, 0.014, 0.010, warmth: 0.5)
@@ -50,7 +50,7 @@ enum Made: UInt32, CaseIterable {
         case .leather: return Stuff(0.115, 0.055, 0.028)
         case .rope: return Stuff(0.27, 0.20, 0.115)
         case .silver: return Stuff(0.46, 0.475, 0.49, gloss: 1.6)
-        case .white: return Stuff(0.70, 0.71, 0.70, gloss: 0.3)
+        case .white: return Stuff(0.50, 0.51, 0.51, gloss: 0.3)
         case .red: return Stuff(0.33, 0.030, 0.018)
         case .soot: return Stuff(0.014, 0.012, 0.011)
         case .hole: return Stuff(0.008, 0.008, 0.009)
@@ -74,7 +74,9 @@ struct Joint {
     var parent: UInt32 = 0, kind: UInt32 = 0, a: Float = 0, b: Float = 0
     var pivot = Spot(), phase: Float = 0
     /// What becomes of it in a wreck: turned so far, thrown so far, or gone.
-    var turn: Float = 0, shift = Spot(), gone: Float = 0, spare: Float = 0
+    var turn: Float = 0, shift = Spot(), gone: Float = 0
+    /// How far out on a throwing arm it hangs, keeping its shape; 0 if it is the arm.
+    var hangs: Float = 0
 }
 struct CraftPart {
     /// Fill; line; the shadow of something that stands on what is there, swept from its foot to its top, or of a beam from one end to the other; a hole
@@ -127,9 +129,9 @@ final class Pen {
     private var size: Float { abs(simd_determinant(frame)).squareRoot() }
 
     /// What `draw` draws moves so.
-    func on(_ kind: Joint.Kind, _ x: Float = 0, _ y: Float = 0, a: Float = 0, b: Float = 0, phase: Float = 0, wreck: (turn: Float, x: Float, y: Float)? = nil, gone: Bool = false, _ draw: () -> Void) {
+    func on(_ kind: Joint.Kind, _ x: Float = 0, _ y: Float = 0, a: Float = 0, b: Float = 0, phase: Float = 0, hangs: Float = 0, wreck: (turn: Float, x: Float, y: Float)? = nil, gone: Bool = false, _ draw: () -> Void) {
         let old = node, hand: Float = simd_determinant(frame) < 0 ? -1 : 1
-        var j = Joint(parent: old, kind: kind.rawValue, a: a, b: b, pivot: put([x, y]), phase: phase, gone: gone ? 1 : 0)
+        var j = Joint(parent: old, kind: kind.rawValue, a: a, b: b, pivot: put([x, y]), phase: phase, gone: gone ? 1 : 0, hangs: hangs * size)
         switch kind {
         case .swing, .oar, .draw, .sway: j.a *= hand
         case .aim: j.phase *= hand
@@ -192,7 +194,7 @@ final class Pen {
             for t in cut(o) { index.append(first + UInt32(2 * t + 1)) }
         }
         body.append(index)
-        if ink > 0, !eyes.isDisjoint(with: [.map, .day]) { trace(o, closed: true, .soot, ink: ink, wide: 0, thick: thick, fine: fine ?? thick * 1.4, for: eyes.intersection([.map, .day]), when: when, alpha: alpha) }
+        if ink > 0 { trace(o, closed: true, .soot, ink: ink, wide: 0, thick: thick, fine: fine ?? thick * 1.4, for: eyes, when: when, alpha: alpha) }
     }
     /// A line: `wide` metres, or as thin as the pen draws.
     func line(_ spots: [Spot], _ made: Made = .dark, ink: Float = 0.4, wide: Float = 0, fine: Float = 0.5, tall: Float = 0, for eyes: Eyes = .all, when: CraftPart.When = .always, alpha: Float = 1, closed: Bool = false) {
@@ -265,6 +267,8 @@ final class Pen {
     func box(_ x0: Float, _ x1: Float, _ y0: Float, _ y1: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, tilt: Spot = .zero, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes? = nil, when: CraftPart.When = .always) {
         fill([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], made, ink: ink, glow: glow, bevel: bevel, tilt: tilt, tall: tall, stands: stands, fine: fine, alpha: alpha, for: eyes, when: when)
     }
+    /// A bright spot on the map in place of something `fine` metres small, until that can be drawn.
+    func mark(_ x: Float, _ y: Float, _ r: Float, fine: Float, glow: Float = 0.9) { disc(x, y, r, .badge, ink: 0, glow: glow, fine: -fine, for: .map) }
     /// Lines side by side between two others: planks, slats, treads.
     func hatch(_ count: Int, from a: (Spot, Spot), to b: (Spot, Spot), _ made: Made = .dark, ink: Float = 0, wide: Float = 0, fine: Float, for eyes: Eyes = .day, alpha: Float = 0.5) {
         for i in 0..<count { let t = SIMD2<Float>(repeating: (Float(i) + 0.5) / Float(count)); line([simd_mix(a.0, b.0, t), simd_mix(a.1, b.1, t)], made, ink: ink, wide: wide, fine: fine, for: eyes, alpha: alpha) }
@@ -290,6 +294,11 @@ final class Pen {
         }
         if scorches { blot(ragged((lo + hi) / 2, (hi - lo) * 0.62), .scar, seed: 0.80); body.insert(body.removeLast(), at: 0) }
         if smokes { for i in 0..<18 { blot(oval(0, 0, 1, 1, 14), .smoke, seed: (Float(i) + 0.5) / 18, wide: broad, anchor: lo + (hi - lo) * (0.38 + 0.24 * Spot(dice.uniform(), dice.uniform()))) } }
+    }
+    /// How far from its middle it goes, with its turrets, yards and wreckage, and how high; an arm that is thrown up as high as it is long.
+    var reach: SIMD2<Float> {
+        let far = points.reduce(0) { max($0, simd_length($1.at)) }
+        return [1.3 * far, parts.reduce(0) { max($0, $1.high) } + (nodes.contains { $0.kind == Joint.Kind.hurl.rawValue } ? far : 0)]
     }
     private func blot(_ o: [Spot], _ kind: CraftPart.Kind, seed: Float, wide: Float = 0, anchor: Spot? = nil) {
         parts.append(CraftPart(node: 0, stuff: Made.soot.rawValue, kind: kind.rawValue, mask: Eyes.all.rawValue, ink: 0, glow: 0, wide: wide, thick: 2 * abs(area(o)) / girth(o), fine: .infinity, when: 0, anchor: anchor ?? middle(o), alpha: 1, seed: seed))
@@ -318,7 +327,7 @@ func whole(_ h: [Float], smooth: Int = 0) -> [Spot] {
 }
 func spots(_ v: [Float]) -> [Spot] { stride(from: 0, to: v.count - 1, by: 2).map { Spot(v[$0], v[$0 + 1]) } }
 func oval(_ x: Float, _ y: Float, _ a: Float, _ b: Float, _ n: Int? = nil) -> [Spot] {
-    let n = n ?? min(max(Int(12 + 5 * max(a, b)), 14), 56)
+    let n = n ?? min(20 + Int(4 * max(a, b)), 56)
     return (0..<n).map { let t = Float($0) / Float(n) * 2 * .pi; return Spot(x + a * cos(t), y + b * sin(t)) }
 }
 /// A closed curve through these; a point named twice is a corner.

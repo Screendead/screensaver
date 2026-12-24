@@ -39,7 +39,7 @@ final class Fronts: Layer {
         let some = setting.lines.map { Span(a: $0.a, b: $0.b, width: $0.width, from: $0.from, kind: $0.kind.rawValue) }.sorted { $0.kind < $1.kind }
         (lines, lineCount) = (filled(some), some.count)
         holes = filled(setting.craters.flatMap { [$0.x, $0.y, $0.z] })
-        let parked = setting.cars.enumerated().map { i, c in var c = c; c.side = 4 + UInt32(i * 7 % 4); return c }.sorted { $0.craft < $1.craft }
+        let parked = setting.cars.enumerated().map { i, c in var c = c; (c.side, c.flags) = (9, UInt32(i * 37 % 255 + 1)); return c }.sorted { $0.craft < $1.craft }
         cars = filled(parked)
         trees = filled(field.trees)
         var runs: [Pieces.Run] = []
@@ -75,10 +75,8 @@ final class Fronts: Layer {
         follow(houses, &roofs, &made.roofs, \.stands, \.side, \.since)
     }
 
-    /// What nobody's house is drawn in, and the paint of parked cars.
-    private func paints(_ inks: [SIMD4<Float>]) -> [SIMD4<Float>] {
-        inks + Array(repeating: SIMD4(0.1, 0.1, 0.12, 1), count: max(4 - inks.count, 0)) + [SIMD4(0.11, 0.12, 0.15, 1), SIMD4(0.14, 0.13, 0.12, 1), SIMD4(0.10, 0.13, 0.15, 1), SIMD4(0.15, 0.12, 0.11, 1)]
-    }
+    /// Something in every place, for shaders that look a side up.
+    private func paints(_ inks: [SIMD4<Float>]) -> [SIMD4<Float>] { inks + Array(repeating: SIMD4(0.1, 0.1, 0.12, 1), count: max(4 - inks.count, 0)) }
     private func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ look: Look, _ inks: [SIMD4<Float>], _ laying: GPU.Laying = .over, into: MTLPixelFormat = Board.light) {
         var look = look
         e.setRenderPipelineState(gpu.shape(vertex, fragment, into, laying))
@@ -123,7 +121,7 @@ final class Fronts: Layer {
             e.setVertexBytes(&shades, length: 4, index: 3)
             strips(e, n)
         }
-        if !shadow, let cars { Pieces.draw(e, gpu, cars, runs, look, inks) }
+        if let cars { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu, cars, runs, look, inks, shadows: false) } }
         if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
         draw("houseVertex", shadow ? "houseShade" : "houseFragment", made.roofs, roofs.count)
     }

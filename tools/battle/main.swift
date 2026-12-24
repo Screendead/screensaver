@@ -35,7 +35,7 @@ let usage = """
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
-  craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --scene chariot,jet: those alone, large;
+  craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
         --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
@@ -71,7 +71,7 @@ struct Arguments {
             case "--house": bent = next()
             case "--minds": minds = next().split(separator: ",").map(String.init)
             case "--every": every = Double(next()) ?? 10
-            case "--scene": scene = next()
+            case "--scene", "--zoom": scene = next()
             case "--away": away = Double(next())
             case "--terrain", "--landform": landform = Landform(rawValue: next())
             case "--armies": armies = Int(next())
