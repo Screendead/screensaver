@@ -17,9 +17,9 @@ final class Teller {
     private(set) var places: [Place]
     /// How high the words of each voice are, in points of a 1728-point screen, and how bright; and where each line of a place stands, from its upper edge.
     private static func pen(_ v: Telling.Line.Voice) -> (size: Float, light: Float) {
-        switch v { case .name: return (40, 3.4); case .men: return (27, 1.5); case .hears: return (25, 1.15); case .says: return (30, 3.2); case .odds: return (30, 2.2) }
+        switch v { case .name: return (40, 3.4); case .men: return (27, 1.5); case .hears: return (25, 1.15); case .says: return (30, 3.2); case .odds: return (30, 2.2); case .but: return (27, 2.6); case .news: return (30, 2.6) }
     }
-    private static let rows: [Float] = [16, 56, 98], high: Float = 116
+    private static let rows: [Float] = [16, 56, 98, 139], high: Float = 158
 
     /// `size`: of the field, in units. `seats`: where each house's general has his standard. `busy`: where there is something to see, and how much.
     init(_ device: MTLDevice, _ era: Era, inks: [SIMD4<Float>], size: SIMD2<Float>, seats: [SIMD2<Float>], busy: [SIMD3<Float>]) {
@@ -69,6 +69,18 @@ final class Teller {
             func p(_ k: Int) -> SIMD2<Float> { let a = Float(k) / Float(n) * 2 * .pi - .pi / 2; return m.at + SIMD2(cos(a), sin(a)) * m.reach }
             for k in 0..<Int(Float(n) * part) { out.append(Stroke(p(k), p(k + 1), ink(m.side, 3.2 * fade), wide: 1.7)) }
         }
+        // The one bright point, and the way it has come.
+        for p in told.passages where now > p.sent && now < p.gone {
+            let steps = max(Int(Atlas.long(p.way) / (6 * scale)), 2), line = Atlas.even(p.way, steps + 1), ends = p.lost ?? p.comes
+            let q = min((min(now, ends) - p.sent) / max(p.comes - p.sent, 0.1), 1) * Float(steps), j = min(Int(q), steps - 1), at = simd_mix(line[j], line[j + 1], SIMD2(repeating: q - Float(j))), fade = min(p.gone - now, 1)
+            for k in 0..<j { out.append(Stroke(line[k], line[k + 1], ink(p.side, 1.5 * fade), wide: 0.8)) }
+            out.append(Stroke(line[j], at, ink(p.side, 1.5 * fade), wide: 0.8))
+            if let lost = p.lost {
+                // He is struck down.
+                let x = (now - lost) / 1.2
+                if x < 1 { for k in 0..<4 { let a = Float(k) * .pi / 2 + .pi / 4, o = SIMD2(cos(a), sin(a)) * unit; out.append(Stroke(at + o * (4 + 12 * x), at + o * (4 + 12 * x + 7 * (1 - x)), SIMD3(repeating: 4 * (1 - x) * shown), wide: 1.3)) } }
+            } else if now < p.comes + 0.4 { out.append(Stroke(at - SIMD2(3.4 * unit, 0), at + SIMD2(3.4 * unit, 0), simd_mix(ink(p.side, 4), SIMD3(repeating: 4 * shown), SIMD3(repeating: 0.5)), wide: 5.4)) }
+        }
         for s in places.indices {
             let own = told.lines.filter { $0.side == s && now > $0.born && now < $0.gone + 0.4 }
             guard !own.isEmpty else { continue }
@@ -79,7 +91,7 @@ final class Teller {
                 if far > 20 * scale { out.append(Stroke(from, to - way / far * 16 * scale, ink(s, 0.9 * most), wide: 0.6)) }
             }
             for l in own {
-                let pen = Teller.pen(l.voice), at = SIMD2(place.at.x, place.at.y + Teller.rows[min(l.row, 2)] * scale), come = (now - l.born) / (0.25 + 0.018 * Float(l.words.count)), gone = (now - l.gone) / 0.4
+                let pen = Teller.pen(l.voice), at = SIMD2(place.at.x, place.at.y + Teller.rows[min(l.row, 3)] * scale), come = (now - l.born) / (0.25 + 0.018 * Float(l.words.count)), gone = (now - l.gone) / 0.4
                 let wide = letters.room(l.words, size: pen.size).x * scale, from = at.x - wide * (place.hang + 1) / 2
                 // The map is left out behind them, or they could not be read for all that there is on it.
                 if come > 0, gone < 0.7 { plates.append(Stroke(SIMD2(from - 9 * scale, at.y), SIMD2(from - 9 * scale + (wide + 18 * scale) * min(come * 1.3, 1), at.y), .zero, wide: 43 * scale / unit)) }

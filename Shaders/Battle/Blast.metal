@@ -8,10 +8,10 @@ static inline float lattice(float2 p, uint seed) {
 }
 
 // For how long each kind of burst shows, in seconds; how far its ring goes, in sizes; how hard it bends the picture.
-constant float LASTS[4] = { 0.75, 2.0, 1.5, 0.4 }, RINGS[4] = { 3.2, 2.9, 3.4, 2.3 }, BENDS[4] = { 0.85, 0.95, 0.95, 0.55 };
+constant float LASTS[5] = { 0.75, 2.0, 1.5, 0.4, 0.5 }, RINGS[5] = { 3.2, 2.9, 3.4, 2.3, 1.6 }, BENDS[5] = { 0.85, 0.95, 0.95, 0.55, 0.3 };
 struct Heat { float age, x, ring; uint kind; };
 static inline Heat heatOf(Burst b, constant Look& v) {
-    const uint kind = min(b.kind, 3u);
+    const uint kind = min(b.kind & 255, 4u);
     const float age = since(b.born, v) - momentOf(b.seed) / v.rate, x = age / LASTS[kind];
     return { age, b.size <= 0 || age < 0 || x >= lingers(v) ? -1.0 : x, b.size * (0.35 + (RINGS[kind] - 0.35) * (1 - exp(-3.6 * x))), kind };
 }
@@ -33,7 +33,7 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
     const float2 dir = in.from / max(far, 1e-3);
     // Fire: hot in the middle, thrown out in jets, eaten away by its own unevenness, in flat steps of heat with nothing between them.
     const float open = (1 - exp(-in.age * 14)) * (1 + 0.45 * in.x), wide = in.kind == 3 ? 0.7 : in.kind == 2 ? 1.3 : 1.0;
-    if (length(u) < 2.1 && in.x < 0.95) {
+    if (length(u) < 2.1 && in.x < 0.95 && in.kind != 4) {
         const float jets = lattice(dir * (2.2 + 1.6 * own.y) + own.zx * 60, in.seed + 2);
         const float grain = 3.6 + 0.045 * in.size;
         const float2 p = in.from / grain * (1 - 0.45 * in.x);
@@ -47,7 +47,7 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
     // The flash: a star with uneven points.
     const bool big = in.kind == 1 || in.kind == 2;
     const float flash = big ? 0.11 : 0.075;
-    if (in.age < flash) {
+    if (in.age < flash && in.kind != 4) {
         const float n = big ? 13 + floor(own.y * 9) : 5 + floor(own.y * 5), saw = abs(fract(a / 6.2831853 * n + own.z) - 0.5) * 2, long_ = unit(pcg3(uint3(uint(floor(a / 6.2831853 * n + own.z) + n) % uint(n), in.seed, 2)).x);
         const float edge = in.size * ((big ? 0.40 : 0.30) + (big ? 0.2 + 1.7 * long_ * long_ : 0.3 + 1.3 * long_) * pow(saw, big ? 1.6 : 3.4)) * (0.55 + 0.45 * smoothstep(0, 0.03, in.age)) * (big ? 0.95 : 1.0);
         c = mix(c, float4(4.0, 2.8, 0.8, 1), saturate((edge - far) * px * 0.7 + 0.5));
@@ -63,11 +63,11 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
         const float3 steps[4] = { float3(0.34, 0.012, 0.03), float3(1.5, 0.12, 0.01), float3(2.9, 0.62, 0.02), float3(4.0, 2.8, 0.8) };
         for (int j = 0; j < 4; j++) c = mix(c, float4(steps[j], 1), saturate((hot - 0.17 * j) * reach * px * 0.8 + 0.5));
     }
-    // The ring, in the colour of whoever fired. It keeps inside the circle that bends the picture, where nothing is pushed.
+    // The ring, faintly, in the colour of whoever fired. It keeps inside the circle that bends the picture, where nothing is pushed.
     const float uneven = lattice(dir * 3.1 + own.xy * 50, in.seed + 5), fine = lattice(dir * 11 + own.yz * 50, in.seed + 6);
     const float line = v.line * mix(1.0, 0.4, in.x) * (in.kind == 3 ? 0.5 : in.kind == 0 ? 0.8 : 1.2) * (0.35 + 1.5 * fine);
     const float on = saturate(line * 0.5 + 0.5 - abs(far - in.ring * (0.87 + 0.10 * uneven + 0.03 * fine)) * px) * step(in.x * 1.5 - 0.12, 0.6 * uneven + 0.4 * fine);
-    c = mix(c, float4(mix(in.ink.rgb * 3.4, in.ink.rgb * 0.8, in.x), 1), on * step(in.x, 0.8) * step(flash, in.age));
+    c = mix(c, float4(mix(in.ink.rgb * 1.3, in.ink.rgb * 0.3, in.x), 1), on * step(in.x, 0.8) * step(flash, in.age));
     return c;
 }
 

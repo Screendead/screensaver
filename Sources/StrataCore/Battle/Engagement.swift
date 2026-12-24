@@ -46,7 +46,8 @@ package enum Action: String, CaseIterable, Codable {
     /// Those of them that are made and fit to be seen: the menu offers these, and only these are drawn. Whoever finishes one adds it.
     package var ready: [Era] {
         switch self {
-        case .battle: return [.powder]
+        case .battle: return [.bronze, .antiquity, .medieval, .powder, .worldWar, .jets, .drones]
+        case .trenches, .streets: return eras
         case .raid: return [.worldWar, .jets, .drones]
         case .rescue: return [.jets, .drones]
         case .sea: return Era.allCases

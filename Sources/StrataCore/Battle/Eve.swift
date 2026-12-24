@@ -9,13 +9,13 @@ package struct Eve: Codable {
     /// and his army falls in while the next still weighs. Where there are more of them each weighs less, so that a night is never longer than a minute and a quarter.
     package struct Hours: Codable {
         package let sides: Int, opens: Float
-        /// How long he hears before he weighs; a plan that comes to nothing; the one he takes; and what is left when the last has spoken, for his army to draw up in.
-        package let hears: Float, poor: Float, best: Float, plans: Int, march: Float
+        /// How long he hears before he weighs; a plan that comes to nothing, and how much longer if it would have been the best; the one he takes; and what is left when the last has spoken, for his army to draw up in.
+        package let hears: Float, poor: Float, but: Float, best: Float, plans: Int, march: Float
         package init(_ sides: Int) {
             (self.sides, opens) = (sides, 16)
-            (hears, poor, best, plans, march) = sides < 3 ? (6, 9.4, 12, 3, 60) : sides == 3 ? (5.4, 9, 11.6, 2, 56) : (4.6, 7.8, 9.6, 2, 48)
+            (hears, poor, but, best, plans, march) = sides < 3 ? (6, 9.4, 3.6, 12, 3, 58) : sides == 3 ? (5, 9, 3, 11, 2, 50) : (4, 7.6, 2.4, 9.2, 2, 42)
         }
-        package var turn: Float { hears + poor * Float(plans - 1) + best }
+        package var turn: Float { hears + poor * Float(plans - 1) + but + best }
         package var night: Float { opens + turn * Float(sides) + march }
         /// On the battle's clock, which is below nothing until sunrise: when a general's turn begins, and when he gives his orders, while his last words still stand.
         package func begins(_ side: Int) -> Float { opens + turn * Float(side) - night }
@@ -124,7 +124,7 @@ extension Command {
     package var camps: [Post] {
         units.enumerated().map { i, u in
             var p = Post()
-            if let b = eve?.bivouacs[i] { (p.at, p.face, p.files, p.gap, p.arm, p.men, p.first) = (b.at, b.face, Float(b.row), b.pitch, u.arm.rawValue, UInt32(u.men), UInt32(u.first)) }
+            if let b = eve?.bivouacs[i] { (p.at, p.face, p.files, p.gap, p.kind, p.men, p.first) = (b.at, b.face, Float(b.row), b.pitch, u.kind, UInt32(u.men), UInt32(u.first)) }
             return p
         }
     }
@@ -165,11 +165,13 @@ extension Command {
     /// What a unit's camp takes: fires, or horses or guns, in a row, how far apart, its fires in all, and the ground, across and back. `wide`: how many times
     /// as wide as it likes to lie.
     private func lodging(_ u: Unit, wide: Float = 1) -> (row: Int, pitch: Float, fires: Int, ground: SIMD2<Float>) {
+        // Whatever is longer than a man stands side by side, with a fire at the end of the row.
+        if u.drill.long > 0 { return (u.men, 2 * u.drill.wide + 5, 1, SIMD2(Float(u.men) * (2 * u.drill.wide + 5) + 12, 2 * u.drill.long + 8)) }
         switch u.arm {
         case .horse:
             let row = Int(Float(Eve.line) * wide), lines = (u.men + row - 1) / row
             return (row, Eve.tether, lines, SIMD2(Float(row) * Eve.tether + 12, Float(lines) * Eve.picket + 4))
-        case .guns: return (u.men, Eve.park, 1, SIMD2(Float(u.men) * Eve.park + 4, 14))
+        case .guns where u.parks: return (u.men, Eve.park, 1, SIMD2(Float(u.men) * Eve.park + 4, 14))
         default:
             let fires = (u.men + Eve.hearth - 1) / Eve.hearth, row = max(Int((Float(fires) * 1.5).squareRoot().rounded(.up) * wide), 1)
             return (row, Eve.pitch, fires, SIMD2(Float(row), Float((fires + row - 1) / row)) * Eve.pitch)

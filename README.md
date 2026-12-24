@@ -38,6 +38,16 @@ A third view: two armies, sometimes three or four, seen from straight above as t
 - **Knowing and deceiving.** A side knows only what its units can see, over hills and through trees, and remembers for a while what it saw. So deceit works on the generals themselves: each army has a corps of phantoms, which to the enemy looks like five battalions and is gone at a touch (you see them hollow); saboteurs who go round the enemy's strength, put on its colours and blow up a battery or kill a marshal; mines under the places it has to pass; and troops who hold their fire in the woods.
 - **Learning.** The networks were schooled by neuroevolution. A genome of about 3,900 weights plays itself on the staff's table, whose odds are fitted to duels between the real soldiers: a little more one way against a little more the other, on ground neither has seen, and then a step towards whatever won. Eight houses came out of it, each with its own neon, its own leaning among the arms and its own taste in plans. They go on learning. A house comes to trust the kinds of plan that have won for it, and its enemies know it. The winner of a battle stays for the next, and while that is fought the house it beat goes back to the table (on mains only) to find what would have beaten it: which arms to bring, not too far from those it is known for, and what its general should like in tricks and ground. It works on a draft, from one defeat to the next, and takes it up only when that does better in a hundred trial battles. The networks themselves change by descent: a house that loses four in a row dies out, and a child of the champion's takes its place, with the champion's minds, a little mistaken, and the old house's arms.
 
+That is a battle of the age of powder. There are eight ages, and seven sorts of fight, each at the scale it had:
+
+- **Battles in the field:** the Bronze Age with its chariots, antiquity with legions, elephants and engines, the Middle Ages with knights, longbows and trebuchets, powder, the Second World War, the age of jets and that of drones. Every age has its own troops, wounds, armour and engines, and as many men as fought then: about ninety thousand in antiquity, two thousand and a few hundred vehicles today. A tank is a real body that turns, aims, stops shots, and is shelter when it burns.
+- **Trenches** (the Great War, drones): bombardment, a barrage that walks ahead of the waves, wire, gas and counter-attack; or a thin line of scattered squads under small drones.
+- **City fighting** (from the Second World War on): blocks, yards, bridges, a railway and a square, fought house to house. A house takes the colour of whoever holds it.
+- **Naval battles** (every age): two fleets on a sea made for them, from galleys that ram and grapple to ships of the line, dreadnoughts, carriers, and a convoy beset by sea drones.
+- **Black ops and hostage rescues** (from the Second World War, and from the jets on): twenty men against fifty guards, on a blueprint with the roofs off. The leader weighs each way in and what its odds are, his teams come up unseen, and then it goes to plan or it does not. Nobody helpless is killed.
+
+Eight houses, each with its ink, fight in all of them; there are no nations. What comes up is drawn anew each time, or chosen from the menu.
+
 When a side has won it has the field to itself for eight seconds, the picture goes dark, and the next battle comes up on another field. A battle lasts about five to ten minutes; one that nobody has won after a quarter of an hour goes to the side with most men in hand.
 
 It all happens at the pace of life. A battle is reckoned in steps of a thirtieth of a second but shown at eight steps to a second, at which men jog and run and horse canter and gallop, for the size they are drawn; whatever is not a man (shells, tracers, fire, flags) keeps your own time. The night goes by at sixty, and from sunrise the pace falls to that of life as the lines close. The steps are drawn at the display's own rate, or at 30 frames a second on battery, where the battle itself is the same. Colours go above white on an HDR screen as the microscope's do. Every display shows the same battle.
@@ -85,7 +95,7 @@ The menu bar item says what comes up: Voxel Flight, Microscope, Battlefield, or 
 
 - **Voxel Flight:** Biome, Time of Day and Dithering, and Begin a New Flight.
 - **Microscope:** Slide (Any, or one of the three), and Begin a New World.
-- **Battlefield:** Terrain (Any, or one kind of country), Armies (Any, Two, Three or Four), View (Strategic, Satellite or Thermal), Sound (Off, When I Start It, or Always), and Begin a New Battle.
+- **Battlefield:** Era and Fight (Any, or one; each offers only what goes with the other), Terrain (Any, or one kind of country) and Armies (Any, Two, Three or Four) for battles in the field, View (Strategic, Satellite or Thermal), Sound (Off, When I Start It, or Always), and Begin a New Battle.
 
 Begin a New Flight, World or Battle starts the saver at once, in place of what that view had put away. Start Now goes on from it. The rest is when the saver starts, the folders of screenshots and bug reports, and quitting the item.
 
@@ -106,6 +116,7 @@ Begin a New Flight, World or Battle starts the saver at once, in place of what t
 | `--slide S` | The microscope's slide: `wild`, `dividing` or `soup`; unset, each world draws one |
 | `--view V` | What the battlefield is seen through: `strategic`, `satellite` or `thermal`; unset, what the menu says |
 | `--sound S` | When the battlefield is heard: `off`, `started` (only when somebody started the saver, as a preview is) or `always`; unset, what the menu says |
+| `--era E`, `--action A` | The age (`bronze`, `antiquity`, `medieval`, `powder`, `greatWar`, `worldWar`, `jets`, `drones`) and the sort of fight (`battle`, `trenches`, `streets`, `raid`, `rescue`, `sea`); unset, what the menu says |
 | `--terrain T`, `--armies N` | The battlefield's country, by name, and how many armies (2 to 4); unset, each battle draws them |
 | `--league file` | The houses that fight, from a bug report's `league.json`; unset, a snapshot's are as they left school |
 | `--headroom X` | Snapshots: EDR headroom to render with (default 0, none) |

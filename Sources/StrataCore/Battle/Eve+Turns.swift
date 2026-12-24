@@ -44,7 +44,7 @@ extension Command {
         // How many lie before each sector of the front.
         var lies = [Float](repeating: 0, count: ways.count), at = [SIMD2<Float>](repeating: .zero, count: ways.count)
         for i in theirs {
-            let p = e.bivouacs[i].at, w = ways.indices.min { abs(simd_dot(atlas.spots[ways[$0].beyond] - p, camp.along)) < abs(simd_dot(atlas.spots[ways[$1].beyond] - p, camp.along)) }!, n = Float(units[i].men) * units[i].arm.worth
+            let p = e.bivouacs[i].at, w = ways.indices.min { abs(simd_dot(atlas.spots[ways[$0].beyond] - p, camp.along)) < abs(simd_dot(atlas.spots[ways[$1].beyond] - p, camp.along)) }!, n = Float(units[i].men) * units[i].drill.worth
             (lies[w], at[w]) = (lies[w] + n, at[w] + p * n)
         }
         let mean = lies.reduce(0, +) / Float(lies.count), here = lies[k] > 0 ? at[k] / lies[k] : atlas.spots[ways[k].beyond]
@@ -104,7 +104,8 @@ extension Command {
         } }
     }
 
-    /// A general's turn: a few plans that would have gone worse, and the one he takes. If one would have gone better, he says why not: it is not the way of his house, or it is what they will be ready for.
+    /// A general's turn: a few plans that would have gone worse, and the one he takes. If one would have gone better, he says why he does not do it: it is what they look for, or not
+    /// the way of his house; if there is no such reason, he goes by the odds he shows.
     func turn(_ s: Staff, _ all: [Weighed], taken: Idea?) {
         guard let e = eve, let best = all.first(where: { $0.idea == taken }) else { return }
         let h = e.hours, begins = h.begins(s.side), ends = begins + h.turn, name = title(best.idea, of: s.side), fancies = Temper(houses[s.side])
@@ -112,7 +113,10 @@ extension Command {
         // Never two that would read the same, and each better than the one before it.
         var shown: [Weighed] = []
         func fits(_ w: Weighed) -> Bool { w.tried > 1 && title(w.idea, of: s.side) != name && !shown.contains { title($0.idea, of: s.side) == title(w.idea, of: s.side) || $0.odds == w.odds } }
-        let rival = all.filter { $0.odds > best.odds && $0.tried > 3 && fits($0) }.max { ($0.odds, $0.worth) < ($1.odds, $1.worth) }
+        // The enemy's council went by the same trials: what it was tried against most is what it looks for.
+        let looked = all.map(\.tried).max() ?? 0
+        func but(_ w: Weighed) -> Word? { w.tried == looked ? .expected : fancies.fancy(w.idea) < fancies.fancy(best.idea) ? .unlike : nil }
+        let rival = all.filter { $0.odds > best.odds && $0.tried > 3 && fits($0) && but($0) != nil }.max { ($0.odds, $0.worth) < ($1.odds, $1.worth) }
         if let rival { shown.append(rival) }
         for want in [0, 2] where shown.count < h.plans - 1 {
             func off(_ x: Weighed) -> Float { Float(abs(x.odds - max(best.odds - 3 + want, 0))) + (shown.contains { $0.idea.kind == x.idea.kind } || x.idea.kind == best.idea.kind ? 2 : 0) }
@@ -121,15 +125,16 @@ extension Command {
         shown.sort { $0.odds < $1.odds }
 
         if let f = finding(s, best.idea) {
-            telling.write(s.side, .hears, f.word.said(era), row: 0, from: seen(begins), until: seen(rival == nil ? ends : ends - h.best))
+            telling.write(s.side, .hears, f.word.said(era), row: 0, from: seen(begins), until: seen(ends))
             telling.marks.append(Telling.Mark(side: s.side, at: f.at, reach: f.reach, born: seen(begins) + 0.5, gone: seen(begins + h.hears)))
         }
-        if rival != nil { telling.write(s.side, .hears, (rival.map { fancies.fancy($0.idea) < fancies.fancy(best.idea) }! ? Word.unlike : .expected).said(era), row: 0, from: seen(ends - h.best) + 0.2, until: seen(ends)) }
         // Whoever weighs fewer than there is time for hears for longer what there is to hear.
         for (n, w) in (shown + [best]).enumerated() {
-            let last = n == shown.count, laid = ends - h.best - h.poor * Float(shown.count - n), over = last ? ends : laid + h.poor, goes = laid + 2.6, sees = goes + 3.0
+            let last = n == shown.count, dear = w.idea == rival?.idea, over = last ? ends : ends - h.best - (dear ? 0 : rival == nil ? h.poor * Float(shown.count - 1 - n) : h.poor * Float(shown.count - 1 - n) + h.but)
+            let laid = last ? ends - h.best : over - h.poor - (dear ? h.but : 0), goes = laid + 2.6, sees = goes + 3
             telling.write(s.side, .says, title(w.idea, of: s.side), row: 1, from: seen(laid), until: seen(over) - 0.25, struck: last ? nil : seen(over) - 1.0)
             telling.write(s.side, .odds, Word.odds(w.odds).said(era), row: 2, from: seen(sees), until: seen(over) - 0.25)
+            if dear, let why = but(w) { telling.write(s.side, .but, why.said(era), row: 3, from: seen(sees) + 0.8, until: seen(over) - 0.25) }
             lay(s, w, laid: laid, goes: goes, struck: last ? .infinity : over - 1.6)
         }
     }
@@ -157,9 +162,16 @@ extension Command {
             eve!.sketches.append(Eve.Sketch(side: s.side, body: body, corps: b.corps, got: min(max(Float(near) / Float(way.count - 1), 0.25), 0.94), broke: struck.isFinite && w.odds < 6, laid: laid, goes: goes, struck: struck))
         }
     }
-    /// The units a general has in mind just now by night: those of the plan he is weighing, and once it is taken those who are to carry it out.
+    /// The units that the story of the moment is about. By night, those of the plan that is being weighed, and once it is taken those who are to carry it out.
     package var minded: Set<Int> {
-        guard let e = eve, time < 0 else { return [] }
+        if time >= 0 {
+            // While something is told, whoever is to act on it, and before that whoever has seen it; else whoever carries out the plan.
+            let told = telling.passages.filter { $0.corps != nil && clock > $0.sent && clock < $0.comes + 5 }.flatMap { p in Array(staffs[p.side].corps[p.corps!].units) }
+            if !told.isEmpty { return Set(told) }
+            if let m = telling.marks.last(where: { clock > $0.born && clock < $0.gone }) { return Set(units.indices.filter { units[$0].side == m.side && simd_distance(units[$0].report.at, m.at) < 130 }) }
+            return Set(schemes.indices.flatMap { s in schemes[s].bodies.filter(\.great).flatMap { $0.corps.flatMap { Array(staffs[s].corps[$0].units) } } })
+        }
+        guard let e = eve else { return [] }
         return Set(e.sketches.filter { time >= $0.laid && time < $0.struck }.flatMap { k in k.corps.flatMap { Array(staffs[k.side].corps[$0].units) } })
     }
 }

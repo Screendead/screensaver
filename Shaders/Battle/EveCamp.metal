@@ -5,11 +5,11 @@ constant uint CAMPED = 256;
 constant uint CAMPFIRE = 32;
 constant float CAMPLINE = 8;
 
-static inline bool campInLines(const Post p) { return p.arm == HORSE || p.arm == GUNS; }
+static inline bool campInLines(const Post p) { return p.kind & PARKS; }
 // Where fire f of a camp burns: so far to the right of its post, so far back from it.
 static inline float2 campFireOf(uint f, const Post p) {
     const uint row = max(uint(p.files), 1u);
-    if (campInLines(p)) return float2((min(row, p.men) * 0.5 + 1.5) * p.gap, f * CAMPLINE + (p.arm == GUNS ? 7.0 : 1.0));
+    if (campInLines(p)) return float2((min(row, p.men) * 0.5 + 1.5) * p.gap, f * CAMPLINE + (armAt(p) == GUNS ? 7.0 : 1.0));
     // No two camps are laid out alike: every other row stands half a place aside, and no fire is quite where it should be.
     return (float2(f % row + (f / row & 1 ? 0.25 : -0.25), f / row) + float2(0.5 - row * 0.5, 0.5)) * p.gap + (rand3(uint3(f, p.first, 31)).xy - 0.5) * 0.5 * p.gap;
 }

@@ -4,17 +4,21 @@ import simd
 /// Subterfuge, and what goes off without a gun: saboteurs in the enemy's colours, mines under the places he must pass, and rockets.
 extension Command {
     func cunning(_ s: Staff, _ dt: Float) {
+        // In trenches sappers and raiders go by the hour of the assault (Command+Fronts.swift).
+        if dugIn { return }
+        // Before powder nothing goes off.
+        let powder = era.number >= Era.powder.number
         for k in s.raids.indices where !imagined && Int((time + Float(k)) / 2.5) != Int((time - dt + Float(k)) / 2.5) { raid(s, k) }
-        for k in s.mines.indices where !s.mines[k].spent {
+        for k in s.mines.indices where powder && !s.mines[k].spent {
             // Sappers count heads; phantoms have heads.
             var foes: Float = 0, friends: Float = 0
-            for u in units where simd_distance(u.report.at, s.mines[k].at) < 34 { if u.side == s.side { friends += u.report.men } else { foes += u.report.men } }
+            for u in units where simd_distance(u.report.at, s.mines[k].at) < 34 { if u.side == s.side { friends += u.heads } else { foes += u.heads } }
             if foes > 260, friends < 60 {
                 s.mines[k].spent = true
-                strikes.append(Strike(from: s.mines[k].at, to: s.mines[k].at, delay: 0.1, size: 46, side: s.side, kind: .mine))
+                strikes.append(Strike(from: s.mines[k].at, to: s.mines[k].at, delay: 0.1, size: era.number > Era.greatWar.number ? 18 : 46, side: s.side, kind: .mine))
             }
         }
-        if time > s.rockets { salvo(s) }
+        if powder, time > s.rockets { salvo(s) }
     }
 
     /// Rockets come down where the enemy is believed to be thickest.
@@ -32,7 +36,7 @@ extension Command {
     /// A few men go round the enemy's strength and in among his guns or up to his marshals, in his own colours for the last of the way.
     private func raid(_ s: Staff, _ k: Int) {
         let i = s.raids[k].unit, u = units[i], here = u.report.at
-        guard u.report.men >= 3 else { return }
+        guard u.heads >= 3 else { return }
         if s.raids[k].struck {
             // The deed done, they sell themselves dearly.
             units[i].colours = u.side
@@ -45,7 +49,7 @@ extension Command {
         let liking = s.minds.trait(10)
         var best = Float.infinity
         (s.raids[k].officer, s.raids[k].battery) = (nil, nil)
-        for j in units.indices where units[j].arm == .guns && s.sightings[j].strength > 0 && units[j].report.men >= 3 {
+        for j in units.indices where units[j].arm == .guns && s.sightings[j].strength > 0 && units[j].heads >= 3 {
             let cost = simd_distance(s.sightings[j].at, here) * (1 - 0.4 * liking)
             if cost < best { best = cost; (s.raids[k].officer, s.raids[k].battery) = (nil, j) }
         }
@@ -59,10 +63,10 @@ extension Command {
         if simd_distance(to, here) < 17 {
             s.raids[k].struck = true
             if let b = s.raids[k].battery {
-                strikes.append(Strike(from: here, to: units[b].report.at, delay: 0.8, size: 38, side: s.side, kind: .magazine))
+                strikes.append(Strike(from: here, to: units[b].report.at, delay: 0.8, size: era.number < Era.powder.number ? 12 : 38, side: s.side, kind: era.number < Era.powder.number ? .rocket : .magazine))
             } else if let o = s.raids[k].officer {
                 fall(o)
-                strikes.append(Strike(from: here, to: to, delay: 0.2, size: 14, side: s.side, kind: .magazine))
+                strikes.append(Strike(from: here, to: to, delay: 0.2, size: era.number < Era.powder.number ? 7 : 14, side: s.side, kind: era.number < Era.powder.number ? .rocket : .magazine))
             }
             return
         }

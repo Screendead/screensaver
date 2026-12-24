@@ -7,7 +7,7 @@ import StrataCore
 final class Atlas {
     /// `was`: at the last tick but one.
     struct Point { var at: SIMD2<Float>, side: SIMD2<Float>, wasAt: SIMD2<Float>, wasSide: SIMD2<Float>, along: Float, wasAlong: Float }
-    struct Sweep { var kind: UInt32, side: UInt32, great: UInt32, seed: UInt32, long: Float = 0, was: Float = 0, wide: Float, made: Float, sets: Float, ends: Float = 0, bold: Float = 0 }
+    struct Sweep { var kind: UInt32, side: UInt32, great: UInt32, seed: UInt32, long: Float = 0, was: Float = 0, wide: Float, made: Float, sets: Float, ends: Float = 0, bold: Float = 0, rest: Float = 0.2 }
     struct Arrow {
         var key: Int
         var sweep: Sweep, points: MTLBuffer
@@ -28,8 +28,8 @@ final class Atlas {
 
     /// The small marks first, so that the great arrows lie over them.
     private(set) var arrows: [Arrow] = [], citadels: [Citadel], ruins: [Burst] = []
-    /// Of each unit, 0 to 1: how much it has on its hands, or its general has it in mind, at the last tick and the one before.
-    private(set) var stir: [Float], stirred: [Float]
+    /// Of each unit, 0 to 1: how much it has on its hands, and how much of its light it has, all of it while the story is about it, at the last tick and the one before.
+    private(set) var stir: [SIMD2<Float>], stirred: [SIMD2<Float>]
     /// Who held each square at the last tick and the one before.
     private(set) var held: [SIMD4<Float>], before: [SIMD4<Float>]
     let squares: SIMD2<Int>
@@ -41,7 +41,7 @@ final class Atlas {
         self.device = device
         (squares, held, before) = (command.sway.size, command.sway.held, command.sway.held)
         citadels = command.seats.enumerated().map { Citadel(at: $1.at, side: UInt32($0)) }
-        stir = Array(repeating: 0, count: command.units.count)
+        stir = Array(repeating: SIMD2(0, 0.55), count: command.units.count)
         stirred = stir
         made = Array(repeating: nil, count: command.sides)
         fell = made
@@ -76,6 +76,8 @@ final class Atlas {
             for (n, b) in bodies.enumerated() {
                 if let i = arrows.firstIndex(where: { $0.sweep.side == s && $0.sweep.ends == 0 && $0.key == b.key }) {
                     arrows[i].sweep.sets = seen(b.sets)
+                    // Whoever has just got his orders shows it.
+                    if !b.great, let p = c.telling.passages.last(where: { $0.side == s && $0.corps == b.key / 8 && now > $0.comes }) { arrows[i].sweep.bold = p.comes + 4 }
                     arrows[i].sweep.wide += (Atlas.breadth(b) - arrows[i].sweep.wide) * 0.1
                     if arrows[i].way != b.way, let to = line(b) { (arrows[i].way, arrows[i].to) = (b.way, to) }
                 } else if let to = line(b), let points = points(to, to, b.kind) {
@@ -99,8 +101,9 @@ final class Atlas {
         stirred = stir
         let minded = c.minded
         for (i, u) in c.units.enumerated() {
-            let busy: Float = minded.contains(i) ? 1 : u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : 0
-            stir[i] += (busy - stir[i]) * (busy > stir[i] ? 0.15 : 0.04)
+            let busy: Float = c.time < 0 && minded.contains(i) ? 1 : u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : c.over(i) ? 0.7 : 0
+            stir[i].x += (busy - stir[i].x) * (busy > stir[i].x ? 0.15 : 0.04)
+            stir[i].y += ((minded.contains(i) ? 1 : c.time < 0 ? 0.8 : 0.6) - stir[i].y) * min(2.5 / pace, 1)
         }
         before = held
         held = c.sway.held

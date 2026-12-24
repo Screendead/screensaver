@@ -121,7 +121,7 @@ extension Command {
             // Two that push on beside each other are one push.
             if let o = out.first, way.filter({ p in o.way.contains { simd_distance_squared($0, p) < 90 * 90 } }).count * 5 > way.count * 3 { continue }
             let hour = b.corps.map { c in s.corps[c].ahead.first { $0.kind == .strike || $0.kind == .flank }?.wait ?? 0 }.min()!
-            var body = Scheme.Body(kind: b.kind, great: true, key: 0, way: way, weight: b.weight, sets: hour, made: time, spots: spots)
+            var body = Scheme.Body(kind: b.kind, great: true, key: 0, way: way, weight: b.weight, sets: hour, made: time, spots: spots, corps: b.corps)
             if let old = before(b), !out.contains(where: { $0.key == old.key }) { (body.key, body.made) = (old.key, old.made) } else { serial += 1; body.key = 1000 + serial }
             out.append(body)
         }

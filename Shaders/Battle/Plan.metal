@@ -3,8 +3,8 @@
 
 struct Turn { float2 at, side, wasAt, wasSide; float along, wasAlong; };
 // Atlas.Sweep. great: what the whole army is about, or else what one corps does; wide: half its breadth at the tail; ends: when it was given up, or 0; seconds
-// of the onlooker's, and units. bold: until when it stays as bright as when it was new, or 0.
-struct Sweep { uint kind, side, great, seed; float long_, was, wide, made, sets, ends, bold; };
+// of the onlooker's, and units. bold: until when it stays as bright as when it was new, or 0; a small one is that bright only then, and else has `rest`.
+struct Sweep { uint kind, side, great, seed; float long_, was, wide, made, sets, ends, bold, rest; };
 constant uint STRIKE = 0, HOLD = 1, FEINT = 2, FLANK = 3, RESERVE = 4;
 constant float DRAWS = 2.5, CRUMBLES = 1.5;
 
@@ -35,7 +35,7 @@ fragment float4 planFragment(Ribbon in [[stage_in]], constant Look& v [[buffer(0
 
     // A great arrow is boldest and brightest when it is new, so that a change of mind is seen, and then lies quiet on the map, over the small ones.
     const bool great = w.great, waits = v.time < w.sets;
-    const float settled = w.bold > 0 ? smoothstep(0.0, 2.0, v.time - w.bold) : smoothstep(DRAWS + 1.2, DRAWS + 3.7, age), bold = v.line * (great ? mix(1.45, 1.0, settled) : 0.8), line = 0.42 * bold;
+    const float settled = w.bold > 0 ? smoothstep(0.0, 2.0, v.time - w.bold) : smoothstep(DRAWS + 1.2, DRAWS + 3.7, age), bold = v.line * (great ? mix(1.45, 1.0, settled) : w.bold > 0 ? mix(1.4, 0.8, settled) : 0.8), line = 0.42 * bold;
     float a = 0;
     if (w.kind == HOLD) {
         // A line to be held, with teeth towards whoever comes.
@@ -72,7 +72,7 @@ fragment float4 planFragment(Ribbon in [[stage_in]], constant Look& v [[buffer(0
     }
     // A flash runs up it as its troops set out.
     const float since = v.time - w.sets;
-    float light = great ? mix(3.3, w.kind == FLANK ? 1.25 : 0.78, settled) : 0.42;
+    float light = great ? mix(3.3, w.kind == FLANK ? 1.25 : 0.78, settled) : w.bold > 0 ? mix(3.3, w.rest, settled) : w.rest;
     if (great && w.sets > w.made && since > 0 && since < 3) light = max(light, 2.4 * exp(-since * 1.3)) + (abs(s - since * all / 1.3) < 9 ? 2.0 : 0.0);
     light *= smoothstep(0.0, 0.3, v.dawn) * (gone > 0 ? 1.3 : 1.0);
     a *= step(0.01, light) * step(v.dusk, 0.3);
