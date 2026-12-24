@@ -135,7 +135,7 @@ final class Score {
         case .water: return 0.2
         case .rain: return 0.3
         case .hiss: return 0.013
-        case .blaze: return 0.05
+        case .blaze: return 0.04
         case .melee: return 0.22
         case .musketry: return 0.9
         case .rifles, .rattle: return 0.75
@@ -147,13 +147,13 @@ final class Score {
         case .hooves: return 0.45
         case .harness: return 0.05
         case .march: return 0.035
-        case .digging: return 1.2
+        case .digging: return 0.6
         case .wheels: return 0.12
         case .windlass, .timber: return 0.9
         case .oars: return 0.3
         case .clatter: return 0.9
         case .squeal: return 4
-        case .crackle: return 0.22
+        case .crackle: return 0.3
         case .engine: return 0.07
         case .propeller: return 0.07
         case .jet: return 4.5
