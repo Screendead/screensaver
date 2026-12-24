@@ -6,6 +6,9 @@ import StrataCore
 extension Battle {
     /// The parts of the field the noises are counted in, and how many numbers each has.
     static let heardAcross = 12, heardDown = 8, heardCounts = 40, heardWords = heardAcross * heardDown * heardCounts
+    /// Where in a part's numbers each kind begins: who fired, who moves and how fast, by arm; then the men in hand, running, fallen and at grips; then the bursts,
+    /// their sizes, their kinds, and the shells on their way down.
+    static let heardFired = 8, heardMoving = 16, heardSpeed = 24, heardHand = 32, heardBursts = 36
     private static let houses = ["Rosalind", "Vesper", "Indigo", "Cobalt", "Cyane", "Viridian", "Citrine", "Ember"]
 
     /// What a shot from an arm is, in an age counted from the bronze one: by what its drill says of it, so that it holds for arms yet to come. Whatever bursts is
@@ -23,10 +26,10 @@ extension Battle {
         for cell in 0..<(Battle.heardAcross * Battle.heardDown) {
             let c = w + cell * Battle.heardCounts
             let at = SIMD2((Float(cell % Battle.heardAcross) + 0.5) / Float(Battle.heardAcross), (Float(cell / Battle.heardAcross) + 0.5) / Float(Battle.heardDown))
-            let hand = Float(c[32]), broken = Float(c[33]), fell = Float(c[34]), grips = Float(c[35])
+            let h = Battle.heardHand, b = Battle.heardBursts, hand = Float(c[h]), broken = Float(c[h + 1]), fell = Float(c[h + 2]), grips = Float(c[h + 3])
             var blows: Float = 0, charging: Float = 0
             for arm in 0..<min(Drill.of.count, 8) {
-                let drill = Drill.of[arm], fired = Float(c[8 + arm]), moving = Float(c[16 + arm]), speed = moving > 0 ? Float(c[24 + arm]) / moving : 0
+                let drill = Drill.of[arm], fired = Float(c[Battle.heardFired + arm]), moving = Float(c[Battle.heardMoving + arm]), speed = moving > 0 ? Float(c[Battle.heardSpeed + arm]) / moving : 0
                 blows += Float(c[arm])
                 if fired > 0 { let (sound, power) = Battle.report(drill, arm: arm, age: age); d.add(sound, at: at, power: power, many: fired) }
                 guard moving > 0 else { continue }
@@ -53,13 +56,13 @@ extension Battle {
             if broken > 0 { d.add(.rout, at: at, many: broken) }
             // Not every man who falls cries out.
             if fell > 0 { d.add(.scream, at: at, many: fell * 0.15) }
-            let bursts = Float(c[36]), kinds = c[38], mines = Float(kinds & 255), magazines = Float(kinds >> 8 & 255), rockets = Float(kinds >> 16 & 255), shells = bursts - mines - magazines - rockets
-            if shells > 0 { d.add(age < 3 ? .crash : .blast, at: at, power: simd_clamp(Float(c[37]) / bursts / 10, 0.3, 1), many: shells) }
+            let bursts = Float(c[b]), kinds = c[b + 2], mines = Float(kinds & 255), magazines = Float(kinds >> 8 & 255), rockets = Float(kinds >> 16 & 255), shells = bursts - mines - magazines - rockets
+            if shells > 0 { d.add(age < 3 ? .crash : .blast, at: at, power: simd_clamp(Float(c[b + 1]) / bursts / 10, 0.3, 1), many: shells) }
             if mines > 0 { d.add(.bomb, at: at, many: mines) }
             if magazines > 0 { d.add(.magazine, at: at, many: magazines) }
             if rockets > 0 { d.add(.blast, at: at, power: 0.8, many: rockets) }
             // Round shot gives no warning worth the name; a howitzer's shell does.
-            if c[39] > 0, age > 3 { d.add(.incoming, at: at, many: Float(c[39])) }
+            if c[b + 3] > 0, age > 3 { d.add(.incoming, at: at, many: Float(c[b + 3])) }
         }
 
         // Word given: each house in its own call, by what its age gave word with.

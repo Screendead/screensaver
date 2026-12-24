@@ -474,8 +474,11 @@ extension Motor {
         let units = min(max(Int(many + 0.5), 1), 4)
         for k in 0..<4 { onA[k] = k < units ? 1 : 0; turnA[k] = l.u(); turnB[k] = l.u() }
         onB = onA
+        // Nothing that goes round holds its speed: an engine labours and eases, a pilot's hand is never still.
+        (wander, fickle) = (0.03, 0.012)
         switch voice {
         case .engine:
+            (wander, fickle) = (0.06, 0.02)
             if era <= 4 {
                 // The first tanks: a big slow six, unsilenced, in an iron box.
                 (hz, idle, ratio, sharpA, sharpB, a, b, lump, cylinders, direct) = (52, 0.5, 0.5, 3, 0, 0.5, 0.5, 0.55, 6, 0.4)
@@ -508,11 +511,12 @@ extension Motor {
             // Each blade's slap, a tail rotor's buzz, and the turbine's rush chopped by the blades. From the drone age on, four blades and faster.
             (hz, idle, ratio, sharpA, sharpB, a, b, direct) = (era >= 7 ? 19.5 : 11.2, 0.92, era >= 7 ? 4.7 : 8.1, 4, 2, 0.5, 0.12, 0.08)
             (at1, q1, g1, at2, q2, g2, hiss, hissHz, hissQ, beats, floor, top, swell) = (92, 1.1, 2.2, 250, 1.4, 0.9, 0.5, 3300, 0.7, 0.3, pole(28), pole(6000), 0.6)
+            (lump, cylinders, wander) = (0.4, 5, 0.012)
         case .drone:
             // Four small motors, none ever at the speed of another: the whine of an insect.
             (hz, idle, ratio, sharpA, sharpB, a, b, direct) = (188 * l.v(0.08), 0.8, 2, 2, 1, 0.5, 0.3, 0.5)
             (at1, q1, g1, at2, q2, g2, hiss, hissHz, hissQ, floor, top) = (2300, 1.8, 0.7, 4700, 2, 0.45, 0.12, 5200, 0.9, pole(170), pole(9500))
-            (apart, wander, fickle, swell) = (SIMD4<Float>(1, 1.07, 0.94, 1.12), 0.05, 0.25, 0.4)
+            (apart, wander, fickle, swell) = (SIMD4<Float>(1, 1.07, 0.94, 1.12), 0.13, 0.05, 0.4)
             (onA, onB) = (.one, .one)
         default:
             // A siren: two rows of ports on one rotor, a minor third apart.

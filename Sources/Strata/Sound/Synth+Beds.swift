@@ -193,7 +193,7 @@ struct Motor {
 
     mutating func render(_ out: UnsafeMutablePointer<Float>, _ n: Int) {
         for k in 0..<4 where chance(&rng) < fickle { wobbleTo[k] = noise(&rng) }
-        wobble += (wobbleTo - wobble) * 0.04
+        wobble += (wobbleTo - wobble) * min(fickle, 0.1)
         if chance(&rng) < 0.3 { spitTo = chance(&rng) }
         spit += (spitTo - spit) * 0.3
         bend += (toBend - bend) * 0.02

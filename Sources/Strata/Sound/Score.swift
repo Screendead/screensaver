@@ -142,7 +142,7 @@ final class Score {
         case .stones: return 0.36
         case .falls: return 0.3
         case .cannonade: return 0.3
-        case .hooves: return 0.3
+        case .hooves: return 0.45
         case .harness: return 0.05
         case .march: return 0.035
         case .digging: return 1.2
