@@ -30,5 +30,7 @@ using namespace metal;
 #include "Works.metal"
 #include "Craft.metal"
 #include "Board.metal"
+#include "FleetSea.metal"
+#include "Fleet.metal"
 #include "Eve.metal"
 #include "../Passes/Capture.metal"

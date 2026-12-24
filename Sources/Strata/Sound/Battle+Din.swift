@@ -32,6 +32,8 @@ extension Battle {
     func listen(to counts: MTLBuffer) {
         var d = Din()
         let w = counts.contents().bindMemory(to: UInt32.self, capacity: Battle.heardWords), age = engagement.era.number, drills = engagement.era.troops.map(\.drill), size = SIMD2<Float>(command.field.size)
+        // While a night goes by in a minute, what moves is seen to hurry and is hardly heard to: a camp is quiet, and nobody charges in the dark.
+        let hurried = min(8 / pace, 1) * min(8 / pace, 1), dark = command.time < 0
         for cell in 0..<(Battle.heardAcross * Battle.heardDown) {
             let c = w + cell * Battle.heardCounts
             let at = SIMD2((Float(cell % Battle.heardAcross) + 0.5) / Float(Battle.heardAcross), (Float(cell / Battle.heardAcross) + 0.5) / Float(Battle.heardDown))
@@ -41,22 +43,22 @@ extension Battle {
                 let fired = Float(c[Battle.heardFired + k]), moving = Float(c[Battle.heardMoving + k]), speed = moving > 0 ? Float(c[Battle.heardSpeed + k]) / moving : 0
                 blows += Float(c[k])
                 if fired > 0 { let (sound, power) = Battle.report(drill); d.add(sound, at: at, power: power, many: fired) }
-                guard moving > 0 else { continue }
+                guard moving * hurried > 0.5 else { continue }
                 let haste = simd_clamp((speed - drill.pace) / max(drill.rush - drill.pace, 1), 0, 1)
                 let works = simd_clamp(speed / drill.rush, 0.2, 1)
                 if drill.long > 0, drill.armour >= 1.5 || age > Era.worldWar.number && drill.pace > 30 {
-                    d.add(.engine, at: at, power: works, many: moving)
-                    if drill.turn >= 1.2 { d.add(.tracks, at: at, power: works, many: moving) }
+                    d.add(.engine, at: at, power: works, many: moving * hurried)
+                    if drill.turn >= 1.2 { d.add(.tracks, at: at, power: works, many: moving * hurried) }
                 } else if drill.long > 0 || drill.arm == .guns && drill.dress == 0 {
                     // Drawn by beasts, or by the men who serve it.
-                    if drill.arm == .horse { d.add(.hooves, at: at, power: works, many: 2 * moving) }
-                    if drill.craft != Craft.elephant.rawValue { d.add(.wheels, at: at, power: 0.5, many: moving) }
+                    if drill.arm == .horse { d.add(.hooves, at: at, power: works, many: 2 * moving * hurried) }
+                    if drill.craft != Craft.elephant.rawValue { d.add(.wheels, at: at, power: 0.5, many: moving * hurried) }
                 } else if drill.arm == .horse || drill.dress == Dress.rider.rawValue {
-                    d.add(.hooves, at: at, power: max(works, 0.25), many: moving)
+                    d.add(.hooves, at: at, power: max(works, 0.25), many: moving * hurried)
                 } else {
                     // Men at grips shuffle; men who march keep step until they run.
-                    if grips < 0.3 * hand { d.add(.march, at: at, power: 1 - haste, many: moving) }
-                    charging += moving * haste
+                    if grips < 0.3 * hand { d.add(.march, at: at, power: 1 - haste, many: moving * hurried) }
+                    if !dark { charging += moving * haste }
                 }
             }
             if blows > 0 { d.add(.clash, at: at, many: blows) }
@@ -92,6 +94,21 @@ extension Battle {
                 d.add(.radio, at: m.from / size, power: 0.6, whose: whose)
             default: break
             }
+        }
+        // The night before: fires where the units lie, a spade wherever a work is going up, scouts riding out; and now and then, about once in six seconds of
+        // whoever listens, a horse, a cough, a dog a long way off, wherever the tick's own dice put them.
+        if let eve = command.eve, command.time < 0 {
+            let t = command.time
+            for (i, b) in eve.bivouacs.enumerated() where i < eve.left.count && t < eve.left[i] && b.fires > 0 { d.add(.fire, at: b.at / size, power: 0.6, many: Float(b.fires) * 0.03) }
+            for w in command.works where w.stands > 0.02 && w.stands < 0.98 { d.add(.digging, at: (w.a + w.b) / 2 / size, power: 0.6, many: 4) }
+            for s in eve.scouts where t >= s.sets && t < s.there && s.way.count > 1 { d.add(.hooves, at: s.way[min(Int((t - s.sets) * Eve.gallop / Eve.joint), s.way.count - 1)] / size, power: 0.9, many: 3) }
+            var dice = StrataCore.Dice(lab.seed, UInt32(truncatingIfNeeded: n))
+            let often = 1 / (6 * pace)
+            if !eve.bivouacs.isEmpty {
+                if dice.uniform() < often * 0.6 { d.add(.neigh, at: eve.bivouacs[dice.below(eve.bivouacs.count)].at / size, power: 0.35) }
+                if dice.uniform() < often { d.add(.cough, at: eve.bivouacs[dice.below(eve.bivouacs.count)].at / size) }
+            }
+            if dice.uniform() < often * 0.7 { d.add(.dog, at: [dice.uniform(), dice.uniform() < 0.5 ? 0.03 : 0.97], power: 0.6) }
         }
         for s in command.strikes where s.kind == .rocket { d.add(.launch, at: s.from / size, many: 1) }
         if let victor = command.victor {

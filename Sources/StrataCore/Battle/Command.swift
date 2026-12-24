@@ -57,6 +57,8 @@ package final class Command {
     var atlas: Atlas?, council: Council?
     /// Whether this is only a general's imagining, that nobody looks at.
     let imagined: Bool
+    /// Whether whoever ticks it has time to wait for the councils when their plans are due on the map, and not only when they are heard.
+    package var patient = false
     /// Whether nobody will ever look at it: then nobody writes or rides, and an order only takes its time.
     var unseen = false
     var mute: Bool { imagined || unseen }

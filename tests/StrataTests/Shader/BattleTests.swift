@@ -8,6 +8,7 @@ final class BattleTests: XCTestCase {
     private var layouts: [(String, Int)] {
         let p = MemoryLayout<Post>.self, d = MemoryLayout<Drill>.self, r = MemoryLayout<Battle.Rules>.self, l = MemoryLayout<Look>.self, s = MemoryLayout<Battle.Shot>.self
         let t = MemoryLayout<Field.Tree>.self, c = MemoryLayout<Piece>.self, q = MemoryLayout<CraftPart>.self, j = MemoryLayout<Joint>.self
+        let w = MemoryLayout<FleetChart.Water>.self, n = MemoryLayout<FleetChart.Stern>.self
         let k = MemoryLayout<Ground.Country>.self, h = MemoryLayout<Ground.Roof>.self, m = MemoryLayout<Ground.Mark>.self
         return [
             ("Post", p.stride), ("Post.face", p.offset(of: \.face)!), ("Post.aim", p.offset(of: \.aim)!), ("Post.around", p.offset(of: \.around)!), ("Post.files", p.offset(of: \.files)!),
@@ -30,6 +31,13 @@ final class BattleTests: XCTestCase {
             ("Letter", MemoryLayout<Lettering.Letter>.stride), ("Letter.from", MemoryLayout<Lettering.Letter>.offset(of: \.from)!), ("Letter.ink", MemoryLayout<Lettering.Letter>.offset(of: \.ink)!),
             ("Trace", MemoryLayout<Couriers.Trace>.stride), ("Trace.ink", MemoryLayout<Couriers.Trace>.offset(of: \.ink)!), ("Trace.wide", MemoryLayout<Couriers.Trace>.offset(of: \.wide)!), ("Trace.kind", MemoryLayout<Couriers.Trace>.offset(of: \.kind)!),
             ("Piece", c.stride), ("Piece.head", c.offset(of: \.head)!), ("Piece.aim", c.offset(of: \.aim)!), ("Piece.lift", c.offset(of: \.lift)!), ("Piece.harm", c.offset(of: \.harm)!), ("Piece.craft", c.offset(of: \.craft)!), ("Piece.flags", c.offset(of: \.flags)!),
+            ("Water", w.stride), ("Water.clock", w.offset(of: \.clock)!), ("Water.cells", w.offset(of: \.cells)!), ("Water.metre", w.offset(of: \.metre)!), ("Stern", n.stride), ("Stern.born", n.offset(of: \.born)!),
+            ("Stern.mark", n.offset(of: \.mark)!), ("Stern.seen", n.offset(of: \.seen)!), ("Wash", MemoryLayout<Armada.Wash>.stride), ("Wash.force", MemoryLayout<Armada.Wash>.offset(of: \.force)!),
+            ("Dart", MemoryLayout<FleetChart.Dart>.stride), ("Dart.born", MemoryLayout<FleetChart.Dart>.offset(of: \.born)!), ("Dart.kind", MemoryLayout<FleetChart.Dart>.offset(of: \.kind)!),
+            ("Call", MemoryLayout<FleetChart.Call>.stride), ("Call.sent", MemoryLayout<FleetChart.Call>.offset(of: \.sent)!), ("Call.manner", MemoryLayout<FleetChart.Call>.offset(of: \.manner)!),
+            ("Puff", MemoryLayout<Armada.Puff>.stride), ("Puff.born", MemoryLayout<Armada.Puff>.offset(of: \.born)!), ("Puff.kind", MemoryLayout<Armada.Puff>.offset(of: \.kind)!),
+            ("Bang", MemoryLayout<Armada.Bang>.stride), ("Bang.born", MemoryLayout<Armada.Bang>.offset(of: \.born)!), ("Bang.kind", MemoryLayout<Armada.Bang>.offset(of: \.kind)!),
+            ("Wreck", MemoryLayout<Armada.Wreck>.stride), ("Wreck.born", MemoryLayout<Armada.Wreck>.offset(of: \.born)!), ("Wreck.long", MemoryLayout<Armada.Wreck>.offset(of: \.long)!), ("marks", Armada.marks),
             ("CraftPoint", MemoryLayout<CraftPoint>.stride), ("CraftPoint.across", MemoryLayout<CraftPoint>.offset(of: \.across)!), ("CraftPart", q.stride), ("CraftPart.ink", q.offset(of: \.ink)!), ("CraftPart.low", q.offset(of: \.low)!),
             ("CraftPart.anchor", q.offset(of: \.anchor)!), ("CraftPart.seed", q.offset(of: \.seed)!), ("CraftNode", j.stride), ("CraftNode.pivot", j.offset(of: \.pivot)!), ("CraftNode.shift", j.offset(of: \.shift)!), ("CraftNode.hangs", j.offset(of: \.hangs)!), ("CraftStuff", 32),
             ("Country", k.stride), ("Country.roof", k.offset(of: \.roof)!), ("Country.farms", k.offset(of: \.farms)!), ("Country.fir", k.offset(of: \.fir)!), ("Country.scrub", k.offset(of: \.scrub)!), ("Country.bottom", k.offset(of: \.bottom)!),
