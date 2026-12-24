@@ -48,7 +48,7 @@ enum Pieces {
         let day = sunlit && gpu.device.supportsFamily(.apple7) ? seeing("craftVertex", "craftDayFragment") : nil
         e.setRenderPipelineState(day ?? gpu.shape("craftVertex", "craftFragment", into))
         bind(e, pieces, before, look, inks)
-        if sunlit, shadows { for r in runs { lay(e, r, all.ranges[Int(r.craft.rawValue)].ground, inks.count) } }
+        if sunlit, shadows || day != nil { for r in runs { lay(e, r, all.ranges[Int(r.craft.rawValue)].ground, inks.count, fallen: !shadows) } }
         for r in runs {
             // The least extent, in metres, that the shader lets anybody see at this size.
             let u = look.out.x / look.span.x * look.metre * r.scale, least = look.optic == Optic.strategic.number ? 2.2 * look.line / u : 0.35 / u
@@ -57,7 +57,7 @@ enum Pieces {
         guard day != nil, let last = seeing("craftCoverVertex", "craftUnveiled") else { return }
         e.setRenderPipelineState(last)
         for r in runs where r.count > 0 {
-            var asked = SIMD3(r.craft.rawValue, 0, 0), reach = all.ranges[Int(r.craft.rawValue)].reach
+            var asked = SIMD4(r.craft.rawValue, 0, 0, 0), reach = all.ranges[Int(r.craft.rawValue)].reach
             e.setVertexBytes(&asked, length: 16, index: 8)
             e.setVertexBytes(&reach, length: 8, index: 9)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: r.count, baseInstance: r.first)
@@ -83,9 +83,9 @@ enum Pieces {
         e.setVertexBuffers([drawings.points, drawings.parts, drawings.nodes, drawings.stuffs], offsets: [0, 0, 0, 0], range: 4..<8)
         e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
     }
-    private static func lay(_ e: MTLRenderCommandEncoder, _ r: Run, _ range: Range<Int>, _ sides: Int) {
+    private static func lay(_ e: MTLRenderCommandEncoder, _ r: Run, _ range: Range<Int>, _ sides: Int, fallen: Bool = false) {
         guard r.count > 0, !range.isEmpty else { return }
-        var asked = SIMD3(r.craft.rawValue, UInt32(sides), r.craft.floats ? 1 : 0)
+        var asked = SIMD4(r.craft.rawValue, UInt32(sides), r.craft.floats ? 1 : 0, fallen ? 1 : 0)
         e.setVertexBytes(&asked, length: 16, index: 8)
         e.drawIndexedPrimitives(type: .triangle, indexCount: range.count, indexType: .uint32, indexBuffer: drawings.indices, indexBufferOffset: range.lowerBound * 4, instanceCount: r.count, baseVertex: 0, baseInstance: r.first)
     }
@@ -115,7 +115,7 @@ private struct Drawings {
                 return start..<indices.count
             }
             let ground = add(pen.ground)
-            ranges.append((ground, Drawings.cuts.map { c in add(pen.body.filter { let f = pen.parts[Int(pen.points[Int($0[0])].part)].fine; return f >= c || f < 0 }) }, [1.3 * pen.points.reduce(0) { max($0, simd_length($1.at)) }, pen.parts.reduce(0) { max($0, $1.high) }]))
+            ranges.append((ground, Drawings.cuts.map { c in add(pen.body.filter { let f = pen.parts[Int(pen.points[Int($0[0])].part)].fine; return f >= c || f < 0 }) }, pen.reach))
             points += pen.points.map { var x = $0; x.part += q; return x }
             parts += pen.parts.map { var x = $0; x.node += j; return x }
             nodes += pen.nodes.map { var x = $0; x.parent += j; return x }

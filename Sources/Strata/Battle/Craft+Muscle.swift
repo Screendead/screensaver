@@ -370,9 +370,11 @@ finish(flies: craft.flies, scars: ![.chariot, .elephant, .wagon].contains(craft)
         on(.aim, -0.30, 0, wreck: (0.8, 0, 0.1)) {
             both { shadow([0.28, 0.02], [0.62, 0.36], 0.05, from: 0.8, to: 0); bar([0.26, 0.02], [0.62, 0.36], 0.055, nil, .iron, ink: 0.5, fine: 0.6) }
             shadow([-0.3, 0], [0.5, 0], 0.15, from: 0.1, to: 1.0)
-            bar([-0.36, 0], [0.52, 0], 0.17, 0.15, .barrel, ink: 1.4, aloft: (0, 0.7), fine: 9)
+            bar([-0.36, 0], [0.52, 0], 0.17, 0.15, .barrel, ink: 2.0, aloft: (0, 0.7), fine: 9)
+            both { line([[-0.36, 0.085], [0.52, 0.075]], ink: 2.0, fine: 1.4, for: .map) }
             line([[0.52, -0.07], [0.52, 0.07]], .hole, ink: 2.4, wide: 0.03, fine: 0.6)
         }
-        man(-0.55, 0.48, turn: -0.5); man(0.10, -0.52, turn: 1.0)
+        for i in 0..<3 { place(0.42 + 0.17 * Float(i), 0.62, turn: .pi / 2) { fill(whole([0.17, 0, 0.08, 0.05, -0.08, 0.045, -0.17, 0.02], smooth: 2), .olive, ink: 0.9, dome: 1.4, fine: 0.5) } }
+        man(-0.62, 0.50, turn: -0.5); man(0.02, -0.56, turn: 1.0)
     }
 }
