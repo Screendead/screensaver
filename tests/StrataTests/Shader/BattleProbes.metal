@@ -14,6 +14,8 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(Look), AT(Look, span), AT(Look, out), AT(Look, line), AT(Look, part), AT(Look, time), AT(Look, dawn), AT(Look, dusk), AT(Look, headroom), AT(Look, encoded), AT(Look, n), AT(Look, optic), AT(Look, sun), AT(Look, metre),
         SIZE(Shot), AT(Shot, to), AT(Shot, born), AT(Shot, lands), AT(Shot, side), AT(Shot, burst),
         SIZE(Tree), AT(Tree, size), AT(Tree, shade),
+        SIZE(Letter), AT(Letter, from), AT(Letter, ink),
+        SIZE(Trace), AT(Trace, ink), AT(Trace, wide), AT(Trace, kind),
         SIZE(Piece), AT(Piece, head), AT(Piece, aim), AT(Piece, lift), AT(Piece, harm), AT(Piece, craft), AT(Piece, flags),
         SIZE(CraftPoint), AT(CraftPoint, across), SIZE(CraftPart), AT(CraftPart, ink), AT(CraftPart, low), AT(CraftPart, anchor), AT(CraftPart, seed), SIZE(CraftNode), AT(CraftNode, pivot), AT(CraftNode, shift), AT(CraftNode, hangs), SIZE(CraftStuff),
         SIZE(Country), AT(Country, roof), AT(Country, farms), AT(Country, fir), AT(Country, scrub), AT(Country, bottom), AT(Country, paved), SIZE(Roof), AT(Roof, half_), AT(Roof, high), SIZE(Mark), AT(Mark, width), AT(Mark, kind),
