@@ -157,9 +157,11 @@ extension Command {
             row[line] += 1
             guard t.role != .crew else { continue }
             let x = Float((n + 1) / 2) * wide * (n % 2 == 0 ? 1 : -1) + (t.role == .storm && t.site == 2 ? 0 : 0)
-            var p = hold.at + hold.out * (far + 26 + Float(line) * 34) + side * x
+            // Round the place, as the lines run.
+            let radius = far + 30 + Float(line) * 38
+            var p = before(radius, x / radius)
             if !firmly(p) { p = field.ways.stand[field.ways.footing(p)] }
-            put(i, p, -hold.out, t.role == .shot ? .line : .block)
+            put(i, p, -turned(hold.out, x / radius), t.role == .shot ? .line : .block)
         }
         // The lines: a bank of earth all along, as far as the field and the ground let it run.
         func dig(_ kind: Work.Kind, _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ width: Float, _ from: Float, _ to: Float) {
