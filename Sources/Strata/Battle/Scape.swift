@@ -68,13 +68,12 @@ extension Ground {
 /// The ground as a camera sees it, for one display (Shaders/Battle/Scape.metal). It is dear and changes slowly, as the sun climbs and shells and feet wear it: so it is drawn onto a
 /// plate a strip at a time, all of it in about half a second, and every picture begins with the plate.
 final class Scape {
-    /// Strips a second are as many as there are pictures; after so many the plate is new.
+    /// One is drawn for each picture, more while the light changes fast, and after so many the plate is new.
     private static let strips = 32
     private(set) var coat: MTLTexture!, lie: MTLTexture!
     private var laid: MTLTexture!, coats: MTLTexture!, lies: MTLTexture!
     private var next = 0, last: Look?
 
-    /// `whole`: all of it at once, as when there is none yet, or another place or another optic is to be seen.
     func develop(_ cb: MTLCommandBuffer, _ lab: Lab, _ look: Look, _ ground: Ground, _ rules: Battle.Rules, blaze: MTLTexture, wear: MTLTexture) {
         let gpu = lab.gpu, size = SIMD2<Int>(Int(look.out.x), Int(look.out.y)), high = (size.y + Scape.strips - 1) / Scape.strips
         if coat?.size != size {
@@ -84,8 +83,10 @@ final class Scape {
             last = nil
         }
         let whole = last.map { $0.center != look.center || $0.span != look.span || $0.optic != look.optic || abs($0.time - look.time) > 1 || abs($0.sun - look.sun) > 0.05 } ?? true
+        // All of it at once if there is none yet, or another place or another optic is to be seen.
+        let many = whole ? Scape.strips : min(1 + Int(abs(look.sun - last!.sun) * 12000), Scape.strips / 2), first = whole ? 0 : next
         last = look
-        for i in whole ? Array(0..<Scape.strips) : [next] {
+        for i in (first..<(first + many)).map({ $0 % Scape.strips }) {
             let top = i * high, rows = min(high, size.y - top)
             guard rows > 0 else { continue }
             var part = look, rules = rules, country = ground.country
@@ -136,7 +137,7 @@ final class Scape {
             }
             b.endEncoding()
         }
-        next = whole ? 0 : (next + 1) % Scape.strips
+        next = (first + many) % Scape.strips
     }
 }
 

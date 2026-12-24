@@ -158,6 +158,13 @@ package final class Theatre {
         easels[i].draw(cb, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed)
     }
 
+    /// Draws the fight once through every optic, small and for nobody, so that the first press of V does not wait for the shaders to be made ready.
+    package func warm() {
+        let small = bout.fight.lab.texture(.rgba16Float, SIMD2(432, 272)), easel = bout.fight.easel(), cb = queue.makeCommandBuffer()!
+        for o in Optic.ready { easel.draw(cb, part: 1, into: small, headroom: 1, optic: o, dawn: 1, dusk: 0, fixed: nil) }
+        cb.commit()
+    }
+
     /// The battle as it stands, to be put away.
     package func keep() -> Truce? {
         guard let parts = bout.fight.kept else { return nil }
