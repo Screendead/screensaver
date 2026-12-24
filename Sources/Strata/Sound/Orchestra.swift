@@ -104,5 +104,5 @@ package final class Orchestra: Ears {
     }
     package func fade(to gain: Float) { synth.set(gain: gain) }
     /// How many voices and beds sounded at once at most, and how many cues found no room.
-    package var load: (most: Int, dropped: Int) { (synth.most, synth.dropped) }
+    package var load: (most: Int, dropped: Int, faults: Int, faulty: Int) { (synth.most, synth.dropped, synth.faults, synth.faulty) }
 }

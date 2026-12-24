@@ -161,13 +161,14 @@ final class Synth {
             mainL.update(repeating: 0, count: n); mainR.update(repeating: 0, count: n); overL.update(repeating: 0, count: n); overR.update(repeating: 0, count: n)
             sendBus.update(repeating: 0, count: n); slapBus.update(repeating: 0, count: n)
             var sounding = 0
-            for i in 0..<Synth.hitCount where hits[i].on { hits[i].render(mono, n); lay(&hits[i].place); sounding += 1 }
-            for i in 0..<Synth.toneCount where tones[i].on { tones[i].render(mono, n); lay(&tones[i].place); sounding += 1 }
-            for i in 0..<Synth.voxCount where voxes[i].on { voxes[i].render(mono, n); lay(&voxes[i].place); sounding += 1 }
-            for i in 0..<Synth.washCount where washes[i].bed.on { washes[i].bed.follow(clock); washes[i].render(mono, n); lay(&washes[i].bed.place); sounding += 1 }
-            for i in 0..<Synth.grainCount where grains[i].bed.on { grains[i].bed.follow(clock); grains[i].render(mono, n, clock); lay(&grains[i].bed.place); sounding += 1 }
-            for i in 0..<Synth.motorCount where motors[i].bed.on { motors[i].bed.follow(clock); motors[i].render(mono, n); lay(&motors[i].bed.place); sounding += 1 }
-            for i in 0..<Synth.chirpCount where chirps[i].bed.on { chirps[i].bed.follow(clock); chirps[i].render(mono, n); lay(&chirps[i].bed.place); sounding += 1 }
+            // A voice whose arithmetic has gone wrong is dropped, not heard: one number that is none would silence everything after it.
+            for i in 0..<Synth.hitCount where hits[i].on { hits[i].render(mono, n); if sound(1) { lay(&hits[i].place) } else { hits[i].on = false }; sounding += 1 }
+            for i in 0..<Synth.toneCount where tones[i].on { tones[i].render(mono, n); if sound(2) { lay(&tones[i].place) } else { tones[i].on = false }; sounding += 1 }
+            for i in 0..<Synth.voxCount where voxes[i].on { voxes[i].render(mono, n); if sound(3) { lay(&voxes[i].place) } else { voxes[i].on = false }; sounding += 1 }
+            for i in 0..<Synth.washCount where washes[i].bed.on { washes[i].bed.follow(clock); washes[i].render(mono, n); if sound(4) { lay(&washes[i].bed.place) } else { washes[i].bed.on = false }; sounding += 1 }
+            for i in 0..<Synth.grainCount where grains[i].bed.on { grains[i].bed.follow(clock); grains[i].render(mono, n, clock); if sound(5) { lay(&grains[i].bed.place) } else { grains[i].bed.on = false }; sounding += 1 }
+            for i in 0..<Synth.motorCount where motors[i].bed.on { motors[i].bed.follow(clock); motors[i].render(mono, n); if sound(6) { lay(&motors[i].bed.place) } else { motors[i].bed.on = false }; sounding += 1 }
+            for i in 0..<Synth.chirpCount where chirps[i].bed.on { chirps[i].bed.follow(clock); chirps[i].render(mono, n); if sound(7) { lay(&chirps[i].bed.place) } else { chirps[i].bed.on = false }; sounding += 1 }
             (busy, most) = (sounding, max(most, sounding))
             space.answer(sendBus, slapBus, mainL, mainR, n)
             master.finish(mainL, mainR, overL, overR, left + done, right + done, n)
@@ -188,6 +189,15 @@ final class Synth {
             done += n
         }
     }
+
+    /// Whether the block just made is one of numbers; if not, which kind of voice made it is kept for the workbench.
+    @inline(__always) private func sound(_ kind: Int) -> Bool {
+        if (mono[0] + mono[Synth.block - 1]).isFinite { return true }
+        faults += 1
+        faulty = kind
+        return false
+    }
+    private(set) var faults = 0, faulty = 0
 
     /// A voice's block into both ears, dulled by the air, the farther ear a little late; and its share to the ground.
     @inline(__always) private func lay(_ p: inout Place) {
@@ -216,13 +226,13 @@ final class Synth {
 
     /// How a cue's place sounds: `wet` is how much of it the ground answers, `crack` how much of that as single echoes.
     func place(_ c: Cue, wet: Float = 1, crack: Float = 0, over: Bool = false, into p: inout Place, at once: Bool = true) {
-        let turn = (min(max(c.pan, -1), 1) * 0.86 + 1) * (.pi / 4), far = max(c.far, 1)
+        let pan = min(max(c.pan, -1), 1), turn = (pan * 0.86 + 1) * (.pi / 4), far = max(c.far, 1)
         (p.toLeft, p.toRight) = (cos(turn) * c.gain, sin(turn) * c.gain)
         // The air takes the top off: at 60 m what is above 6 kHz is half gone, at 500 m what is above 1300.
         p.toDull = 1 - exp(-2 * .pi * min(13000 * 60 / (60 + far), 13000) / Synth.rate)
         let depth = (0.25 + 0.75 * far / (far + 160)) * c.gain
         (p.send, p.slap, p.over) = (wet * depth * 0.5, crack * c.gain, over)
-        p.toLag = Int32(c.pan * 0.00062 * Synth.rate)
+        p.toLag = Int32(pan * 0.00062 * Synth.rate)
         if once {
             (p.left, p.right, p.dull, p.lp, p.lag, p.glide) = (p.toLeft, p.toRight, p.toDull, 0, p.toLag, 1)
             p.tail.update(repeating: 0, count: 32)

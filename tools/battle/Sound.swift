@@ -71,8 +71,8 @@ final class Track {
     }
     func report(_ what: String) {
         let secs = Double(samples.count) / 96000, l = levels, load = orchestra.load
-        print(String(format: "%@: %.1f s, peak %.1f dB, loudest half second %.1f dB; rendered in %.2f s, %.1f%% of one core; %d sounding at most, %d cues lost",
-                     what, secs, l.peak, l.loudest, spent, 100 * spent / max(secs, 0.01), load.most, load.dropped))
+        print(String(format: "%@: %.1f s, peak %.1f dB, loudest half second %.1f dB; rendered in %.2f s, %.1f%% of one core; %d sounding at most, %d cues lost%@",
+                     what, secs, l.peak, l.loudest, spent, 100 * spent / max(secs, 0.01), load.most, load.dropped, load.faults > 0 ? ", \(load.faults) voices dropped for bad arithmetic, the last of kind \(load.faulty)" : ""))
     }
     /// Puts it into a film that was written without sound.
     func join(_ film: String, into file: String) {
