@@ -12,7 +12,7 @@
 //   Whatever is not in the field but on the map of it, a plan, a line, a word, a ring, says `marked(v, ink)` in place of `seen`: its neon, or on the photograph the same colour, muted.
 constant uint STRATEGIC = 0, SATELLITE = 1, THERMAL = 2;
 // White for what is hot: the cold ground is all but black, men are nearly white, and what is hotter than they are goes on into what the screen has above white.
-static inline float3 heatOf(float warmth) { return float3(min(pow(max(warmth, 0.0) * 1.35, 2.3), BRIGHTEST)); }
+static inline float3 heatOf(float warmth) { return float3(min(pow(max(warmth, 0.0) * 1.42, 2.4), BRIGHTEST)); }
 static inline float3 seen(constant Look& v, float3 ink, float3 skin, float warmth) { return v.optic == STRATEGIC ? ink : v.optic == SATELLITE ? skin : heatOf(warmth); }
 
 // Which way the light travels over the field, always from the upper left. By night it is the moon's.
@@ -26,10 +26,10 @@ static inline float facingOf(constant Look& v, float2 slope) { const float s = h
 // The light of the hour: what comes from the whole sky, and what the sun or the moon adds on a face square to it.
 static inline float3 skylight(constant Look& v) { return mix(float3(0.006, 0.009, 0.020), float3(0.092, 0.114, 0.152), smoothstep(-0.12, 0.35, v.sun)); }
 static inline float3 sunlight(constant Look& v) {
-    return mix(float3(1.0, 0.42, 0.16), float3(1.0, 0.95, 0.86), smoothstep(0.0, 0.5, v.sun)) * smoothstep(-0.02, 0.2, v.sun) * 0.95 + float3(0.030, 0.042, 0.066) * smoothstep(-0.02, -0.16, v.sun);
+    return mix(float3(1.0, 0.42, 0.16), float3(1.0, 0.95, 0.86), smoothstep(0.0, 0.5, v.sun)) * smoothstep(-0.02, 0.32, v.sun) * 0.95 + float3(0.030, 0.042, 0.066) * smoothstep(-0.02, -0.16, v.sun);
 }
 static inline float3 daylight(constant Look& v, float facing) { return skylight(v) + sunlight(v) * max(facing, 0.0); }
-static inline float exposureOf(constant Look& v) { return v.optic == SATELLITE ? 1.5 * pow(max(dot(daylight(v, flatOf(v)), float3(0.3, 0.6, 0.1)), 1e-3), -0.78) : 1; }
+static inline float exposureOf(constant Look& v) { return v.optic == SATELLITE ? 1.5 * pow(max(dot(daylight(v, flatOf(v)), float3(0.3, 0.6, 0.1)), 1e-3), -0.80) * mix(0.6, 1.0, smoothstep(-0.1, 0.15, v.sun)) : 1; }
 
 // A side's ink as dyed cloth or paint: what it reflects.
 static inline float3 clothOf(float3 ink) {

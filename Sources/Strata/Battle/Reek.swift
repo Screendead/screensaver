@@ -22,6 +22,7 @@ final class Reek {
     private static func open(_ cb: MTLCommandBuffer, _ t: MTLTexture, _ load: MTLLoadAction) -> MTLRenderCommandEncoder {
         let d = MTLRenderPassDescriptor()
         (d.colorAttachments[0].texture, d.colorAttachments[0].loadAction, d.colorAttachments[0].storeAction) = (t, load, .store)
+        d.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
         return cb.makeRenderCommandEncoder(descriptor: d)!
     }
 
