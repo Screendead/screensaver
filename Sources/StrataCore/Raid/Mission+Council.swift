@@ -14,7 +14,8 @@ extension Mission {
             return [("ONE WAY IN", false), ("FROM TWO SIDES", true)].filter { !$0.1 || (site.ways.count > 1 && squads > 1) }.map { name, split in
                 Gambit(name: name, entries: (0..<squads).map { k in
                     let a = Float(k) * 2.2 + 0.5
-                    return Entry(kind: .open, stack: site.near(site.prize + SIMD2(cos(a), sin(a)) * (k == 0 ? 3 : 11), room: -1), from: split ? k % 2 : 0, name: k == 0 ? (aim == .demolish ? "CHARGES" : "IN") : "COVER")
+                    return Entry(kind: .open, stack: site.near(site.prize + SIMD2(cos(a), sin(a)) * (k == 0 ? 3 : 11), room: -1), from: split ? k % 2 : 0, name: k == 0 ? (aim == .demolish ? "CHARGES" : "IN") : "COVER", job: k == 0 ? .strike : .contain,
+                                 watch: site.prize + SIMD2(cos(a), sin(a)) * 30)
                 }, cut: cut)
             }
         }
@@ -48,13 +49,25 @@ extension Mission {
         let outer = site.doors.indices.filter { (site.doors[$0].a < 0 || site.doors[$0].b < 0) && hops[max(site.doors[$0].a, site.doors[$0].b)] < 99 }.sorted { (hops[max(site.doors[$0].a, site.doors[$0].b)], $0) < (hops[max(site.doors[$1].a, site.doors[$1].b)], $1) }
         guard let first = outer.first else { return [] }
         let far = outer.max { simd_distance(site.doors[$0].at, site.doors[first].at) < simd_distance(site.doors[$1].at, site.doors[first].at) }!
-        var out = [Gambit(name: "ONE DOOR", entries: (0..<squads).map { _ in by(door: first) }, cut: cut)]
-        if far != first, squads > 1 { out.append(Gambit(name: "TWO DOORS", entries: (0..<squads).map { by(door: $0 % 2 == 0 ? first : far) }, cut: cut)) }
-        if let wall = by(.wall, within: 1) { out.append(Gambit(name: "THE WALL", entries: (0..<squads).map { $0 == 0 ? wall : by(door: $0 % 2 == 1 ? first : far) }, cut: cut)) }
-        if let window = by(.window, within: 2) { out.append(Gambit(name: "A WINDOW", entries: (0..<squads).map { $0 == 0 ? window : by(door: $0 % 2 == 1 ? first : far) }, cut: cut)) }
+        // Whoever does not go for the room itself holds the way in, waits behind it, or keeps the rest of the garrison where it is: before the door of its
+        // quarters, if they stand apart, else before the gate that help would come by.
+        var hold = by(door: first), reserve = by(door: first)
+        (hold.job, hold.name, reserve.job, reserve.name) = (.hold, "HOLD THE WAY IN", .reserve, "RESERVE")
+        let quarters = site.doors.first { ($0.a < 0 || $0.b < 0) && hops[max($0.a, $0.b)] == 99 && site.rooms[max($0.a, $0.b)].use == .barracks }
+        let other = site.doors[far], watch = quarters.map { $0.at + $0.through * ($0.a < 0 ? -1 : 1) } ?? (site.road.count > 1 ? site.road[1] : other.at + other.through * (other.a < 0 ? -1.2 : 1.2))
+        var spot = site.near(watch + simd_normalize(site.ways[0] - watch) * 10, room: -1)
+        for k in 0..<16 {
+            let a = Float(k) * 0.3927, p = watch + SIMD2(cos(a), sin(a)) * 11
+            if site.within(p), site.roomAt(p) < 0, site.free(site.cell(p)), site.clear(p, watch, site.north, site.west), simd_distance(p, site.ways[0]) < simd_distance(spot, site.ways[0]) || !site.clear(spot, watch, site.north, site.west) { spot = p }
+        }
+        let contain = Entry(kind: .open, stack: spot, from: nearest(spot), name: quarters != nil ? "CONTAIN THE BARRACKS" : site.road.count > 1 ? "COVER THE GATE" : "COVER THE BACK", job: .contain, watch: watch)
+        func plan(_ name: String, _ a: Entry, _ b: Entry?) -> Gambit { Gambit(name: name, entries: (0..<squads).map { $0 == 0 ? a : $0 == 1 ? b ?? hold : $0 == 2 ? contain : $0 == 3 && b != nil ? hold : reserve }, cut: cut) }
+        var out = [plan("ONE DOOR", by(door: first), nil)]
+        if far != first, squads > 1 { out.append(plan("TWO DOORS", by(door: first), by(door: far))) }
+        if let wall = by(.wall, within: 1) { out.append(plan("THE WALL", wall, squads > 1 ? by(door: first) : nil)) }
+        if let window = by(.window, within: 2) { out.append(plan("A WINDOW", window, squads > 1 ? by(door: first) : nil)) }
         if kit.air, let stairs = site.rooms.indices.first(where: { site.rooms[$0].use == .stairs && hops[$0] < 99 }) {
-            let roof = Entry(kind: .roof, room: stairs, stack: site.rooms[stairs].box.mid, name: "ROOF")
-            out.append(Gambit(name: "THE ROOF", entries: (0..<squads).map { $0 == 0 ? roof : by(door: $0 % 2 == 1 ? first : far) }, cut: cut))
+            out.append(plan("THE ROOF", Entry(kind: .roof, room: stairs, stack: site.rooms[stairs].box.mid, name: "ROOF"), squads > 1 ? by(door: first) : nil))
         }
         return out
     }

@@ -16,10 +16,11 @@ final class RaidEasel: Easel {
 
     private unowned let raid: Raid
     private var picture: MTLTexture!
-    private let plan: MTLBuffer, planned: Int, still: MTLTexture
+    private let plan: MTLBuffer, planned: Int, still: MTLTexture, lettering: Lettering
 
     init(_ raid: Raid) {
         self.raid = raid
+        lettering = Lettering(raid.lab.gpu.device, raid.engagement.era)
         let lines = raid.site.lines.map { Line(a: $0.a, b: $0.b, found: $0.found, kind: $0.kind) }
         (plan, planned) = (lines.withUnsafeBytes { raid.lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }, lines.count)
         // Nothing bends a raid's picture.
@@ -55,8 +56,8 @@ final class RaidEasel: Easel {
             // Found: four corners in chalk about him.
             let at = p.at - p.step * (1 - part)
             for c in [SIMD2<Float>(-1, -1), SIMD2(1, -1), SIMD2(1, 1), SIMD2(-1, 1)] {
-                under.append(Line(a: at + c * 1.1, b: at + c * 1.1 - SIMD2(c.x * 0.5, 0), born: born, kind: Kind.chalk, ink: p.marked ? 0 : Ink.white))
-                under.append(Line(a: at + c * 1.1, b: at + c * 1.1 - SIMD2(0, c.y * 0.5), born: born, kind: Kind.chalk, ink: p.marked ? 0 : Ink.white))
+                under.append(Line(a: at + c * 0.85, b: at + c * 0.85 - SIMD2(c.x * 0.35, 0), born: born, kind: p.marked ? Kind.chalk : Kind.round, ink: p.marked ? 0 : Ink.white))
+                under.append(Line(a: at + c * 0.85, b: at + c * 0.85 - SIMD2(0, c.y * 0.35), born: born, kind: p.marked ? Kind.chalk : Kind.round, ink: p.marked ? 0 : Ink.white))
             }
         }
         // What it is all about: the room hatched, or a ring about the thing.
@@ -113,7 +114,7 @@ final class RaidEasel: Easel {
                 let element = p.side == 0 && p.unit >= 0 && p.unit < m.elements.count ? UInt32(m.elements[p.unit].colour) : 255
                 men.append(Man(at: p.at - p.step * (1 - part) + (carried ? SIMD2(0.3, 0.2) : .zero), face: p.face, stride: p.stride, fired: (now - Float(p.fired)) / 30, lit: m.power ? site.lit[site.cell(p.at)] : 0,
                                notice: p.side == 1 && quiet ? p.notice : p.stun > m.n ? 0.5 : 0, side: UInt32(p.side), element: element, pose: pose,
-                               flags: (armed ? 1 : 0) | (p.known ? 2 : 0) | (p.marked ? 4 : 0) | (p.duty == Person.leader && p.side == 0 ? 8 : 0) | (p.stun > m.n ? 16 : 0)))
+                               flags: (armed ? 1 : 0) | (p.known ? 2 : 0) | (p.marked ? 4 : 0) | (p.duty == Mission.Person.leader && p.side == 0 ? 8 : 0) | (p.stun > m.n ? 16 : 0)))
             }
         }
         var traces = m.traces.map { Trace(at: $0.at, age: (now - Float($0.born)) / 30, size: $0.kind == 0 ? 0.3 : $0.kind == 1 ? 4.5 : 7, kind: UInt32($0.kind), ink: 0) }
@@ -129,6 +130,7 @@ final class RaidEasel: Easel {
             inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
             e.setVertexBytes(&view, length: MemoryLayout<View>.stride, index: 3)
             e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+            e.setVertexTexture(raid.glow, index: 0)
         }
         func strips<T>(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ values: [T], each: Int = 1, _ more: ((MTLRenderCommandEncoder) -> Void)? = nil) {
             guard !values.isEmpty, let b = values.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
@@ -158,13 +160,48 @@ final class RaidEasel: Easel {
         Pieces.draw(e, gpu, pieces, look, inks)
         strips(e, "raidLineVertex", "raidStrokeFragment", over, each: 2)
         strips(e, "blastVertex", "blastFragment", bursts)
+        words(now, look)
+        lettering.draw(e, gpu, look)
         e.endEncoding()
 
+        // The map as it is; a photograph and a picture by warmth through the camera, which exposes them.
         let last = cb.makeComputeCommandEncoder()!
-        last.setComputePipelineState(gpu.pipeline("present")!)
-        last.setTextures([picture, out, still], range: 0..<3)
+        last.setComputePipelineState(gpu.pipeline(map ? "present" : "expose")!)
+        last.setTextures(map ? [picture, out, still] : [picture, out], range: 0..<(map ? 3 : 2))
         withUnsafeBytes(of: look) { last.setBytes($0.baseAddress!, length: $0.count, index: 0) }
         last.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         last.endEncoding()
+    }
+
+    /// What there is to read: what the survey has found, what the leader weighs and settles on, and what is said over the wireless as it is said.
+    private func words(_ now: Float, _ look: Look) {
+        let m = raid.mission, site = raid.site, white = SIMD4<Float>(0.8, 0.86, 1, 1), corner = SIMD2<Float>(site.size.x * 0.02, site.size.y * 0.035)
+        func much(_ age: Float, lasts: Float) -> Float { age < 0 ? 0 : age < 0.6 ? age / 0.6 : age < lasts ? 1 : 1 + (age - lasts) / 0.5 }
+        func ink(_ k: Int) -> SIMD4<Float> { k < 8 ? [SIMD4<Float>(1, 0.06, 0.1, 1), SIMD4(0.1, 0.42, 1, 1), SIMD4(1, 0.72, 0.04, 1), SIMD4(0.1, 1, 0.3, 1), SIMD4(0.55, 0.6, 0.65, 1), SIMD4(0.6, 0.2, 1, 1), SIMD4(1, 0.35, 0.6, 1), SIMD4(0.9, 0.95, 1, 1)][k] : white }
+        let t = now / 30, survey = Float(Mission.survey) / 30, sets = Float(Mission.sets) / 30
+        if m.phase < .assault {
+            // The place, and whom the survey has found there so far.
+            let seen = m.people.filter { $0.side == 1 && $0.known }.count, what = site.aim == .hostages ? "HOSTAGES" : site.aim == .capture ? "THE MAN" : site.aim == .papers ? "PAPERS" : "TARGET"
+            lettering.write("\(site.theme)".uppercased() + (seen > 0 ? ": \(seen) SEEN" : ""), at: corner, ink: white, size: 13, much: much(t - 1.5, lasts: sets - 6), hang: SIMD2(-1, -1))
+            lettering.write(what, at: site.goal >= 0 ? SIMD2(site.rooms[site.goal].box.mid.x, Float(site.rooms[site.goal].box.y0) - 0.4) : m.prize + SIMD2(0, -5), ink: white, size: 10, much: much(t - survey + 2.5, lasts: 400), hang: SIMD2(0, 1))
+        }
+        if !m.schemes.isEmpty, m.phase <= .council || m.phase == .approach {
+            let first = Float(Mission.survey + 20) / 30, each = Float((Mission.sets - 240 - Mission.survey - 20) / m.schemes.count) / 30, under = corner + SIMD2(0, 13 * 1.6 * look.span.x / 1728)
+            for (k, s) in m.schemes.enumerated() {
+                let age = t - first - Float(k) * each
+                lettering.write(String(format: "%d  %@   %.0f IN 10", k + 1, s.name, s.odds * 10), at: under, ink: white, size: 13, much: much(age, lasts: each - 0.7), hang: SIMD2(-1, -1))
+            }
+            let settled = t - first - Float(m.schemes.count) * each
+            lettering.write("BY " + m.schemes[m.chosen].name, at: under, ink: white, size: 13, much: much(settled, lasts: m.phase == .approach ? sets - first - Float(m.schemes.count) * each + 6 : 400), hang: SIMD2(-1, -1))
+            if settled > 1, m.phase < .assault {
+                for (k, e) in m.schemes[m.chosen].entries.enumerated() { lettering.write("\(k + 1) " + Mission.Element.names[k], at: e.stack + SIMD2(0, -2), ink: ink(k), size: 9, much: much(settled - 1 - 0.3 * Float(k), lasts: 400), hang: SIMD2(0, 1)) }
+                lettering.write("LZ", at: site.lz, ink: white, size: 9, much: much(settled - 2.5, lasts: 400))
+            }
+        }
+        // What is said, where it is said, for as long as it takes to read.
+        for s in m.says {
+            let colour = s.side == 1 ? raid.inks[1] : m.elements.first { e in s.words.hasPrefix(e.name) }.map { ink($0.colour) } ?? m.people.indices.first { m.people[$0].side == 0 && simd_distance(m.people[$0].at, s.from) < 3 }.map { m.people[$0].unit }.flatMap { $0 >= 0 && $0 < m.elements.count ? ink(m.elements[$0].colour) : nil } ?? raid.inks[0]
+            lettering.write(s.words, at: (s.rank == 0 && !s.up ? s.to : s.from) + SIMD2(0, -1.6), ink: colour, size: s.rank == 0 ? 11 : 9, much: much((now - Float(s.sent)) / 30, lasts: 2.6), hang: SIMD2(0, 1))
+        }
     }
 }

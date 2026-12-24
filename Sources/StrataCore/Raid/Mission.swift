@@ -1,43 +1,46 @@
 import Foundation
 import simd
 
-/// Somebody in a raid: one of the team (side 0), of the garrison (1), or of those it is all about (2).
-package struct Person: Codable {
-    package enum Mode: UInt8, Codable { case stands, walks, sits, sleeps, rises, seeks, fights, holds, yields, bound, led, down, gone }
-    package static let leader: UInt8 = 1, breacher: UInt8 = 2, marksman: UInt8 = 3
-    package var side: UInt8, mode: Mode
-    /// What a guard is here for (Site.Post.Duty), or a raider's part in his element; and the post or the element he belongs to, or whom he follows.
-    package var duty: UInt8 = 0, unit = -1
-    package var at: SIMD2<Float>, step = SIMD2<Float>(), face = SIMD2<Float>(1, 0)
-    /// Where he means to be, the corners on his way there, and how fast he goes, in metres a second.
-    package var dest: SIMD2<Float>, path: [SIMD2<Float>] = [], gait: Float = 1.3, crouch = false
-    /// What he covers while he stands; where he belongs.
-    package var look: SIMD2<Float>? = nil, home: SIMD2<Float>, leg = 0
-    /// 1 when whole. Until which tick he is dazed; how hard he is pressed by fire; when he is over the fence he is at; a wait of his own.
-    package var health: Float = 1, stun = 0, pinned: Float = 0, work = 0, wait = 0
-    /// Whom he fights, where he last knew of an enemy and when, and how nearly a guard has made somebody out.
-    package var foe = -1, threat = SIMD2<Float>(), wary = -100_000, notice: Float = 0
-    /// A guard the team knows of; one it means to take before the mark; the tick at which the survey finds him.
-    package var known = false, marked = false, spotted = Int.max
-    package var shot = 0, fired = -100_000, load = -1, stride: Float = 0
+// Who and what a raid is made of.
+extension Mission {
+    /// Somebody in a raid: one of the team (side 0), of the garrison (1), or of those it is all about (2).
+    package struct Person: Codable {
+        package enum Mode: UInt8, Codable { case stands, walks, sits, sleeps, rises, seeks, fights, holds, yields, bound, led, down, gone }
+        package static let leader: UInt8 = 1, breacher: UInt8 = 2, marksman: UInt8 = 3
+        package var side: UInt8, mode: Mode
+        /// What a guard is here for (Site.Post.Duty), or a raider's part in his element; and the post or the element he belongs to, or whom he follows.
+        package var duty: UInt8 = 0, unit = -1
+        package var at: SIMD2<Float>, step = SIMD2<Float>(), face = SIMD2<Float>(1, 0)
+        /// Where he means to be, the corners on his way there, and how fast he goes, in metres a second.
+        package var dest: SIMD2<Float>, path: [SIMD2<Float>] = [], gait: Float = 1.3, crouch = false
+        /// What he covers while he stands; where he belongs.
+        package var look: SIMD2<Float>? = nil, home: SIMD2<Float>, leg = 0
+        /// 1 when whole. Until which tick he is dazed; how hard he is pressed by fire; when he is over the fence he is at; a wait of his own.
+        package var health: Float = 1, stun = 0, pinned: Float = 0, work = 0, wait = 0
+        /// Whom he fights, where he last knew of an enemy and when, and how nearly a guard has made somebody out.
+        package var foe = -1, threat = SIMD2<Float>(), wary = -100_000, notice: Float = 0
+        /// A guard the team knows of; one it means to take before the mark; the tick at which the survey finds him.
+        package var known = false, marked = false, spotted = Int.max
+        package var shot = 0, fired = -100_000, load = -1, stride: Float = 0
 
-    package var able: Bool { mode != .down && mode != .gone && mode != .yields && mode != .bound && mode != .sleeps && mode != .led }
-    /// Somebody a raider may have to shoot.
-    package var hostile: Bool { side == 1 && able }
-}
+        package var able: Bool { mode != .down && mode != .gone && mode != .yields && mode != .bound && mode != .sleeps && mode != .led }
+        /// Somebody a raider may have to shoot.
+        package var hostile: Bool { side == 1 && able }
+    }
 
-/// Something shot, something that went off, something warm left behind, something that drives, floats or flies.
-package struct Shot: Codable { package var from: SIMD2<Float>, to: SIMD2<Float>, born: Int, side: UInt8, hit: Bool }
-package struct Bang: Codable {
-    package enum Kind: UInt8, Codable { case flash, charge, blast, mains }
-    package var at: SIMD2<Float>, born: Int, kind: Kind
-}
-package struct Trace: Codable { package var at: SIMD2<Float>, born: Int, kind: UInt8 }
-package struct Vehicle: Codable {
-    package enum Role: UInt8, Codable { case eye, lift, boat, lorry, scout }
-    package var role: Role, craft: UInt32, side: UInt8, at: SIMD2<Float>, head = SIMD2<Float>(1, 0), path: [SIMD2<Float>] = [], speed: Float, lift: Float = 0, beat: Float = 0, step = SIMD2<Float>()
-    /// What it is doing, by its role; a tick it waits for; the element it carries.
-    package var state = 0, until = 0, unit = -1
+    /// Something shot, something that went off, something warm left behind, something that drives, floats or flies.
+    package struct Shot: Codable { package var from: SIMD2<Float>, to: SIMD2<Float>, born: Int, side: UInt8, hit: Bool }
+    package struct Bang: Codable {
+        package enum Kind: UInt8, Codable { case flash, charge, blast, mains }
+        package var at: SIMD2<Float>, born: Int, kind: Kind
+    }
+    package struct Trace: Codable { package var at: SIMD2<Float>, born: Int, kind: UInt8 }
+    package struct Vehicle: Codable {
+        package enum Role: UInt8, Codable { case eye, lift, boat, lorry, scout }
+        package var role: Role, craft: UInt32, side: UInt8, at: SIMD2<Float>, head = SIMD2<Float>(1, 0), path: [SIMD2<Float>] = [], speed: Float, lift: Float = 0, beat: Float = 0, step = SIMD2<Float>()
+        /// What it is doing, by its role; a tick it waits for; the element it carries.
+        package var state = 0, until = 0, unit = -1
+    }
 }
 
 /// A raid: all of it that changes. The place is made again from the seed; this is put away whole, and a leader who wonders how a plan would go copies it and
@@ -162,7 +165,8 @@ package struct Mission: Codable {
                     // Before the mark only those who are about to give it all away, or whom the plan has marked.
                     if q.hostile, free || q.marked || q.mode == .fights || q.notice > 0.55, d < near { (near, best) = (d, j) }
                 } else {
-                    let alert = p.mode == .fights || p.mode == .holds || p.mode == .seeks || alarmed, lit = light(site, q.at) > 0.25 || q.fired > n - 15, range: Float = lit ? 42 : alert ? 9 : 6
+                    // A guard who is up and about has a torch, which shows him what is before him in the dark, and not far.
+                    let alert = p.mode == .fights || p.mode == .holds || p.mode == .seeks || alarmed, lit = light(site, q.at) > 0.25 || q.fired > n - 15, torch = alert && front > 0.8, range: Float = lit ? 42 : torch ? 17 : alert ? 8 : 6
                     guard range > d, (front > (alert ? 0 : 0.5)) || d < 2, site.clear(p.at, q.at, north, west) else { continue }
                     let speed = simd_length(q.step) * 30
                     people[i].notice += (1.15 - d / range) * (lit ? 1 : 0.6) * (speed > 2.2 ? 1.6 : q.crouch || speed < 0.3 ? 0.4 : 0.8) * (alert ? 5 : 1.2) * dt
@@ -170,7 +174,8 @@ package struct Mission: Codable {
                     if d < near { (near, best) = (d, j) }
                 }
             }
-            if p.side == 0 { people[i].foe = best; continue }
+            // A raider takes a moment to lay his sights on a man he has not been shooting at.
+            if p.side == 0 { if best != p.foe, best >= 0 { people[i].shot = max(p.shot, n + 6 + dice.below(10)) }; people[i].foe = best; continue }
             if !grew { people[i].notice = max(p.notice - 0.35 * dt, 0); if p.foe >= 0, !people[p.foe].able || !site.clear(p.at, people[p.foe].at, north, west) { people[i].foe = -1 } }
             else if people[i].notice >= 1, p.foe != best {
                 // He has seen one: he shouts, the others hear, and unless he is stopped the alarm goes.
@@ -203,7 +208,7 @@ package struct Mission: Codable {
             let r = people[k].at - p.at, along = simd_dot(r, dir)
             if along > 0.5, along < d + 1, abs(r.x * dir.y - r.y * dir.x) < 0.45 { people[i].shot = n + 5; return }
         }
-        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.58) : gunner ? 0.2 : 0.24) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
+        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.55) : gunner ? 0.22 : p.mode == .holds ? 0.36 : 0.28) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
         if simd_length(p.step) * 30 > 1.5 { chance *= 0.6 }
         if simd_length(q.step) * 30 > 2.5 { chance *= 0.75 }
         // Whoever crouches, or has something between him and the muzzle, is half as easy to hit; and a guard shoots at a flash in the dark.
@@ -214,7 +219,7 @@ package struct Mission: Codable {
         let quiet = p.side == 0 && kit.quiet && !sharp
         noise(site, gunner ? .automatic : .rifle, at: p.at, reach: quiet ? 13 : 95, loud: !quiet, power: quiet ? 0.2 : 1)
         people[i].fired = n
-        people[i].shot = n + (gunner ? 3 : sharp ? 50 : p.side == 0 ? 7 : 11) + dice.below(5)
+        people[i].shot = n + (gunner ? 3 : sharp ? 55 : p.side == 0 ? 10 : 11) + dice.below(6)
         people[j].pinned = min(q.pinned + (hit ? 1 : 0.3), 1.5)
         guard hit else { return }
         people[j].health -= dice.uniform(0.7, 1.6) * (q.side == 0 ? kit.armour : 1)

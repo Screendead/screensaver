@@ -26,7 +26,10 @@ constant uint MAN_ARMED = 1, MAN_KNOWN = 2, MAN_MARKED = 4, MAN_LEADS = 8, MAN_D
 constant float3 ELEMENT[8] = { float3(1, 0.06, 0.1), float3(0.1, 0.42, 1), float3(1, 0.72, 0.04), float3(0.1, 1, 0.3), float3(0.55, 0.6, 0.65), float3(0.6, 0.2, 1), float3(1, 0.35, 0.6), float3(0.9, 0.95, 1) };
 static inline float3 raidInk(uint ink, constant float4* inks) { return ink < 8 ? ELEMENT[ink] : ink == 10 ? float3(0.85, 0.9, 1) : inks[ink - 8].rgb; }
 // The light comes up on a raid and goes from it all at once: what a plan is drawn in has nothing to burn down.
-static inline float raidFade(constant Look& v) { return smoothstep(0.0, 1.0, v.dawn) * (1 - smoothstep(0.0, 0.9, v.dusk)); }
+// A photograph and a picture by warmth are brought up and taken away by the camera itself (expose).
+static inline float raidFade(constant Look& v) { return v.optic == STRATEGIC ? smoothstep(0.0, 1.0, v.dawn) * (1 - smoothstep(0.0, 0.9, v.dusk)) : 1.0; }
+// What a lamp adds to the light of the night, close under it: the camera's exposure for the night makes a pool of it.
+constant float3 RAID_LAMP = float3(1.0, 0.70, 0.38) * 0.22;
 
 // The ground and the floors. On the strategist's map there is none: black, but for the room it is all about. From above, what each is made of under the
 // lamps and the night; through the thermal sight, how warm each keeps.
@@ -55,7 +58,7 @@ fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buf
     }
     // What stands there, seen on its top: a crate, a bed, a shelf.
     if (stands > 0) { const float edge = step(0.06, min(min(f.x, f.y), 1 - max(f.x, f.y))); skin = mix(float3(0.05), stands > 1 ? float3(0.22, 0.2, 0.17) : float3(0.3, 0.27, 0.22), edge) * (0.9 + 0.2 * fine); warmth = 0.2; }
-    const float3 light = daylight(v, v.sun) + float3(0.03, 0.04, 0.06) + float3(1.0, 0.70, 0.38) * lamp;
+    const float3 light = daylight(v, flatOf(v)) + RAID_LAMP * lamp;
     return float4(seen(v, float3(0), skin * light, warmth + 0.05 * lamp + 0.02 * (fine - 0.5)) * raidFade(v), 1);
 }
 
@@ -78,52 +81,55 @@ fragment float4 raidStrokeFragment(RaidStroke in [[stage_in]]) {
     return float4(in.ink.rgb * a, a);
 }
 vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant RaidView& r [[buffer(3)]],
-                                 uint corner [[vertex_id]], uint i [[instance_id]]) {
+                                 texture2d<float> glow [[texture(0)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const RaidLine l = lines[i / 2];
     const bool twin = i & 1, map = v.optic == STRATEGIC;
     const float px = pixelsPerUnit(v), age = since(uint(l.born), v);
     float2 a = l.a, b = l.b, dash = 0;
     float wide = v.line * 0.8, aside = 0, warmth = 0.3;
-    float3 ink = float3(0.16, 0.34, 0.6), skin = float3(0.3) * (daylight(v, v.sun) + 0.05);
+    // The light where it lies, for a photograph of it; what is only drawn on the picture, a way in or a mark, is `marked`.
+    const float3 sun = daylight(v, flatOf(v)) + RAID_LAMP * glow.sample(ground, (l.a + l.b) / 2 / r.size, level(0)).r * r.power;
+    bool chart = false;
+    float3 ink = float3(0.16, 0.34, 0.6), skin = float3(0.3) * sun;
     // The survey draws the plan a stroke at a time, its pen white hot; a photograph has it all from the first.
     float t = map && l.found >= 0 ? saturate((r.survey - l.found) / 0.03) : 1;
     switch (l.kind) {
-        case R_WALL: ink = float3(0.30, 0.62, 1.0) * 1.15; aside = (twin ? 0.11 : -0.11) * px; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.26 * px, 1.0); skin = float3(0.36, 0.35, 0.33) * (daylight(v, v.sun) + 0.06); warmth = 0.34; } break;
+        case R_WALL: ink = float3(0.30, 0.62, 1.0) * 1.15; aside = (twin ? 0.11 : -0.11) * px; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.26 * px, 1.0); skin = float3(0.36, 0.35, 0.33) * sun; warmth = 0.34; } break;
         case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.9; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } break;
-        case R_FENCE: ink = float3(0.12, 0.3, 0.5); dash = float2(6, 3) * v.line; if (twin) t = 0; skin = float3(0.2) * (daylight(v, v.sun) + 0.04); warmth = 0.24; wide = v.line * 0.6; break;
-        case R_LOW: ink = float3(0.14, 0.32, 0.55); if (twin) t = 0; if (!map) { wide = max(0.3 * px, 1.0); skin = float3(0.26, 0.25, 0.22) * (daylight(v, v.sun) + 0.05); } break;
+        case R_FENCE: ink = float3(0.12, 0.3, 0.5); dash = float2(6, 3) * v.line; if (twin) t = 0; skin = float3(0.2) * sun; warmth = 0.24; wide = v.line * 0.6; break;
+        case R_LOW: ink = float3(0.14, 0.32, 0.55); if (twin) t = 0; if (!map) { wide = max(0.3 * px, 1.0); skin = float3(0.26, 0.25, 0.22) * sun; } break;
         case R_KERB: ink = float3(0.05, 0.10, 0.18); if (twin || !map) t = 0; wide = v.line * 0.6; break;
         case R_PROP: ink = float3(0.10, 0.22, 0.4); if (twin || !map) t = 0; wide = v.line * 0.6; break;
-        case R_RAIL: ink = float3(0.10, 0.2, 0.34); if (twin) t = 0; skin = float3(0.2, 0.19, 0.18) * (daylight(v, v.sun) + 0.08); wide = v.line * 0.7; warmth = 0.3; break;
+        case R_RAIL: ink = float3(0.10, 0.2, 0.34); if (twin) t = 0; skin = float3(0.2, 0.19, 0.18) * sun; wide = v.line * 0.7; warmth = 0.3; break;
         case R_SHORE: ink = float3(0.02, 0.2, 0.7); if (twin || !map) t = 0; break;
         case R_CONTOUR: ink = float3(0.04, 0.08, 0.14); if (twin || !map) t = 0; break;
-        case R_LAMP: ink = float3(1.0, 0.7, 0.2) * (0.25 + 1.2 * r.power); if (twin) t = 0; skin = float3(1.0, 0.8, 0.5) * 2 * r.power; warmth = 0.3 + 0.6 * r.power; wide = v.line; break;
-        case R_TREE: ink = float3(0.03, 0.2, 0.08); if (twin) t = 0; if (!map) { wide = v.line * 1.6; skin = float3(0.03, 0.06, 0.02) * (daylight(v, v.sun) + 0.05); warmth = 0.2; } break;
+        case R_LAMP: ink = float3(1.0, 0.7, 0.2) * (0.25 + 1.2 * r.power); if (twin) t = 0; skin = float3(1.0, 0.8, 0.5) * 2 * r.power / exposureOf(v); warmth = 0.3 + 0.6 * r.power; wide = v.line; break;
+        case R_TREE: ink = float3(0.03, 0.2, 0.08); if (twin) t = 0; if (!map) { wide = v.line * 1.6; skin = float3(0.03, 0.06, 0.02) * sun; warmth = 0.2; } break;
         // A door's leaf, where it is; and what it leaves of itself when it is blown in.
-        case R_DOOR: ink = float3(0.5, 0.85, 1.0); if (twin) t = 0; wide = v.line * (map ? 1.0 : 0.0) + (map ? 0.0 : max(0.09 * px, 1.0)); skin = float3(0.24, 0.16, 0.09) * (daylight(v, v.sun) + 0.2 * r.power + 0.05); warmth = 0.26; break;
+        case R_DOOR: ink = float3(0.5, 0.85, 1.0); if (twin) t = 0; wide = v.line * (map ? 1.0 : 0.0) + (map ? 0.0 : max(0.09 * px, 1.0)); skin = float3(0.24, 0.16, 0.09) * sun; warmth = 0.26; break;
         // The team's ways in, dashes that run towards the door; a guard's round, dotted; marks in chalk.
-        case R_ROUTE: ink = raidInk(l.ink, inks) * 1.6; dash = float2(9, 5) * v.line; if (twin) t = 0; t *= saturate(age / 0.9); wide = v.line; skin = ink * 0.5; warmth = 0.75; break;
-        case R_ROUND: ink = raidInk(l.ink, inks) * 0.55; dash = float2(5, 1.4) * v.line; if (twin) t = 0; t *= saturate(age / 0.6); wide = v.line * 0.9; skin = ink * 0.4; warmth = 0.55; break;
-        case R_CHALK: ink = raidInk(l.ink, inks) * 1.5; if (twin) t = 0; t *= saturate(age / 0.4); wide = v.line * 0.9; skin = ink * 0.5; warmth = 0.75; break;
+        case R_ROUTE: ink = raidInk(l.ink, inks) * 1.6; dash = float2(9, 5) * v.line; if (twin) t = 0; t *= saturate(age / 0.9); wide = v.line; chart = true; break;
+        case R_ROUND: ink = raidInk(l.ink, inks) * 0.55; dash = float2(5, 1.4) * v.line; if (twin) t = 0; t *= saturate(age / 0.6); wide = v.line * 0.9; chart = true; break;
+        case R_CHALK: ink = raidInk(l.ink, inks) * 1.5; if (twin) t = 0; t *= saturate(age / 0.4); wide = v.line * 0.9; chart = true; break;
         // A shot: a short streak that is gone before the eye has it.
         default: {
             const float far = distance(a, b), head = age * 340, tail = max(head - 9, 0.0);
             if (twin || head <= 0 || tail >= far) t = 0;
             const float2 d = (b - a) / max(far, 1e-3);
             b = a + d * min(head, far); a += d * tail;
-            ink = mix(raidInk(l.ink, inks), float3(1, 0.9, 0.7), 0.4) * 3.6; skin = float3(1.6, 1.3, 0.8); warmth = 1.3; wide = v.line * 0.9;
+            ink = mix(raidInk(l.ink, inks), float3(1, 0.9, 0.7), 0.4) * 3.6; skin = float3(1.6, 1.3, 0.8) / exposureOf(v); warmth = 1.3; wide = v.line * 0.9;
         }
     }
     if (t <= 0) return noRaidStroke();
     if (t < 1) { b = mix(a, b, t); ink = mix(float3(4, 3.4, 2.4), ink, t * t); }
-    return raidStroke(a, b, wide, aside, dash, seen(v, ink, skin, warmth) * raidFade(v), corner, v);
+    return raidStroke(a, b, wide, aside, dash, (chart ? marked(v, ink) : seen(v, ink, skin, warmth)) * raidFade(v), corner, v);
 }
 
 // What is hatched: a guard's cone of sight, a marksman's arc, the room it is all about. Thin arcs a pace apart, or slanting lines.
 struct RaidHatch { float4 at [[position]]; float2 uv; float4 ink [[flat]]; };
 vertex RaidHatch raidHatchVertex(const device RaidPoint* points [[buffer(0)]], constant Look& v [[buffer(1)]], uint i [[vertex_id]]) {
     const RaidPoint p = points[i];
-    return { float4(onScreen(p.at, v), 0, 1), p.uv, float4(p.ink.rgb * raidFade(v) * (v.optic == STRATEGIC ? 1.0 : 0.0), p.ink.a) };
+    return { float4(onScreen(p.at, v), 0, 1), p.uv, float4(marked(v, p.ink.rgb) * raidFade(v), p.ink.a) };
 }
 fragment float4 raidHatchFragment(RaidHatch in [[stage_in]], constant Look& v [[buffer(0)]]) {
     // ink.a: how far apart the lines are, in metres. uv.x is what they are counted along.
@@ -166,16 +172,16 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     // A flash at the muzzle for a thirtieth of a second, a hard-edged star; the barrel stays hot.
     const float2 o = p - float2(0.78, -0.13);
     const float star = length(o) - 0.13 - 0.3 * pow(abs(cos(atan2(o.y, o.x) * 2.5 + in.stride)), 6.0);
-    float3 ink = in.ink * (lies ? 0.22 : in.pose == POSE_YIELDS ? 0.5 : 1.5), skin = in.skin * (daylight(v, v.sun) + 0.035 + float3(1.0, 0.70, 0.38) * in.lit);
+    float3 ink = in.ink * (lies ? 0.22 : in.pose == POSE_YIELDS ? 0.5 : 1.5), skin = in.skin * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit);
     float warmth = lies && in.pose == POSE_DOWN ? 0.5 : 0.62;
     if (head < 0) { ink = mix(in.head, float3(1), 0.25) * (lies ? 0.3 : 2.4); skin *= 1.5; warmth = 0.78; }
-    else if (arm < min(body, feet)) { ink = in.ink * 0.9; skin = float3(0.02) * (daylight(v, v.sun) + in.lit); warmth = 0.2 + 0.9 * exp(-in.fired / 2.5); if (in.pose == POSE_YIELDS) warmth = 0.6; }
+    else if (arm < min(body, feet)) { ink = in.ink * 0.9; skin = float3(0.02) * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit); warmth = 0.2 + 0.9 * exp(-in.fired / 2.5); if (in.pose == POSE_YIELDS) warmth = 0.6; }
     else if (feet < body) { ink *= 0.55; warmth = 0.5; }
     // One who is dazed flickers no more than twice a second; one who is making somebody out goes white.
     if (in.notice > 0.05 && !lies) ink = mix(ink, float3(3.2, 3.0, 2.6), saturate(in.notice) * 0.8);
     float a = saturate(0.5 - d * in.px);
     float3 c = seen(v, ink, skin, warmth);
-    if (in.fired < 0.045 && star < 0) { c = seen(v, float3(4, 3.2, 1.6), float3(4, 3.4, 2.2), 2.5); a = 1; }
+    if (in.fired < 0.045 && star < 0) { c = seen(v, float3(4, 3.2, 1.6), float3(4, 3.4, 2.2) / exposureOf(v), 2.5); a = 1; }
     (void)edge;
     return float4(c * a * in.fade, a * in.fade);
 }
@@ -198,17 +204,17 @@ fragment float4 raidTraceFragment(RaidMark in [[stage_in]], constant Look& v [[b
         // The breath of a flashbang: hot gas that spreads and is gone, ragged at its edge.
         const float x = in.age / 5, edge = in.size * (0.35 + 0.6 * saturate(x * 3)) * (0.6 + 0.6 * lattice(in.p * 1.3 + in.age * 0.4, in.seed));
         a = saturate((edge - far) * px * 0.5 + 0.5) * saturate(1 - x) * (v.optic == THERMAL ? 0.8 : v.optic == SATELLITE ? 0.25 : 0.0);
-        skin = float3(0.5); warmth = 0.5 + 0.6 * (1 - x);
+        skin = float3(0.5) * daylight(v, flatOf(v)) * 3; warmth = 0.5 + 0.6 * (1 - x);
     } else if (in.kind == 2) {
         // What has been blown up, burning: flat tongues of fire that break up, in steps of heat.
         const float hot = 1.15 - far / in.size * (1.2 + 0.25 * saturate(in.age / 40)) + 0.9 * (lattice(in.p * 0.9 + float2(0, -v.time * 1.7), in.seed) - 0.5) + 0.5 * (lattice(in.p * 2.3 + float2(0, -v.time * 3.1), in.seed + 1) - 0.5);
         const float3 steps[3] = { float3(1.5, 0.12, 0.01), float3(2.9, 0.62, 0.02), float3(4.0, 2.5, 0.5) };
         for (int k = 0; k < 3; k++) { const float in_ = saturate((hot - 0.25 - 0.3 * k) * in.size * px * 0.2 + 0.5); ink = mix(ink, steps[k], in_); a = max(a, in_); }
-        skin = ink; warmth = 0.8 + 3 * a;
+        skin = ink / exposureOf(v); warmth = 0.8 + 3 * a;
     } else {
         // A light stick dropped where a room has been cleared, in the colour of whoever cleared it.
         a = saturate((0.13 - far) * px + 0.5) * saturate(in.age * 4);
-        ink = in.ink * 3; skin = in.ink * 1.5; warmth = 0.3; if (v.optic == THERMAL) a = 0;
+        ink = in.ink * 3; skin = in.ink * 1.5 / exposureOf(v); warmth = 0.3; if (v.optic == THERMAL) a = 0;
     }
     return float4(seen(v, ink, skin, warmth) * a * in.fade, a * in.fade);
 }

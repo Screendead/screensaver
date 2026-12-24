@@ -47,12 +47,12 @@ final class Raid: Fight {
         let m = mission
         routes = m.schemes.map { s in s.entries.map { entry in
             var way = [site.ways[entry.from]] + site.way(from: site.ways[entry.from], to: entry.stack, m.north, m.west, dear: m.dear, door: 9, over: 8)
-            if entry.room >= 0, site.goal >= 0 {
+            if entry.room >= 0, site.goal >= 0, entry.job == .strike {
                 let rooms = site.route(from: entry.room, to: site.goal)
                 way.append(site.rooms[entry.room].box.mid)
                 for (a, b) in zip(rooms, rooms.dropFirst()) { if let d = site.door(between: a, and: b) { way.append(site.doors[d].at) } }
                 way.append(site.rooms[site.goal].box.mid)
-            } else if entry.room < 0, entry.name != "COVER", entry.name != "OVERWATCH" { way.append(site.prize) }
+            } else if entry.room < 0, entry.job == .strike { way.append(site.prize) }
             return way
         } }
     }

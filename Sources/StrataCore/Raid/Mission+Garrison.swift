@@ -25,7 +25,7 @@ extension Mission {
             }
         }
         switch p.mode {
-        case .rises: if n >= p.wait { (p.mode, p.gait) = (.holds, 2.4); p.look = post.flatMap { $0.room >= 0 ? site.rooms[$0.room].doors.first.map { site.doors[$0].at } : nil } }
+        case .rises: if n >= p.wait { (p.mode, p.gait, p.dest) = (.holds, 2.4, site.near(p.at, room: site.roomAt(p.at))); p.look = post.flatMap { $0.room >= 0 ? site.rooms[$0.room].doors.first.map { site.doors[$0].at } : nil } }
         case .stands, .sits:
             // A sentry's eyes go to and fro over what he guards.
             if let post, duty == .sentry { p.look = p.at + turned(post.face, 0.8 * sin(Float(n) / 80 + Float(i) * 1.9)) * 12 }

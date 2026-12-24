@@ -1,28 +1,34 @@
 import simd
 
-/// How an element gets into the house: by a door, a window, a hole it blows in a wall, down ropes into the stairwell; or not at all, if what it is after stands
-/// in the open. `edge`: a cell twice, and one more for its west edge. `stack`: where it forms up outside. `from`: which of the ways to the place it comes by.
-package struct Entry: Codable {
-    package enum Kind: UInt8, Codable { case door, window, wall, roof, open }
-    package var kind: Kind, door = -1, edge = -1, room = -1, stack: SIMD2<Float>, from = 0, name: String
-}
-/// A plan: how each element goes in, and whether the lights go out first. And what the leader made of it: how often it came off in his head, at what cost.
-package struct Gambit: Codable {
-    package var name: String, entries: [Entry], cut: Bool, odds: Float = 0, cost: Float = 0
-    static func plain(_ site: Site, _ m: Mission) -> Gambit { m.options(site).first ?? Gambit(name: "ON FOOT", entries: [Entry(kind: .open, stack: site.near(site.prize, room: -1), name: "IN")], cut: false) }
-}
-/// Four or so of the team who move, cover and go through doors as one. Colour 7 is the marksmen's.
-package struct Element: Codable {
-    package enum Task: UInt8, Codable { case lands, creeps, stacks, waits, enters, clears, chases, secures, leaves, watches, holds }
-    package static let names = ["RED", "BLUE", "GOLD", "GREEN", "GREY", "BLACK", "ROSE", "WHITE"]
-    package var men: [Int], colour: Int, task = Task.lands, entry: Entry, from: Int
-    /// Its way to where it forms up, and how far along it each half has got; which half moves while the other covers.
-    package var way: [SIMD2<Float>] = [], fronts: [Float] = [0, 0], mover = 0
-    /// The rooms it is to go through, the one it is at, the door it is at, how far it has got with that, and since when it does what it does.
-    package var rooms: [Int] = [], at = 0, door = -1, stage = 0, since = 0
-    /// Where it pulls its wounded back to, and where it leaves by.
-    package var safe = SIMD2<Float>(), exit = SIMD2<Float>()
-    package var name: String { Element.names[colour] }
+// What a team is made of, and what it means to do.
+extension Mission {
+    /// How an element gets into the house: by a door, a window, a hole it blows in a wall, down ropes into the stairwell; or not at all, if what it is after stands
+    /// in the open. `edge`: a cell twice, and one more for its west edge. `stack`: where it forms up outside. `from`: which of the ways to the place it comes by.
+    package struct Entry: Codable {
+        package enum Kind: UInt8, Codable { case door, window, wall, roof, open }
+        /// What it goes in for: to get to what the team has come for; to hold the way in behind those who do; to keep whoever is elsewhere from coming to
+        /// help (`watch`: the door or the gate they would come by); or to wait until it is needed.
+        package enum Job: UInt8, Codable { case strike, hold, contain, reserve }
+        package var kind: Kind, door = -1, edge = -1, room = -1, stack: SIMD2<Float>, from = 0, name: String, job = Job.strike, watch = SIMD2<Float>()
+    }
+    /// A plan: how each element goes in, and whether the lights go out first. And what the leader made of it: how often it came off in his head, at what cost.
+    package struct Gambit: Codable {
+        package var name: String, entries: [Entry], cut: Bool, odds: Float = 0, cost: Float = 0
+        static func plain(_ site: Site, _ m: Mission) -> Gambit { m.options(site).first ?? Gambit(name: "ON FOOT", entries: [Entry(kind: .open, stack: site.near(site.prize, room: -1), name: "IN")], cut: false) }
+    }
+    /// Four or so of the team who move, cover and go through doors as one. Colour 7 is the marksmen's.
+    package struct Element: Codable {
+        package enum Task: UInt8, Codable { case lands, creeps, stacks, waits, enters, clears, chases, secures, leaves, watches, holds }
+        package static let names = ["RED", "BLUE", "GOLD", "GREEN", "GREY", "BLACK", "ROSE", "WHITE"]
+        package var men: [Int], colour: Int, task = Task.lands, entry: Entry, from: Int
+        /// Its way to where it forms up, and how far along it each half has got; which half moves while the other covers.
+        package var way: [SIMD2<Float>] = [], fronts: [Float] = [0, 0], mover = 0
+        /// The rooms it is to go through, the one it is at, the door it is at, how far it has got with that, and since when it does what it does.
+        package var rooms: [Int] = [], at = 0, door = -1, stage = 0, since = 0
+        /// Where it pulls its wounded back to, and where it leaves by.
+        package var safe = SIMD2<Float>(), exit = SIMD2<Float>()
+        package var name: String { Element.names[colour] }
+    }
 }
 
 extension Mission {
@@ -65,7 +71,11 @@ extension Mission {
             let take = k == s.entries.count - 1 ? men.count - sharp : each
             var e = Element(men: Array(men.prefix(take)), colour: k, entry: entry, from: entry.from)
             men = men.dropFirst(take)
-            if entry.room >= 0, site.goal >= 0 { e.rooms = site.route(from: entry.room, to: site.goal) }
+            if entry.room >= 0, site.goal >= 0 {
+                e.rooms = site.route(from: entry.room, to: site.goal)
+                // Whoever holds the way in goes as far as the first corridor, and stays there.
+                if entry.job == .hold { e.rooms = Array(e.rooms.prefix((e.rooms.firstIndex { site.rooms[$0].use == .corridor } ?? 0) + 1)) }
+            }
             for (j, i) in e.men.enumerated() { (people[i].unit, people[i].duty) = (k, j == e.men.count - 1 ? Person.breacher : k == 0 && j == 1 ? Person.leader : 0) }
             elements.append(e)
         }
@@ -207,12 +217,18 @@ extension Mission {
                 if simd_distance(people[i].at, spot) > 0.5 { set = false }
             }
             if set || n > e.since + 300 {
-                if e.at == 0, e.entry.kind != .roof, phase < .assault { e.task = .waits; say("\(e.name) IN POSITION.", from: o.at, to: leader, up: true) } else { (e.task, e.since, e.stage) = (.enters, n + 12, 0) }
+                if e.at == 0, e.entry.kind != .roof, phase < .assault { e.task = .waits; say("\(e.name) IN POSITION.", from: o.at, to: leader, up: true) } else { (e.task, e.since, e.stage) = (.enters, n + 50 + dice.below(40), 0) }
             }
         case .waits:
             for i in fit { people[i].crouch = e.entry.kind == .open }
             guard phase >= .assault else { break }
-            if e.entry.kind == .open { (e.task, e.since) = (e.colour == 0 ? .chases : .holds, n) } else { (e.task, e.since, e.stage) = (.enters, n + 6 * k, 0) }
+            if e.entry.kind == .open { (e.task, e.since) = (site.goal < 0 && e.entry.job == .strike ? .chases : .holds, n); break }
+            // The reserve goes in once those ahead of it have lost every other man, or have been at it for most of a minute.
+            if e.entry.job == .reserve {
+                guard secured == nil, let m = mark, n > m + 1500 || elements.contains(where: { $0.entry.job == .strike && $0.men.filter { people[$0].able }.count * 2 <= $0.men.count }) else { break }
+                say("\(e.name): GO.", from: leader, to: e.entry.stack, rank: 0)
+            }
+            (e.task, e.since, e.stage) = (.enters, n + 6 * k, 0)
         case .enters:
             guard n >= e.since else { break }
             let o = opening(site, e), r = e.rooms.isEmpty ? e.entry.room : e.rooms[min(e.at, e.rooms.count - 1)]
@@ -240,13 +256,13 @@ extension Mission {
                 }
             }
             let spots = corners(site, r, o, fit.count), gone = (n - e.since - 6) / 9
-            for (j, i) in fit.enumerated() where j <= gone { order(i, to: spots[j].0, gait: 3.4, look: spots[j].1) }
+            for (j, i) in fit.enumerated() where j <= gone { order(i, to: spots[j].0, gait: 2.6, look: spots[j].1) }
             if gone >= fit.count - 1 { (e.task, e.since) = (.clears, n) }
         case .clears:
             let r = e.rooms.isEmpty ? e.entry.room : e.rooms[min(e.at, e.rooms.count - 1)], foes = people.indices.filter { people[$0].hostile && site.roomAt(people[$0].at) == r }
             // If whoever is in here keeps out of sight, the first man goes and finds him.
             if let f = foes.first, n > e.since + 90, !fit.contains(where: { people[$0].foe >= 0 }) { order(fit[0], to: site.near(people[f].at, room: r), gait: 2, look: people[f].at) }
-            guard foes.isEmpty ? fit.allSatisfy({ simd_distance(people[$0].at, people[$0].dest) < 1 }) || n > e.since + 150 : n > e.since + 600 else { break }
+            guard foes.isEmpty ? n > e.since + 60 && (fit.allSatisfy({ simd_distance(people[$0].at, people[$0].dest) < 1 }) || n > e.since + 150) : n > e.since + 600 else { break }
             if cleared[r] == 0 { (cleared[r], when[r]) = (Int16(e.colour + 1), Int32(n)); say("CLEAR.", from: site.rooms[r].box.mid, to: leader, up: true, takes: 25) }
             if r == site.goal, secured == nil { (e.task, e.since) = (.secures, n); break }
             e.at += 1
@@ -280,7 +296,7 @@ extension Mission {
                 left += 1
             }
         case .watches, .holds:
-            for i in fit { order(i, to: people[i].dest, gait: 1.6, crouch: true, look: people[i].foe >= 0 ? nil : contact ?? prize) }
+            for i in fit { order(i, to: people[i].dest, gait: 1.6, crouch: true, look: people[i].foe >= 0 ? nil : e.entry.job == .contain ? e.entry.watch : contact ?? prize) }
         }
         // Those who are led keep behind whoever leads them, and go aboard with him.
         if e.task == .leaves || e.task == .secures {
