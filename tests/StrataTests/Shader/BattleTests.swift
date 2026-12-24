@@ -7,7 +7,7 @@ final class BattleTests: XCTestCase {
     // Each size or field offset (in probeLayouts' order) beside the CPU's.
     private var layouts: [(String, Int)] {
         let p = MemoryLayout<Post>.self, d = MemoryLayout<Drill>.self, r = MemoryLayout<Battle.Rules>.self, l = MemoryLayout<Look>.self, s = MemoryLayout<Battle.Shot>.self
-        let t = MemoryLayout<Field.Tree>.self
+        let t = MemoryLayout<Field.Tree>.self, c = MemoryLayout<Piece>.self
         return [
             ("Post", p.stride), ("Post.face", p.offset(of: \.face)!), ("Post.aim", p.offset(of: \.aim)!), ("Post.around", p.offset(of: \.around)!), ("Post.files", p.offset(of: \.files)!),
             ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.arm", p.offset(of: \.arm)!),
@@ -18,7 +18,7 @@ final class BattleTests: XCTestCase {
             ("Rules", r.stride), ("Rules.cells", r.offset(of: \.cells)!), ("Rules.n", r.offset(of: \.n)!), ("Rules.seed", r.offset(of: \.seed)!), ("Rules.shots", r.offset(of: \.shots)!),
             ("Rules.bursts", r.offset(of: \.bursts)!), ("Rules.units", r.offset(of: \.units)!), ("Rules.fear", r.offset(of: \.fear)!), ("Rules.shove", r.offset(of: \.shove)!),
             ("Rules.wrath", r.offset(of: \.wrath)!), ("Rules.shock", r.offset(of: \.shock)!), ("Rules.squares", r.offset(of: \.squares)!), ("Rules.goals", r.offset(of: \.goals)!),
-            ("Rules.open", r.offset(of: \.open)!),
+            ("Rules.open", r.offset(of: \.open)!), ("Rules.works", r.offset(of: \.works)!),
             ("Look", l.stride), ("Look.span", l.offset(of: \.span)!), ("Look.out", l.offset(of: \.out)!), ("Look.line", l.offset(of: \.line)!), ("Look.part", l.offset(of: \.part)!),
             ("Look.time", l.offset(of: \.time)!), ("Look.dawn", l.offset(of: \.dawn)!), ("Look.dusk", l.offset(of: \.dusk)!), ("Look.headroom", l.offset(of: \.headroom)!), ("Look.encoded", l.offset(of: \.encoded)!), ("Look.n", l.offset(of: \.n)!),
             ("Look.optic", l.offset(of: \.optic)!), ("Look.sun", l.offset(of: \.sun)!), ("Look.metre", l.offset(of: \.metre)!),
@@ -27,6 +27,7 @@ final class BattleTests: XCTestCase {
             ("Tree", t.stride), ("Tree.size", t.offset(of: \.size)!), ("Tree.shade", t.offset(of: \.shade)!),
             ("Letter", MemoryLayout<Lettering.Letter>.stride), ("Letter.from", MemoryLayout<Lettering.Letter>.offset(of: \.from)!), ("Letter.ink", MemoryLayout<Lettering.Letter>.offset(of: \.ink)!),
             ("Trace", MemoryLayout<Couriers.Trace>.stride), ("Trace.ink", MemoryLayout<Couriers.Trace>.offset(of: \.ink)!), ("Trace.wide", MemoryLayout<Couriers.Trace>.offset(of: \.wide)!), ("Trace.kind", MemoryLayout<Couriers.Trace>.offset(of: \.kind)!),
+            ("Piece", c.stride), ("Piece.head", c.offset(of: \.head)!), ("Piece.aim", c.offset(of: \.aim)!), ("Piece.lift", c.offset(of: \.lift)!), ("Piece.harm", c.offset(of: \.harm)!), ("Piece.craft", c.offset(of: \.craft)!), ("Piece.flags", c.offset(of: \.flags)!),
             // Buffers only the shader writes, and what both sides count by.
             ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
         ]

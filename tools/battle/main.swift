@@ -28,6 +28,7 @@ let usage = """
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
   reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
+        --scene parapet            a scene of works on the staff's table: parapet, stakes, breach (tools/battle/Works.swift)
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200 [--threads 4] makes that many fields and says which fall short, and how long they take (no GPU)
@@ -36,6 +37,8 @@ let usage = """
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
   mail --seed 5 --secs 200         every message of a battle on the staff's table, and what became of it (no GPU)
   letters <out.png>                the lettering of every age
+  craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --scene chariot,jet: those alone, large;
+                                   --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
         --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
         --eve 0                    a battle begins at sunrise, every man in his place, and not in camp the night before
@@ -202,7 +205,7 @@ case "bench":
 case "school": school()
 case "trial": trial()
 case "graduate": graduate()
-case "reckon": reckon()
+case "reckon": a.scene.isEmpty ? reckon() : worksReckoned()
 case "tricks": tricks()
 case "lesson": lesson()
 case "market": market()
@@ -220,6 +223,7 @@ case "letters":
     specimen(gpu, queue, into: out, optic: a.optic, headroom: a.headroom)
     png(pixels(out), a.size, a.file)
 case "ground": groundBench()
+case "craft": craftSheet()
 default:
     print(usage)
     exit(a.verb == "help" ? 0 : 2)

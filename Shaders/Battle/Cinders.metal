@@ -153,7 +153,8 @@ vertex Stroke cinderVertex(const device Cinder* cinders [[buffer(0)]], constant 
     const Cinder m = cinders[i];
     const uint kind = m.kind & 7;
     const float age = since(m.born, v) - (m.kind >> 3) / 30.0, life = m.life / 30.0, x = age / life;
-    if (m.life == 0 || age < 0) return noStroke();
+    // A camera sees the smoke that Reek.metal has in the air, and no man's colours fly from him.
+    if (m.life == 0 || age < 0 || (v.optic != STRATEGIC && (kind == SMOKE || kind == INK))) return noStroke();
     const float3 u = rand3(uint3(i, m.born, 17));
     if (u.z < v.dusk * 1.6 || x >= lingers(v)) return noStroke();
     const float drag = DRAG[kind], gone = exp(-drag * age), dot_ = m.size * v.line;
@@ -162,13 +163,13 @@ vertex Stroke cinderVertex(const device Cinder* cinders [[buffer(0)]], constant 
     const float2 near = float2(1, 0) * max(dot_ * 0.9, 0.2) / pixelsPerUnit(v);
     const float2 streak = length(now) / 60 * pixelsPerUnit(v) > dot_ * 1.5 ? now / 60 : near;
     switch (kind) {
-        case SPARK: return strokeAt(at - streak * 1.4, at, dot_ * 2 * mix(1.0, 0.6, x), dot_ * 0.4, ember(x), corner, v);
+        case SPARK: return strokeAt(at - streak * 1.4, at, dot_ * 2 * mix(1.0, 0.6, x), dot_ * 0.4, seen(v, ember(x), ember(x) * 0.6 / exposureOf(v), 1.8 * (1 - x)), corner, v);
         case INK: return strokeAt(at - streak, at, dot_ * 2, dot_, inkOf(m.side, inks) * mix(3.6, 0.5, x), corner, v);
-        case DIRT: return strokeAt(at - streak, at, dot_ * 2 * min(1.0, 3 * (1 - x)), dot_ * 2 * min(1.0, 3 * (1 - x)), mix(float3(0.62, 0.11, 0.05), float3(0.13, 0.045, 0.085), saturate(age * 2)), corner, v);
+        case DIRT: return strokeAt(at - streak, at, dot_ * 2 * min(1.0, 3 * (1 - x)), dot_ * 2 * min(1.0, 3 * (1 - x)), seen(v, mix(float3(0.62, 0.11, 0.05), float3(0.13, 0.045, 0.085), saturate(age * 2)), float3(0.075, 0.055, 0.038) * daylight(v, flatOf(v)), mix(0.7, 0.2, saturate(age * 2))), corner, v);
         case SMOKE: { const float s = dot_ * min(1.0, 6 * x) * min(1.0, 2.5 * (1 - x)); return strokeAt(at - near, at, s * 2, s * 2, mix(float3(0.10, 0.075, 0.13), float3(0.045, 0.045, 0.075), x), corner, v); }
         default: {
             const float glow = 0.55 + 0.45 * sin(v.time * (5 + 9 * u.x) + 40 * u.y);
-            return strokeAt(at - near, at, dot_ * 2, dot_ * 2, mix(float3(2.6, 0.75, 0.06), float3(0.35, 0.02, 0.02), saturate(x * 1.3)) * glow, corner, v);
+            return strokeAt(at - near, at, dot_ * 2, dot_ * 2, seen(v, mix(float3(2.6, 0.75, 0.06), float3(0.35, 0.02, 0.02), saturate(x * 1.3)) * glow, float3(0.9, 0.28, 0.04) * glow * (1 - x) / exposureOf(v), 1.1 * glow * (1 - x)), corner, v);
         }
     }
 }

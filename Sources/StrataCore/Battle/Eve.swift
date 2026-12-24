@@ -84,11 +84,12 @@ final class Sitting {
 }
 
 extension Command {
-    /// How high the sun stands: 1 at noon, 0 on the horizon. It comes up as the battle's clock begins, and climbs all morning.
+    /// How high the sun stands: 1 at noon, 0 on the horizon. After a night it comes up as the battle's clock begins, and is soon as high as armies find it that meet
+    /// an hour or two after sunrise; it is towards noon when the last of them have had enough.
     package var sun: Float {
         guard time >= Eve.greys else { return -0.4 }
         guard time >= 0 else { let x = 1 - time / Eve.greys; return -0.4 + 0.44 * x * x * (3 - 2 * x) }
-        return 0.04 + 0.9 * (1 - exp(-time / 90))
+        return 0.36 - (night > 0 ? 0.32 * exp(-time / 9) : 0) + 0.5 * (1 - exp(-time / 80))
     }
     /// How far the armies are from each other: a tenth of the foot has an enemy's formed men within so many units.
     package var apart: Float {

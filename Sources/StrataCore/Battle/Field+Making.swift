@@ -93,6 +93,8 @@ final class Maker {
     var sea: Float = -.infinity
     var molten = false, wind = SIMD2<Float>(1, 0)
     var streams: [Field.Stream] = [], strokes: [Field.Stroke] = [], places: [Field.Place] = [], ways: Ways?
+    /// What men have built that can be unmade again (Work.swift).
+    var built: [StrataCore.Work] = []
 
     init(seed: UInt32, size: SIMD2<Int>, landform: Landform, sides: Int) {
         (self.seed, self.size, self.landform) = (seed, size, landform)
@@ -203,6 +205,8 @@ extension Field {
         water = shore.map { $0 > 0 ? min(0.6 + $0 * 0.4, 12) : 0 }
         (strokes, places, camps, wind) = (m.strokes, m.places, m.plan.camps, m.wind)
         ways = m.ways ?? Ways(size: m.size, grid: m.grid, going: going)
+        works = m.built
+        lay(works)
         // A stream stops where something has been put in its way since.
         for s in m.streams {
             var part = Stream(course: [], half: [], lava: s.lava)

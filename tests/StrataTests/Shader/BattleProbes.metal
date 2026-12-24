@@ -10,12 +10,13 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(Post), AT(Post, face), AT(Post, aim), AT(Post, around), AT(Post, files), AT(Post, gap), AT(Post, pace), AT(Post, side), AT(Post, arm), AT(Post, shape), AT(Post, flags),
         AT(Post, men), AT(Post, first), AT(Post, colours), AT(Post, orders),
         SIZE(Drill), AT(Drill, reach), AT(Drill, range), AT(Drill, flight), AT(Drill, burst), AT(Drill, weight), AT(Drill, gap), AT(Drill, hides),
-        SIZE(Rules), AT(Rules, cells), AT(Rules, n), AT(Rules, seed), AT(Rules, shots), AT(Rules, bursts), AT(Rules, units), AT(Rules, fear), AT(Rules, shove), AT(Rules, wrath), AT(Rules, shock), AT(Rules, squares), AT(Rules, goals), AT(Rules, open),
+        SIZE(Rules), AT(Rules, cells), AT(Rules, n), AT(Rules, seed), AT(Rules, shots), AT(Rules, bursts), AT(Rules, units), AT(Rules, fear), AT(Rules, shove), AT(Rules, wrath), AT(Rules, shock), AT(Rules, squares), AT(Rules, goals), AT(Rules, open), AT(Rules, works),
         SIZE(Look), AT(Look, span), AT(Look, out), AT(Look, line), AT(Look, part), AT(Look, time), AT(Look, dawn), AT(Look, dusk), AT(Look, headroom), AT(Look, encoded), AT(Look, n), AT(Look, optic), AT(Look, sun), AT(Look, metre),
         SIZE(Shot), AT(Shot, to), AT(Shot, born), AT(Shot, lands), AT(Shot, side), AT(Shot, burst),
         SIZE(Tree), AT(Tree, size), AT(Tree, shade),
         SIZE(Letter), AT(Letter, from), AT(Letter, ink),
         SIZE(Trace), AT(Trace, ink), AT(Trace, wide), AT(Trace, kind),
+        SIZE(Piece), AT(Piece, head), AT(Piece, aim), AT(Piece, lift), AT(Piece, harm), AT(Piece, craft), AT(Piece, flags),
         SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), int(TRAIL), int(BURST_TICKS),
     };
     for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];
