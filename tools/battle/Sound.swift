@@ -11,8 +11,11 @@ final class Track {
     let orchestra: Orchestra
     private(set) var samples: [Float] = [], spent = 0.0
     private var owed = 0.0
+    /// What listening to the fight's ticks cost the thread that draws it: in all, and the worst of them.
+    private var heard = 0.0, slowest = 0.0
     /// How much of each sound the fight said, over the ticks that were kept.
     private var said = [Float](repeating: 0, count: Din.Sound.allCases.count), ticks = 0
+    var cost: String { String(format: "making cues of a tick took %.3f ms on average, %.3f at most", 1000 * heard / Double(max(ticks, 1)), 1000 * slowest) }
     var account: String { Din.Sound.allCases.filter { said[$0.rawValue] > 0 }.map { String(format: "\($0) %.1f", said[$0.rawValue] / Float(max(ticks, 1))) }.joined(separator: ", ") }
 
     init(seed: UInt32, rehearsed: Bool = false) {
@@ -36,7 +39,9 @@ final class Track {
         // As the theatre itself goes on: the tick a moment is seen in has been made by then.
         while Double(t.age) < seconds * Double(Battle.rate) {
             t.pass(to: Double(t.age + 1) / Double(Battle.rate))
+            let start = CACurrentMediaTime()
             orchestra.hear(t.fight, light: 1)
+            (heard, slowest) = (heard + CACurrentMediaTime() - start, max(slowest, CACurrentMediaTime() - start))
             if keep { for n in t.fight.din.noises { said[n.sound.rawValue] += n.many }; ticks += 1 }
             play(Double(t.fight.pace) * speed, keep: keep)
         }
@@ -123,6 +128,7 @@ func din() {
         track.write(a.file)
         track.report("\(t.fight.engagement.era.rawValue) \(t.fight.engagement.action.rawValue), seed \(a.seed), from \(a.from) s")
         print("a tick said, on average: " + track.account)
+        print(track.cost)
         tell(t.fight)
     }
 }

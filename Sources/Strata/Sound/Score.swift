@@ -199,7 +199,7 @@ final class Score {
             let key = Int32(v.rawValue) << 8 | Int32(8 + abs(n.whose) % 240), h = hears(n.at, s), before = was[key] ?? h.far
             was[key] = h.far
             let nearing = (before - h.far) * s.pace / 343
-            cues.append(Cue(when: cursor + h.delay, voice: v, seed: seed(), gain: bedLoud(v) * gain * h.gain, pan: h.pan, far: h.far,
+            cues.append(Cue(when: cursor + h.delay, voice: v, seed: seed(), gain: bedLoud(v) * gain * (0.35 + 0.65 * min(power ?? n.power, 1)) * h.gain, pan: h.pan, far: h.far,
                             power: min((power ?? n.power) * (v == .rotor ? 1 + 2 * max(nearing, 0) : 1), 1.5), many: many ?? n.many, key: key, hold: hold, bend: 1 / min(max(1 - nearing, 0.6), 1.6), era: era))
         }
         /// Of something there may be too much of to hear each: as many singly as its purse holds, the nearer and the more the likelier, and when that is
@@ -324,10 +324,12 @@ final class Score {
                 feed(.crackle, n, many: n.many * 14)
             case .crickets: feed(.crickets, n, many: n.many)
             case .siren:
-                // One of its own, as a dive bomber's, howls as it is told to. A town's winds up and runs down, eight seconds each way.
+                // One of its own, as a dive bomber's, howls as it is told to. A town's winds up and runs down, five seconds each way.
                 if n.whose > 0 { own(.siren, n, gain: 1); break }
-                wail += 1 / (s.pace * 8)
-                feed(.siren, n, many: n.many, power: n.power * (0.5 - 0.5 * cos(wail * .pi)))
+                wail += 1 / (s.pace * 5)
+                // Its power is how loud it is; its pitch is the wail's.
+                let soft = 0.35 + 0.65 * min(n.power, 1)
+                feed(.siren, n, many: n.many * soft * soft, power: 0.5 - 0.5 * cos(wail * .pi))
             }
         }
 
@@ -353,7 +355,7 @@ final class Score {
                 // Before powder nothing drowned the blows.
                 if v == .melee, old { gain *= 1.6 }
                 // Whatever is said to be softer close by is softer: but a crowd's power is its fury, feet's their step and hooves' their gait.
-                if v != .crowd, v != .march, v != .hooves, v != .harness, v.rawValue < Voice.engine.rawValue || v == .crickets { gain *= 0.35 + 0.65 * min(power, 1) }
+                if v != .crowd, v != .march, v != .hooves, v != .harness, v != .siren { gain *= 0.35 + 0.65 * min(power, 1) }
                 // Horses at a walk are hardly heard; at a gallop the ground shakes.
                 if v == .hooves { gain *= 0.08 + 0.92 * power * power * power }
                 // What would be lost under the rest is not made at all.

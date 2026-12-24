@@ -520,7 +520,7 @@ extension Motor {
             (onA, onB) = (.one, .one)
         default:
             // A siren: two rows of ports on one rotor, a minor third apart.
-            (hz, idle, ratio, sharpA, sharpB, a, b, direct) = (465, 0.3, 1.2, 1, 1, 0.5, 0.45, 0.6)
+            (hz, idle, ratio, sharpA, sharpB, a, b, direct) = (465, 0.55, 1.2, 1, 1, 0.5, 0.45, 0.6)
             (at1, q1, g1, at2, q2, g2, floor, top, swell) = (900, 1, 0.5, 1900, 1.2, 0.3, pole(120), pole(5000), 0.2)
             (onA, onB) = (SIMD4<Float>(1, 0, 0, 0), SIMD4<Float>(1, 0, 0, 0))
         }

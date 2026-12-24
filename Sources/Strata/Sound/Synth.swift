@@ -238,7 +238,8 @@ final class Synth {
         p.toDull = 1 - exp(-2 * .pi * min(13000 * 60 / (60 + far), 13000) / Synth.rate)
         let depth = (0.25 + 0.75 * far / (far + 160)) * c.gain
         (p.send, p.slap, p.over, p.voice) = (wet * depth * 0.5, crack * c.gain, over, c.voice.rawValue)
-        p.toLag = Int32(pan * 0.00062 * Synth.rate)
+        // A tenth of what a head's width would make it: more, and the two speakers of a laptop, which reach both ears, turn whatever moves into a flanger.
+        p.toLag = Int32(pan * 0.0001 * Synth.rate)
         if once {
             (p.left, p.right, p.dull, p.lp, p.lag, p.glide) = (p.toLeft, p.toRight, p.toDull, 0, p.toLag, 1)
             p.tail.update(repeating: 0, count: 32)
