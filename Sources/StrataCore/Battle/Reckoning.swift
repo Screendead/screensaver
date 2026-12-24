@@ -154,6 +154,8 @@ package final class Reckoning {
                         for j in 0..<n where r[j].broken * body[j].heads > 30 && body[j].side == u.side && j != i && simd_distance_squared(r[j].at, r[i].at) < 80 * 80 { flee += r[j].broken * body[j].heads / 500 }
                         let quiet = busy[i] == 0 && all < 0.002 * had
                         if !u.phantom { r[i].nerve = min(r[i].nerve + (u.beset > 1.5 ? -0.055 * dt : u.lost ? -0.021 * dt : quiet ? 0.08 * dt : 0) - scale * (1.1 * lost[i] + 0.8 * ridden[i] + 0.28 * shot[i] + 0.9 * shelled[i]) / had - fright[i] - 0.05 * min(flee, 2) * dt * (busy[i] > 0 ? 1 : 0.3), 1) }
+                        // Who fights from afar and lying down has his fill of it when enough of his unit lies still.
+                        if u.drill.low < 1 { let x = min(max((0.7 - (r[i].men + r[i].broken) / Float(u.men)) / 0.4, 0), 1); r[i].nerve -= 0.09 * x * x * (3 - 2 * x) * dt }
                         if r[i].nerve < 0.5 {
                             let run = r[i].men * min((0.5 - max(r[i].nerve, 0)) * dt, 1)
                             r[i].men -= run

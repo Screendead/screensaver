@@ -21,7 +21,7 @@ extension Age {
         Sort("Torch Men", Drill(pace: 30, rush: 40, reach: 2.4, blow: 0.144, beat: 11, health: 2.4, gap: 3.0, men: 24, sight: 200, hides: 16, limber: 140,
                                 bars: (0.78, 0.24, 0.24, 0.78), worth: 3, heads: 1.5, arm: .raiders, knows: open)),
     ], beats: [(0, 3, 4.5), (1, 3, 1.8), (1, 0, 1.15), (3, 1, 1.5), (3, 2, 1.8), (3, 4, 1.8), (3, 5, 2), (3, 3, 0.7), (0, 2, 1.3), (1, 2, 1.5), (0, 5, 1.2), (1, 5, 1.3), (6, 4, 3)],
-       usual: [(.foot, 0.5, 0.9), (.rifles, 0.18, 0.9), (.horse, 0.2, 1), (.guns, 0.08, 1.5), (.rangers, 0.04, 1.6)], phantoms: 4, raiders: 4)
+       usual: [(.foot, 0.5, 1.22), (.rifles, 0.18, 0.88), (.horse, 0.2, 0.76), (.guns, 0.08, 1.5), (.rangers, 0.04, 1.5)], phantoms: 4, raiders: 4)
 
     /// The legion's short swords get in among pikes once their front is broken; pikes stop whatever comes at them head on; elephants break into both, and slingers
     /// and bolts bring them down.
@@ -49,7 +49,7 @@ extension Age {
                                    bars: (0.78, 0.24, 0.24, 0.78), worth: 3, arm: .raiders, knows: open)),
     ], beats: [(1, 3, 2.6), (0, 3, 1.4), (3, 0, 0.8), (3, 1, 0.7), (3, 2, 1.7), (3, 7, 1.7), (3, 5, 2), (3, 6, 2), (3, 3, 1.3), (0, 1, 1.05), (0, 2, 1.4), (1, 2, 1.2), (0, 7, 1.2), (1, 4, 6), (0, 4, 3),
                (8, 5, 3), (8, 6, 3), (4, 3, 1.5)],
-       usual: [(.foot, 0.52, 0.9), (.rifles, 0.15, 0.9), (.horse, 0.2, 1), (.guns, 0.08, 1.5), (.rangers, 0.05, 1.6)])
+       usual: [(.foot, 0.52, 0.86), (.rifles, 0.15, 0.7), (.horse, 0.2, 0.7), (.guns, 0.08, 1.45), (.rangers, 0.05, 1.68)])
 
     /// Pikes stop knights, longbows shoot down pikes, knights ride down whoever has neither pike nor ditch; men in plate walk through arrows, and crossbows go
     /// through plate.
@@ -73,5 +73,5 @@ extension Age {
         Sort("Light Horse", Drill(pace: 54, rush: 78, reach: 2.6, blow: 0.03, beat: 18, range: 95, shot: 0.3, load: 60, flight: 470, stray: 0.04, health: 1.4, weight: 2.4, gap: 6, men: 56,
                                   sight: 380, hides: 70, wide: 1.4, limber: 95, bars: (0.92, 0.34, 0, 0), round: 0.3, worth: 2.8, heads: 3, arm: .rangers, knows: open, missile: Missile.arrow.rawValue)),
     ], beats: [(1, 4, 2.8), (0, 4, 1.2), (4, 0, 1.0), (4, 1, 0.6), (4, 2, 2), (4, 3, 1.8), (4, 7, 1.5), (4, 5, 2), (4, 6, 2), (0, 1, 1.3), (0, 2, 1.6), (0, 3, 1.4), (1, 2, 1.3), (1, 3, 1.2), (0, 7, 1.2), (1, 7, 1.6), (7, 2, 1.3), (7, 5, 1.6), (7, 6, 1.6)],
-       usual: [(.foot, 0.47, 0.9), (.rifles, 0.21, 0.9), (.horse, 0.21, 1), (.guns, 0.07, 1.6), (.rangers, 0.04, 1.6)], phantoms: 4)
+       usual: [(.foot, 0.47, 1.12), (.rifles, 0.21, 0.93), (.horse, 0.21, 0.7), (.guns, 0.07, 1.3), (.rangers, 0.04, 1.38)], phantoms: 4)
 }
