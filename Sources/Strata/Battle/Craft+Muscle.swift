@@ -129,8 +129,8 @@ finish(flies: craft.flies, scars: ![.chariot, .elephant, .wagon].contains(craft)
         hatch(5, from: ([-2.04, -0.5], [-1.0, -0.4]), to: ([-2.04, 0.5], [-1.0, 0.4]), fine: 0.22)
         line([[-2.06, 0.62], [-1.36, 0.62], [-1.08, 0.50], [-0.93, 0.26], [-0.90, 0], [-0.93, -0.26], [-1.08, -0.50], [-1.36, -0.62], [-2.06, -0.62]], .badge, ink: 0, wide: 0.09, fine: 0.3)
         both { fill([[-1.9, 0.60], [-1.25, 0.60], [-1.25, 0.70], [-1.9, 0.70]], .badge, ink: 0, fine: 0.15) }
-        man(-1.30, -0.26, .crew, helmet: .bronze, wreck: (0.8, -0.9, -0.7))
-        on(.aim, -1.62, 0.22, gone: true) { place(-1.62, 0.22) {
+        man(-1.16, -0.12, .crew, helmet: .leather, wreck: (0.8, -0.9, -0.7))
+        on(.aim, -1.76, 0.26, gone: true) { place(-1.76, 0.26) {
             bar([-0.75, 0.24], [1.15, 0.24], 0.045, nil, .oak, ink: 0.6, aloft: (0.9, 0.9), fine: 0.8)
             fill([[1.12, 0.17], [1.42, 0.24], [1.12, 0.31]], .bronze, ink: 0, glow: 2.2, fine: 0.5)
             man(0, 0, helmet: .bronze)
