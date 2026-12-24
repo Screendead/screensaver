@@ -16,8 +16,8 @@ package struct Outcome {
 /// Fields for the table: smaller than the saver's, and each used for a few battles before it is thrown away.
 package struct Table {
     let field: Field, lie: Lie, atlas: Atlas
-    package init(_ seed: UInt32) {
-        field = Field(seed: seed, size: SIMD2(864, 560))
+    package init(_ seed: UInt32, size: SIMD2<Int> = SIMD2(864, 560)) {
+        field = Field(seed: seed, size: size)
         lie = Lie(field)
         atlas = Atlas(field, sides: 2, router: Router(field.ways))
     }
@@ -27,6 +27,7 @@ package struct Table {
         while c.time < limit, c.victor == nil { r.tick() }
         return Outcome(will: c.will, victor: c.victor, seconds: c.time, how: c.victor == nil ? "open" : c.seats.contains { $0.fell != nil } ? "seat" : "army")
     }
+    package func duel(_ minds: Minds, seed: UInt32) -> Command { command([minds, minds], men: 50000, seed: seed, wits: [.full, .none]) }
     func command(_ minds: [Minds], men: Int = 11000, seed: UInt32, wits: [Wit]) -> Command {
         Command(field: field, houses: minds.map { _ in House(name: "", hue: 0, genome: []) }, minds: minds, men: men, seed: seed, units: nil, lie: lie, router: Router(field.ways), wits: wits, atlas: minds.count == 2 ? atlas : nil)
     }

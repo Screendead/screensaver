@@ -197,6 +197,7 @@ case "tricks": tricks()
 case "lesson": lesson()
 case "market": market()
 case "wits": wits()
+case "toll": toll()
 case "foresee": foresee()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map":

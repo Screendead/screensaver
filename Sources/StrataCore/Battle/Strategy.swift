@@ -18,7 +18,7 @@ struct Idea: Codable, Equatable {
     /// In words, of `ways` ways.
     func words(_ ways: Int) -> String {
         func way(_ k: Int) -> String { ways == 1 ? "straight on" : k == 0 ? "left" : k == ways - 1 ? "right" : ways == 3 ? "centre" : k == 1 ? "centre left" : "centre right" }
-        var s = lure ? "draw them in \(way(main)) and close the bag" : hour >= 40 ? "stand, then strike \(way(main)) at \(Int(hour)) s" : hour >= 25 ? "strike \(way(main)) at \(Int(hour)) s" : "storm \(way(main))"
+        var s = lure ? "draw them in \(way(main)) and close the bag" : hour >= 34 ? "stand, then strike \(way(main)) at \(Int(hour)) s" : hour >= 8 ? "strike \(way(main)) at \(Int(hour)) s" : "storm \(way(main))"
         s += " with \(mass)"
         if after == .roll { s += ", then roll them up" }
         if feint != main { s += "; a show \(way(feint))" }
@@ -26,6 +26,13 @@ struct Idea: Codable, Equatable {
         s += ["; hold the other gates", "; hold back elsewhere", "; press everywhere"][rest.rawValue]
         return s + (reserve ? "; a corps in reserve" : "")
     }
+}
+
+/// A plan as a general settles on it: its outline, what each corps is to do, and what he expects of it.
+struct Choice: Codable {
+    var idea: Idea?
+    var legs: [[Leg]]
+    var value: Float
 }
 
 /// How a house likes to win. Two plans may be as good as each other; which one it is tells whose they are.
@@ -36,8 +43,8 @@ struct Temper {
         "Cyane": Temper(firm: 1, massed: 0.3), "Viridian": Temper(sly: 1, firm: 0.3), "Citrine": Temper(sly: 0.3, wide: 0.9), "Ember": Temper(bold: 1, massed: 0.4),
     ]
     func fancy(_ i: Idea, foot: Int) -> Float {
-        var x = bold * (i.hour < 15 ? 1 : 0) + sly * ((i.feint != i.main && i.hour >= 25 ? 0.6 : 0) + (i.lure ? 0.8 : 0))
-        x += wide * (i.after == .roll || [.left, .right, .both].contains(i.horse) ? 1 : 0) + firm * (i.hour >= 40 || i.rest == .mouth ? 1 : 0) + massed * (i.mass >= foot - 1 ? 1 : 0)
+        var x = bold * (i.hour < 15 ? 1 : 0) + sly * ((i.feint != i.main && i.hour >= 10 ? 0.6 : 0) + (i.lure ? 0.8 : 0))
+        x += wide * (i.after == .roll || [.left, .right, .both].contains(i.horse) ? 1 : 0) + firm * (i.hour >= 34 || i.rest == .mouth ? 1 : 0) + massed * (i.mass >= foot - 1 ? 1 : 0)
         return 0.05 * x
     }
 }
@@ -45,8 +52,6 @@ struct Temper {
 /// Makes plans by playing them out: many of his own against many the enemy may have, until neither would gain by thinking again. Then a
 /// general draws one of the good ones, so that nobody can know which. It counts on nothing but what it is told, and comes out the same every time.
 final class Strategist {
-    struct Choice: Codable { var idea: Idea?, legs: [[Leg]], value: Float }
-
     let atlas: Atlas, game: Wargame
     init(_ atlas: Atlas) { self.atlas = atlas; game = Wargame(atlas) }
 
@@ -55,9 +60,14 @@ final class Strategist {
     /// What each corps of `side` is to do for this idea, from where it stands now.
     func orders(_ idea: Idea, _ side: Int, _ all: [Counter], now: Float) -> [[Leg]] {
         let mine = all.filter { $0.side == side }, seat = atlas.spots[side], to = simd_normalize(atlas.spots[idea.foe] - seat + SIMD2(1e-3, 0)), right = SIMD2(-to.y, to.x)
-        let ways = atlas.approaches(of: side, to: idea.foe), main = min(idea.main, ways.count - 1), hour = now + idea.hour
+        let ways = atlas.approaches(of: side, to: idea.foe), main = min(idea.main, ways.count - 1), hour = now + (knobs["hour"] == 0 ? 0 : idea.hour)
         var legs = [[Leg]](repeating: [], count: (mine.map(\.corps).max() ?? -1) + 1)
         guard !ways.isEmpty else { return legs }
+        var idea = idea
+        if knobs["hour"] == 0 { idea.hour = 0 }
+        if knobs["reserve"] == 0 { idea.reserve = false; if idea.horse == .keep { idea.horse = .main } }
+        if knobs["press"] == 1 { idea.rest = .press }
+        if knobs["lure"] == 0 { idea.lure = false }
         func across(_ c: Counter) -> Float { simd_dot(c.at - seat, right) }
         func leg(_ spot: Int, _ kind: Scheme.Kind, _ wait: Float = 0) -> Leg { Leg(spot: Int32(spot), kind: kind, wait: wait) }
         /// What it has already passed it need not go back to.
@@ -140,12 +150,12 @@ final class Strategist {
                     one.append(Idea(foe: foe, main: main, mass: mass, hour: hour, after: after, rest: rest, horse: horse, reserve: reserve, feint: feint, lure: lure))
                 }
                 idea(big, 0, .seat, .gate, .main, false, far)
-                idea(big, 25, .seat, .gate, .main, true, far)
-                idea(big, 12, .roll, .gate, .main, false, far)
-                idea(half, 25, .seat, .press, .both, false, main)
-                idea(half, 25, .seat, .gate, main < k / 2 || k == 1 ? .right : .left, true, far)
-                idea(half, 40, .seat, .gate, .keep, true, far)
-                idea(half, 25, .seat, .gate, .keep, false, far, true)
+                idea(big, 16, .seat, .gate, .main, true, far)
+                idea(big, 0, .roll, .gate, .main, false, far)
+                idea(half, 0, .seat, .press, .both, false, main)
+                idea(half, 0, .seat, .gate, main < k / 2 || k == 1 ? .right : .left, true, far)
+                idea(half, 34, .seat, .gate, .keep, true, far)
+                idea(half, 16, .seat, .gate, .keep, false, far, true)
                 idea(half, 0, .seat, .press, .raid, false, main)
             }
             sets.append(one)
@@ -166,7 +176,7 @@ final class Strategist {
         switch dice.below(9) {
         case 0: j.main = dice.below(k)
         case 1: j.mass = 1 + dice.below(max(foot, 1))
-        case 2: j.hour = [0, 0, 8, 16, 25, 40][dice.below(6)]
+        case 2: j.hour = [0, 0, 8, 16, 24, 34][dice.below(6)]
         case 3: j.after = j.after == .seat ? .roll : .seat
         case 4: j.rest = Idea.Rest.allCases[dice.below(3)]
         case 5, 6: j.horse = Idea.Horse.allCases[dice.below(6)]

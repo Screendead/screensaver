@@ -56,7 +56,7 @@ final class Wargame {
     }
 
     /// What each side has made of it `seconds` after `now`, if each goes by the plan picked for it: 0 if they are even, above it for whoever is ahead.
-    func play(_ start: [Counter], _ book: Book, _ pick: SIMD4<Int32>, from now: Float, seconds: Float) -> SIMD4<Float> {
+    func play(_ start: [Counter], _ book: Book, _ pick: SIMD4<Int32>, from now: Float, seconds: Float, _ look: ((UnsafeMutableBufferPointer<Counter>) -> Void)? = nil) -> SIMD4<Float> {
         let n = start.count, o = Wargame.odds, seats = atlas.spots
         return withUnsafeTemporaryAllocation(of: Counter.self, capacity: n) { all in withUnsafeTemporaryAllocation(of: SIMD4<Float>.self, capacity: 2 * n) { sums in
             let u = all.baseAddress!, hurt = sums.baseAddress!, press = hurt + n
@@ -155,6 +155,7 @@ final class Wargame {
                 beat += 1
                 if out.sum() > Float(sides) - 1.5 { break }
             }
+            look?(all)
             // What is left of each, how near it is to its enemies' seats and they to its own, and who holds the gates.
             var left = SIMD4<Float>(), whole = SIMD4<Float>(repeating: 1e-3), ground = SIMD4<Float>()
             for i in 0..<n where !u[i].show { left[u[i].side] += u[i].strength * (0.4 + 0.6 * u[i].nerve); whole[u[i].side] += u[i].whole }

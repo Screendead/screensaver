@@ -26,6 +26,8 @@ struct Corps: Codable {
     var silent: Float = 0
     /// What the general's plan has it do, which of that it is at, and whether it has set out for it.
     var legs: [Leg] = [], leg = 0, sent = false
+    /// Whether it marches by a way found to keep it out of sight.
+    var wary = false
     /// Its units taken together, as they last reported.
     var at = SIMD2<Float>(), strength: Float = 0, whole: Float = 1, nerve: Float = 1, engaged: Float = 0, spread: Float = 0
 }
@@ -78,17 +80,19 @@ final class Staff {
     /// they are now.
     struct Kept: Codable {
         var corps: [Corps], raids: [Raid], mines: [Mine], sightings: [Sighting], known: [Known], own: [Own], map: Data, mood: SIMD2<Float>, rockets: Float, quiet: Float
-        var idea: Idea?, ponders: Float, due: Float?, choice: Strategist.Choice?
+        var idea: Idea?, ponders: Float, due: Float?, choice: Choice?, ways: [Data]
         var at: SIMD2<Float>, strength: Float, whole: Float, foes: Float, mostFoes: Float, foesAt: SIMD2<Float>, foesSpread: Float, held: Float
     }
     var kept: Kept {
         get {
             Kept(corps: corps, raids: raids, mines: mines, sightings: Array(sightings), known: known, own: own, map: chart.data, mood: mood, rockets: rockets, quiet: quiet,
                  idea: idea, ponders: ponders, due: thought?.due, choice: thought?.choice,
+                 ways: far.indices.map { corps[$0].wary ? Data(bytes: far[$0], count: squares * 4) : Data() },
                  at: at, strength: strength, whole: whole, foes: foes, mostFoes: mostFoes, foesAt: foesAt, foesSpread: foesSpread, held: held)
         }
         set {
             for c in newValue.corps { raise(c) }
+            for (f, w) in zip(far, newValue.ways) where w.count == squares * 4 { _ = w.copyBytes(to: UnsafeMutableRawBufferPointer(start: f, count: w.count)) }
             _ = sightings.update(from: newValue.sightings)
             chart.data = newValue.map
             (raids, mines, known, own) = (newValue.raids, newValue.mines, newValue.known, newValue.own)

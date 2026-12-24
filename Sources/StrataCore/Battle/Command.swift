@@ -105,7 +105,7 @@ package final class Command {
         for s in staffs { look(s); gather(s); chart(s) }
         for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); if s.corps[c].legs.isEmpty { marshal(s, c) } else { direct(s, c) } } }
         signals = []
-        schemes = staffs.map(scheme)
+        schemes = given == nil ? staffs.map(scheme) : minds.map { _ in Scheme() }
         settle()
         sway.count(units)
         sway.shift(1)
@@ -155,7 +155,7 @@ package final class Command {
             staff.kept = h.1
             return staff
         }
-        for s in staffs { for c in s.corps.indices { router.distances(to: s.corps[c].objective, into: s.far[c]) } }
+        for s in staffs { for c in s.corps.indices where !s.corps[c].wary { router.distances(to: s.corps[c].objective, into: s.far[c]) } }
         for i in units.indices { post(i) }
         sway.count(units)
         sway.shift(1)

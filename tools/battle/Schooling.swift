@@ -81,24 +81,59 @@ func market() {
 
 /// Whether the generals foresee what comes of their plans, and with `--set fit=200` what odds would make them see further.
 func foresee() {
+    if a.marks { Foresight.beside(a.seed, genome: League().houses[1].genome, whole: a.set["whole"] == 1); return }
+    knobs = a.set
+    if a.set["twice"] == 1 { print(String(format: "fought twice, they go together %.2f", Foresight.ceiling(Int(a.set["battles"] ?? 100), genome: League().houses[1].genome, seed: a.seed &* 1000, whole: a.set["whole"] == 1, threads: a.threads))); return }
     let f = Foresight(), start = CACurrentMediaTime()
-    f.fight(Int(a.set["battles"] ?? 150), genome: League().houses[1].genome, seed: a.seed &* 1000, threads: a.threads)
-    print(String(format: "foretold and came go together %.2f (%.0f s)", f.truth(), CACurrentMediaTime() - start))
+    f.fight(Int(a.set["battles"] ?? 150), genome: League().houses[1].genome, seed: a.seed &* 1000, whole: a.set["whole"] == 1, threads: a.threads)
+    print(String(format: "foretold and came go together %.2f, a corps's strength off by %.2f (%.0f s)", f.truth().sees, f.truth().off, CACurrentMediaTime() - start))
     guard let fit = a.set["fit"] else { return }
     print(f.fit(Int(fit), seed: a.seed))
     let other = Foresight(), was = f.truth()
-    other.fight(Int(a.set["battles"] ?? 150), genome: League().houses[1].genome, seed: a.seed &* 1000 &+ 500_000, threads: a.threads)
-    print(String(format: "now %.2f; on battles it has not seen %.2f", was, other.truth()))
+    other.fight(Int(a.set["battles"] ?? 150), genome: League().houses[1].genome, seed: a.seed &* 1000 &+ 500_000, whole: a.set["whole"] == 1, threads: a.threads)
+    print(String(format: "now %.2f, off by %.2f; on battles it has not seen %.2f, off by %.2f", was.sees, was.off, other.truth().sees, other.truth().off))
+}
+
+/// One battle of a general who plans against one who does not, as it goes.
+func toll() {
+    knobs = a.set
+    let c = Table(a.seed, size: SIMD2(1728, 1120)).duel(Minds(League().houses[1].genome), seed: a.seed), r = Reckoning(c)
+    print(c.intent(0))
+    for t in stride(from: Float(10), through: 120, by: 10) {
+        while c.time < t, c.victor == nil { r.tick() }
+        var line = String(format: "%3.0f s", t)
+        for s in 0..<2 {
+            var left: Float = 0, engaged: Float = 0, charge = 0, shoot = 0, armed = 0, rings = 0, moving = 0, gaps: [Float] = [], crowd: Float = 0
+            for u in c.units where u.side == s && u.fights {
+                left += u.strength
+                engaged += u.strength * u.report.engaged
+                if u.charges { charge += 1 }
+                if u.drill.range > 0 { armed += 1; if u.target != nil { shoot += 1 } }
+                if u.shape == .ring { rings += 1 }
+                if !u.way.isEmpty { moving += 1 }
+                var near: Float = 999
+                for v in c.units where v.fights {
+                    let d = v.report.at - u.report.at, far = (d.x * d.x + d.y * d.y).squareRoot()
+                    if v.side != s { near = min(near, far) } else if far > 0, far < 40 { crowd += 1 }
+                }
+                gaps.append(near)
+            }
+            gaps.sort()
+            line += String(format: "  | %5.1f left, engaged %4.1f, %2d charge, %2d of %2d shoot, %3d of %3d on the way, half within %3.0f, %2d rings, crowd %.1f", left, engaged, charge, shoot, armed, moving, gaps.count, gaps.isEmpty ? 0 : gaps[gaps.count / 2], rings, crowd / Float(max(gaps.count, 1)))
+        }
+        print(line)
+    }
 }
 
 /// What it is worth to think: the same minds under a general who plans in one way against the same under one who plans in another.
 func wits() {
     let ways: [String: Wit] = ["none": .none, "rash": .rash, "quick": .quick, "full": .full], one = ways[a.file] ?? .full, two = ways[a.rival] ?? .none, n = Int(a.set["battles"] ?? 60), minds = Minds(League().houses[1].genome)
+    knobs = a.set
     let lock = NSLock(), start = CACurrentMediaTime()
     var won = 0, open = 0, margin: Float = 0, seconds: Float = 0, how: [String: Int] = [:]
     DispatchQueue.concurrentPerform(iterations: a.threads) { t in
         for i in stride(from: t, to: n, by: a.threads) {
-            let side = i % 2, o = Table(a.seed &* 1000 &+ UInt32(i / 2)).play([minds, minds], seed: a.seed &+ UInt32(i), wits: side == 0 ? [one, two] : [two, one])
+            let side = i % 2, whole = a.set["whole"] == 1, o = Table(a.seed &* 1000 &+ UInt32(i / 2), size: whole ? SIMD2(1728, 1120) : SIMD2(864, 560)).play([minds, minds], men: whole ? 50000 : 11000, seed: a.seed &+ UInt32(i), wits: side == 0 ? [one, two] : [two, one])
             lock.lock()
             if o.victor == side { won += 1 } else if o.victor == nil { open += 1 }
             margin += o.score(side) / Float(n)

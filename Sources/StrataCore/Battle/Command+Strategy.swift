@@ -4,19 +4,20 @@ import simd
 /// How much a general thinks: the saver's play their plans out and think again every few seconds; those at school only take the first good plan;
 /// the rash take any; and without one, every marshal goes where his own judgement sends him.
 package enum Wit { case none, rash, quick, full }
+nonisolated(unsafe) package var knobs: [String: Float] = [:]
 
 /// A general's second thoughts, worked out on another thread. They are heard at a set moment, however long they took, so that a battle is
 /// always the same battle.
 final class Thought {
     let due: Float
     private let made = DispatchGroup()
-    private var found: Strategist.Choice?
-    init(due: Float, _ think: @escaping () -> Strategist.Choice?) {
+    private var found: Choice?
+    init(due: Float, _ think: @escaping () -> Choice?) {
         self.due = due
         DispatchQueue.global(qos: .userInitiated).async(group: made) { self.found = think() }
     }
-    init(due: Float, was: Strategist.Choice?) { (self.due, found) = (due, was) }
-    var choice: Strategist.Choice? { made.wait(); return found }
+    init(due: Float, was: Choice?) { (self.due, found) = (due, was) }
+    var choice: Choice? { made.wait(); return found }
 }
 
 /// From a general's plan to where each corps goes, and what he makes of the war as it goes on.
@@ -38,7 +39,7 @@ extension Command {
                 guard !k.units.isEmpty else { return nil }
                 let x: Float = k.phantom ? 0 : k.horse ? (wings.count < 2 ? 0 : wings.first == c ? -0.44 : 0.44) : (Float(foot.firstIndex(of: c)!) + 0.5) / Float(foot.count) - 0.5
                 let whole = k.units.reduce(Float(0)) { $0 + Float(units[$1].men) * units[$1].arm.worth / 500 }
-                return counter(s.side, c, at: camp.at + right * x * camp.width + camp.face * camp.depth * 0.3, strength: whole, whole: whole, guns: batteries(k), horse: k.horse, show: k.phantom)
+                return counter(s.side, c, at: camp.at + right * x * camp.width, strength: whole, whole: whole, guns: batteries(k), horse: k.horse, show: k.phantom)
             }
         }
     }
@@ -68,11 +69,11 @@ extension Command {
     func direct(_ s: Staff, _ c: Int) {
         let k = s.corps[c]
         guard let atlas, !k.legs.isEmpty, k.strength > 0 || k.phantom else { marshal(s, c); return }
-        let square = field.ways.footing(k.at), leg = k.legs[k.leg]
+        let square = field.ways.footing(k.there ? k.objective : k.standard), leg = k.legs[k.leg]
         var on = !k.sent
         if k.leg + 1 < k.legs.count, time >= k.legs[k.leg + 1].wait {
             let far = atlas.far[Int(leg.spot)][square], next = atlas.far[Int(k.legs[k.leg + 1].spot)]
-            let come = far < 120 || next[square] < next[field.ways.footing(atlas.spots[Int(leg.spot)])] - 30
+            let come = far < 180 || next[square] < next[field.ways.footing(atlas.spots[Int(leg.spot)])] - 30
             switch leg.kind {
             case .lure, .feint: if k.engaged > 0.03 || k.nerve < 0.85 || k.phantom && nearest(s, k.at) < 150 { s.corps[c].leg += 1; on = true }
             default: if come { s.corps[c].leg += 1; on = true }
@@ -97,21 +98,36 @@ extension Command {
             .sorted { simd_dot(s.corps[$0].at, right) < simd_dot(s.corps[$1].at, right) }
         var at = spot
         if mates.count > 1, let j = mates.firstIndex(of: c) {
-            let room = max(atlas!.room[field.ways.footing(spot)], 150), abreast = min(max(Int(room / 230), 1), mates.count), row = j / abreast, there = min(abreast, mates.count - row * abreast)
-            at += right * (Float(j % abreast) - Float(there - 1) / 2) * min(room / Float(abreast), 270) - face * Float(row) * 130
+            // As many abreast as there is room for, and the others behind them.
+            let size = mates.map { footprint(s, $0) }, room = max(atlas!.room[field.ways.footing(spot)], 200)
+            var rows: [[Int]] = [[]], wide: Float = 0
+            for m in mates.indices { if wide + size[m].x > room * 1.25, !rows[rows.count - 1].isEmpty { rows.append([]); wide = 0 }; rows[rows.count - 1].append(m); wide += size[m].x + 12 }
+            var back: Float = 0
+            for row in rows {
+                if row.contains(j) {
+                    var x = -row.reduce(Float(-12)) { $0 + size[$1].x + 12 } / 2
+                    for m in row { if m == j { at += right * (x + size[m].x / 2) - face * back }; x += size[m].x + 12 }
+                }
+                back += row.map { size[$0].y }.max()! + 20
+            }
         }
         at = field.ways.stand[field.ways.footing(simd_clamp(at, SIMD2(40, 40), SIMD2<Float>(field.size) - 40))]
         march(s, c, to: at, face: face, reach: leg.kind == .hold || leg.kind == .lure ? 54 : 16, wary: leg.kind == .flank)
     }
 
+    /// How wide a corps stands, and how deep.
+    private func footprint(_ s: Staff, _ c: Int) -> SIMD2<Float> {
+        var area: Float = 0
+        for i in s.corps[c].units where units[i].report.men >= 1 { let e = units[i].extent; area += (e.x + Command.space) * (2 * e.y + Command.space) }
+        // How wide it stands for its depth is the fourth of its orders.
+        let wide = min(max((area * 1.8 * exp(0.6 * s.corps[c].orders[3])).squareRoot(), 150), 560)
+        return SIMD2(wide, area / wide * 1.15)
+    }
+
     /// Sends a corps to a place, to draw up there facing one way. `wary`: by a way where the enemy does not see it, if there is one.
     func march(_ s: Staff, _ c: Int, to at: SIMD2<Float>, face: SIMD2<Float>, reach: Float, wary: Bool = false) {
-        let k = s.corps[c]
-        var area: Float = 0
-        for i in k.units where units[i].report.men >= 1 { let e = units[i].extent; area += (e.x + Command.space) * (2 * e.y + Command.space) }
-        // How wide it stands for its depth is the fourth of its orders.
-        let wide = min(max((area * 1.8 * exp(0.6 * k.orders[3])).squareRoot(), 150), 560), f = front(s, c, at, face, wide, reach: reach)
-        (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there) = (at, face, wide, false)
+        let k = s.corps[c], wide = footprint(s, c).x, f = front(s, c, at, face, wide, reach: reach)
+        (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there, s.corps[c].wary) = (at, face, wide, false, wary)
         if wary {
             let n = field.ways.stand.count
             withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { dread in

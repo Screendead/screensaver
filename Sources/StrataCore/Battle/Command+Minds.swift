@@ -110,8 +110,10 @@ extension Command {
     func bear(_ s: Staff, _ c: Int, _ dt: Float, look: Bool) {
         let k = s.corps[c]
         guard !k.there else { return }
+        if !k.legs.isEmpty, knobs["flow"] != 0 { flow(s, c, dt, look: look); return }
         var lag: Float = 0, count: Float = 0
-        for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers { lag += min(simd_distance(units[i].at, units[i].station), 200); count += 1 }
+        // Who fights is not waited for: the rest go on round him or push up behind.
+        for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers && units[i].report.engaged < 0.05 { lag += min(simd_distance(units[i].at, units[i].station), 200); count += 1 }
         lag /= max(count, 1)
         if look || k.way.isEmpty { s.corps[c].way = router.way(from: k.standard, down: s.far[c], reach: 120) }
         var at = k.standard, heading = k.heading, left = 0.92 * (k.horse ? Arm.horse : .foot).drill.pace * max(field.going[field.index(at)], 0.4) * min(max(1.7 - lag / 45, 0.12), 1) * dt
@@ -134,6 +136,40 @@ extension Command {
         for i in k.units where units[i].report.men >= 1 {
             units[i].station = firm(at + right * (units[i].berth.x * squeeze + aside) - heading * (units[i].berth.y / squeeze))
             units[i].front = heading
+        }
+    }
+
+    /// Under a general's plan a corps goes like a wave: drawn up as it is to stand when it comes, every unit keeping its distance from the next, and
+    /// broadside to the enemy whichever way it goes. It does not wheel, so nobody waits for anybody.
+    private func flow(_ s: Staff, _ c: Int, _ dt: Float, look: Bool) {
+        let k = s.corps[c]
+        var lag: Float = 0, come: Float = 0, all: Float = 0
+        for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers {
+            let w = max(units[i].strength, 0.02)
+            all += w
+            if simd_distance(units[i].at, units[i].post) < 70 { come += w }
+            lag += w * (units[i].report.engaged > 0.05 ? 0 : min(simd_distance(units[i].at, units[i].station), 160))
+        }
+        guard all > 0 else { s.corps[c].there = true; return }
+        if come > 0.6 * all {
+            s.corps[c].there = true
+            for i in k.units { (units[i].station, units[i].front) = (units[i].post, units[i].facing) }
+            return
+        }
+        if look || k.way.isEmpty { s.corps[c].way = router.way(from: k.standard, down: s.far[c], reach: 120) }
+        var at = k.standard, left = 0.95 * (k.horse ? Arm.horse : .foot).drill.pace * max(field.going[field.index(at)], 0.4) * min(max(1.6 - lag / all / 70, 0.25), 1) * dt
+        while left > 0, let next = s.corps[c].way.first {
+            let go = next - at, far = simd_length(go)
+            if far <= left { at = next; left -= far; s.corps[c].way.removeFirst() } else { at += go / far * left; left = 0 }
+            if far > 0.01 { s.corps[c].heading = go / far }
+        }
+        s.corps[c].standard = at
+        guard look else { return }
+        // Where the way is narrow the wave draws in, and is the deeper for it.
+        let right = SIMD2(-k.face.y, k.face.x), squeeze = min(max(atlas!.room[field.ways.footing(at)] / max(k.wide, 1), 0.3), 1)
+        for i in k.units where units[i].report.men >= 1 {
+            units[i].station = firm(at + right * (units[i].berth.x * squeeze) - k.face * (units[i].berth.y / squeeze))
+            units[i].front = k.face
         }
     }
 
@@ -165,7 +201,7 @@ extension Command {
             withUnsafeBytes(of: x) { let v = $0.assumingMemoryBound(to: Float.self); for n in 0..<Minds.unitInputs { net.add(w, v[n], n, &base) } }
         }
         // Far from its corps's ground it goes by the roads and passes; near it, straight for its own place in the line.
-        let far = UnsafePointer(s.far[c]), left = far[sq], away = simd_distance(here, u.station), direct = !(left > 170) || away < 120 && open(here, u.station)
+        let far = UnsafePointer(s.far[c]), left = far[sq], away = simd_distance(here, u.station), direct = !(left > 170) || (away < 120 || !k.legs.isEmpty) && open(here, u.station)
         func toGo(_ p: SIMD2<Float>) -> Float { direct ? simd_distance(p, u.station) : min(far[lie.square(p)], 6000) }
         let ahead: Route = direct && open(here, u.station) ? [u.station] : router.way(from: here, down: far, reach: 130)
         let goal = ahead.last ?? here, way = goal - here, along = simd_length(way) > 1 ? simd_normalize(way) : u.front, now = toGo(here)
@@ -178,8 +214,12 @@ extension Command {
         }
         let mine = u.extent
 
-        var best = -Float.infinity, chosen = 0, place = here
-        for n in 0..<16 {
+        // How far from his place in the line a captain may go of his own accord depends on what his corps is for. Beyond it he comes back, unless
+        // he has an enemy on his hands.
+        let rein = self.leash(k), leash = close < 220 ? max(2.5 * rein, 180) : rein, strays = away > leash && u.report.engaged < 0.05 && close > 50
+        let zeal = self.zeal(k)
+        var best = -Float.infinity, chosen = strays ? 14 : 0, place = here
+        for n in 0..<(strays ? 15 : 16) {
             var p = here
             switch n {
             case 0: break
@@ -192,7 +232,7 @@ extension Command {
                 p = d.range > 0 ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : u.arm == .horse ? enemy.at + (enemy.at - here) * (80 / max(close, 40)) : enemy.at
                 if u.arm == .horse, !open(enemy.at, p) { p = enemy.at }
             }
-            guard n == 0 || n == 14 || open(here, p) else { continue }
+            guard n == 0 || n == 14 || (strays || simd_distance(p, u.station) < max(leash, away)) && open(here, p) else { continue }
             let q = lie.square(p), v = s.chart.read(p), fromFoe = p - enemy.at, gap = max(simd_length(fromFoe), 1), h = field.height(at: p)
             var crowd: Float = 0
             for f in 0..<count { crowd += max(0, 1 - simd_distance(SIMD2(friends[2 * f], friends[2 * f + 1]), p) / (0.7 * (wide[f] + mine.y) + 8)) }
@@ -203,7 +243,8 @@ extension Command {
                      n == 0 ? Float(1) : 0, n == 15 ? Float(1) : 0, min(crowd, 3), near(simd_distance(p, going), 30))
             var sum = base
             withUnsafeBytes(of: x) { let v = $0.assumingMemoryBound(to: Float.self); for f in 0..<Minds.placeInputs { net.add(w, v[f], Minds.unitInputs + f, &sum) } }
-            let score = net.finish(w, sum)[0]
+            // What he was told weighs with what he sees. Out of place he only goes where he belongs, and keeps clear of the others as he does.
+            let score = strays ? 3 * x.0 - 1.6 * x.16 : net.finish(w, sum)[0] + zeal * x.0
             if score > best { best = score; chosen = n; place = p }
         }
         switch chosen {
@@ -233,8 +274,31 @@ extension Command {
         for n in 0..<5 where u.arm.knows(Shape(rawValue: UInt32(n) + 1)!) && fit(Shape(rawValue: UInt32(n) + 1)!) { let to = Shape(rawValue: UInt32(n) + 1)!, v = y[n] + (to == u.shape ? 0.3 : 0); if v > top { top = v; shape = to } }
         // Nobody marches any distance in line.
         units[i].shape = close > 280 && away > 130 && chosen == 14 ? .column : u.arm == .guns ? .line : shape
-        units[i].charges = y[5] > 0 && close < 110 && u.arm != .guns
+        // Whoever is sent to break through goes in; the others charge when their captain sees fit.
+        let storms = knobs["storm"] != 0 && !k.legs.isEmpty && k.legs[k.leg].kind == .strike && (u.arm == .foot || u.arm == .horse) && !u.phantom
+        units[i].charges = (y[5] > 0 || storms) && close < (storms ? 130 : 110) && u.arm != .guns
         units[i].holdsFire = y[6] > 0
+    }
+
+    /// Units a captain may stray: a reserve keeps together, and so does whoever waits for the hour, marches in secret or only makes a show.
+    private func leash(_ k: Corps) -> Float {
+        guard !k.legs.isEmpty, knobs["leash"] != 0 else { return .infinity }
+        switch k.legs[k.leg].kind {
+        case .strike: return time < k.legs[k.leg].wait || k.leg + 1 < k.legs.count && time < k.legs[k.leg + 1].wait && k.there ? 70 : 280
+        case .hold: return 110
+        case .lure, .feint: return 80
+        case .flank, .reserve: return 45
+        }
+    }
+
+    /// How much it weighs with a captain to get where his corps is going.
+    private func zeal(_ k: Corps) -> Float {
+        guard !k.legs.isEmpty else { return 0 }
+        switch k.legs[k.leg].kind {
+        case .strike: return knobs["zeal"] ?? 1.2
+        case .flank: return 2
+        case .hold, .lure, .feint, .reserve: return 0.5
+        }
     }
 
     /// Whom a unit shoots at: whoever is near, thick on the ground and in view; guns fire over hills, but not into a melee.
