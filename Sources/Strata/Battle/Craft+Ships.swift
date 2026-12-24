@@ -25,8 +25,8 @@ extension Pen {
         let n = 12, back = (0...n).map { i -> Spot in let t = Float(i) / Float(n) * 2 - 1; return [x - 0.02 * wide * (1 - t * t), t * wide / 2] }, front = (0...n).reversed().map { i -> Spot in let t = Float(i) / Float(n) * 2 - 1; return [x + belly * (1 - t * t * t * t) * 0.98 + 0.04, t * wide / 2 * (0.90 + 0.06 * t * t)] }
         let o = back + front
         fall(o, from: low, to: high)
-        fill(o, .canvas, ink: ink, fine: wide * 0.25, slopes: back.map { [-0.3, $0.y / wide * 0.4] } + front.map { [0.95, $0.y / wide * 0.8] })
-        if stripes { for k in 0..<4 { let t = (Float(k) + 0.5) / 4 * 2 - 1, d: Float = 0.11; fill([[x, (t - d) * wide / 2], [x, (t + d) * wide / 2], [x + belly * (1 - pow(t + d, 4)), (t + d) * wide / 2 * 0.95], [x + belly * (1 - pow(t - d, 4)), (t - d) * wide / 2 * 0.95]], .cloth, ink: 0, glow: 0.55, fine: wide * 0.12, slopes: [[-0.2, 0], [-0.2, 0], [0.9, 0], [0.9, 0]]) } }
+        fill(o, .canvas, ink: ink, fine: wide * 0.55, slopes: back.map { [-0.3, $0.y / wide * 0.4] } + front.map { [0.95, $0.y / wide * 0.8] })
+        if stripes { for k in 0..<4 { let t = (Float(k) + 0.5) / 4 * 2 - 1, d: Float = 0.11; fill([[x, (t - d) * wide / 2], [x, (t + d) * wide / 2], [x + belly * (1 - pow(t + d, 4)), (t + d) * wide / 2 * 0.95], [x + belly * (1 - pow(t - d, 4)), (t - d) * wide / 2 * 0.95]], .cloth, ink: 0, glow: 0.55, fine: wide * 0.35, slopes: [[-0.2, 0], [-0.2, 0], [0.9, 0], [0.9, 0]]) } }
         // The seams of its cloths, and the yard it hangs from.
         for i in 1..<9 { let t = Float(i) / 9 * 2 - 1; line([[x, t * wide / 2], [x + belly * (1 - t * t * t * t) * 0.96, t * wide / 2 * 0.94]], .rope, wide: 0.05, fine: wide / 24, for: .day, alpha: 0.5) }
         bar([x - 0.12, -wide / 2 - 0.4], [x - 0.12, wide / 2 + 0.4], max(wide * 0.022, 0.16), nil, .oak, ink: 0.7, fine: wide * 0.2)
@@ -51,7 +51,7 @@ let l = long * 0.8, w = wide * 0.55
     func galley() {
         // The ram, just awash; the oars, two banks to be seen of three; the outrigger they are pulled from.
         fill(whole([19.0, 0.10, 18.7, 0.34, 17.6, 0.30, 16.2, 0.55, 16.2, 0.55]), .bronze, ink: 1.0, glow: 0.9, bevel: 0.1, fine: 3)
-        oars(27, from: -12.3, to: 12.2, at: 2.45, long: 3.9, lean: -0.5, phase: 0.0, ink: 0.42, fine: 1.3)
+        oars(27, from: -12.3, to: 12.2, at: 2.45, long: 3.9, lean: -0.5, phase: 0.0, ink: 0.42, fine: 5)
         oars(26, from: -11.8, to: 11.7, at: 2.45, long: 3.2, lean: -0.4, phase: 0.04, ink: 0.22, fine: 0.7)
         hull([18.2, 0, 17.0, 0.50, 14.6, 1.25, 11.0, 1.85, 4, 2.15, -6, 2.15, -12.5, 1.80, -16.2, 1.0, -18.0, 0.35, -18.5, 0], .tarred, deck: .oak, rail: 0.22, high: 2.0, planks: 0.3)
         both {
@@ -76,11 +76,11 @@ let l = long * 0.8, w = wide * 0.55
     }
 
     func longship() {
-        oars(15, from: -8.2, to: 8.6, at: 2.0, long: 3.6, lean: -0.4, ink: 0.5, fine: 1.4)
+        oars(15, from: -8.2, to: 8.6, at: 2.0, long: 3.6, lean: -0.4, ink: 0.5, fine: 4)
         hull([14.0, 0, 12.4, 0.62, 9.0, 1.65, 4.0, 2.35, -4.0, 2.35, -9.0, 1.65, -12.4, 0.62, -14.0, 0], .oak, deck: .plank, rail: 0.16, high: 1.3, planks: 0.32)
         both {
             for k in 1..<4 { let s = 1 - 0.028 * Float(k); line(smoothed([[13.2 * s, 0.35 * s], [9.0 * s, 1.62 * s], [4.0, 2.32 * s], [-4.0, 2.32 * s], [-9.0 * s, 1.62 * s], [-13.2 * s, 0.35 * s]], 5, closed: false), .dark, wide: 0.03, fine: 0.1, for: .day, alpha: 0.6) }
-            for i in 0..<14 { let x = 7.4 - 1.13 * Float(i); on(.fixed, x, 2.3, gone: true) { disc(x, 2.36 - 0.0085 * x * x, 0.46, i % 2 == 0 ? .badge : .straw, ink: 0.55, glow: i % 2 == 0 ? 0.8 : 0, bevel: 0.07, tall: 0.1, fine: 1.0); disc(x, 2.36 - 0.0085 * x * x, 0.13, .iron, ink: 0, dome: 1.6, fine: 0.25) } }
+            for i in 0..<14 { let x = 7.4 - 1.13 * Float(i); on(.fixed, x, 2.3, gone: true) { disc(x, 2.36 - 0.0085 * x * x, 0.46, i % 2 == 0 ? .badge : .straw, ink: 0.55, glow: i % 2 == 0 ? 0.8 : 0, bevel: 0.07, tall: 0.1, fine: 2.0); disc(x, 2.36 - 0.0085 * x * x, 0.13, .iron, ink: 0, dome: 1.6, fine: 0.25) } }
             for i in 0..<14 { man(6.9 - 1.13 * Float(i), 1.15 - 0.004 * Float((i - 7) * (i - 7)), turn: .pi, i % 3 == 0 ? .tunic : .leather, helmet: i % 2 == 0 ? .iron : .mane) }
         }
         for i in 0..<15 { let x = 8.0 - 1.13 * Float(i); line([[x, -1.5], [x, 1.5]], .oak, wide: 0.20, fine: 0.4, for: .real) }
@@ -198,23 +198,24 @@ let l = long * 0.8, w = wide * 0.55
 
     /// A turret with so many guns side by side. rest: which way it lies when it cannot bear, 0 ahead or .pi astern.
     private func turret(_ x: Float, _ y: Float = 0, _ size: Float, guns: Int, long: Float, bore: Float, rest: Float = 0, arc: Float = 2.45, _ made: Made = .navy, tall: Float? = nil, flat: Bool = false) {
+        if size > 5 { mark(x, y, size * 0.42, fine: size * 2.6) }
         disc(x, y, size * 0.52, made, ink: 0.35, tall: size * 0.12, fine: size * 0.5)
         on(.aim, x, y, a: arc, phase: rest, wreck: (0.35, 0, size * 0.12)) { place(x, y) {
             on(.recoil, a: long * 0.10) { for i in 0..<guns {
                 let g = (Float(i) - Float(guns - 1) / 2) * min(size * 0.27, bore * 4)
                 bar([size * 0.3, g], [size * 0.55 + long * 0.45, g], bore * 1.7, bore * 1.4, .barrel, ink: 0.6, aloft: (size * 0.12, size * 0.15), fine: size * 0.8)
-                bar([size * 0.55 + long * 0.45, g], [size * 0.55 + long, g], bore * 1.2, bore, .barrel, ink: 1.05, aloft: (size * 0.15, size * 0.2), fine: size * 2)
+                bar([size * 0.55 + long * 0.45, g], [size * 0.55 + long, g], bore * 1.2, bore, .barrel, ink: 1.05, aloft: (size * 0.15, size * 0.2), fine: size * 2.6)
                 line([[size * 0.55 + long, g - bore * 0.5], [size * 0.55 + long, g + bore * 0.5]], .hole, ink: 2.0, wide: bore * 0.4, fine: size * 0.35)
             } }
             let w = flat ? size * 0.36 : size * 0.44 + size * 0.05 * Float(guns - 1)
-            fill(whole([size * 0.62, w * 0.62, size * 0.62, w * 0.62, size * 0.30, w, -size * 0.45, w, -size * 0.66, w * 0.6, -size * 0.66, w * 0.6]), made, ink: 1.0, bevel: size * 0.05, tall: tall ?? size * 0.28, fine: size * 1.6)
+            fill(whole([size * 0.62, w * 0.62, size * 0.62, w * 0.62, size * 0.30, w, -size * 0.45, w, -size * 0.66, w * 0.6, -size * 0.66, w * 0.6]), made, ink: 1.0, bevel: size * 0.05, tall: tall ?? size * 0.28, fine: size * 2.6)
             fill(whole([size * 0.62, w * 0.62, size * 0.62, w * 0.62, size * 0.30, w, size * 0.22, w * 0.55, size * 0.22, w * 0.55]), made, ink: 0.2, tilt: [0.8, 0], fine: size * 0.35)
             if size > 5 { both { box(-size * 0.42, -size * 0.30, w * 0.92, w * 1.25, made, ink: 0.3, fine: size * 0.2) }; line([[-size * 0.60, -w * 0.55], [-size * 0.60, w * 0.55]], .badge, ink: 0.9, wide: size * 0.07, fine: size * 0.35) }
         } }
     }
     private func funnel(_ x: Float, _ y: Float = 0, _ a: Float, _ b: Float, tall: Float) {
         fill(oval(x, y, a, b, 26), .navy, ink: 0.95, bevel: min(a, b) * 0.14, tall: tall, fine: b * 2)
-        fill(oval(x, y, a * 0.78, b * 0.74, 22), .engine, ink: 0.6, glow: 0.7, fine: b * 1.4)
+        fill(oval(x, y, a * 0.78, b * 0.74, 22), .engine, ink: 0.6, glow: 0.7, fine: b * 3.2)
         line([[x - a * 0.7, y], [x + a * 0.7, y]], .iron, wide: b * 0.12, fine: b * 0.5, for: .real)
         line([[x, y - b * 0.7], [x, y + b * 0.7]], .iron, wide: b * 0.12, fine: b * 0.5, for: .real)
     }
@@ -360,6 +361,7 @@ let l = long * 0.8, w = wide * 0.55
         box(17, 18, -1.35, 1.35, .badge, ink: 0, glow: 0.8, fine: 1.4)
         // The gun before the tower; the tower, its periscopes, its watch, the railed platform behind.
         turret(9.6, 0, 2.4, guns: 1, long: 3.8, bore: 0.24, .grey, tall: 0.8, flat: true)
+        mark(0, 0, 2.2, fine: 6)
         fill(smoothed([[4.6, 0], [3.8, 1.05], [0.6, 1.5], [-2.6, 1.3], [-6.4, 0.95], [-6.4, 0.95], [-6.4, -0.95], [-6.4, -0.95], [-2.6, -1.3], [0.6, -1.5], [3.8, -1.05]], 3), .grey, ink: 1.0, bevel: 0.15, tall: 3, fine: 3)
         fill(smoothed([[3.9, 0], [3.1, 0.75], [0.6, 1.15], [-1.8, 0.95], [-1.8, 0.95], [-1.8, -0.95], [-1.8, -0.95], [0.6, -1.15], [3.1, -0.75]], 3), .hole, ink: 0.4, fine: 1.8)
         disc(0.2, 0, 0.32, .steel, ink: 0.5, glow: 1.4, dome: 1, tall: 2.5, fine: 0.9); disc(-0.9, 0, 0.26, .steel, ink: 0.5, glow: 1.4, dome: 1, tall: 2.5, fine: 0.9)
@@ -381,7 +383,7 @@ let l = long * 0.8, w = wide * 0.55
         hatch(16, from: ([118, -12], [118, 12]), to: ([-118, -12], [-118, 12]), wide: 0.08, fine: 0.5, alpha: 0.3)
         deckLines(from: -112, to: 116, dash: 7)
         both { line([[116, 9.4], [-116, 10.4]], .white, ink: 0.35, wide: 0.45, fine: 3) }
-        for x: Float in [70, 2, -68] { fill([[x - 7.2, -6.8], [x + 7.2, -6.8], [x + 7.2, 6.8], [x - 7.2, 6.8]], .deck, ink: 0.7, fine: 8); line([[x - 7.2, 0], [x + 7.2, 0]], .white, ink: 0.3, wide: 0.3, fine: 3) }
+        for x: Float in [70, 2, -68] { fill([[x - 7.2, -6.8], [x + 7.2, -6.8], [x + 7.2, 6.8], [x - 7.2, 6.8]], .deck, ink: 0.7, fine: 16); line([[x - 7.2, 0], [x + 7.2, 0]], .white, ink: 0.3, wide: 0.3, fine: 3) }
         for i in 0..<9 { let x = -112 + 6.4 * Float(i); line([[x, -11.6], [x, 11.6]], .steel, ink: 0.3, wide: 0.16, fine: 3, alpha: 0.8) }
         line([[-46, -12.6], [-46, 12.6]], .iron, ink: 0.35, wide: 0.5, fine: 3)
         for y: Float in [-4.6, 4.6] { line([[118, y], [84, y]], .iron, ink: 0.4, wide: 0.35, fine: 3) }
@@ -395,9 +397,9 @@ let l = long * 0.8, w = wide * 0.55
     }
     private func deckhouse2(_ x0: Float, _ x1: Float, _ y0: Float, _ y1: Float, tall: Float, _ made: Made = .navy) {
         let d = min(y1 - y0, x1 - x0) * 0.22
-        fill([[x0 + d, y0], [x1 - d, y0], [x1, y0 + d], [x1, y1 - d], [x1 - d, y1], [x0 + d, y1], [x0, y1 - d], [x0, y0 + d]], made, ink: 0.8, bevel: (y1 - y0) * 0.05, tall: tall, fine: (y1 - y0))
+        fill([[x0 + d, y0], [x1 - d, y0], [x1, y0 + d], [x1, y1 - d], [x1 - d, y1], [x0 + d, y1], [x0, y1 - d], [x0, y0 + d]], made, ink: 0.8, bevel: (y1 - y0) * 0.05, tall: tall, fine: (y1 - y0) * 2)
     }
-    private func deckLines(from a: Float, to b: Float, dash: Float) { var x = a; while x < b { box(x, min(x + dash * 0.6, b), -0.28, 0.28, .white, ink: 0, glow: 0.6, fine: 2.4); x += dash } }
+    private func deckLines(from a: Float, to b: Float, dash: Float) { var x = a; while x < b { box(x, min(x + dash * 0.6, b), -0.28, 0.28, .white, ink: 0, glow: 0.6, fine: 9); x += dash } }
 
     func supercarrier() {
         // Hull and sponsons, then the great deck with its angled runway, bow to the right, landing from astern.
@@ -409,7 +411,7 @@ let l = long * 0.8, w = wide * 0.55
         // Landing area: from the round-down over the port bow.
         let turn: Float = -0.157
         place(-150, 0, turn: turn) {
-            for (y, end): (Float, Float) in [(-12.5, 176), (12.5, 214)] { line([[-8, y], [end, y]], .white, ink: 0.5, wide: 0.6, fine: 4) }
+            for (y, end): (Float, Float) in [(-12.5, 176), (12.5, 214)] { line([[-8, y], [end, y]], .white, ink: 0.5, wide: 0.6, fine: 20) }
             var x: Float = -4; while x < 196 { box(x, x + 9, -0.5, 0.5, .lamp, ink: 0, glow: 0.55, fine: 3.4); x += 16 }
             for i in 0..<4 { line([[48 + 11 * Float(i), -15], [48 + 11 * Float(i), 15]], .steel, ink: 0.45, wide: 0.3, fine: 4) }
             for y: Float in [-9, -6, 6, 9] { box(-7, 5, y - 0.6, y + 0.6, .white, ink: 0, glow: 0.4, fine: 2.5) }
@@ -452,7 +454,7 @@ let l = long * 0.8, w = wide * 0.55
     }
 
     private func pad(_ x: Float, _ r: Float) {
-        line(oval(x, 0, r, r, 36), .white, ink: 0.55, wide: 0.35, fine: 3, closed: true)
+        line(oval(x, 0, r, r, 36), .white, ink: 0.55, wide: 0.35, fine: r * 1.6, closed: true)
         for y: Float in [-r * 0.28, r * 0.28] { line([[x - r * 0.42, y], [x + r * 0.42, y]], .white, ink: 0.5, wide: 0.5, fine: 3) }
         line([[x, -r * 0.28], [x, r * 0.28]], .white, ink: 0.5, wide: 0.5, fine: 3)
     }
