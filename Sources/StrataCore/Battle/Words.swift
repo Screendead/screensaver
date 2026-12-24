@@ -15,10 +15,10 @@ package enum Word {
     // Orders by night.
     case scout(Spot), camp(Spot), dig(Spot), march, hide(Spot), bridge(Spot), mine(Spot), ready, advance
     // Orders for the day. `left`: round the enemy's left, as he stands. `last`: whatever it costs.
-    case round(left: Bool), pincers(left: Bool), strike(Spot), later(Spot), storm, roll(Spot), draw(Spot), hold(Spot, last: Bool), wait(Spot), show(Spot), lure(Spot), seat, behind, home, rockets(Spot)
+    case round(left: Bool), pincers(left: Bool), strike(Spot), later(Spot), storm, roll(Spot), draw(Spot), hold(Spot, last: Bool), wait(Spot), show(Spot), lure(Spot), seat, behind, home
     // Reports.
     case nobody(Spot), fires(Spot), met(Spot), guns(Spot), horse(Spot), many(Spot), shadows(Spot), taken(Spot), gone(Spot), through(Spot), cut, beset, failing(Spot), reserve, upon, danger
-    case marshal, general, command, theirMarshal, theirGeneral, powder, sprung(Spot), broken(String), victory
+    case marshal, general, command, theirMarshal, theirGeneral, powder, sprung(Spot), rockets(Spot), broken(String), victory
 
     /// As its age would put it. `pick`: which of the ways to say it.
     package func said(_ era: Era, _ pick: Int = 0) -> String {
@@ -62,7 +62,6 @@ package enum Word {
         case .seat: return say("ON TO THEIR CAMP", "ON TO THEIR HEADQUARTERS", "PRESS ON TO THEIR H.Q.", "GO FOR THEIR COMMAND POST")
         case .behind: return say("THEY ARE BEHIND US. COME BACK", "THEY ARE IN OUR REAR. COME BACK", "ENEMY IN REAR. RETURN AT ONCE", "ENEMY BEHIND US. GET BACK HERE")
         case .home: return say("COME BACK AND STAND BY ME", "FALL BACK UPON \(keep)", "FALL BACK ON \(keep)", "FALL BACK TO THE \(keep)")
-        case .rockets(let p): return say("LOOSE FIRE \(p.at)", "ROCKETS UPON THEM \(p.at)", "SHOOT \(p.at). ALL TUBES", "FIRE MISSION \(p.at)")
 
         case .nobody(let p): return say("NOBODY \(p.at)", "NOT A SOUL \(p.at)", "ALL QUIET \(p.at)", "\(p.name) IS CLEAR")
         case .fires(let p): return say("MANY FIRES \(p.at)", "A GREAT MANY FIRES \(p.at)", "ENEMY FIRES \(p.at)", "HEAT \(p.at). MANY OF THEM")
@@ -89,6 +88,7 @@ package enum Word {
         case .theirGeneral: return say("THEIR KING IS SLAIN", "THEIR GENERAL IS DEAD", "THEIR GENERAL IS DEAD", "THEIR GENERAL IS DOWN")
         case .powder: return say("THEIR ENGINES BURN", "WE HAVE BLOWN UP THEIR POWDER", "THEIR SHELLS ARE BLOWN UP", "AMMO DUMP DESTROYED")
         case .sprung(let p): return say("THE PITS HAVE THEM \(p.at)", "THE MINE IS SPRUNG \(p.at)", "MINE BLOWN \(p.at)", "MINES HIT THEM \(p.at)")
+        case .rockets(let p): return say("OUR FIRE FALLS ON THEM \(p.at)", "OUR ROCKETS ARE UPON THEM \(p.at)", "ROCKETS FALLING \(p.at)", "ROCKETS AWAY. TARGET \(p.at)")
         case .broken(let house): return say("\(house) IS BROKEN", "\(house) IS BROKEN", "\(house) IS BROKEN", "\(house) IS FINISHED")
         case .victory: return say("THE FIELD IS OURS", "THE DAY IS OURS", "THE FIELD IS OURS", "THE FIELD IS OURS")
         }

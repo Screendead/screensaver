@@ -15,7 +15,7 @@ final class Couriers {
     /// Words where they stand on the field, and for how long, in the onlooker's seconds.
     private struct Caption { var at: SIMD2<Float>, half: SIMD2<Float>, anchor: SIMD2<Float>, born: Float, until: Float }
     /// A message that is being read.
-    private struct Note { let id: Int, side: Int, words: String, weight: Int; var first: Caption, second: Caption? }
+    private struct Note { let id: Int, side: Int, words: String, weight: Int; var first: Caption, second: Caption?, once: Bool }
 
     private let letters: Lettering, inks: [SIMD4<Float>], size: SIMD2<Float>
     /// How many of a side's messages are read at once, and all sides' together.
@@ -28,29 +28,32 @@ final class Couriers {
     }
 
     // For how long words stand, how long they take to come and to go, and how long one may wait for room, in the onlooker's seconds.
-    private static let coming: Float = 0.7, going: Float = 0.5, patience: Float = 1.6
+    private static let coming: Float = 0.7, going: Float = 0.5
+    private static func patience(_ weight: Int) -> Float { weight >= 4 ? 5 : 1.6 }
     private static func stands(_ words: String) -> Float { 3.7 + 0.035 * Float(words.count) }
     /// How high words are, in points: what matters most is a little larger.
     private static func height(_ weight: Int) -> Float { weight >= 6 ? 13 : 11.5 }
 
     /// After a tick, the `n`th. `now`: the onlooker's seconds at the last tick but one. `crowd`: how much there is to see at a place.
-    func tick(_ all: [Dispatch], n: Int, now: Float, shy: [Shy], crowd: (SIMD2<Float>) -> Float) {
+    func tick(_ all: [Dispatch], n: Int, now: Float, shy: [Shy] = [], crowd: (SIMD2<Float>) -> Float = { _ in 0 }) {
         self.now = now
         // Words that were being read when a fight was put away are not read again.
         let new = last.map { l in all.filter { $0.id > l } } ?? all.filter { n - $0.sent < 2 }
         last = max(last ?? 0, all.map(\.id).max() ?? 0)
         dispatches = all
         waiting += new.filter { !$0.words.isEmpty }.map { ($0, now) }
-        waiting.removeAll { now - $0.since > Couriers.patience }
+        waiting.removeAll { now - $0.since > Couriers.patience($0.d.weight) }
+        // What matters less is not said twice while something that matters more waits.
+        notes.removeAll { x in x.second == nil && now > x.first.until + Couriers.going && waiting.contains { $0.d.side == x.side && $0.d.weight > x.weight + 1 } }
         for i in notes.indices {
-            guard notes[i].second == nil, now >= notes[i].first.until, let d = all.first(where: { $0.id == notes[i].id }), d.lost == nil, n >= d.comes else { continue }
+            guard notes[i].second == nil, now >= notes[i].first.until, !waiting.contains(where: { $0.d.side == notes[i].side && $0.d.weight > notes[i].weight + 1 }), let d = all.first(where: { $0.id == notes[i].id }), d.lost == nil, !notes[i].once, n >= d.comes else { continue }
             notes[i].second = place(notes[i].words, notes[i].weight, d.to, shy, crowd)
         }
         notes.removeAll { x in
             if let s = x.second { return now > s.until + Couriers.going }
             // One whose rider is taken is over when it has been read once.
             guard now > x.first.until + Couriers.going else { return false }
-            return all.first { $0.id == x.id }.map { $0.lost != nil } ?? true
+            return x.once || all.first { $0.id == x.id }.map { $0.lost != nil } ?? true
         }
         // What matters most comes first. What matters less has to make room for it, once it has been read.
         waiting.sort { ($0.d.weight, -$0.d.id) > ($1.d.weight, -$1.d.id) }
@@ -59,12 +62,14 @@ final class Couriers {
             let own = notes.filter { $0.side == w.d.side }
             if own.contains(where: { $0.words == w.d.words }) { continue }
             if own.count < each, notes.count < most {
-                notes.append(Note(id: w.d.id, side: w.d.side, words: w.d.words, weight: w.d.weight, first: place(w.d.words, w.d.weight, w.d.from, shy, crowd), second: nil))
+                // Where it had to wait until it came, it is read there.
+                let came = n >= w.d.comes
+                notes.append(Note(id: w.d.id, side: w.d.side, words: w.d.words, weight: w.d.weight, first: place(w.d.words, w.d.weight, came ? w.d.to : w.d.from, shy, crowd), second: nil, once: came))
             } else {
                 left.append(w)
                 if let i = notes.indices.filter({ notes[$0].side == w.d.side && notes[$0].weight + 1 < w.d.weight }).min(by: { notes[$0].weight < notes[$1].weight }) {
                     // It still has its time where it stands, and is not said again.
-                    if let s = notes[i].second { notes[i].second!.until = min(s.until, max(now, s.born + 3.5 + Couriers.coming)) } else if now >= notes[i].first.until { notes.remove(at: i) }
+                    if let s = notes[i].second { notes[i].second!.until = min(s.until, max(now, s.born + 3.5 + Couriers.coming)) }
                 }
             }
         }
@@ -83,7 +88,7 @@ final class Couriers {
                 let over = simd_max(abs(p - size / 2) + half + 8 - size / 2, .zero)
                 cost += 40 * (over.x + over.y)
                 for t in taken { let o = half + t.half + 6 - abs(p - t.at); if o.x > 0, o.y > 0 { cost += 4000 } }
-                for s in shy { let d = simd_length(simd_max(abs(s.at - p) - half, .zero)); if d < s.reach { cost += 260 * (1 - d / s.reach) + 60 } }
+                for s in shy { let d = simd_length(simd_max(abs(s.at - p) - half, .zero)); if d < s.reach { cost += 400 * (1 - d / s.reach) + 90 } }
                 for x in [-0.8, 0, 0.8] as [Float] { cost += 9 * crowd(p + SIMD2(x * half.x, 0)) }
                 if cost < best { best = cost; at = p }
             }
@@ -202,7 +207,7 @@ final class Mail: Layer {
     func tick(_ p: Pass, _ battle: Battle) {
         let c = battle.command
         // Clear of the heads of the great arrows, of the seats, and of whoever stands under a standard.
-        let heads = c.schemes.flatMap { $0.bodies.filter { $0.great && $0.way.count > 1 }.flatMap { b in [Couriers.Shy(at: b.way.last!, reach: 40), Couriers.Shy(at: b.way[b.way.count - 2], reach: 34)] } }
+        let heads = (battle.havoc.atlas?.heads ?? []).map { Couriers.Shy(at: $0, reach: 34) }
         let shy = heads + c.seats.map { Couriers.Shy(at: $0.at, reach: 30) } + c.officers.filter(\.alive).map { Couriers.Shy(at: $0.at - SIMD2(0, 9), reach: $0.rank == 0 ? 20 : 12) }
         couriers.tick(c.dispatches, n: battle.n, now: battle.seconds, shy: shy) { p in c.units.reduce(Float(0)) { $1.fights && simd_distance_squared($1.report.at, p) < 50 * 50 ? $0 + $1.strength * (1 + 5 * $1.report.engaged) : $0 } }
     }

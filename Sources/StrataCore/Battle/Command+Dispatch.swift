@@ -186,7 +186,7 @@ extension Command {
         if field.cover[field.index(simd_clamp(p, .zero, SIMD2<Float>(field.size) - 1))] > 0.4 { return Spot("THE WOOD", "IN") }
         let camp = field.camps[s.side], x = simd_dot(p - s.at, SIMD2(-camp.face.y, camp.face.x))
         if lie.prominence[lie.square(p)] > 7 { return Spot("THE HEIGHTS", "ON") }
-        let which = x < -230 ? "LEFT" : x > 230 ? "RIGHT" : "CENTRE"
+        let which = x < -170 ? "LEFT" : x > 170 ? "RIGHT" : "CENTRE"
         return Spot((own ? "THE " : "OUR ") + which, which != "CENTRE" ? "ON" : own ? "IN" : "BEFORE", loose: true)
     }
     /// What a corps is told, in words: from the orders themselves, so that it is what will be done. `idea`: if this is the corps the general's whole plan turns on.
@@ -270,7 +270,8 @@ extension Command {
                 if fresh(s.side, c, 3, every: 60), fresh(s.side, -1, 3, every: 20) { report(s, from: marshal.at, waits ? .reserve : .failing(whereabouts(s, k.at, own: true)), weight: 4) }
             } else if k.engaged > 0.06 {
                 let there = k.units.filter { units[$0].report.engaged > 0.05 }, at = there.reduce(SIMD2<Float>()) { $0 + units[$1].report.at } / Float(max(there.count, 1))
-                tell(.met(whereabouts(s, at, own: true)), 4, 2, every: 1000)
+                let on = whereabouts(s, at, own: true)
+                if fresh(s.side, -1, 5, every: on.loose ? 40 : 12) { tell(.met(on), 4, 2, every: 1000) }
             }
             // Past the enemy's line, with nobody left between him and their seat.
             if let foe = s.idea?.foe, foe != s.side, !beaten[foe], k.engaged < 0.12, case let far = simd_distance(k.at, seats[foe].at), far < 0.55 * simd_distance(seats[s.side].at, seats[foe].at), far > 160,
@@ -345,7 +346,7 @@ extension Command {
             switch k.kind {
             case .mine: report(s, from: nearest(s, k.to).map { units[$0].report.at } ?? k.to, .sprung(whereabouts(s, k.to)), weight: 5)
             case .magazine where k.size > 20: report(s, from: nearest(s, k.to).map { units[$0].report.at } ?? k.to, .powder, weight: 6)
-            case .rocket where fresh(s.side, -1, 14, every: 3): if let g = chief(s.side) { send(Word.rockets(whereabouts(s, k.to)).said(era, pick()), weight: 3, side: s.side, rank: 0, from: officers[g].at, to: k.from) }
+            case .rocket where fresh(s.side, -1, 14, every: 3): report(s, from: k.from, .rockets(whereabouts(s, k.to)), weight: 3)
             default: break
             }
         }
