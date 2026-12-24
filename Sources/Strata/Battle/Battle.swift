@@ -112,7 +112,7 @@ package final class Battle: Fight {
         reports = command.units.map(\.report)
         layers = [Mail(self)]
 
-        layers = [works]
+        layers.append(works)
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         for s in 0..<command.sides where Int(lab.number("air", 15)) >> s & 1 == 0 { command.skies?.ground(s) }
         if command.skies != nil { layers += [ShieldLayer(), SkiesLayer(lab)] as [any Layer] }
