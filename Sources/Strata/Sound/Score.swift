@@ -54,8 +54,8 @@ final class Score {
     private var purse = [Float](repeating: 2, count: Din.Sound.allCases.count)
     /// How many big things may still be heard singly, from above: it fills at the mix's rate.
     private var bigs: Float = 1, shots: Float = 1
-    /// Where blades meet, the blows are heard in short bursts: for each half of the field, whether one is on, and the tick it ends at.
-    private var bouts = [(on: Bool, until: Int)](repeating: (false, 0), count: 2)
+    /// And how many volleys, bursts of automatic fire and bouts of blows, each a recording of a second or two that is played once and not held.
+    private var volleys: Float = 1, bursts: Float = 1, bouts: Float = 1
     /// Samples the cues are made ahead of the render: no more than it needs to take them up.
     private static let lead = 512
 
@@ -117,8 +117,9 @@ final class Score {
         case .radio: return 0.03
         // Arrows and stones, where there are as many a second as `Reel.reference` says, and blows.
         case .strings, .hiss, .patter, .stones: return 0.06
-        case .melee: return 0.08
-        case .rattle, .rifles, .musketry: return 0.1
+        case .melee: return 0.1
+        case .musketry, .rifles: return 0.2
+        case .rattle: return 0.16
         // Engines, for each one of the many.
         case .engine, .clatter: return 0.02
         case .propeller: return 0.04
@@ -135,7 +136,9 @@ final class Score {
     }
     /// The voices of what is big enough to be seen from above, and of the place itself: what the mix's `big` and `bed` turn up or down; the rest is the mass.
     private func big(_ v: Voice) -> Bool { v.rawValue >= Voice.catapult.rawValue && v.rawValue <= Voice.splash.rawValue && !small(v) }
-    private func small(_ v: Voice) -> Bool { v == .musket || v == .rifle || v == .round || v == .suppressed || v == .strings || v == .hiss || v == .patter || v == .stones || v == .melee }
+    private func small(_ v: Voice) -> Bool {
+        v == .musket || v == .rifle || v == .round || v == .suppressed || v == .strings || v == .hiss || v == .patter || v == .stones || v == .melee || v == .musketry || v == .rifles || v == .rattle
+    }
     /// What may stand in for a voice the bank has no take of in an age: a bomb or a magazine is a burst, a mortar a gun.
     private func kin(_ v: Voice) -> Voice? { v == .magazine ? .bomb : v == .bomb ? .blast : v == .mortar ? .gun : nil }
 
@@ -267,7 +270,7 @@ final class Score {
             for _ in 0..<Int(share + luck()) { one(single, n, gain: gain, power: power, spread: spread); purse[k] -= 1 }
             if dense, let bed { feed(bed, n, many: n.many * s.pace) }
         }
-        var seen: [(Voice, Din.Noise)] = [], fire: [(Voice, Din.Noise)] = []
+        var seen: [(Voice, Din.Noise)] = [], fire: [(Voice, Din.Noise)] = [], blows: [Din.Noise] = []
         for n in din.noises where n.many > 0 && n.power > 0 {
             switch n.sound {
             // Men, heard one by one only from close by.
@@ -275,13 +278,8 @@ final class Score {
             case .neigh where !above: one(.neigh, n)
             case .elephant where !above: one(.elephant, n)
             case .dog where !above: one(.dog, n)
-            // Blades and shields are heard where there are no firearms to drown them: from above in short bursts, a second or two of real blows and a gap.
-            case .clash:
-                if !above { mass(n.power > 0.5 ? .clink : .knock, .melee, n); break }
-                guard era < 3 else { break }
-                let half = n.at.x < 0.5 ? 0 : 1
-                if ticks >= bouts[half].until { bouts[half] = (!bouts[half].on, ticks + Int((bouts[half].on ? 1.2 + 2 * luck() : 0.8 + 1.4 * luck()) * s.pace)) }
-                if bouts[half].on { feed(.melee, n, many: n.many * s.pace) }
+            // Blades and shields are heard where there are no firearms to drown them: from above as bouts of real blows, a second or two and then a gap.
+            case .clash: if !above { mass(n.power > 0.5 ? .clink : .knock, .melee, n) } else if era < 3 { blows.append(n) }
             case .thud where !above: mass(.thud, .falls, n)
             // Word given, where there is a recording of it: the houses' own calls were tones, and are gone.
             case .drum where !above: one(.drum, n, power: min(n.power * 2, 1))
@@ -304,7 +302,7 @@ final class Score {
             case .rifle: if above { fire.append((.rifle, n)) } else { mass(.rifle, .rifles, n) }
             case .automatic:
                 let each = Float(s.era == .greatWar ? 8.2 : s.era == .worldWar ? 13.5 : 11) * (n.power > 0.8 ? 0.6 : 1)
-                if above { fire.append((.round, Din.Noise(sound: .automatic, at: n.at, power: n.power, many: n.many * each / s.pace))); break }
+                if above { fire.append((.rattle, n)); break }
                 // From close by each gun keeps its own time from tick to tick: slow and heavy in the first war, a tearing sheet in the second.
                 let zone = min(Int(n.at.x * 4), 3) + (n.at.y < 0.5 ? 0 : 4), guns = min(Int(n.many + 0.5), 2), h = hears(n.at, s)
                 for g in 0..<max(guns, 1) {
@@ -368,12 +366,21 @@ final class Score {
             for (v, n) in seen.sorted(by: { weight($0.0, $0.1) > weight($1.0, $1.1) }) where bigs >= 1 || v == .magazine { bigs -= 1; one(v, n) }
             // Small arms: single shots where the firing is, as many a second as the mix has. Most of them go to whichever part of the field counts for most,
             // near and firing hard, so that a line's volley is heard as its own ripple of shots, and its silence as a silence.
-            var most: Float = 0
-            let weights = fire.map { _, n -> Float in let g = hears(n.at, s).gain, w = n.many * g * g; most = max(most, w); return w * w }, total = weights.reduce(0, +)
-            for ((v, n), w) in zip(fire, weights) where total > 0 {
+            let single = fire.filter { $0.0 != .rattle }, weights = single.map { _, n -> Float in let g = hears(n.at, s).gain, w = n.many * g * g; return w * w }, total = weights.reduce(0, +)
+            for ((v, n), w) in zip(single, weights) where total > 0 {
                 let share = max(shots, 0) * w / total
-                for _ in 0..<min(Int(share + luck()), Int(n.many + 0.999)) { shots -= 1; one(v, n, power: v == .round ? n.power : 1, spread: 0.05) }
+                for _ in 0..<min(Int(share + luck()), Int(n.many + 0.999)) { shots -= 1; one(v, n, power: 1, spread: 0.05) }
             }
+            // And now and then, where the most of them fire together, a volley as it was recorded, its shots and their echo; a machine gun's burst; a bout
+            // of blows. Each is played once, and the next one not before its purse has filled again: the gaps are part of it.
+            func loudest(_ all: [Din.Noise], atLeast: Float) -> Din.Noise? {
+                all.filter { $0.many >= atLeast }.max { let a = hears($0.at, s).gain, b = hears($1.at, s).gain; return $0.many * a * a < $1.many * b * b }
+            }
+            (volleys, bursts, bouts) = (min(volleys + mix.shots / 9 / s.pace, 1.5), min(bursts + mix.shots / 4 / s.pace, 2), min(bouts + 0.5 / s.pace, 1))
+            if volleys >= 1, let n = loudest(single.filter { $0.0 == .musket }.map(\.1), atLeast: 4) { volleys -= 1; one(.musketry, n, power: 1) }
+            if volleys >= 1, let n = loudest(single.filter { $0.0 == .rifle }.map(\.1), atLeast: 3) { volleys -= 1; one(.rifles, n, power: 1) }
+            if bursts >= 1, let n = loudest(fire.filter { $0.0 == .rattle }.map(\.1), atLeast: 0) { bursts -= 1; one(.rattle, n, power: 1, spread: 0.05) }
+            if bouts >= 1, let n = loudest(blows, atLeast: 6) { bouts -= 1; one(.melee, n, power: 1, spread: 0.04) }
         } else {
             for (v, n) in seen { for k in 0..<min(Int(n.many + luck()), v == .launch ? 10 : 4) { one(v, n, after: v == .launch ? Float(k) * (0.14 + 0.1 * luck()) : 0, spread: 0.05) } }
         }
@@ -415,11 +422,12 @@ final class Score {
                 take = single ? bank.single(v, age: age, far: far, luck: luck()) ?? kin(v).flatMap { bank.single($0, age: age, far: far, luck: luck()) } : bank.loop(v, age: age, place: Int(c.key & 1))
             }
             if let take, let bank {
-                (c.take, c.gain, c.far) = (Int32(take), c.gain * recorded(v) * taste * trim, max(far - bank.takes[take].near, 1))
+                // A firearm's take has its distance and its echo in it, and is not made duller: the crack is the point.
+                (c.take, c.gain, c.far) = (Int32(take), c.gain * recorded(v) * taste * trim, single && (big(v) || small(v)) ? 1 : max(far - bank.takes[take].near, 1))
                 if above { (c.wet, c.echo) = (mix.wet, mix.echo) }
                 // No two shots at quite the same pitch; no two loops of a voice in step, each beginning where the others do not and a little off their pitch.
                 if single { c.pitch = 0.95 + 0.1 * luck() } else { (c.pitch, c.start) = (0.965 + 0.07 * apart(c.key, 1), apart(c.key, 2)) }
-            } else if synthetic {
+            } else if synthetic, !single || v.rawValue < Voice.crowd.rawValue {
                 (c.gain, c.far) = (c.gain * (single ? level(v) : bedLevel(v)) * taste * trim, far)
             } else { continue }
             // What would be lost under the rest is not made at all.

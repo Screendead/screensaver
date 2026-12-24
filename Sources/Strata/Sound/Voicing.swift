@@ -560,8 +560,9 @@ extension Synth {
                 // The place answers it as it would the synthesizer's own.
                 var m = Manner(wet: c.voice == .radio ? 0.15 : 0.8)
                 if v < Voice.horn.rawValue { scratch.pointee.clear(c.seed); m = scratch.pointee.make(c.voice, era: era, power: c.power, &l); scratch.pointee.on = false }
-                place(c, wet: m.wet, crack: m.echo, over: m.over, into: &clips[i].place)
-                settle(m, c)
+                // A recording is not ducked, and makes nothing duck: what is in it is all there is to hear of it.
+                place(c, wet: m.wet, crack: m.echo, over: true, into: &clips[i].place)
+                if m.stun > 0 { stun(m.stun * min(c.gain * 3, 1)) }
             } else {
                 guard let i = bed(c, Synth.reelCount, { reels[$0].bed }) else { return }
                 if !reels[i].bed.on {

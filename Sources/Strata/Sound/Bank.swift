@@ -41,8 +41,9 @@ package final class Bank {
         var found = listing.takes.compactMap { e -> Take? in
             guard let voice = names[e.voice], e.first >= 0, e.frames > 64, (e.first + e.frames) * 2 <= Int(info.st_size) else { return nil }
             let eras = e.eras.map { $0.reduce(UInt32(0)) { $0 | (ages[$1] ?? 0) } } ?? ~0
+            // Where a sharp crack stands over a quiet body the gain that would level it is large, and would clip the crack: no take is turned up.
             return Take(first: e.first, frames: e.frames, loop: e.loop ?? false, near: max(e.near ?? 3, 0.5), eras: eras == 0 ? ~0 : eras,
-                        scale: pow(10, ((e.gain ?? 0) + 18) / 20) / 32768, voice: voice.rawValue)
+                        scale: pow(10, (min(e.gain ?? 0, 0) + 18) / 20) / 32768, voice: voice.rawValue)
         }
         found.sort { ($0.voice, $0.loop ? 1 : 0, $0.first) < ($1.voice, $1.loop ? 1 : 0, $1.first) }
         guard !found.isEmpty, let map = mmap(nil, Int(info.st_size), PROT_READ, MAP_PRIVATE, fd, 0), map != MAP_FAILED else { return nil }
