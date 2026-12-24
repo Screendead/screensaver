@@ -3,8 +3,8 @@ import simd
 
 /// A plan in outline. Every sector of the front has a corps to itself; the others, and the horse, are the general's to spend, and how he spends them is his plan.
 /// Sectors are counted from the left, as he looks towards the enemy he means to strike.
-struct Idea: Codable, Equatable {
-    enum Kind: Int, Codable, CaseIterable {
+package struct Idea: Codable, Equatable {
+    package enum Kind: Int, Codable, CaseIterable {
         /// All he has through one sector and on to the enemy's seat; round one end of the line, into its back; round both ends while the middle gives him time; one wing
         /// overwhelms what is before it and rolls up the line, the other hangs back; pin them everywhere, make a show, and strike late where they are not
         /// looking; let them come, and strike back; press on everywhere at once.
@@ -43,12 +43,13 @@ struct Choice: Codable {
 
 /// How a house likes to win: what it is glad to find as good as anything else. Two plans may be worth the same; which one it is tells whose they are.
 struct Temper {
-    var likes: [Idea.Kind] = []
-    static let of: [String: Temper] = [
-        "Rosalind": Temper(likes: [.hook, .pincers]), "Vesper": Temper(likes: [.feint, .hook]), "Indigo": Temper(likes: [.counter, .feint]), "Cobalt": Temper(likes: [.through, .oblique]),
-        "Cyane": Temper(likes: [.counter, .through]), "Viridian": Temper(likes: [.feint, .counter]), "Citrine": Temper(likes: [.pincers, .oblique]), "Ember": Temper(likes: [.storm, .through]),
+    var likes: [Idea.Kind] = [], habits: [Float] = []
+    init(_ house: House) { (likes, habits) = (Temper.of[house.name] ?? [], house.habits) }
+    private static let of: [String: [Idea.Kind]] = [
+        "Rosalind": [.hook, .pincers], "Vesper": [.feint, .hook], "Indigo": [.counter, .feint], "Cobalt": [.through, .oblique],
+        "Cyane": [.counter, .through], "Viridian": [.feint, .counter], "Citrine": [.pincers, .oblique], "Ember": [.storm, .through],
     ]
-    func fancy(_ i: Idea) -> Float { likes.first == i.kind ? 0.06 : likes.contains(i.kind) ? 0.04 : 0 }
+    func fancy(_ i: Idea) -> Float { (likes.first == i.kind ? 0.06 : likes.contains(i.kind) ? 0.04 : 0) + (habits.isEmpty ? 0 : habits[i.kind.rawValue]) }
 }
 
 /// One thing a corps is told: to go to a spot of the atlas, in this manner, and not to set out for it before `wait`, in seconds of the battle.

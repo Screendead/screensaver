@@ -41,7 +41,7 @@ extension Command {
     /// The generals make their plans, and each corps gets its orders.
     func plan(_ wits: [Wit], men: Int) {
         guard let council else { return }
-        let all = parade(), tempers = houses.map { Temper.of[$0.name] ?? Temper() }
+        let all = parade(), tempers = houses.map(Temper.init)
         echelon(all)
         var choices = council.whims(all, tempers, &dice)
         if wits.contains(.full) {
@@ -132,8 +132,8 @@ extension Command {
         for g in s.known { let d = g.at - spot, far = max(simd_length(d), 30); if far < 420 { look += d / far * g.strength / (1 + far * far / 32000) } }
         let to = simd_length(look) > 0.15 ? look : (ahead ?? s.foesAt) - spot, face = simd_length(to) > 1e-3 ? simd_normalize(to) : k.face
         if pours(k) {
-            (s.corps[c].objective, s.corps[c].face, s.corps[c].there, s.corps[c].wary) = (spot, face, false, false)
-            s.far[c].update(from: atlas!.far[Int(leg.spot)], count: field.ways.stand.count)
+            (s.corps[c].objective, s.corps[c].face, s.corps[c].there, s.corps[c].wary) = (spot, face, false, leg.kind == .flank)
+            if leg.kind == .flank { stealthily(s, to: spot, into: s.far[c]) } else { s.far[c].update(from: atlas!.far[Int(leg.spot)], count: field.ways.stand.count) }
             for i in k.units where units[i].report.men >= 1 { signals.append(Signal(from: officers[k.marshal].at, to: units[i].report.at, side: s.side, rank: 1)) }
             return
         }
@@ -153,20 +153,23 @@ extension Command {
         return SIMD2(wide, area / wide * 1.15)
     }
 
+    /// The ways to a place that keep out of the enemy's sight, as far as anyone knows where he is.
+    private func stealthily(_ s: Staff, to at: SIMD2<Float>, into far: UnsafeMutablePointer<Float>) {
+        let n = field.ways.stand.count
+        withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { dread in
+            for q in 0..<n {
+                let p = SIMD2(Float(q % lie.squares.x) + 0.5, Float(q / lie.squares.x) + 0.5) * Float(Field.square), v = s.chart.read(p)
+                dread[q] = min(1.2 * v[3] / 4 + 1.5 * v[2], 4) * (1 - 0.6 * lie.cover[q])
+            }
+            router.distances(to: at, into: far, dread: dread.baseAddress!)
+        }
+    }
+
     /// Sends a corps to a place, to draw up there facing one way. `wary`: by a way where the enemy does not see it, if there is one.
     func march(_ s: Staff, _ c: Int, to at: SIMD2<Float>, face: SIMD2<Float>, most: Float = .infinity, reach: Float, wary: Bool = false) {
         let k = s.corps[c], wide = footprint(s, c, most: most).x, f = front(s, c, at, face, wide, reach: reach)
         (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there, s.corps[c].wary) = (at, face, wide, false, wary)
-        if wary {
-            let n = field.ways.stand.count
-            withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { dread in
-                for q in 0..<n {
-                    let p = SIMD2(Float(q % lie.squares.x) + 0.5, Float(q / lie.squares.x) + 0.5) * Float(Field.square), v = s.chart.read(p)
-                    dread[q] = min(1.2 * v[3] / 4 + 1.5 * v[2], 4) * (1 - 0.6 * lie.cover[q])
-                }
-                router.distances(to: at, into: s.far[c], dread: dread.baseAddress!)
-            }
-        } else { router.distances(to: at, into: s.far[c]) }
+        if wary { stealthily(s, to: at, into: s.far[c]) } else { router.distances(to: at, into: s.far[c]) }
         // How far back it can stand there before it comes to the edge of the field.
         var room: Float = 0
         while case let p = at - face * room, p.x > 14, p.y > 14, p.x < Float(field.size.x) - 14, p.y < Float(field.size.y) - 14 { room += 10 }
@@ -254,6 +257,9 @@ extension Command {
                           k.legs.isEmpty ? "-" : "\(k.legs[k.leg].kind)", k.leg, k.legs.count, k.there ? 1 : 0, k.standard.x, k.standard.y, k.objective.x, k.objective.y, k.face.x, k.face.y, k.wide, k.at.x, k.at.y, away, lag, still, mine.count, going, k.engaged)
         }.joined(separator: "\n")
     }
+
+    /// The kind of plan each side began with, for the league to remember.
+    package var kinds: [Int?] { staffs.map { $0.idea?.kind.rawValue } }
 
     /// Words for a side's plan, for the workbench.
     package func intent(_ side: Int) -> String {

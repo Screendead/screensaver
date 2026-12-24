@@ -11,6 +11,8 @@ package struct House: Codable, Equatable {
     /// Which of its line commands: a line that loses and loses gives way to a child of the champion's. Battles fought and won, lost in a row, and
     /// terms it has been to school.
     package var line = 1, fought = 0, won = 0, lost = 0, terms = 0
+    /// How its generals have come to think of each kind of plan, by what came of it; its enemies know it too.
+    package var habits = [Float](repeating: 0, count: Idea.Kind.allCases.count)
     /// Minds it is working on and does not yet trust with an army, and how many terms have gone into them since they were last tried.
     package var draft: [Float]?, drafted = 0
 
@@ -65,9 +67,10 @@ package struct League: Codable, Equatable {
     }
     /// What a battle changes: the victor is champion, and whoever has lost `patience` in a row is succeeded by a child of the champion's. It
     /// has the champion's minds, a little mistaken, but its own house's arms: else in time all eight would bring one army.
-    package mutating func settle(_ contenders: [Int], victor: Int, seed: UInt32, patience: Int = 4) {
+    package mutating func settle(_ contenders: [Int], victor: Int, seed: UInt32, patience: Int = 4, plans: [Int?] = []) {
         battles += 1
         champion = contenders[victor]
+        for (i, k) in zip(contenders, plans) { if let k { houses[i].habits[k] = min(max(houses[i].habits[k] * 0.95 + (i == champion ? 0.02 : -0.015), -0.06), 0.06) } }
         var dice = Dice(seed, 22)
         for (i, h) in contenders.enumerated() {
             houses[h].fought += 1

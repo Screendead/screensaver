@@ -178,15 +178,28 @@ extension Command {
             }
             behind = reaches + (line == 0 ? 10 : 0)
         }
-        // The second echelon stands between the line and the seat, side by side.
-        let behindLine = s.corps.indices.filter { s.corps[$0].deep && !s.corps[$0].units.isEmpty }, line = camp.at + camp.face * camp.depth / 2, seat = seats[s.side].at, half = simd_mix(line, seat, SIMD2(repeating: 0.62))
-        let wides = behindLine.map { min(max((area($0) * 1.5).squareRoot(), 130), 420) }, whole = wides.reduce(0) { $0 + $1 + 16 }
-        var x = -whole / 2
-        for (c, w) in zip(behindLine, wides) {
-            let p = firm(half + right * (x + w / 2)), f = front(s, c, p, camp.face, w, reach: 24)
-            x += w + 16
-            (s.corps[c].objective, s.corps[c].face, s.corps[c].standard, s.corps[c].heading, s.corps[c].wide) = (p, camp.face, p, camp.face, w)
-            arrange(s, c, on: f, room: 260, now: true)
+        // The second echelon stands between the line and the seat, each corps on the openest ground there is, foot in the middle and horse at the wings.
+        let line = camp.at + camp.face * camp.depth / 2, seat = seats[s.side].at
+        var taken: [(at: SIMD2<Float>, half: SIMD2<Float>)] = []
+        for (n, c) in s.corps.indices.filter({ s.corps[$0].deep && !s.corps[$0].units.isEmpty }).sorted(by: { !s.corps[$0].horse && s.corps[$1].horse }).enumerated() {
+            let size = area(c), wide = min(max((size * 1.6).squareRoot(), 130), 400), half = SIMD2(wide, size / wide * 1.1) / 2
+            var best: (Float, SIMD2<Float>, SIMD2<Float>) = (-.infinity, seat, seat)
+            for back in [0.4, 0.55, 0.7, 0.85] as [Float] { for x in stride(from: Float(-520), through: 520, by: 40) {
+                let q = SIMD2(x, back * simd_distance(line, seat)), p = simd_mix(line, seat, SIMD2(repeating: back)) + right * x
+                var open: Float = 0
+                for u in -2...2 { for v in -2...2 {
+                    let e = p + right * (Float(u) / 2 * half.x) + camp.face * (Float(v) / 2 * half.y)
+                    if all(e .> 16), all(e .< SIMD2<Float>(field.size) - 16), field.going[field.index(e)] > 0.25 { open += 1 / 25 }
+                } }
+                var clash: Float = 0
+                for t in taken { let d = abs(t.at - q), r = t.half + half + 14; clash += max(0, 1 - d.x / r.x) * max(0, 1 - d.y / r.y) }
+                let want: Float = s.corps[c].horse ? (n % 2 == 0 ? -330 : 330) : 0, v = 5 * open - 9 * clash - abs(x - want) / 450 - abs(back - 0.55)
+                if v > best.0 { best = (v, p, q) }
+            } }
+            taken.append((best.2, half))
+            let p = field.ways.stand[field.ways.footing(best.1)], f = front(s, c, p, camp.face, wide, reach: 24)
+            (s.corps[c].objective, s.corps[c].face, s.corps[c].standard, s.corps[c].heading, s.corps[c].wide) = (p, camp.face, p, camp.face, wide)
+            arrange(s, c, on: f, room: 2 * half.y + 20, now: true)
         }
         // The saboteurs wait at the flanks; mines lie where he thinks the enemy will pass.
         for (k, i) in units.indices.filter({ units[$0].side == s.side && units[$0].arm == .raiders }).enumerated() {

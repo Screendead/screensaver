@@ -76,11 +76,11 @@ package final class Theatre {
     /// because it adds to the GPU's pipelines, which frames are reading; the rest only reads them.
     private func prepare(_ won: Won) {
         guard let lab = Lab(gpu: gpu, queue: queue, seed: seed &* 1_664_525 &+ 1_013_904_223, aspect: aspect, overrides: overrides) else { return }
-        let next = Next(), (contenders, seed, terrain, armies) = (bout.contenders, bout.seed, terrain, armies)
+        let next = Next(), (contenders, seed, terrain, armies, plans) = (bout.contenders, bout.seed, terrain, armies, bout.battle.command.kinds)
         var league = league
         self.next = next
         DispatchQueue.global(qos: .userInitiated).async(group: next.made) {
-            league.settle(contenders, victor: won.side, seed: seed)
+            league.settle(contenders, victor: won.side, seed: seed, plans: plans)
             (next.league, next.bout) = (league, Theatre.bout(on: lab, terrain, armies, league))
         }
     }

@@ -207,7 +207,7 @@ extension Command {
             withUnsafeBytes(of: x) { let v = $0.assumingMemoryBound(to: Float.self); for n in 0..<Minds.unitInputs { net.add(w, v[n], n, &base) } }
         }
         // Far from its corps's ground it goes by the roads and passes; near it, straight for its own place in the line.
-        let pours = pours(k), assault = pours && (u.arm == .foot || u.arm == .horse) && !u.phantom, axis = k.heading
+        let pours = pours(k), assault = pours && k.legs[k.leg].kind == .strike && (u.arm == .foot || u.arm == .horse) && !u.phantom, axis = assault ? k.heading : .zero
         let far = UnsafePointer(s.far[c]), left = far[sq], away = pours ? 0 : simd_distance(here, u.station), direct = !pours && (!(left > 170) || (away < 120 || !k.legs.isEmpty) && open(here, u.station))
         func toGo(_ p: SIMD2<Float>) -> Float { direct ? simd_distance(p, u.station) : pours ? max(min(far[lie.square(p)], 6000), 150) : min(far[lie.square(p)], 6000) }
         let ahead: Route = direct && open(here, u.station) ? [u.station] : router.way(from: here, down: far, reach: 130)
@@ -327,8 +327,8 @@ extension Command {
         return chosen
     }
 
-    /// Whether a corps is in the midst of its assault: then it keeps no line, and every battalion pushes on for itself.
-    func pours(_ k: Corps) -> Bool { !k.legs.isEmpty && k.legs[k.leg].kind == .strike && time >= k.legs[k.leg].wait }
+    /// Whether a corps is in the midst of its assault, or on a secret march: then it keeps no line, and every unit pushes on for itself.
+    func pours(_ k: Corps) -> Bool { !k.legs.isEmpty && (k.legs[k.leg].kind == .strike || k.legs[k.leg].kind == .flank) && time >= k.legs[k.leg].wait }
 
     /// How much it weighs with a captain to get where his corps is going.
     private func zeal(_ k: Corps) -> Float {
