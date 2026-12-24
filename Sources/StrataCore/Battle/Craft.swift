@@ -11,6 +11,10 @@ package enum Craft: UInt32, CaseIterable, Codable {
     // At sea.
     case galley, longship, cog, galleon, frigate, shipOfTheLine, dreadnought, battleship, cruiser, destroyer, torpedoBoat, submarine, carrier, landingCraft, missileDestroyer, corvette, supercarrier, seaDrone, dinghy
 
+    package var rolls: Bool { (Craft.rhomboid.rawValue...Craft.bus.rawValue).contains(rawValue) }
+    package var flies: Bool { (Craft.balloon.rawValue...Craft.missile.rawValue).contains(rawValue) }
+    package var floats: Bool { rawValue >= Craft.galley.rawValue }
+
     /// From bow to stern (or wing tip to wing tip is `y`), in metres.
     package var size: SIMD2<Float> {
         switch self {
@@ -85,13 +89,15 @@ package enum Craft: UInt32, CaseIterable, Codable {
 /// One of them, where and as it is to be drawn (Piece in Shaders/Battle/Craft.metal).
 package struct Piece {
     package var at: SIMD2<Float>
-    /// The way its bow points, and its turret, its mast's yards or its gun: unit vectors.
+    /// The way its bow points, and its turret or its gun; under sail, the way the wind in its sails goes. Each turns as far as it can: a broadside gun no further than abeam.
     package var head: SIMD2<Float>, aim: SIMD2<Float>
     /// Units above the ground, which throws its shadow so far; and how many times its true size it is drawn.
     package var lift: Float = 0, scale: Float = 1
-    /// How warm its engine and its guns are, 0 to 1 and above for fire. How often whatever goes round in it has gone round: rotor, propeller, wheels, a stroke of
-    /// its oars, the step of its beasts. How badly it is hurt: 1, a wreck.
+    /// How warm its engine and its guns are, 0 to 1: with none, its engine stands still, and its rotors with it. From 1 to 1.6 its guns run back, white hot, as they fire.
+    /// How often whatever goes round in it has gone round: rotor, propeller, a stroke of its oars, the step of its beasts, a throw of its arm, which is loosed at every whole
+    /// number and wound back before the next; its tracks and wheels move on by twice their own length or once round. How badly it is hurt: 1, a wreck.
     package var heat: Float = 0, beat: Float = 0, harm: Float = 0
+    /// A side that is not in the fight makes it nobody's, and grey. flags, bits 0 to 7: a number of its own that stays with it, by which its coat or its paint differs from the next one's.
     package var craft: UInt32, side: UInt32, flags: UInt32 = 0
 
     package init(_ craft: Craft, side: Int, at: SIMD2<Float>, head: SIMD2<Float>, aim: SIMD2<Float>? = nil, lift: Float = 0, scale: Float = 1, heat: Float = 0, beat: Float = 0, harm: Float = 0) {

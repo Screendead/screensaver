@@ -71,7 +71,7 @@ extension Pen {
         case .seaDrone: seaDrone()
         case .dinghy: dinghy()
         }
-        finish(craft.size, flies: Craft.balloon.rawValue <= craft.rawValue && craft.rawValue <= Craft.missile.rawValue, smokes: craft.rawValue >= Craft.rhomboid.rawValue)
+finish(flies: craft.flies, scars: ![.chariot, .elephant, .wagon].contains(craft), smokes: craft.rawValue >= Craft.rhomboid.rawValue, scorches: craft.rolls)
     }
 
     // Who drives, pulls and serves them.
@@ -143,13 +143,13 @@ extension Pen {
         }
         on(.sway, -2.05, 0, a: 0.22) { bar([-2.0, 0], [-2.65, 0], 0.10, 0.05, .hide, ink: 0.35, fine: 0.3); bar([-2.62, 0], [-2.78, 0], 0.09, 0.05, .mane, ink: 0, fine: 0.15) }
         on(.sway, 2.05, 0, a: 0.20, phase: 0.3) {
-            bar([2.0, 0], [2.42, 0], 0.34, 0.24, .hide, ink: 0.7, fine: 0.5)
-            on(.sway, 2.42, 0, a: 0.35, phase: 0.45) { bar([2.40, 0], [2.86, 0], 0.24, 0.12, .hide, ink: 0.7, fine: 0.5) }
+            bar([2.0, 0], [2.42, 0], 0.34, 0.24, .hide, ink: 0.9, fine: 2)
+            on(.sway, 2.42, 0, a: 0.35, phase: 0.45) { bar([2.40, 0], [2.86, 0], 0.24, 0.12, .hide, ink: 0.9, fine: 2) }
         }
         both { fill(smoothed([[2.02, 0.20], [2.30, 0.27], [2.62, 0.24], [2.60, 0.30], [2.28, 0.36], [2.00, 0.32]], 3), .ivory, ink: 0, glow: 2.0, dome: 1.5, fine: 0.35) }
         fill(whole([1.42, 0, 1.40, 0.42, 1.10, 0.74, 0.40, 0.84, -0.50, 0.92, -1.35, 0.86, -1.90, 0.52, -2.08, 0], smooth: 4), .hide, ink: 0.95, dome: 2.0, stands: 2.6, fine: 9)
         // The ears, and the brow between them.
-        both { on(.sway, 1.45, 0.38, a: 0.10, phase: 0.2) { fill(smoothed([[1.70, 0.32], [1.74, 0.62], [1.52, 1.02], [1.16, 1.14], [0.98, 0.92], [1.12, 0.55], [1.36, 0.34]], 4), .hide, ink: 0.8, bevel: 0.08, tilt: [-0.35, 0.3], tall: 0.25, fine: 1.2) } }
+        both { on(.sway, 1.45, 0.38, a: 0.10, phase: 0.2) { fill(smoothed([[1.70, 0.32], [1.74, 0.62], [1.52, 1.02], [1.16, 1.14], [0.98, 0.92], [1.12, 0.55], [1.36, 0.34]], 4), .hide, ink: 0.8, bevel: 0.08, tilt: [-0.35, 0.3], tall: 0.25, fine: 2.4) } }
         fill(whole([2.22, 0, 2.16, 0.20, 1.92, 0.40, 1.55, 0.44, 1.28, 0.30, 1.18, 0], smooth: 4), .hide, ink: 0.9, dome: 1.8, fine: 1.2)
         fill(whole([2.02, 0, 1.92, 0.20, 1.62, 0.16, 1.50, 0], smooth: 2), .badge, ink: 0, glow: 0.7, bevel: 0.03, fine: 0.35)
         man(1.12, 0, tall: 0.5)
@@ -159,7 +159,7 @@ extension Pen {
         line([[0.34, -0.80], [-1.02, -0.86]], .bronze, ink: 0, wide: 0.05, fine: 0.2)
         both { line([[0.1, 0.55], [0.2, 0.92]], .rope, ink: 0.3, wide: 0.05, fine: 0.4); line([[-0.80, 0.55], [-0.90, 0.98]], .rope, ink: 0.3, wide: 0.05, fine: 0.4) }
         on(.fixed, -0.36, 0, wreck: (0.5, -0.4, 1.7)) {
-            box(-0.98, 0.26, -0.56, 0.56, .oak, ink: 1.0, tall: 0.9, fine: 9)
+            box(-0.98, 0.26, -0.56, 0.56, .oak, ink: 1.0, tall: 0.9, fine: 2)
             box(-0.89, 0.17, -0.47, 0.47, .plank, ink: 0.4, fine: 0.5)
             hatch(5, from: ([-0.89, -0.47], [0.17, -0.47]), to: ([-0.89, 0.47], [0.17, 0.47]), fine: 0.25)
             for x: Float in [-0.93, 0.21] { for y: Float in [-0.51, 0.51] { disc(x, y, 0.09, .badge, ink: 0.4, glow: 1, dome: 1.5, fine: 0.25) } }
@@ -282,7 +282,7 @@ extension Pen {
         for y: Float in [-0.6, -0.4, 0.4, 0.6] { line([[0.41, y], [0.69, y]], .dark, ink: 0, wide: 0.03, fine: 0.12) }
         bar([-2.35, -1.25], [-2.35, 1.25], 0.14, nil, .oak, ink: 0.6, aloft: (0.3, 0.3))
         for y: Float in [-1.2, 1.2] { bar([-2.65, y], [-2.05, y], 0.07, nil, .oak, ink: 0.35, fine: 0.4) }
-        on(.hurl, 0.55, 0, a: 1, b: 0.62, phase: 0.12, wreck: (0.7, 0, 0.3)) {
+        on(.hurl, 0.55, 0, b: 0.62, phase: 0.12, wreck: (0.7, 0, 0.3)) {
             bar([0.7, 0], [-2.3, 0], 0.26, 0.16, .oak, ink: 1.1, aloft: (0.3, 0.6))
             disc(-2.42, 0, 0.30, .leather, ink: 0.8, dome: -0.9, fine: 0.8)
             disc(-2.42, 0, 0.19, .steel, ink: 0, glow: 1.4, dome: 2, tall: 0.1, fine: 0.4)
@@ -309,14 +309,16 @@ extension Pen {
         // The great wheel that hauls it down.
         both { on(.fixed, -5.0, 1.15, wreck: (0.4, -0.4, 1.2)) { wheel(-5.0, 1.15, across: 0.95, wide: 0.30, spokes: 8) } }
         bar([-5.0, -1.5], [-5.0, 1.5], 0.24, nil, .oak, ink: 0.5)
-        on(.hurl, 0, 0, a: 1, b: 0.98, phase: -0.62, wreck: (0.55, 0.8, 1.6)) {
+        on(.hurl, 0, 0, b: 1.22, phase: -0.62, wreck: (0.55, 0.8, 1.6)) {
             line([[-9.6, 0], [-4.2, 0.10]], .rope, ink: 0.5, wide: 0.06, fine: 0.9)
             line([[-9.6, 0], [-4.2, -0.10]], .rope, ink: 0.5, wide: 0.06, fine: 0.9)
             fill(oval(-4.0, 0, 0.55, 0.30, 14), .leather, ink: 0.5, fine: 0.8)
             disc(-4.0, 0, 0.27, .steel, ink: 0, glow: 1.8, dome: 2, fine: 0.5)
             bar([1.7, 0], [-9.8, 0], 0.55, 0.22, .oak, ink: 1.25, aloft: (6, 1), fine: 9)
             for x: Float in [-1.4, -2.8, -4.2, -5.6] { line([[x, -0.24], [x, 0.24]], .rope, ink: 0.4, wide: 0.16, fine: 0.5) }
-            // Its counterweight: a box of earth and stone.
+        }
+        // Its counterweight, a box of earth and stone, hangs level from the short end.
+        on(.hurl, 0, 0, b: 1.22, phase: -0.62, hangs: 2.35, wreck: (0.55, 0.8, 1.6)) {
             box(1.15, 3.55, -0.98, 0.98, .oak, ink: 1.1, tall: 1.5, fine: 9)
             box(1.33, 3.37, -0.80, 0.80, .dun, ink: 0.4, bevel: 0.15, fine: 0.8)
             for x: Float in [1.7, 2.35, 3.0] { line([[x, -0.98], [x, 0.98]], .iron, ink: 0.35, wide: 0.10, fine: 0.6) }

@@ -57,6 +57,7 @@ package protocol Easel: AnyObject {
 extension Theatre {
     /// A fight as it begins, or as it was put away after tick `n`; nil if `parts` are not its own.
     static func fight(_ lab: Lab, _ e: Engagement, _ houses: [House], from put: (n: Int, parts: [Data])? = nil) -> (any Fight)? {
+        Pieces.ready()
         switch e.action {
         case .raid, .rescue: return Raid(lab, e, houses, from: put)
         case .sea: return Fleet(lab, e, houses, from: put)

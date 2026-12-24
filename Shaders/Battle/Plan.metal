@@ -95,9 +95,54 @@ static inline float trace(float2 p) {
     const float2 q = length(p) * float2(cos(a), sin(a));
     return min(min(off(q, float2(1, 0), float2(0.76, 0.21)), off(q, float2(0.76, 0.21), float2(0.60, 0.15))), off(q, float2(0.60, 0.15), float2(0.545, 0.396)));
 }
+// The same place on the ground: a redoubt of banked earth, tents within it, and the side's colours. `ink` is its cloth.
+static inline float bankOf(float2 p) { return max(1 - trace(p / FORT) * FORT / 2.1, 0.0); }
+vertex Keep redoubtVertex(const device Citadel* citadels [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const Citadel c = citadels[i];
+    const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * FORT * 1.6;
+    return { float4(onScreen(c.at + o, v), 0, 1), o, clothOf(inkOf(c.side, inks)), c.beat, c.threat, c.fell };
+}
+fragment float4 redoubtFragment(Keep in [[stage_in]], constant Look& v [[buffer(0)]], constant Country& c [[buffer(1)]], constant float2& wind [[buffer(2)]], texture2d<float> grain [[texture(0)]],
+                                texture2d<float> lie [[texture(7)]]) {
+    const float px = pixelsPerUnit(v), far = length(in.from);
+    const float2 p = in.from, falls = shadowOf(v);
+    const float4 n = grainAt(grain, p, 40);
+    // The bank is as high as a man's breast on the outside, with a ditch before it.
+    const float bank = bankOf(p), e = 0.4, rises = (bankOf(p + SUNWARD * e) - bankOf(p - SUNWARD * e)) / (2 * e) * 2.6;
+    float shade = 0;
+    for (int k = 1; k < 5; k++) shade = max(shade, step(k * 0.7, bankOf(p - falls * k * 0.7) * 2.8));
+    float a = max(smoothstep(0.0, 0.35, bank), 0.55 * smoothstep(1.25, 0.85, far / FORT * (0.9 + 0.25 * n.r))), warm = 0.24 + 0.06 * (n.a - 0.5);
+    float3 skin = c.soil.rgb * (0.85 + 0.9 * (n.a - 0.5) + 0.5 * (n.b - 0.45));
+    float sunny = max(facingOf(v, SUNWARD * rises * step(0.01, bank)), 0.0) * (1 - (bank > 0.2 ? 0.0 : shade));
+    if (in.fell > 0) { skin = mix(skin, float3(0.03), 0.7); a *= smoothstep(0.35, 0.6, n.r + 0.2); }
+    else {
+        for (int k = 0; k < 11; k++) {
+            // Tents, in a ring about the general's.
+            const float2 way = turned(k * 0.6283 + 0.3), at = k == 10 ? float2(0) : way * FORT * 0.40, q = p - at, half_ = k == 10 ? float2(3.6, 2.2) : float2(1.7, 1.15), t = k == 10 ? q : float2(dot(q, way), dot(q, float2(-way.y, way.x)));
+            const float2 s = q - falls * 1.6, sq = k == 10 ? s : float2(dot(s, way), dot(s, float2(-way.y, way.x)));
+            if (all(abs(sq) < half_)) sunny = min(sunny, 0.0);
+            const float on = barOf(t, half_, px);
+            if (on <= 0) continue;
+            const float2 side = k == 10 ? float2(0, 1) : float2(-way.y, way.x);
+            skin = mix(skin, k == 10 && fract(t.x / 1.8) < 0.5 ? in.ink * 1.5 : float3(0.52, 0.49, 0.42), on);
+            sunny = mix(sunny, max(facingOf(v, -side * sign(t.y) * 0.8), 0.0), on);
+            warm = mix(warm, 0.26 + 0.12 * step(0.0, -t.y), on);
+            a = max(a, on);
+        }
+        // Its colours, larger than any other on the field.
+        const float2 to = wind / max(length(wind), 1e-3);
+        const float s = dot(p, to), t = dot(p, float2(-to.y, to.x)), beat = s * 0.95 - v.time * 6.5, wave = 0.7 * sin(beat) * saturate(s * 0.2), on = saturate(s * px + 0.5) * saturate((13.5 - s) * px + 0.5) * saturate((3.6 - abs(t - wave)) * px + 0.5);
+        skin = mix(skin, mix(in.ink * 1.35, float3(0.42), step(abs(s - 3.4), 0.9)) * (0.86 + 0.2 * cos(beat)), on);
+        sunny = mix(sunny, flatOf(v), on);
+        warm = mix(warm, 0.14, on);
+        a = max(a, on);
+    }
+    return float4((v.optic == THERMAL ? heatOf(warm) : skin * (skylight(v) + sunlight(v) * sunny * lie.read(uint2(in.at.xy)).r)) * a, a);
+}
 fragment float4 citadelFragment(Keep in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float px = pixelsPerUnit(v), far = length(in.from), wall = trace(in.from / FORT) * FORT;
     if (in.fell > 0) {
+        if (v.optic != STRATEGIC) return 0;
         // What is left of it.
         const float a = step(0.62, rand3(uint3(int3(int2(floor(in.from / 3)) + 99, 5))).x) * inked(wall * px, 0.5 * v.line);
         return float4(marked(v, in.ink * 0.3) * a, a);
@@ -106,12 +151,14 @@ fragment float4 citadelFragment(Keep in [[stage_in]], constant Look& v [[buffer(
     const float keep = saturate((FORT * 0.17 * (1 + 0.45 * throb) - max(abs(in.from.x), abs(in.from.y))) * px + 0.5);
     const float ring = inked((max(abs(in.from.x), abs(in.from.y)) - FORT * 0.33) * px, 0.3 * v.line);
     float a = max(max(inked(wall * px, 0.62 * v.line), keep), ring), light = 1.8 + 2.0 * throb * (keep > 0 ? 1.0 : 0.4);
+    // On a photograph the place itself is there to be seen.
+    if (v.optic != STRATEGIC) a = 0;
     // The alarm goes out as the fort's own outline, further and closer together the nearer it is to falling.
     if (in.threat > 0.04 && far > FORT * 0.9) for (int k = 0; k < 3; k++) {
         const float u = fract(in.beat / 3 + k / 3.0), m = 1.15 + (1.2 + 2.6 * in.threat) * u;
         const float echo = inked(trace(in.from / FORT / m) * FORT * m * px, v.line * mix(0.7, 0.3, u)) * step(u, 0.25 + 0.75 * in.threat);
         if (echo > a) { a = echo; light = mix(3.8, 0.7, u); }
     }
-    const float rim = saturate(1.2 * v.line + 0.5 - wall * px);
+    const float rim = v.optic != STRATEGIC ? 0.0 : saturate(1.2 * v.line + 0.5 - wall * px);
     return float4(marked(v, in.ink * min(light, BRIGHTEST)) * a, max(a, rim));
 }

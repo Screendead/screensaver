@@ -27,6 +27,7 @@ extension Pen {
         line(oval(x, y, r, r, 64), ink: 0.20, fine: 99, for: .map, when: .running, closed: true)
         on(.spin, x, y, a: rate, gone: true) { for k in 0..<blades {
             let t = Float(k) / Float(blades) * 2 * .pi
+            place(x, y, turn: t) { shadow([r * 0.05, 0], [r, 0], w, from: high, to: high) }
             for g in (0..<7).reversed() { place(x, y, turn: t - 0.055 * Float(g)) {
                 let faint = g == 0 ? Float(1) : 0.16 * (1 - Float(g) / 7), when: CraftPart.When = g == 0 ? .always : .running
                 fill([[r * 0.06, -w * 0.35], [r * 0.18, -w / 2], [r, -w / 2], [r, w / 2], [r * 0.06, w * 0.35]], .grey, ink: 0, glow: 0, fine: r * 0.5, alpha: faint, for: .real, when: when)
