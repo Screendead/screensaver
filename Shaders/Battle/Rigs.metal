@@ -33,10 +33,10 @@ static inline float2 parted(float2 a, float2 ahead, float2 ahalf, float2 b, floa
     }
     return best;
 }
-// What of a blow or a shot gets through: all, if it was made for such armour; a body has less behind.
+// What of a shot gets through: all, if it was made for such armour, and nothing if it is far from it; a body has less behind.
 static inline float through(float pierce, constant Drill& on, float behind) {
     const float a = on.armour - pierce - (on.long_ > 0 ? 0.8 * smoothstep(0.2, 0.7, behind) : 0);
-    return a <= 0 ? 1.0 : exp2(-2.2 * a);
+    return a <= 0 ? 1.0 : a > 1.6 ? 0.0 : exp2(-1.7 * a);
 }
 
 // Every body is as it was, and a little cooler, until its crew says otherwise.
