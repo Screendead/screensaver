@@ -161,6 +161,17 @@ let scenes: [String: () -> Stage] = [
         return s
     },
     "clash": { clash() },
+    // The clash with squares in it, over water: everything a soldier does that open ground does not ask of him. Run twice, it must print the same.
+    "ford": {
+        var s = clash()
+        s.block { p in abs(p.x - 420 - 40 * sin(p.y / 70)) < 14 && Int(p.y) % 260 > 40 || abs(p.x - 1300) < 14 && Int(p.y) % 330 > 40 }
+        let script = s.script
+        s.script = { c, t in
+            script(c, t)
+            for i in c.units.indices where c.units[i].arm == .foot && i % 3 == 0 && t > 14 { c.units[i].shape = .ring }
+        }
+        return s
+    },
 ]
 
 /// Two armies of 50,000 on open ground, who go straight at each other line by line.
