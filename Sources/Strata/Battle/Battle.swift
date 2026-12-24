@@ -115,7 +115,7 @@ package final class Battle: Fight {
         reports = command.units.map(\.report)
         layers = [Mail(self)]
 
-        layers = [works]
+        layers.append(works)
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         if let f = Flares(field) { layers.append(f) }
         tell(0)
