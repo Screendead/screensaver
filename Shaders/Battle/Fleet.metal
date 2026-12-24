@@ -94,7 +94,7 @@ constant uint PUFF_POWDER = 0, PUFF_COAL = 1, PUFF_FIRE = 2, PUFF_STEAM = 3, PUF
 // Thrown out, it stops in a second or so, and from then on the wind has it.
 static inline float2 fleetDrift(FleetPuff p, float age, constant FleetWater& w) { return p.at + p.drift * (1 - exp(-1.5 * age)) / 1.5 + w.wind * 0.62 * (age - (1 - exp(-0.7 * age)) / 0.7); }
 // The colour of each kind, and how much it hides.
-constant float4 FLEET_SMOKE[7] = { float4(0.86, 0.85, 0.82, 0.80), float4(0.060, 0.054, 0.050, 0.46), float4(0.035, 0.032, 0.032, 0.85), float4(0.92, 0.93, 0.95, 0.75), float4(0.60, 0.61, 0.62, 0.72), float4(0.36, 0.29, 0.20, 0.72), float4(0.20, 0.19, 0.18, 0.35) };
+constant float4 FLEET_SMOKE[7] = { float4(0.86, 0.85, 0.82, 0.80), float4(0.075, 0.068, 0.062, 0.36), float4(0.035, 0.032, 0.032, 0.85), float4(0.92, 0.93, 0.95, 0.75), float4(0.60, 0.61, 0.62, 0.72), float4(0.36, 0.29, 0.20, 0.72), float4(0.20, 0.19, 0.18, 0.35) };
 
 struct FleetHaze { float4 at [[position]]; float2 p; float x [[flat]]; float age [[flat]]; float2 seed [[flat]]; uint kind [[flat]]; };
 vertex FleetHaze fleetPuffVertex(const device FleetPuff* puffs [[buffer(0)]], constant Look& v [[buffer(1)]], constant FleetWater& w [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {

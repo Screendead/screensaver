@@ -90,17 +90,18 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     const float3 light = daylight(v, saturate(v.sun));
     // Land.
     const float high = -deep;
-    const float rough = fleetNoise(at / 38, 301, 4), grit = fleetNoise(at / 5.5, 311, 3);
+    const float grit = deep < 0.4 ? fleetNoise(at / 5.5, 311, 3) : 0.5;
     float3 land = 0;
     float warm = 0.30;
     if (deep < 0.02) {
+        const float rough = fleetNoise(at / 38, 301, 4);
         const float2 lean = -bed.yz * 26 + (float2(fleetNoise(at / 13 + float2(0.35, 0), 321, 3), fleetNoise(at / 13 + float2(0, 0.35), 321, 3)) - fleetNoise(at / 13, 321, 3)) * 3.4 * smoothstep(0.03, 0.2, high);
         const float3 n = normalize(float3(-lean, 1));
         const float scrub = smoothstep(0.40, 0.56, fleetNoise(at / 21, 331, 4) - 0.25 * smoothstep(0.5, 1.4, high));
         const float3 sand = mix(float3(0.42, 0.34, 0.22), float3(0.52, 0.44, 0.31), grit), earth = mix(float3(0.21, 0.165, 0.10), float3(0.30, 0.25, 0.165), rough), green = mix(float3(0.045, 0.065, 0.025), float3(0.10, 0.115, 0.045), grit);
         const float3 rock = mix(float3(0.24, 0.22, 0.20), float3(0.36, 0.34, 0.31), grit);
         land = mix(sand, mix(earth, green, scrub), smoothstep(0.03, 0.10, high + 0.05 * (rough - 0.5)));
-        land = mix(land, rock, smoothstep(0.55, 1.0, length(lean)) * smoothstep(0.05, 0.15, high));
+        land = mix(land, rock, smoothstep(0.8, 1.5, length(lean)) * smoothstep(0.05, 0.15, high) * 0.7);
         // Crowns of single trees, each with its shadow.
         const float2 cell = float2(5.2), id = floor(at / cell);
         const float3 u = rand3(uint3(uint2(int2(id) + 700), 63));
@@ -110,7 +111,7 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
         land *= 1 - 0.55 * shade;
         land = mix(land, float3(0.035, 0.055, 0.02) * (0.7 + 0.9 * saturate(dot(at - tree, -SUNWARD) / max(r, 0.1) * 0.5 + 0.5)), saturate((r - distance(at, tree)) * px + 0.5));
         land *= daylight(v, saturate(dot(n, sunFrom))) * 1.05;
-        warm = 0.27 + 0.10 * scrub + 0.07 * grit + 0.09 * saturate(dot(n, sunFrom)) + 0.05 * r;
+        warm = 0.25 + 0.05 * scrub + 0.05 * grit + 0.12 * saturate(dot(n, sunFrom)) - 0.04 * saturate((r - distance(at, tree)) * px + 0.5);
     }
     if (deep <= 0) return float4(seen(v, 0, land * mix(0.62, 1.0, smoothstep(0.0, 0.02, high)), warm), 1);
 
@@ -128,9 +129,9 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     // What the light brings back from below: green and pale over sand, blue from the deep.
     const float fathoms = deep * deep * 10 + deep * 3.4;
     const float3 lost = exp(-fathoms * float3(2.3, 0.52, 0.46));
-    const float weed = smoothstep(0.42, 0.62, fleetNoise(at / 30, 351, 4));
+    const float weed = deep < 0.7 ? smoothstep(0.42, 0.62, fleetNoise(at / 30, 351, 4)) : 0;
     const float3 floor_ = mix(float3(0.46, 0.42, 0.30), float3(0.10, 0.12, 0.07), weed * smoothstep(0.02, 0.10, deep) * 0.75) * (0.85 + 0.3 * grit);
-    float3 c = floor_ * lost * 0.72 + float3(0.006, 0.034, 0.058) * (1 - lost) * (1.0 + 0.25 * (fleetNoise(at / 240, 361, 3) - 0.5));
+    float3 c = floor_ * lost * 0.72 + float3(0.006, 0.034, 0.058) * (1 - lost) * (1.0 + 0.25 * (lattice(at / 170, 361) - 0.5));
     // Ripples focus the sun on a shallow floor.
     c *= 1 + 0.9 * (sea.w / 0.35) * smoothstep(0.25, 0.03, deep) * 0.35;
     const float3 toSun = sunFrom;
@@ -147,10 +148,12 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     c += mix(float3(1.0, 0.55, 0.28), float3(0.75, 0.88, 1.0), smoothstep(0.1, 0.5, v.sun)) * smoothstep(-0.01, 0.2, v.sun) * exp(-dot(want, want) / 0.11) * (0.55 + 0.75 * gust) * (1 + 2.2 * dot(slope, float2(-0.6, -0.8))) * 0.34 * open;
     c += mix(float3(1.0, 0.55, 0.28), float3(0.92, 0.97, 1.0), smoothstep(0.1, 0.5, v.sun)) * smoothstep(-0.01, 0.2, v.sun) * min(glint, 40.0) * 0.0045;
     // Crests that break where the wind is strong, and the surf.
-    const float lace = fleetNoise(at / max(w.long_ * 0.075, 0.8) , 371, 3);
-    const float cap = smoothstep(1.15, 1.7, sea.w / 0.34 * (0.25 + 0.95 * gust)) * smoothstep(0.40, 0.60, lace) * open;
-    const float run = deep * 46 + 0.8 * fleetNoise(at / 26, 381, 3), beat = fract(run + v.time * 0.09), wash = smoothstep(0.75, 1.0, beat) * smoothstep(0.085, 0.012, deep) + smoothstep(0.012, 0.0, deep) * 0.9;
-    const float foam = saturate(cap * 0.75 + wash * smoothstep(0.30, 0.52, fleetNoise(at / 4.2, 391, 3)));
+    float foam = smoothstep(1.15, 1.7, sea.w / 0.34 * (0.25 + 0.95 * gust)) * open * 0.75;
+    if (foam > 0) foam *= smoothstep(0.40, 0.60, fleetNoise(at / max(w.long_ * 0.075, 0.8), 371, 3));
+    if (deep < 0.085) {
+        const float run = deep * 46 + 0.8 * fleetNoise(at / 26, 381, 3), beat = fract(run + v.time * 0.09), wash = smoothstep(0.75, 1.0, beat) * smoothstep(0.085, 0.012, deep) + smoothstep(0.012, 0.0, deep) * 0.9;
+        foam = saturate(foam + wash * smoothstep(0.30, 0.52, fleetNoise(at / 4.2, 391, 3)));
+    }
     c = mix(c, float3(0.86, 0.90, 0.92) * light, max(foam * 0.85, 0.0));
     return float4(mix(c, land, smoothstep(0.012, 0.0, deep) * 0.6), 1);
 }

@@ -19,6 +19,7 @@ func fleets() {
                 if f.victor != nil { over = Double(f.time) }
                 if a.marks, f.n % 300 == 0 { print(String(format: "    %4.0f s  haste %.2f gap %5.0f  %.2f %.2f  %@ | %@", f.time, f.haste, f.gap, f.strength(0) / f.admirals[0].began, f.strength(1) / f.admirals[1].began, f.admirals[0].plan, f.admirals[1].plan)) }
             }
+            if a.marks { for s in f.squads { print("      \(s.side) \(s.name): " + s.ships.map { String(format: "%.2f/%.2f%@", f.ships[$0].hull, f.ships[$0].crew, String("\(f.ships[$0].state)".prefix(2))) }.joined(separator: " ")) } }
             func lost(_ s: Int) -> String { let all = f.ships.filter { Int($0.first) == s }; return "\(all.count) ships: \(all.filter { $0.state == .sinks || $0.state == .gone }.count) gone \(all.filter { $0.state == .struck }.count) struck" }
             print(String(format: "%@ seed %3d %@: met %.0f s, over %.0f s (won by %@), %@ | %@; %@ against %@; %.2f ms a tick, worst %.0f", era.rawValue, seed, "\(sea.lie)", met, over, f.victor.map { "\($0)" } ?? "nobody", lost(0), lost(1), f.admirals[0].plan, f.admirals[1].plan,
                          (CACurrentMediaTime() - start) * 1000 / Double(f.n), slow * 1000))

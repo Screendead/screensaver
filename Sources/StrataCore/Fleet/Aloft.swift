@@ -117,7 +117,7 @@ extension Armada {
         }
         if r.left <= 0 { bang(.splash, r.at, 8); runners[j].kind = .none; return }
         on(j, r.phase == .climbs ? nil : bearing(to - r.at) + 0.10 * sin(clock * 1.1 + Float(r.seed % 7)), dt, r.phase == .climbs ? 0.5 : 1)
-        if !dream, n % 2 == 0 { smoke(.steam, runners[j].at - heading(r.head) * 3, 1.6, life: 4.5) }
+        if !dream { smoke(.steam, runners[j].at - heading(r.head) * 3, 1.7, life: 4.5) }
     }
     private mutating func chases(_ j: Int, _ sea: Sea, _ dt: Float) {
         let r = runners[j], t = Int(r.target)
