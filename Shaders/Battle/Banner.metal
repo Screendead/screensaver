@@ -32,7 +32,7 @@ fragment float4 bannerFragment(Banner in [[stage_in]], constant Look& v [[buffer
     }
     const float solid = min(cloth, pole);
     const float3 c = pole < cloth ? mix(in.ink.rgb, float3(1), 0.4) * 2.6 : in.ink.rgb * (fold > 0 ? 3.6 : 2.0);
-    return float4(c * saturate(0.5 - solid), saturate(0.9 * v.line + 0.5 - solid));
+    return float4(marked(v, c) * saturate(0.5 - solid), saturate(0.9 * v.line + 0.5 - solid));
 }
 
 // The news that an officer has fallen: his standard bursts, and a ring runs out through the ranks in his colour, tearing as it goes.
@@ -51,5 +51,5 @@ fragment float4 knellFragment(Knell in [[stage_in]], constant Look& v [[buffer(0
     const float shard = far > in_ && far < out_ && in.x < 0.33 ? saturate((1.6 * (1 - in.x * 3) - ray) * px + 0.5) : 0;
     const float torn = step(0.7 * in.x + 0.3, lattice(in.from / max(far, 1e-3) * 14 + in.seed, 7)), one = saturate(v.line * 0.9 * (1 - in.x) + 0.5 - abs(far - in.ring) * px) * torn;
     const float on = max(shard, one);
-    return float4(in.ink.rgb * mix(4.0, 0.6, in.x) * on, on);
+    return float4(marked(v, in.ink.rgb * mix(4.0, 0.6, in.x)) * on, on);
 }
