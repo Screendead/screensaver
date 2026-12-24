@@ -6,12 +6,15 @@ struct Look {
     float2 out;                 // picture pixels
     float line;                 // a point of a 1728-point screen and a quarter, in picture pixels
     float part;                 // how far on from the last tick towards the next
-    float time;                 // seconds since the battle began
+    float time;                 // seconds since the battle began, for whoever looks on
     float dawn, dusk;           // how far the battle has come up out of the dark, and gone back into it, each 0 to 1
     float headroom;             // how many times white the screen can show, 1 if no more than white
     uint encoded;               // the target holds sRGB-encoded numbers, not linear light
     uint n;                     // the last tick
+    float rate;                 // ticks a second, for whoever looks on
 };
+// Seconds since something came about in tick `born`, for whoever looks on: what happens in a tick is seen between the last one and it.
+static inline float since(uint born, constant Look& v) { return (float(v.n) + v.part - float(born)) / v.rate; }
 static inline float2 onScreen(float2 at, constant Look& v) { return (at - v.center) / v.span * float2(2, -2); }
 static inline float pixelsPerUnit(constant Look& v) { return v.out.x / v.span.x; }
 

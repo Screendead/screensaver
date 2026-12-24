@@ -11,7 +11,11 @@ final class Atlas {
     /// Corps that go the same way to do the same thing: one arrow, along the road of the hindmost. share: of the arrow's weight and of its road, each corps's.
     struct Body { var lead: Scheme.Move, corps: [(move: Int, share: Float, road: Float)] }
 
-    struct Citadel { var at: SIMD2<Float>, beat: Float = 0, threat: Float = 0, fell: Float = 0, side: UInt32 }
+    struct Citadel {
+        var at: SIMD2<Float>, beat: Float = 0, threat: Float = 0, fell: Float = 0, side: UInt32
+        /// Heartbeats a second.
+        var haste: Float { 0.9 + 1.7 * threat }
+    }
     /// As the soldiers' bursts are, but for the eye alone.
     struct Burst { var at: SIMD2<Float>, size: Float, hurt: Float = 0, born: UInt32, side: UInt32, seed: UInt32, kind: UInt32 }
 
@@ -34,9 +38,9 @@ final class Atlas {
         fell = made
     }
 
-    /// What fell in this tick, if a seat did.
-    func tick(_ c: Command, _ n: UInt32) -> Burst? {
-        let now = Float(n) / Float(Battle.rate)
+    /// What fell in this tick, if a seat did. Times are the onlooker's from here on, `slow` of his seconds to one of battle.
+    func tick(_ c: Command, _ n: UInt32, pace: Float) -> Burst? {
+        let now = Float(n - 1) / pace, slow = Float(Battle.rate) / pace
         var fall: Burst?
         arrows.removeAll { $0.sweep.ends > 0 && now - $0.sweep.ends > 1.6 }
         for s in 0..<c.sides {
@@ -52,12 +56,12 @@ final class Atlas {
             }
             citadels[s].at = c.seats[s].at
             citadels[s].threat += (c.seats[s].threat - citadels[s].threat) * 0.1
-            citadels[s].beat += (0.9 + 1.7 * citadels[s].threat) / Float(Battle.rate)
+            citadels[s].beat += citadels[s].haste / pace
             if over || made[s] != c.schemes[s].made {
                 for i in arrows.indices where arrows[i].sweep.side == s && arrows[i].sweep.ends == 0 { arrows[i].sweep.ends = now }
                 if !over {
                     let bodies = Atlas.bodies(c.schemes[s].moves), lanes = Atlas.lanes(bodies.map(\.lead))
-                    arrows += bodies.indices.compactMap { arrow(s, $0, bodies[$0], lanes[$0], c.schemes[s].made) }
+                    arrows += bodies.indices.compactMap { arrow(s, $0, bodies[$0], lanes[$0], c.schemes[s].made * slow, slow) }
                 }
                 made[s] = c.schemes[s].made
             }
@@ -84,6 +88,9 @@ final class Atlas {
         }
         return fall
     }
+
+    /// The plans are drawn afresh, one after another, as the light comes up on a battle that has already begun.
+    func unveil(at time: Float) { for i in arrows.indices { arrows[i].sweep.made = time + 0.6 + 0.12 * Float(i % 8) } }
 
     private static func bodies(_ moves: [Scheme.Move]) -> [Body] {
         func long(_ m: Scheme.Move) -> Float { zip(m.way, m.way.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } }
@@ -113,7 +120,7 @@ final class Atlas {
         return lanes
     }
 
-    private func arrow(_ side: Int, _ i: Int, _ body: Body, _ lane: Float, _ made: Float) -> Arrow? {
+    private func arrow(_ side: Int, _ i: Int, _ body: Body, _ lane: Float, _ made: Float, _ slow: Float) -> Arrow? {
         let m = body.lead
         guard var road = Atlas.smooth(m.way, lane) else { return nil }
         // It points at a seat, and does not lie on it.
@@ -145,7 +152,7 @@ final class Atlas {
         }
         guard along > 20, let b = points.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return nil }
         return Arrow(points: b, count: points.count, body: body, sweep: Sweep(kind: m.kind.rawValue, side: UInt32(side), long: along, wide: wide, made: max(made, 0.5) + 0.12 * Float(i % 8),
-                                                                               sets: m.sets, done: 0, seed: Float(side * 64 + i)))
+                                                                               sets: m.sets * slow, done: 0, seed: Float(side * 64 + i)))
     }
     /// The road in even steps of 6 units, its ends where they were and every corner drawn out into a curve.
     private static func smooth(_ way: [SIMD2<Float>], _ lane: Float) -> [SIMD2<Float>]? {

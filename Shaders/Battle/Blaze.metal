@@ -36,8 +36,11 @@ kernel void burn(texture2d<float> old [[texture(0)]], texture2d<float, access::w
     const float3 u = rand3(uint3(cell, r.n, 71)), w = rand3(uint3(cell, r.n, 72));
     const float2 here = at + (u.xy - 0.5) * HEARTH * 1.2;
     hearths[atomic_fetch_add_explicit(&lit[1], TONGUES, memory_order_relaxed) / TONGUES] = { cell, c.r };
-    if (w.z < 0.05) fling(cinders, head, { here + wind * 0.3, wind * (0.7 + 0.9 * u.x) + (w.xy - 0.5) * 3, r.n, 0, 0.4f + 0.35f * w.x, ushort(70 + 90 * w.y), SMOKE });
-    if (w.z > 0.985) fling(cinders, head, { here, wind * 2.6 + (u.xy - 0.4) * 34, r.n, 0, 0.3f, ushort(18 + 26 * u.x), SPARK });
+    // So many a second of whoever looks on.
+    const float often = 30 / r.pace;
+    const uint late = uint(w.y * often);
+    if (w.z < 0.05 * often) fling(cinders, head, { here + wind * 0.3, wind * (0.7 + 0.9 * u.x) + (w.xy - 0.5) * 3, r.n, 0, 0.4f + 0.35f * w.x, ushort(70 + 90 * w.y), ushort(SMOKE | late << 3) });
+    if (w.z > 1 - 0.015 * often) fling(cinders, head, { here, wind * 2.6 + (u.xy - 0.4) * 34, r.n, 0, 0.3f, ushort(18 + 26 * u.x), ushort(SPARK | late << 3) });
 }
 
 // The hearths of a tick, as the arguments of a draw: four corners, and TONGUES of flame to each.

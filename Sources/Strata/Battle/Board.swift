@@ -7,7 +7,7 @@ final class Board {
     struct Look {
         var center: SIMD2<Float>, span: SIMD2<Float>, out: SIMD2<Float>
         var line: Float, part: Float, time: Float, dawn: Float, dusk: Float, headroom: Float
-        var encoded: UInt32, n: UInt32
+        var encoded: UInt32, n: UInt32, rate: Float
     }
     /// The format light is gathered in: linear, and well above white.
     static let light = MTLPixelFormat.rg11b10Float
@@ -38,10 +38,11 @@ final class Board {
             sway.replace(region: MTLRegionMake2D(0, 0, sway.width, sway.height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: sway.width * 16)
         }
         let shape = Double(size.x) / Double(size.y), wide = min(field.x, field.y * shape) * 0.985, (center, across) = fixed ?? (field / 2, wide)
-        let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4)
+        // `gone`: thirtieths of the onlooker's seconds since the last picture.
+        let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4), gone = Float(ticks) * 30 / battle.pace
         drawn = now
         let look = Look(center: SIMD2<Float>(center), span: SIMD2(Float(across), Float(across / shape)), out: SIMD2<Float>(size), line: max(1.25 * Float(size.x) / 1728, 1),
-                        part: part, time: Float(now) / Float(Battle.rate), dawn: dawn, dusk: dusk, headroom: headroom, encoded: out.pixelFormat == .rgba16Float ? 0 : 1, n: UInt32(battle.n))
+                        part: part, time: Float(now) / battle.pace, dawn: dawn, dusk: dusk, headroom: headroom, encoded: out.pixelFormat == .rgba16Float ? 0 : 1, n: UInt32(battle.n), rate: battle.pace)
         let havoc = battle.havoc, shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
         var tale = havoc.tale
         // Buffers bind to the vertex function in the order given, then the look and the inks; the look to the fragment as well.
@@ -62,7 +63,7 @@ final class Board {
         }
         func strips(_ e: MTLRenderCommandEncoder, _ count: Int) { if count > 0 { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) } }
         func fire(_ e: MTLRenderCommandEncoder, tail: Float) {
-            var tail = tail
+            var tail = tail * battle.pace / 30
             bind(e, "shotVertex", "strokeFragment", [battle.shots])
             e.setVertexBytes(&tail, length: 4, index: 3)
             strips(e, shots)
@@ -76,7 +77,7 @@ final class Board {
 
         // A moment drawn twice leaves its trails as they were.
         if fresh || ticks > 0 {
-            let e = target(cb, trail, fresh ? .clear : .load), t = Float(ticks)
+            let e = target(cb, trail, fresh ? .clear : .load), t = gone
             var lost = 0.004 * t
             bind(e, "wholeVertex", "coolFragment", [], .cooling)
             e.setBlendColor(red: pow(0.80, t), green: pow(0.80, t), blue: pow(0.82, t), alpha: 1)
@@ -133,7 +134,7 @@ final class Board {
         list(e, "blastVertex", "blastFragment", atlas.ruins)
         bind(e, "cinderVertex", "strokeFragment", [havoc.cinders])
         strips(e, Havoc.cinders)
-        list(e, "citadelVertex", "citadelFragment", atlas.citadels)
+        list(e, "citadelVertex", "citadelFragment", atlas.citadels.map { var c = $0; c.beat -= (1 - part) * c.haste / battle.pace; return c })
         list(e, "knellVertex", "knellFragment", [tale], each: 4)
         list(e, "orderVertex", "strokeFragment", havoc.orders, each: Havoc.orderSteps)
         list(e, "bannerVertex", "bannerFragment", havoc.officers(part))

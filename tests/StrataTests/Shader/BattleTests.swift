@@ -58,7 +58,7 @@ final class BattleTests: XCTestCase {
 
     // A battle that has gone on too long is given to somebody, the league takes the result, and the next has the victor in it.
     func testANewBattleFollowsAWonOne() throws {
-        let t = try theatre(["longest": 1])
+        let t = try theatre(["longest": 1, "pace": 30])
         var told: [League] = []
         t.settled = { told.append($0) }
         t.pass(to: 13)

@@ -96,7 +96,7 @@ final class SaverController {
             gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Battle") }
             // One war for every display.
             theatre = gpu.flatMap { Theatre(gpu: $0, seed: base, aspect: aspect, terrain: terrain, armies: armies,
-                                            league: settings.league.flatMap { League(contentsOf: URL(fileURLWithPath: $0)) } ?? Resume.league, truce: goesOn ? Resume.truce : nil) }
+                                            league: settings.league.flatMap { League(contentsOf: URL(fileURLWithPath: $0)) } ?? Resume.league, truce: goesOn ? Resume.truce : nil, curtain: true) }
             if settings.seed == 0, settings.league == nil { theatre?.settled = { Resume.keep($0) } }
             sessionSeed = theatre?.seed ?? base
         }

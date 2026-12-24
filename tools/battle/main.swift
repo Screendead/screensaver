@@ -35,6 +35,7 @@ let usage = """
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
   all:  --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
+        --curtain 1                as the saver shows it: the armies have marched up to each other before the light comes up (live, always)
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
 """
@@ -42,7 +43,7 @@ let usage = """
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
-    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false
+    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, curtain = false
     /// How many armies a field alone is made for.
     var sides: Int { armies ?? 2 }
 
@@ -77,6 +78,7 @@ struct Arguments {
             case "--count": count = Int(next()) ?? 200
             case "--threads": threads = Int(next()) ?? 0
             case "--marks": marks = next() != "0"
+            case "--curtain": curtain = next() != "0"
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
             }
@@ -113,7 +115,7 @@ case "clip":
     let t = theatre(), out = target(a.size), film = Film(a.file, a.size, fps: a.fps)
     t.picture(at: a.from, into: out, fixed: fixed)
     for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
-        t.picture(at: a.from + Double(f + 1) * a.speed / Double(a.fps), into: out, lead: 0, fixed: fixed)
+        t.picture(at: a.from + Double(f + 1) * a.speed * t.speed / Double(a.fps), into: out, lead: 0, fixed: fixed)
         film.add(pixels(out))
     } }
     film.end()
@@ -125,7 +127,7 @@ case "play":
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
         plans(t.battle.command)
-        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness), a.marks ? contact(t.battle.command) + "; " + astray(t.battle) + "; " + trembling(t) : "")
+        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness), a.marks ? String(format: "met %.2f; ", t.battle.command.met) + contact(t.battle.command) + "; " + astray(t.battle) + "; " + trembling(t) : "")
         s += a.every
     }
     print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
