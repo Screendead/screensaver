@@ -52,7 +52,7 @@ vertex Whiff treadVertex(const device Soldier* men [[buffer(0)]], constant Rules
     const Soldier a = men[i];
     if (!(a.mood & LIVING) || posts[a.unit].flags & PHANTOM) return { float4(0, 0, -9, 1), 0, 0 };
     const float gone = length(a.step), heavy = armOf(a.mood) == HORSE ? 3.0 : armOf(a.mood) == GUNS ? 5.0 : 1.0;
-    return { float4((a.at / r.size - 0.5) * float2(2, -2), 0, 1), 1, float4((0.0001 + 0.0032 * min(gone, 2.0)) * heavy, 0, 0.02 + 0.03 * min(gone, 2.0), 0) };
+    return { float4((a.at / r.size - 0.5) * float2(2, -2), 0, 1), 1, float4((0.00006 + 0.0021 * min(gone, 2.0)) * heavy, 0, 0.02 + 0.03 * min(gone, 2.0), 0) };
 }
 fragment float4 treadFragment(Whiff in [[stage_in]]) { return in.of; }
 vertex Whiff scorchVertex(const device Burst* bursts [[buffer(0)]], constant Rules& r [[buffer(1)]], uint i [[vertex_id]]) {
@@ -67,21 +67,24 @@ fragment float4 reekFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     #define HANGS(p) mix(before.sample(ground, (p) / r.size), now.sample(ground, (p) / r.size), v.part)
     float4 s = HANGS(at);
     if (s.r + s.g + s.b < 0.006) discard_fragment();
-    const float4 n1 = grainAt(grain, blown + float2(0, v.time * 0.4), 150), n2 = grainTurned(grain, blown - float2(v.time * 0.7, 0), 67);
-    s = HANGS(at + 9 * (float2(n1.r, n1.g) - 0.5) + 4 * (float2(n2.g, n2.r) - 0.5));
-    const float thick = s.r + s.g + s.b, puffs = 0.60 * n1.b + 0.45 * n2.b + 0.5 * (n2.a - 0.5) * 0.5, body = thick * (0.35 + 1.5 * puffs);
-    const float4 ahead = HANGS(at - SUNWARD * 7);
+    const float4 n1 = grainAt(grain, blown + float2(0, v.time * 0.4), 210), n2 = grainTurned(grain, blown - float2(v.time * 0.7, 0), 96), n3 = grainAt(grain, blown + float2(v.time * 0.5, v.time * 0.3) + 9 * (n2.rg - 0.5), 37);
+    s = HANGS(at + 16 * (n1.rg - 0.5) + 7 * (n2.gr - 0.5));
+    // Round where it swells, with creases between.
+    const float puffs = saturate(1.25 * abs(2 * n1.g - 1) + 0.95 * abs(2 * n2.r - 1) + 0.55 * abs(2 * n3.r - 1) + 0.22 * (n3.a - 0.5)), thick = s.r + s.g + s.b, body = thick * (0.30 + 1.5 * puffs);
+    const float4 ahead = HANGS(at - SUNWARD * 6), past = HANGS(at + SUNWARD * 6);
     #undef HANGS
     // Thin smoke is torn to wisps; thick smoke hides what is under it.
-    float a = 1 - exp(-1.7 * max(body - 0.10 * (1 - puffs), 0.0));
-    const float3 parts = s.rgb / max(thick, 1e-3), skin = parts.r * float3(0.80, 0.80, 0.79) + parts.g * dust.rgb + parts.b * float3(0.055, 0.052, 0.050);
-    const float lit = saturate(0.55 + 1.3 * (puffs - 0.42)) * exp(-0.35 * (ahead.r + ahead.g + ahead.b));
-    float3 c = skin * (skylight(v) * (0.7 + 0.5 * puffs) + sunlight(v) * (0.25 + 0.75 * lit) * mix(0.45, 1.0, flatOf(v))) + float3(1.5, 0.45, 0.06) / exposureOf(v) * min(s.a, 1.0) * (0.3 + 0.9 * puffs) * 0.8;
+    float a = 1 - exp(-2.1 * max(body - 0.09 * (1 - puffs), 0.0));
+    const float3 parts = s.rgb / max(thick, 1e-3), skin = parts.r * float3(0.78, 0.78, 0.77) + parts.g * dust.rgb + parts.b * float3(0.075, 0.070, 0.066);
+    const float rises = (past.r + past.b + 0.5 * past.g) - (ahead.r + ahead.b + 0.5 * ahead.g), lit = saturate(0.50 + 1.1 * (puffs - 0.40) + 0.9 * clamp(rises, -0.5, 0.5));
+    float3 c = skin * (skylight(v) * (0.75 + 0.5 * puffs) + sunlight(v) * (0.12 + 0.88 * lit) * mix(0.55, 1.0, flatOf(v)));
+    // Fire shows from within.
+    c += float3(1.3, 0.36, 0.04) / exposureOf(v) * min(s.a, 1.0) * smoothstep(0.45, 0.9, puffs + 0.5 * (n3.g - 0.5)) * 0.8;
     if (v.optic == THERMAL) {
         // Smoke hides little from it, and is a little warm where it is fresh.
         a *= 0.10 * parts.r + 0.25 * parts.g + 0.30 * parts.b;
-        c = heatOf(0.24 + 0.9 * min(s.a, 1.0));
-        a = max(a, 0.5 * min(s.a, 1.0) * puffs);
+        c = heatOf(0.24 + 0.8 * min(s.a, 1.0));
+        a = max(a, 0.5 * min(s.a, 1.0) * smoothstep(0.4, 0.9, puffs));
     }
     return float4(c * a, a);
 }

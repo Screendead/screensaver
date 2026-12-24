@@ -11,7 +11,8 @@
 //   The camera sets its own exposure at the end (exposureOf), so that a night is dark and still seen: nobody else reckons with it.
 //   Whatever is not in the field but on the map of it, a plan, a line, a word, a ring, says `marked(v, ink)` in place of `seen`: its neon, or on the photograph the same colour, muted.
 constant uint STRATEGIC = 0, SATELLITE = 1, THERMAL = 2;
-static inline float3 heatOf(float warmth) { return float3(pow(max(warmth, 0.0), 1.6)); }
+// White for what is hot: the cold ground is all but black, men are nearly white, and what is hotter than they are goes on into what the screen has above white.
+static inline float3 heatOf(float warmth) { return float3(min(pow(max(warmth, 0.0) * 1.35, 2.3), BRIGHTEST)); }
 static inline float3 seen(constant Look& v, float3 ink, float3 skin, float warmth) { return v.optic == STRATEGIC ? ink : v.optic == SATELLITE ? skin : heatOf(warmth); }
 
 // Which way the light travels over the field, always from the upper left. By night it is the moon's.
@@ -23,7 +24,7 @@ static inline float2 shadowOf(constant Look& v) { const float s = heightOf(v); r
 static inline float flatOf(constant Look& v) { return heightOf(v); }
 static inline float facingOf(constant Look& v, float2 slope) { const float s = heightOf(v); return (dot(slope, SUNWARD) * sqrt(1 - s * s) + s) / sqrt(1 + dot(slope, slope)); }
 // The light of the hour: what comes from the whole sky, and what the sun or the moon adds on a face square to it.
-static inline float3 skylight(constant Look& v) { return mix(float3(0.006, 0.009, 0.020), float3(0.080, 0.112, 0.175), smoothstep(-0.12, 0.35, v.sun)); }
+static inline float3 skylight(constant Look& v) { return mix(float3(0.006, 0.009, 0.020), float3(0.092, 0.114, 0.152), smoothstep(-0.12, 0.35, v.sun)); }
 static inline float3 sunlight(constant Look& v) {
     return mix(float3(1.0, 0.42, 0.16), float3(1.0, 0.95, 0.86), smoothstep(0.0, 0.5, v.sun)) * smoothstep(-0.02, 0.2, v.sun) * 0.95 + float3(0.030, 0.042, 0.066) * smoothstep(-0.02, -0.16, v.sun);
 }
@@ -33,7 +34,7 @@ static inline float exposureOf(constant Look& v) { return v.optic == SATELLITE ?
 // A side's ink as dyed cloth or paint: what it reflects.
 static inline float3 clothOf(float3 ink) {
     const float3 hue = ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3);
-    return mix(float3(dot(hue, float3(0.33))), hue, 0.80) * 0.34 + 0.012;
+    return mix(float3(dot(hue, float3(0.33))), hue, 0.80) * 0.40 + 0.012;
 }
 static inline float3 marked(constant Look& v, float3 ink) {
     if (v.optic == STRATEGIC) return ink;
