@@ -125,6 +125,8 @@ final class FleetChart: Easel {
             e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: x.line.count * 2)
         }
+        // On the chart smoke may not hide a ship.
+        if optic == .strategic { list(e, "fleetGrainVertex", "strokeFragment", puffs, each: 3) }
         Pieces.draw(e, gpu, ships.indices.compactMap { i -> Piece? in
             let s = ships[i], r = navy.rigs[Int(s.rig)]
             guard s.state != .gone, s.gone < 0.86, s.under < 1.5 else { return nil }
@@ -134,7 +136,7 @@ final class FleetChart: Easel {
             return p
         }, look, inks)
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.muzzle, .hit, .ram, .melee, .arrows, .launch].map(\.rawValue).contains($0.kind) })
-        if optic == .strategic { list(e, "fleetGrainVertex", "strokeFragment", puffs, each: 3) } else { whole(e, "fleetHazeFragment", [haze]) }
+        if optic != .strategic { whole(e, "fleetHazeFragment", [haze]) }
         list(e, "fleetDartVertex", "strokeFragment", a.shots.filter { $0.born <= clock && clock < $0.lands }.map { s in
             Dart(from: s.from, to: s.to, born: s.born, lands: s.lands, side: UInt32(s.side), kind: UInt32(s.kind.rawValue))
         })

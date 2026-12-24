@@ -327,7 +327,7 @@ extension Armada {
             ships[i].heat *= exp(-dt / 5)
             if ships[i].fire > 0 {
                 let men = min(ships[i].crew / rig.crew, 1)
-                ships[i].fire = min(max(ships[i].fire + dt * (0.045 * ships[i].fire + 0.004 - (afloat(i) ? 0.034 * men : 0)), 0), 1)
+                ships[i].fire = min(max(ships[i].fire + dt * (0.045 * ships[i].fire + 0.004 - (afloat(i) ? 0.042 * men : 0)), 0), 1)
                 ships[i].hull -= ships[i].fire * 0.010 * dt * rig.hull
                 ships[i].crew -= ships[i].fire * 0.006 * dt
                 if era == .powder, ships[i].fire > 0.96, ships[i].state != .sinks, dice.uniform() < dt * 0.10 { blows(i, sea) }

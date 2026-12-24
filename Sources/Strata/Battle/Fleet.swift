@@ -121,6 +121,12 @@ final class FleetPlans {
         // It starts ahead of the ships it stands for and ends short of those they are after.
         road.removeFirst(min(4, road.count / 5))
         if road.count > 16 { road.removeLast(min(6, road.count / 6)) }
+        // It keeps to the right, so that the arrow that comes the other way passes beside it.
+        let long = Float(road.count - 1) * 6
+        road = road.indices.map { i in
+            let d = road[min(i + 2, road.count - 1)] - road[max(i - 2, 0)], x = min(Float(i) * 6 / min(140, long * 0.6 + 1), 1)
+            return simd_length(d) > 1e-3 ? road[i] + simd_normalize(SIMD2(-d.y, d.x)) * (s.wide * 1.2 + 4) * x * x * (3 - 2 * x) : road[i]
+        }
         for _ in 0..<12 { Atlas.relax(&road, 40); road = Atlas.even(road, max(Int(Atlas.long(road) / 6), 8)) }
         return Atlas.even(road, joints)
     }

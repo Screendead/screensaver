@@ -79,14 +79,14 @@ struct Mesh {
 extension Armada {
     /// Who sees whom. What one ship sees its fleet knows.
     mutating func look(_ sea: Sea) {
-        let rigs = navy.rigs, now = clock
+        let rigs = navy.rigs, now = clock, eyes = squads.map { $0.duty == .scouts || $0.duty == .hunters }
         var nearest: Float = 9999
         for i in ships.indices where afloat(i) {
             var sees = false
             let a = ships[i], covert = a.under > 0.5
             for j in ships.indices where ships[j].side != a.side && fights(j) {
                 let d = simd_distance(ships[j].at, a.at)
-                if !covert, ships[j].under < 0.5, fights(i) { nearest = min(nearest, d) }
+                if !eyes[Int(a.squad)], !eyes[Int(ships[j].squad)], fights(i) { nearest = min(nearest, d) }
                 if !sees, d < (covert ? 60 : rigs[Int(ships[j].rig)].sight), d < 90 || !sea.hides(ships[j].at, a.at) { sees = true }
             }
             if !sees, !covert { for r in runners where r.kind != .none && Int(r.side) != Int(a.side) && r.kind.rawValue >= Runner.Kind.fighter.rawValue && simd_distance(r.at, a.at) < (r.kind == .spy ? 230 : 130) { sees = true; break } }
@@ -158,8 +158,8 @@ extension Armada {
                     // Oars and swarms go for whoever comes near them on the way.
                     if let e = enemy, s.order.act == .charge, simd_distance(squads[e].at, me) < 130 { squads[q].leg = s.order.route.count }
                 } else { (aim, pace) = manoeuvre(q, enemy, sea, rig) }
-                if !rig.dives, s.order.act == .charge || s.order.act == .pierce && s.done != nil, !waits, let e = nearest(lead, 9999), simd_distance(ships[e].at, me) < (drive == .oars ? 150 : 170) { squads[q].loose = true }
-                if s.order.act == .lurk, let e = nearest(lead, 170), ships[e].seen > 0.3 { squads[q].loose = true }
+                if !rig.dives, s.order.act == .charge || s.order.act == .pierce && s.done != nil, !waits, let e = nearest(lead, 9999, scouts: false), simd_distance(ships[e].at, me) < (drive == .oars ? 150 : 170) { squads[q].loose = true }
+                if s.order.act == .lurk, let e = nearest(lead, 170, scouts: false), ships[e].seen > 0.3 { squads[q].loose = true }
             }
             // The guard goes where those it guards go.
             let ward = s.order.act == .screen ? squads.indices.first { squads[$0].side == s.side && squads[$0].duty == .carriers && squads[$0].left > 0 } ?? squads.indices.first { squads[$0].side == s.side && squads[$0].duty == .line && squads[$0].left > 0 } : nil
@@ -252,6 +252,8 @@ extension Armada {
         case .land, .run: return (s.order.act == .run ? home(s.side, me, sea) : s.order.route.last.map { me + ($0 - me) * 3 }, 1)
         case .scout:
             guard let e = enemy else { return (me + mine * 100, 0.5) }
+            // Once the great ships meet its work is done, and it keeps behind its own.
+            if gap < navy.near, let l = squads.first(where: { $0.side == s.side && $0.duty == .line && $0.left > 0 }) { return (l.at - heading(l.face) * 130 + leftOf(heading(l.face)) * 60, 0.8) }
             // It keeps them in sight, and out of reach.
             let d = me - squads[e].at, far = max(simd_length(d), 1), keep = max(rig.sight * 0.45, 170)
             return (squads[e].at + d / far * keep + leftOf(d / far) * 120, far < keep * 0.8 ? 1 : 0.6)
@@ -265,22 +267,34 @@ extension Armada {
             return (squads[q].order.route[1], s.order.pace)
         case .abeam, .cross:
             guard let e = enemy else { return (me + mine * 100, 0.5) }
-            let t = squads[e], at = ships[t.lead].at
-            // Of two lines that would each lie alongside the other the first sets the course.
-            if t.order.act == .abeam, s.side == 0, s.order.act == .abeam {
-                if !sea.inside(me + mine * 60, 130) { squads[q].order.route = [me - mine * 900, me]; squads[q].order.act = .course }
-                return (me + mine * 120, 0.8)
-            }
-            let way = heading(t.face), left = leftOf(way), side: Float = s.order.hand != 0 ? s.order.hand : simd_dot(me - at, left) > 0 ? 1 : -1, range = s.order.range
-            if s.order.act == .cross {
-                // Across the head of their line, and back again if they hold on.
+            let t = squads[e], range = s.order.range
+            if s.order.act == .cross, s.done == nil {
+                // Across the head of their line, and then along it.
+                let at = ships[t.lead].at, way = heading(t.face), left = leftOf(way), side: Float = s.order.hand != 0 ? s.order.hand : simd_dot(me - at, left) > 0 ? 1 : -1
                 let point = at + way * range, over = left * -side, x = simd_dot(me - point, over)
-                if s.done == nil, x < 210 { return (point + over * min(max(x + 170, -200), 330), 1) }
+                if x < 150, simd_dot(me - at, way) > 60 { return (point + over * min(max(x + 170, -200), 330), 1) }
                 squads[q].done = clock
-                return (at + way * 170 - left * side * range * 0.9, 0.9)
             }
-            let behind = simd_dot(at - me, way)
-            return (at + way * 170 + left * side * range, behind > 10 ? 1 : behind < -70 ? 0.45 : 0.75)
+            // The nearest of their great ships that is not already behind: two lines may go the same way or pass each other, but keep so far apart.
+            var near: Int?, best: Float = 1e9
+            for k in squads.indices where squads[k].side == t.side && (squads[k].duty == t.duty || k == e) {
+                for j in squads[k].ships where fights(j) {
+                    let d = ships[j].at - me, far = simd_length(d) + (simd_dot(d, mine) < 0 ? 160 : 0)
+                    if far < best { (best, near) = (far, j) }
+                }
+            }
+            guard let j = near else { return (me + mine * 100, 0.5) }
+            let its = heading(ships[j].head), d = me - ships[j].at, far = simd_length(d)
+            if far > max(range * 1.7, 340) {
+                // Still far off: to where they will be, on the side that was chosen.
+                let left = leftOf(its), side: Float = s.order.hand != 0 ? s.order.hand : simd_dot(d, left) > 0 ? 1 : -1
+                return (ships[j].at + left * side * range + its * 60, 1)
+            }
+            var along = simd_dot(its, mine) >= 0 ? its : -its
+            // Past the last of them it goes about, towards them.
+            if simd_dot(d, along) > 70 + rig.long { along = -along }
+            let n = leftOf(along) * (simd_dot(d, leftOf(along)) > 0 ? 1 : -1), off = range - simd_dot(d, n), pull = simd_dot(its, along) > 0 ? min(max(0.62 - simd_dot(d, along) * 0.006, 0.35), 1) : 0.62
+            return (me + along * 100 + n * min(max(off * 1.1, -130), 130), pull)
         case .pierce:
             guard let e = enemy else { return (me + mine * 100, 0.6) }
             let alive = fighting(e)
@@ -307,9 +321,9 @@ extension Armada {
     }
 
     /// The nearest enemy that fights, within reach.
-    func nearest(_ i: Int, _ reach: Float) -> Int? {
+    func nearest(_ i: Int, _ reach: Float, scouts: Bool = true) -> Int? {
         var best: Int?, far = reach
-        for j in ships.indices where ships[j].side != ships[i].side && fights(j) && ships[j].under < 0.5 { let d = simd_distance(ships[i].at, ships[j].at); if d < far { (best, far) = (j, d) } }
+        for j in ships.indices where ships[j].side != ships[i].side && fights(j) && ships[j].under < 0.5 && (scouts || squads[Int(ships[j].squad)].duty != .scouts) { let d = simd_distance(ships[i].at, ships[j].at); if d < far { (best, far) = (j, d) } }
         return best
     }
 
@@ -319,11 +333,12 @@ extension Armada {
         var t = Int(a.target)
         if t < 0 || !fights(t) || ships[t].side == a.side || (n + i) % 45 == 0 {
             var best: Float = 700, found = -1
+            let scouts = squads.map { $0.duty == .scouts }
             // The nearest, the one ahead rather than behind, and not the one everybody is after.
             for j in ships.indices where ships[j].side != a.side && fights(j) && ships[j].under < 0.5 {
                 let d = ships[j].at - a.at, far = simd_length(d)
                 guard far < best * 1.3 else { continue }
-                let score = far * (1.35 - 0.35 * simd_dot(d / max(far, 1), heading(a.head))) + (rig.bomb > 0 ? -220 * rigs[Int(ships[j].rig)].worth / 4 : 0) + (ships[j].held >= 0 ? (rig.ram > 0 ? 90 : 30) : 0) + (t == j ? -30 : 0)
+                let score = far * (1.35 - 0.35 * simd_dot(d / max(far, 1), heading(a.head))) + (rig.bomb > 0 ? -220 * rigs[Int(ships[j].rig)].worth / 4 : 0) + (ships[j].held >= 0 ? (rig.ram > 0 ? 90 : 30) : 0) + (t == j ? -30 : 0) + (scouts[Int(ships[j].squad)] ? 160 : 0)
                 if score < best { (best, found) = (score, j) }
             }
             t = found
@@ -332,6 +347,9 @@ extension Armada {
         guard t >= 0 else { return false }
         let e = ships[t], foe = rigs[Int(e.rig)], d = e.at - a.at, far = max(simd_length(d), 0.1), to = d / far, its = heading(e.head)
         ships[i].pace = 1
+        // Round an island, not at it.
+        if n % 30 == i % 30, !dream { ships[i].via = far < 60 || sea.clear(a.at, e.at) ? .zero : sea.way(a.at, e.at)[1] }
+        if ships[i].via != .zero { ships[i].course = bearing(ships[i].via - a.at); return true }
         if rig.bomb > 0 {
             // Fast, straight, and never quite straight.
             let lead = e.at + its * e.speed * far / rig.speed
@@ -405,8 +423,8 @@ extension Armada {
                 ships[j].at += out * press * (1 - share) * (a.held == Int32(j) ? 0.3 : 0.7)
                 if !foes {
                     // A burning ship is no neighbour.
-                    if a.fire > 0.35, afloat(j) { ships[j].fire = max(ships[j].fire, 0.02 + ships[j].fire + 0.05 * dt) }
-                    if b.fire > 0.35, afloat(i) { ships[i].fire = max(ships[i].fire, 0.02 + ships[i].fire + 0.05 * dt) }
+                    if a.fire > 0.5, afloat(j) { ships[j].fire = min(ships[j].fire + 0.05 * dt, 1) }
+                    if b.fire > 0.5, afloat(i) { ships[i].fire = min(ships[i].fire + 0.05 * dt, 1) }
                     if simd_dot(heading(a.head), out) > 0.5 { ships[i].speed *= 1 - min(dt * 2, 0.5) }
                     if simd_dot(heading(b.head), out) < -0.5 { ships[j].speed *= 1 - min(dt * 2, 0.5) }
                     continue
@@ -434,7 +452,7 @@ extension Armada {
                         if ships[y].drive < 0.4 { bang(.ram, ships[y].at, 9, side: Int(ships[x].side), way: bow); hear(.crash, ships[y].at, sea, 0.4) }
                     }
                 }
-                if li.boards, lj.boards, ships[i].held < 0, ships[j].held < 0, ships[i].back <= 0, ships[j].back <= 0, fights(i), fights(j), simd_length(heading(a.head) * a.speed - heading(b.head) * b.speed) < (li.drive == .oars ? 15 : 9) {
+                if li.boards || lj.boards, ships[i].held < 0, ships[j].held < 0, ships[i].back <= 0, ships[j].back <= 0, fights(i), fights(j), simd_length(heading(a.head) * a.speed - heading(b.head) * b.speed) < (li.drive == .oars ? 15 : 9) {
                     ships[i].held = Int32(j)
                     ships[j].held = Int32(i)
                     hear(.shout, ships[i].at, sea, 0.6, 40)

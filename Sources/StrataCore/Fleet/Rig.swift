@@ -71,15 +71,15 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 13, duty: .line, form: .abreast, gap: 1.0, name: "CENTRE"), Muster(rig: 0, count: 8, duty: .wing, form: .abreast, gap: 1.0, name: "LEFT WING"),
                                 Muster(rig: 0, count: 8, duty: .wing, form: .abreast, gap: 1.0, name: "RIGHT WING"), Muster(rig: 0, count: 5, duty: .reserve, form: .abreast, gap: 1.0, name: "RESERVE"),
                                 Muster(rig: 0, count: 2, duty: .scouts, form: .loose, gap: 5, name: "SCOUTS")]],
-                        haste: 1.7, near: 420, sun: (0.35, 0.8), hail: 700, deaf: 0.12, radio: false, heart: 0.5)
+                        haste: 2.0, near: 280, sun: (0.35, 0.8), hail: 700, deaf: 0.12, radio: false, heart: 0.5)
         case .antiquity:
             let m: Float = 0.80
-            return Navy(metre: m, rigs: [Rig(.galley, m, 1, .oars, speed: 19, turn: 1.0, gather: 1.8, pivot: 0.42, guns: [bows(95, 0.006, load: 2.6)], ram: 0.75, boards: true),
-                                         Rig(.galley, m, 1.25, .oars, speed: 16, turn: 1.3, gather: 2.6, pivot: 0.26, hull: 1.7, crew: 2.4, worth: 2, guns: [bows(120, 0.010)], ram: 0.6, boards: true)],
+            return Navy(metre: m, rigs: [Rig(.galley, m, 1, .oars, speed: 19, turn: 1.0, gather: 1.8, pivot: 0.42, guns: [bows(95, 0.006, load: 2.6)], ram: 1.05),
+                                         Rig(.galley, m, 1.25, .oars, speed: 16, turn: 1.3, gather: 2.6, pivot: 0.26, hull: 1.7, crew: 2.4, worth: 2, guns: [bows(120, 0.010)], ram: 0.7, boards: true)],
                         fleets: [[Muster(rig: 0, count: 38, duty: .line, form: .abreast, ranks: 2, gap: 0.62, name: "CENTRE"), Muster(rig: 0, count: 26, duty: .wing, form: .abreast, ranks: 2, gap: 0.62, name: "LEFT WING"),
                                 Muster(rig: 0, count: 26, duty: .wing, form: .abreast, ranks: 2, gap: 0.62, name: "RIGHT WING"), Muster(rig: 1, count: 12, duty: .reserve, form: .abreast, gap: 0.8, name: "RESERVE"),
                                 Muster(rig: 0, count: 3, duty: .scouts, form: .loose, gap: 5, name: "SCOUTS")]],
-                        haste: 1.8, near: 330, sun: (0.3, 0.75), hail: 700, deaf: 0.12, radio: false, heart: 0.46)
+                        haste: 2.2, near: 250, sun: (0.3, 0.75), hail: 700, deaf: 0.12, radio: false, heart: 0.46)
         case .medieval:
             let m: Float = 1.45
             return Navy(metre: m, rigs: [Rig(.cog, m, 1.15, .sail, speed: 11, turn: 1.6, gather: 4, pivot: 0.05, hull: 1.6, crew: 1.6, guns: [bows(150, 0.010, load: 1.4)], boards: true),
@@ -87,30 +87,30 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 14, duty: .line, form: .abreast, gap: 0.9, name: "GREAT SHIPS"), Muster(rig: 0, count: 7, duty: .wing, form: .abreast, gap: 0.9, name: "LEFT"),
                                 Muster(rig: 1, count: 8, duty: .wing, form: .abreast, gap: 0.8, name: "RIGHT"), Muster(rig: 1, count: 6, duty: .reserve, form: .abreast, gap: 0.8, name: "LONGSHIPS"),
                                 Muster(rig: 1, count: 2, duty: .scouts, form: .loose, gap: 5, name: "SCOUTS")]],
-                        haste: 1.8, near: 380, sun: (0.35, 0.7), hail: 600, deaf: 0.16, radio: false, heart: 0.5)
+                        haste: 2.0, near: 260, sun: (0.35, 0.7), hail: 600, deaf: 0.16, radio: false, heart: 0.5)
         case .powder:
             let m: Float = 0.50
             func side(_ n: Int, _ range: Float, _ power: Float) -> Gun { Gun(kind: .broadside, range: range, load: 9.5, shots: n, speed: 150, spread: 7, power: power) }
-            return Navy(metre: m, rigs: [Rig(.shipOfTheLine, m, 1.45, .sail, speed: 10.5, turn: 1.35, gather: 5, guns: [side(9, 150, 0.013)], boards: true),
-                                         Rig(.shipOfTheLine, m, 1.7, .sail, speed: 10, turn: 1.4, gather: 6, hull: 1.5, crew: 1.5, worth: 2, guns: [side(12, 155, 0.014)], boards: true),
-                                         Rig(.frigate, m, 1.35, .sail, speed: 14, turn: 1.1, gather: 3.5, hull: 0.55, crew: 0.5, worth: 0.4, sight: 700, guns: [side(6, 130, 0.009)]),
-                                         Rig(.galleon, m, 1.3, .sail, speed: 12, turn: 1.2, gather: 4, hull: 0.8, crew: 0.1, worth: 0.1, bomb: 0.9)],
+            return Navy(metre: m, rigs: [Rig(.shipOfTheLine, m, 1.45, .sail, speed: 13, turn: 1.35, gather: 5, guns: [side(9, 150, 0.013)], boards: true),
+                                         Rig(.shipOfTheLine, m, 1.7, .sail, speed: 12.5, turn: 1.4, gather: 6, hull: 1.5, crew: 1.5, worth: 2, guns: [side(12, 155, 0.014)], boards: true),
+                                         Rig(.frigate, m, 1.35, .sail, speed: 17, turn: 1.1, gather: 3.5, hull: 0.55, crew: 0.5, worth: 0.4, sight: 700, guns: [side(6, 130, 0.009)]),
+                                         Rig(.galleon, m, 1.3, .sail, speed: 14, turn: 1.2, gather: 4, hull: 0.8, crew: 0.1, worth: 0.1, bomb: 0.9)],
                         fleets: [[Muster(rig: 0, count: 6, duty: .line, form: .ahead, gap: 1.35, name: "VAN"), Muster(rig: 0, count: 6, duty: .line, form: .ahead, gap: 1.35, name: "CENTRE"),
                                 Muster(rig: 0, count: 5, duty: .line, form: .ahead, gap: 1.35, name: "REAR"), Muster(rig: 2, count: 4, duty: .scouts, form: .loose, gap: 5, name: "FRIGATES"),
                                 Muster(rig: 3, count: 1, duty: .fire, form: .ahead, gap: 3, name: "FIRESHIP")]],
-                        haste: 2.8, near: 260, sun: (0.45, 0.8), hail: 420, deaf: 0.2, radio: false, heart: 0.48)
+                        haste: 2.6, near: 210, sun: (0.45, 0.8), hail: 420, deaf: 0.2, radio: false, heart: 0.48)
         case .greatWar:
             let m: Float = 0.068
             func great(_ n: Int, _ power: Float) -> Gun { Gun(kind: .turret, range: 690, load: 7.5, shots: n, speed: 190, spread: 46, power: power) }
             let torpedo = Gun(kind: .torpedo, range: 230, load: 40, shots: 3, speed: 27, spread: 0.06, power: 0.5)
-            return Navy(metre: m, rigs: [Rig(.dreadnought, m, 3.1, .screw, speed: 9.5, turn: 2.3, gather: 8, guns: [great(5, 0.075)], ram: 0),
-                                         Rig(.dreadnought, m, 3.3, .screw, speed: 14, turn: 2.4, gather: 7, hull: 0.75, worth: 1.1, guns: [great(4, 0.075)]),
-                                         Rig(.cruiser, m, 2.0, .screw, speed: 16, turn: 1.8, gather: 5, hull: 0.4, worth: 0.35, sight: 820, guns: [Gun(kind: .quick, range: 400, load: 3.5, shots: 3, speed: 210, spread: 26, power: 0.02)]),
+            return Navy(metre: m, rigs: [Rig(.dreadnought, m, 3.1, .screw, speed: 12, turn: 2.3, gather: 8, guns: [great(5, 0.075)], ram: 0),
+                                         Rig(.dreadnought, m, 3.3, .screw, speed: 16.5, turn: 2.4, gather: 7, hull: 0.75, worth: 1.1, guns: [great(4, 0.075)]),
+                                         Rig(.cruiser, m, 2.0, .screw, speed: 18, turn: 1.8, gather: 5, hull: 0.4, worth: 0.35, sight: 820, guns: [Gun(kind: .quick, range: 400, load: 3.5, shots: 3, speed: 210, spread: 26, power: 0.02)]),
                                          Rig(.destroyer, m, 2.3, .screw, speed: 24, turn: 1.6, gather: 3, hull: 0.13, worth: 0.12, sight: 600, guns: [Gun(kind: .quick, range: 230, load: 2.4, shots: 2, speed: 230, spread: 14, power: 0.012), torpedo])],
                         fleets: [[Muster(rig: 0, count: 12, duty: .line, form: .ahead, gap: 1.4, name: "BATTLE LINE"), Muster(rig: 1, count: 4, duty: .wing, form: .ahead, gap: 1.5, name: "BATTLE CRUISERS"),
                                 Muster(rig: 2, count: 4, duty: .scouts, form: .loose, gap: 4, name: "LIGHT CRUISERS"), Muster(rig: 3, count: 8, duty: .strike, form: .ahead, gap: 1.3, name: "FIRST FLOTILLA"),
                                 Muster(rig: 3, count: 8, duty: .strike, form: .ahead, gap: 1.3, name: "SECOND FLOTILLA")]],
-                        haste: 2.6, near: 720, sun: (0.55, 0.3), hail: 900, deaf: 0.15, radio: true, heart: 0.42)
+                        haste: 2.4, near: 470, sun: (0.55, 0.3), hail: 900, deaf: 0.15, radio: true, heart: 0.42)
         case .worldWar:
             let m: Float = 0.036
             let flak = Gun(kind: .flak, range: 95, load: 0.5, shots: 1, speed: 300, spread: 13, power: 0.03)

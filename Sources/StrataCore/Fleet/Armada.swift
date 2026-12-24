@@ -52,6 +52,8 @@ package struct Armada: Codable {
         /// Which way it last put about, against the wind; aircraft it has yet to send up; torpedoes or missiles left.
         var tack: Float = 0, wing: Int16 = 0, stock: Int16 = 0
         package var under: Float = 0
+        /// Where it goes first, if land lies between it and what it is after.
+        var via = SIMD2<Float>()
     }
     /// It fights; it runs for home; it has struck its colours, or been taken; it is going down; it is out of the fight for good.
     package enum State: UInt8, Codable { case fights, runs, struck, sinks, gone }
@@ -130,13 +132,12 @@ package struct Armada: Codable {
         for s in 0..<2 {
             let gate = sea.gates[s], fleet = navy.fleets[(swap ? 1 - s : s) % navy.fleets.count], left = leftOf(gate.face)
             // Squadrons come on side by side or one behind the other, wings on their own sides, scouts ahead.
-            var ahead: Float = 0, wing: Float = 1, column = 0
-            let columns = fleet.filter { $0.duty == .line && $0.form == .ahead }.count
+            var ahead: Float = 0, wing: Float = 1
             for m in fleet {
                 let rig = navy.rigs[m.rig], q = squads.count, first = ships.count, long = m.form == .ahead ? Float(m.count) * rig.long * m.gap : rig.long * 2 * Float(m.ranks)
                 var at = gate.at + gate.face * 40, face = gate.face
                 switch m.duty {
-                case .line where m.form == .ahead: at = gate.at + gate.face * min(long + 20, 360) + left * (Float(column) - Float(columns - 1) / 2) * rig.long * 2.6; column += 1
+                case .line where m.form == .ahead: at = gate.at + gate.face * (270 - ahead); ahead += Float(m.count) * rig.long * m.gap
                 case .line, .carriers: at = gate.at + gate.face * (90 - ahead); ahead += long + 26
                 case .wing: at = gate.at + gate.face * 100 + left * wing * (navy.radio ? 130 : 250); wing = -wing
                 case .scouts: at = gate.at + gate.face * 210

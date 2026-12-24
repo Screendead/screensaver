@@ -135,11 +135,11 @@ fragment float4 fleetHazeFragment(Whole in [[stage_in]], constant Look& v [[buff
 vertex Stroke fleetGrainVertex(const device FleetPuff* puffs [[buffer(0)]], constant Look& v [[buffer(1)]], constant FleetWater& w [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FleetPuff p = puffs[i / 3];
     const float age = v.time - p.born, x = age / p.life;
-    const float3 u = rand3(uint3(as_type<uint>(p.at.x), as_type<uint>(p.at.y), i % 3)), c[7] = { float3(0.30, 0.27, 0.36), float3(0.12, 0.10, 0.14), float3(0.34, 0.07, 0.02), float3(0.30, 0.34, 0.42), float3(0.24, 0.25, 0.30), float3(0.26, 0.17, 0.10), float3(0.08, 0.08, 0.10) };
-    if (age < 0 || x >= 1) return noStroke();
+    const float3 u = rand3(uint3(as_type<uint>(p.at.x), as_type<uint>(p.at.y), i % 3)), c[7] = { float3(0.20, 0.18, 0.25), float3(0.075, 0.062, 0.088), float3(0.11, 0.035, 0.022), float3(0.22, 0.26, 0.34), float3(0.13, 0.14, 0.18), float3(0.16, 0.10, 0.06), float3(0.055, 0.055, 0.07) };
+    if (age < 0 || x >= 1 || (p.kind != PUFF_POWDER && p.kind != PUFF_FIRE && p.kind != PUFF_STEAM && i % 3 > 0)) return noStroke();
     const float r = p.size * (0.45 + 0.75 * sqrt(age + 0.02));
     const float2 at = fleetDrift(p, age, w) + turned(6.2831853 * u.x) * r * sqrt(u.y);
-    const float s = v.line * (0.34 + 0.30 * u.z) * min(1.0, 8 * x) * min(1.0, 2.2 * (1 - x)), e = max(s, 0.3) / pixelsPerUnit(v);
+    const float s = v.line * (0.26 + 0.26 * u.z) * min(1.0, 8 * x) * min(1.0, 2.2 * (1 - x)), e = max(s, 0.3) / pixelsPerUnit(v);
     const float3 ink = c[min(p.kind, 6u)] * 0.85 + (p.kind == PUFF_FIRE ? float3(2.2, 0.7, 0.06) * exp(-age * 1.3) : p.kind == PUFF_POWDER ? float3(1.4, 1.0, 0.5) * exp(-age * 7) : float3(0));
     return strokeAt(at - float2(e, 0), at + float2(e, 0), s * 2, s * 2, ink, corner, v);
 }
@@ -200,11 +200,11 @@ fragment float4 fleetBangFragment(FleetFlash in [[stage_in]], constant Look& v [
     const float tall = plume ? 1.35 : 1.0, up = in.kind == BANG_SPLASH || plume ? sin(M_PI_F * saturate(in.age / (1.1 * tall))) : 0;
     const float ring = in.size * (boil ? 0.35 + 1.0 * in.x : 0.25 + 1.15 * (1 - exp(-in.age * 1.3)));
     if (v.optic == STRATEGIC) {
-        const float one = inked((far - ring) * px, 0.26 * v.line) * (1 - in.x) * (1 - in.x), two = inked((far - ring * 0.55) * px, 0.2 * v.line) * pow(1 - in.x, 3.0);
+        const float one = inked((far - ring) * px, 0.22 * v.line) * pow(1 - in.x, 2.5);
         const float n = 7 + floor(in.seed / 20), spoke = abs(fract(turn / 6.2831853 * n + in.seed) - 0.5) * 2 * far * 3.1416 / n;
-        const float jet = saturate((0.4 * v.line / px - spoke) * px + 0.5) * step(far, in.size * 0.62 * up * (0.6 + 0.6 * fine)) * step(in.size * 0.16 * up, far);
-        const float a = max(max(one, two), jet);
-        return float4((boil ? in.ink * 1.1 : mix(in.ink, float3(0.6, 0.85, 1.0), 0.55) * (jet > 0 ? 2.4 : 1.7)) * a, a);
+        const float jet = saturate((0.3 * v.line / px - spoke) * px + 0.5) * step(far, in.size * 0.62 * up * (0.6 + 0.6 * fine)) * step(in.size * 0.16 * up, far);
+        const float a = max(one, jet);
+        return float4((boil ? in.ink * 0.9 : mix(in.ink, float3(0.5, 0.8, 1.0), 0.45) * (jet > 0 ? 1.6 : 1.0)) * a, a);
     }
     const float lace = fleetNoise((in.p + in.seed) / max(in.size * 0.10, 0.5), 441, 3), patch = in.size * (boil ? 0.45 + 0.6 * in.x : 0.42 + 0.30 * in.x);
     const float foam = saturate(1.5 * (1 - far / (patch * (0.7 + 0.6 * ragged))) + 0.9 - lace * 1.6 - 1.5 * in.x) * (1 - in.x);

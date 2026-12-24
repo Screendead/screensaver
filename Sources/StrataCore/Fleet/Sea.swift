@@ -35,11 +35,13 @@ package final class Sea {
         case .jets: [.coast, .islands]
         case .drones: [.coast, .strait]
         }
-        let tilt = dice.uniform(-0.13, 0.13), s = size
-        let gates = [(at: SIMD2(0, s.y * (0.5 + tilt)), face: simd_normalize(SIMD2(s.x, -2 * tilt * s.y))), (at: SIMD2(s.x, s.y * (0.5 - tilt)), face: simd_normalize(SIMD2(-s.x, 2 * tilt * s.y)))]
+        let s = size
+        // Lines of ships come on side by side with each other, all others head on.
+        let lines = era == .powder || era == .greatWar, tilt = lines ? dice.uniform(0.15, 0.21) * (dice.uniform() < 0.5 ? 1 : -1) : dice.uniform(-0.13, 0.13)
+        let gates = lines ? [(at: SIMD2(0, s.y * (0.5 + tilt)), face: SIMD2(1, 0)), (at: SIMD2(s.x, s.y * (0.5 - tilt)), face: SIMD2(-1, 0))] : [(at: SIMD2(0, s.y * (0.5 + tilt)), face: simd_normalize(SIMD2(s.x, -2 * tilt * s.y))), (at: SIMD2(s.x, s.y * (0.5 - tilt)), face: simd_normalize(SIMD2(-s.x, 2 * tilt * s.y)))]
         // A sea that no fleet could cross is made again.
         for k in 0..<12 {
-            let lie = k > 8 ? .open : lies[dice.below(lies.count)], (depth, isles) = Sea.make(lie, size, cells, &dice)
+            let lie = k > 8 ? .open : lies[dice.below(lies.count)], (depth, isles) = Sea.make(lie, size, cells, lines, &dice)
             let free = Sea.open(depth, cells, squares, draught)
             made = (lie, depth, isles)
             if Sea.reaches(free, squares, gates.map(\.at)) { break }
@@ -52,13 +54,13 @@ package final class Sea {
         wind = SIMD2(cos(a), sin(a)) * dice.uniform(5, 9)
     }
 
-    private static func make(_ lie: Lie, _ size: SIMD2<Float>, _ cells: SIMD2<Int>, _ dice: inout Dice) -> ([Float], [(SIMD2<Float>, Float)]) {
+    private static func make(_ lie: Lie, _ size: SIMD2<Float>, _ cells: SIMD2<Int>, _ lines: Bool, _ dice: inout Dice) -> ([Float], [(SIMD2<Float>, Float)]) {
         let salt = UInt32(truncatingIfNeeded: dice.bits()), rough = Noise(seed: salt), wide = Noise(seed: salt &+ 1), banks = Noise(seed: salt &+ 2)
         var shores: [(edge: Int, out: Float)] = [], isles: [(at: SIMD2<Float>, half: SIMD2<Float>, turn: Float)] = []
         let first = dice.uniform() < 0.5 ? 0 : 1
         switch lie {
         case .open: if dice.uniform() < 0.6 { shores.append((first, dice.uniform(-60, 20))) }
-        case .coast: shores.append((first, dice.uniform(90, 170)))
+        case .coast: shores.append((first, lines ? dice.uniform(10, 70) : dice.uniform(90, 170)))
         case .strait: shores = [(0, dice.uniform(60, 130)), (1, dice.uniform(60, 130))]
         case .islands: if dice.uniform() < 0.5 { shores.append((first, dice.uniform(-20, 60))) }
         }
@@ -66,7 +68,7 @@ package final class Sea {
         for _ in 0..<(many * 12) where isles.count < many {
             let r = dice.uniform(34, lie == .islands ? 95 : 60), at = SIMD2(dice.uniform(0.24, 0.76) * size.x, dice.uniform(0.1, 0.9) * size.y)
             // The middle is left to those who fight for it.
-            guard abs(at.y / size.y - 0.5) > (lie == .islands ? 0.16 : 0.24), isles.allSatisfy({ simd_distance($0.at, at) > ($0.half.x + r) * 1.5 + 90 }) else { continue }
+            guard abs(at.y / size.y - 0.5) > (lines ? 0.36 : lie == .islands ? 0.16 : 0.24), isles.allSatisfy({ simd_distance($0.at, at) > ($0.half.x + r) * 1.5 + 90 }) else { continue }
             isles.append((at, SIMD2(r, r * dice.uniform(0.45, 0.85)), dice.uniform(0, .pi)))
         }
         var depth = [Float](repeating: 0, count: cells.x * cells.y)
@@ -131,7 +133,7 @@ package final class Sea {
         for i in 1..<n where depth(at: a + (b - a) * (Float(i) / Float(n))) < -0.1 { return true }
         return false
     }
-    private func clear(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+    func clear(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
         let n = max(Int(simd_distance(a, b) / 10), 1)
         for i in 0...n where depth(at: a + (b - a) * (Float(i) / Float(n))) < draught * 1.3 { return false }
         return true
