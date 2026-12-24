@@ -174,6 +174,7 @@ package final class Ground {
             // Nothing burns yet, and nobody has trodden on it.
             let blank = lab.texture(.rgba16Float, SIMD2(1, 1), drawn: true), scape = Scape(), one = queue.makeCommandBuffer()!
             clear.colorAttachments[0].texture = blank
+            clear.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
             one.makeRenderCommandEncoder(descriptor: clear)!.endEncoding()
             one.commit()
             for k in 0..<times {

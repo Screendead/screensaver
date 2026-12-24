@@ -14,7 +14,7 @@ kernel void drift(texture2d<float> old [[texture(0)]], texture2d<float, access::
     const float2 blows = wind * 0.8 + float2(c - a, a - b) * 2.4, from = (at - blows * dt) / r.size, cell = REEK / r.size;
     float4 s = old.sample(ground, from), all = 0;
     for (int k = 0; k < 4; k++) all += old.sample(ground, from + float2(k & 1 ? 1.2 : -1.2, k & 2 ? 1.2 : -1.2) * cell);
-    s = mix(s, all / 4, 0.12) * exp(-dt / float4(17, 5, 22, 0.35));
+    s = mix(s, all / 4, 0.12) * exp(-dt / float4(14, 5, 22, 0.35));
     const float burns = blaze.sample(ground, at / r.size).r;
     s.b += burns * dt * (0.25 + 1.1 * lattice(at / 9 + seconds * 0.7, 63));
     s.a += burns * dt * 1.5;
@@ -33,7 +33,7 @@ vertex Whiff whiffVertex(const device Soldier* men [[buffer(0)]], constant Rules
     if (flash == 12) {
         const bool gun = arm == GUNS;
         const float2 to = normalize(posts[a.unit].aim - a.at + 1e-3);
-        return { float4(((a.at + to * (gun ? 9.0 : 3.5)) / r.size - 0.5) * float2(2, -2), 0, 1), gun ? 7.0 : 3.0, float4(gun ? 0.9 : 0.22 + 0.16 * u.x, 0, 0, gun ? 0.8 : 0.15) };
+        return { float4(((a.at + to * (gun ? 9.0 : 3.5)) / r.size - 0.5) * float2(2, -2), 0, 1), gun ? 7.0 : 3.0, float4(gun ? 0.8 : 0.15 + 0.13 * u.x, 0, 0, gun ? 0.8 : 0.15) };
     }
     if (pace < 7 || dry.x <= 0 || u.x > 0.4 || wet.sample(ground, a.at / r.size, level(0)).r > -3) return { float4(0, 0, -9, 1), 0, 0 };
     return { float4((a.at / r.size - 0.5) * float2(2, -2), 0, 1), 3, float4(0, dry.x * (arm == HORSE ? 0.045 : 0.006) * smoothstep(8, 45, pace) * 2.5, 0, 0) };
@@ -70,14 +70,14 @@ fragment float4 reekFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     const float4 n1 = grainAt(grain, blown + float2(0, v.time * 0.4), 210), n2 = grainTurned(grain, blown - float2(v.time * 0.7, 0), 96), n3 = grainAt(grain, blown + float2(v.time * 0.5, v.time * 0.3) + 9 * (n2.rg - 0.5), 37);
     s = HANGS(at + 16 * (n1.rg - 0.5) + 7 * (n2.gr - 0.5));
     // Round where it swells, with creases between.
-    const float puffs = saturate(1.25 * abs(2 * n1.g - 1) + 0.95 * abs(2 * n2.r - 1) + 0.55 * abs(2 * n3.r - 1) + 0.22 * (n3.a - 0.5)), thick = s.r + s.g + s.b, body = thick * (0.30 + 1.5 * puffs);
+    const float puffs = saturate(0.18 + 1.10 * abs(2 * n1.g - 1) + 0.70 * abs(2 * n2.r - 1) + 0.26 * abs(2 * n3.r - 1)), thick = s.r + s.g + s.b, body = thick * (0.42 + 1.25 * puffs);
     const float4 ahead = HANGS(at - SUNWARD * 6), past = HANGS(at + SUNWARD * 6);
     #undef HANGS
     // Thin smoke is torn to wisps; thick smoke hides what is under it.
-    float a = 1 - exp(-2.1 * max(body - 0.09 * (1 - puffs), 0.0));
+    float a = 0.94 - 0.94 * exp(-1.9 * max(body - 0.09 * (1 - puffs), 0.0));
     const float3 parts = s.rgb / max(thick, 1e-3), skin = parts.r * float3(0.78, 0.78, 0.77) + parts.g * dust.rgb + parts.b * float3(0.075, 0.070, 0.066);
     const float rises = (past.r + past.b + 0.5 * past.g) - (ahead.r + ahead.b + 0.5 * ahead.g), lit = saturate(0.50 + 1.1 * (puffs - 0.40) + 0.9 * clamp(rises, -0.5, 0.5));
-    float3 c = skin * (skylight(v) * (0.75 + 0.5 * puffs) + sunlight(v) * (0.12 + 0.88 * lit) * mix(0.55, 1.0, flatOf(v)));
+    float3 c = skin * (skylight(v) * (0.75 + 0.5 * puffs) + sunlight(v) * (0.30 + 0.70 * lit) * mix(0.28, 1.0, flatOf(v)));
     // Fire shows from within.
     c += float3(1.3, 0.36, 0.04) / exposureOf(v) * min(s.a, 1.0) * smoothstep(0.45, 0.9, puffs + 0.5 * (n3.g - 0.5)) * 0.8;
     if (v.optic == THERMAL) {

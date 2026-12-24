@@ -445,7 +445,7 @@ fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
         const float3 sky = skylight(v), all = sky + sunlight(v) * flatOf(v);
         const float4 cloud = reek.sample(ground, (at - shadowOf(v) * 9) / r.size);
         const float dim = max(umbra.read(id).r, 0.6 * (1 - exp(-1.4 * (cloud.r + cloud.g * 0.6 + cloud.b)))) * l.r;
-        c *= mix(float3(1), sky / all, dim * (l.b > 0 ? 0.4 : 1.0));
+        c *= mix(float3(1), sky / all, dim * (l.b > 0 ? 0.4 : 1.0) * (1 - l.g));
     }
     if (l.b > 0 && l.b < 0.6) {
         // Two trains of small waves that cross. Where they stand steep enough together they throw the sun up, oftener towards the side it stands on.
