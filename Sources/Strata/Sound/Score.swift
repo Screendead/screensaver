@@ -70,9 +70,9 @@ final class Score {
         }
     }
     /// Whether a call may be blown now: a house does not call again before its last call is over, and no two calls begin within a second and a half.
-    private func called(_ n: Din.Noise) -> Bool {
+    private func called(_ n: Din.Noise, every: Float = 4, apart: Float = 1.5) -> Bool {
         let k = n.sound.rawValue << 3 | n.whose & 7
-        if cursor < (calls[k] ?? -1_000_000) + Int(4 * Synth.rate) || cursor < lastCall + Int(1.5 * Synth.rate) { return false }
+        if cursor < (calls[k] ?? -1_000_000) + Int(every * Synth.rate) || cursor < lastCall + Int(apart * Synth.rate) { return false }
         (calls[k], lastCall) = (cursor, cursor)
         return true
     }
@@ -232,12 +232,14 @@ final class Score {
             case .bell: one(.bell, n)
             case .flare: one(.flare, n)
             case .telephone:
+                guard called(n) else { break }
                 // A second of ringing: the clapper between two gongs, twenty strokes.
                 let h = hears(n.at, s), start = cursor + h.delay
                 for k in 0..<20 {
                     cues.append(Cue(when: start + k * Int(Synth.rate / 21), voice: .gong, seed: seed(), gain: loud(.gong) * h.gain * (0.8 + 0.2 * luck()), pan: h.pan, far: h.far, power: k % 2 == 0 ? 1 : 0, era: era))
                 }
             case .radio:
+                guard called(n, every: 2.5, apart: 0.8) else { break }
                 let h = hears(n.at, s), start = cursor + Int(luck() * Float(window)) + h.delay
                 cues.append(Cue(when: start, voice: .squelch, seed: seed(), gain: loud(.squelch) * h.gain, pan: h.pan, far: h.far, era: era))
                 cues.append(Cue(when: start + 2400, voice: .radio, seed: seed(), gain: loud(.radio) * h.gain, pan: h.pan, far: h.far, power: n.power, era: era))

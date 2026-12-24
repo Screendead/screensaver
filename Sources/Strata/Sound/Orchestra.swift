@@ -16,6 +16,7 @@ package final class Orchestra: Ears {
     package init(rehearsed: Bool = false) {
         score = Score(synth)
         if rehearsed {
+            guard Orchestra.has(kAudioUnitSubType_GenericOutput) else { return }
             let e = AVAudioEngine()
             guard (try? e.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)) != nil, wire(e) else { return }
             (playing, engine) = (true, e)
@@ -23,6 +24,19 @@ package final class Orchestra: Ears {
         }
     }
     deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
+
+    /// Whether the Mac has the piece of Core Audio an engine's output is made of. Where it has not, as inside a sandbox that is given no sound, or with nothing
+    /// to play through, asking for an engine does not fail: it brings the whole app down.
+    private static func has(_ output: OSType) -> Bool {
+        var d = AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: output, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
+        guard AudioComponentFindNext(nil, &d) != nil else { return false }
+        guard output == kAudioUnitSubType_HALOutput else { return true }
+        var device = AudioObjectID(kAudioObjectUnknown), size = UInt32(MemoryLayout<AudioObjectID>.size)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr && device != kAudioObjectUnknown
+    }
+    /// Whether it plays, or would: false where there is nothing to play through.
+    package var sounds: Bool { engine != nil }
 
     /// The synth as a source of the engine, which mixes it into whatever the output's own format is.
     private func wire(_ e: AVAudioEngine) -> Bool {
@@ -61,6 +75,8 @@ package final class Orchestra: Ears {
     private func rewire() {
         if let watch { NotificationCenter.default.removeObserver(watch) }
         engine?.stop()
+        engine = nil
+        guard Orchestra.has(kAudioUnitSubType_HALOutput) else { return }
         let e = AVAudioEngine()
         engine = wire(e) ? e : nil
         watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: .main) { [weak self] _ in

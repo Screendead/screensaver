@@ -65,24 +65,22 @@ extension Battle {
             if c[b + 3] > 0, age > 3 { d.add(.incoming, at: at, many: Float(c[b + 3])) }
         }
 
-        // Word given: each house in its own call, by what its age gave word with.
-        var called: UInt32 = 0
-        for s in command.signals where s.rank <= 1 && called & 1 << UInt32(s.side * 2 + s.rank) == 0 {
-            called |= 1 << UInt32(s.side * 2 + s.rank)
-            let whose = Battle.houses.firstIndex(of: command.houses[s.side].name) ?? s.side, from = s.from / size, to = s.to / size, general = s.rank == 0
-            switch age {
-            case 0: d.add(.horn, at: from, whose: whose)
-            case 1: d.add(.trumpet, at: from, whose: whose)
-            case 2: d.add(general ? .horn : .trumpet, at: from, whose: whose)
-            case 3: d.add(general ? .trumpet : .drum, at: from, whose: whose)
-            case 4: d.add(general ? .telephone : .whistle, at: general ? to : from, whose: whose)
-            default: d.add(.radio, at: to, whose: whose)
-            }
-        }
-        // Riders with messages are heard as far as they go, rockets as they leave, and the victors when the field is theirs.
+        // Word given, as it sets out: what is sounded is each house's own call, on what its age sounded it with; a wire rings where it is answered; a wireless
+        // is heard where it speaks, once a side however many it speaks to; and a rider is heard as far as he rides.
         let now = command.ticks
-        for m in command.dispatches where m.manner == .rider && now >= m.sent && now < m.comes {
-            d.add(.hooves, at: simd_mix(m.from, m.to, SIMD2(repeating: Float(now - m.sent) / Float(max(m.comes - m.sent, 1)))) / size, many: 1)
+        var spoken: UInt32 = 0
+        for m in command.dispatches where m.lost == nil {
+            let whose = Battle.houses.firstIndex(of: command.houses[m.side].name) ?? m.side
+            if m.manner == .rider, m.rank == 0 || m.up, now >= m.sent, now < m.comes { d.add(.hooves, at: m.place(m.gone(Float(now))) / size, many: 1) }
+            guard m.sent == now else { continue }
+            switch m.manner {
+            case .signal: d.add(age == 0 || age == 2 ? .horn : age == 1 ? .trumpet : age == 3 ? (m.side % 2 == 0 ? .drum : .trumpet) : .whistle, at: m.from / size, whose: whose)
+            case .wire: d.add(.telephone, at: m.to / size, whose: whose)
+            case .radio where spoken & 1 << UInt32(m.side) == 0:
+                spoken |= 1 << UInt32(m.side)
+                d.add(.radio, at: m.from / size, power: 0.6, whose: whose)
+            default: break
+            }
         }
         for s in command.strikes where s.kind == .rocket { d.add(.launch, at: s.from / size, many: 1) }
         if let victor = command.victor {

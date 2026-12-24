@@ -17,6 +17,7 @@ final class Track {
 
     init(seed: UInt32, rehearsed: Bool = false) {
         orchestra = Orchestra(rehearsed: rehearsed)
+        if rehearsed, !orchestra.sounds { print("no engine is to be had here: this comes straight from the synth") }
         orchestra.begin(seed: seed, trims: a.set)
         orchestra.fade(to: 1 / a.headroom)
         orchestra.audit = true
