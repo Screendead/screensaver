@@ -25,6 +25,7 @@ let usage = """
                                    and whether it holds (no GPU)
   council --seed 3                 what each side's council of war makes of its options, tried on the staff's table (no GPU)
   wits full --against rash --set battles=60,whole=1   what it is worth to have a general who thinks: full, quick, rash or none (no GPU)
+  sky --era jets --count 24         what the war in the air is worth to who alone has it, beside what a corps is worth (no GPU)
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
   reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
@@ -40,6 +41,7 @@ let usage = """
         --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
         --curtain 1                as the saver shows it: the armies have marched up to each other before the light comes up (live, always)
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
+        --set air=1                only the first side flies (a bit for each); 0 nobody
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
 """
 
@@ -206,6 +208,7 @@ case "tricks": tricks()
 case "lesson": lesson()
 case "market": market()
 case "wits": wits()
+case "sky": sky()
 case "council": council()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map": map()

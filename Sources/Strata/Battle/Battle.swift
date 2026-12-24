@@ -102,6 +102,7 @@ package final class Battle: Fight {
         musters = (0...Battle.late).map { _ in lab.buffer(units * 32, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
+        for s in 0..<command.sides where Int(lab.number("air", 15)) >> s & 1 == 0 { command.skies?.ground(s) }
         if command.skies != nil { layers += [ShieldLayer(), SkiesLayer(lab)] as [any Layer] }
 
         tell(0)
@@ -254,6 +255,7 @@ extension Battle {
         havoc.atlas?.unveil(at: seconds + 1 / pace)
     }
 
+    package var din: Din { var d = Din(); command.skies?.sound(&d, command); return d }
     package var victor: Int? { command.victor }
     /// Whoever has the most men in hand.
     package var leader: Int {
