@@ -9,7 +9,7 @@ import simd
 let rows: [(String, [Craft])] = [
     ("Muscle", [.chariot, .elephant, .wagon, .ram, .siegeTower, .ladder, .ballista, .onager, .trebuchet, .bombard, .fieldGun, .mortar]),
     ("Wheels and tracks", [.rhomboid, .lightTank, .mediumTank, .heavyTank, .halftrack, .truck, .howitzer, .flak, .jeep, .car]),
-    ("Later ones", [.battleTank, .troopCarrier, .fightingVehicle, .rocketTruck, .missileTruck, .robot, .bus]),
+    ("Later ones", [.battleTank, .cagedTank, .selfPropelledGun, .troopCarrier, .fightingVehicle, .rocketTruck, .missileTruck, .robot, .bus]),
     ("Wings", [.balloon, .biplane, .fighter, .diveBomber, .transport, .heavyBomber, .jet, .strikeJet, .strategicBomber]),
     ("Rotors and drones", [.gunship, .liftHelicopter, .spyDrone, .quadcopter, .loiterer, .missile]),
     ("Sail and oar", [.galley, .longship, .cog, .galleon, .frigate, .shipOfTheLine, .dinghy, .landingCraft, .seaDrone, .torpedoBoat]),
@@ -26,7 +26,7 @@ private func plan(_ t: Float, _ width: Float) -> (pieces: [Piece], names: [(Stri
         let most = all.map { max($0.size.x, $0.size.y) }.max()!, shown = all.map { pow(max($0.size.x, $0.size.y) / most, a.set["even"] ?? 0.45) }, room = width * 0.97 / shown.reduce(0) { $0 + $1 + 0.12 }
         let size = min(room, a.set["most"] ?? 400)
         var x = (width - size * shown.reduce(0) { $0 + $1 + 0.12 }) / 2
-        let tall = zip(all, shown).map { c, s in a.set["turn"] != nil ? size * s : max(size * s * c.size.y / max(c.size.x, c.size.y), 12) * 1.12 }.max()!
+        let tall = zip(all, shown).map { c, s in a.set["turn"] != nil ? size * s : max(size * s * (c.size.y / max(c.size.x, c.size.y)) * 1.25, 12) }.max()!
         for (c, s) in zip(all, shown) {
             let w = size * (s + 0.12), scale = size * s / max(c.size.x, c.size.y), turn = (a.set["turn"] ?? 0) + t * (a.set["spin"] ?? 0), head = SIMD2(cos(turn), sin(turn))
             let swing = turn + (a.set["aim"] ?? 0) + (a.set["sweep"] ?? 0) * sin(t * 0.9)

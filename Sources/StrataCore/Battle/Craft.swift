@@ -5,7 +5,7 @@ package enum Craft: UInt32, CaseIterable, Codable {
     // Of wood, iron and muscle.
     case chariot, elephant, wagon, ram, siegeTower, ladder, ballista, onager, trebuchet, bombard, fieldGun, mortar
     // On wheels and tracks.
-    case rhomboid, lightTank, mediumTank, heavyTank, halftrack, truck, howitzer, flak, battleTank, troopCarrier, fightingVehicle, rocketTruck, missileTruck, jeep, robot, car, bus
+    case rhomboid, lightTank, mediumTank, heavyTank, halftrack, truck, howitzer, flak, battleTank, cagedTank, selfPropelledGun, troopCarrier, fightingVehicle, rocketTruck, missileTruck, jeep, robot, car, bus
     // In the air.
     case balloon, biplane, fighter, diveBomber, heavyBomber, transport, jet, strikeJet, strategicBomber, gunship, liftHelicopter, spyDrone, quadcopter, loiterer, missile
     // At sea.
@@ -34,7 +34,8 @@ package enum Craft: UInt32, CaseIterable, Codable {
         case .truck: return [7, 2.4]
         case .howitzer: return [7.5, 2.5]
         case .flak: return [6, 3]
-        case .battleTank: return [8, 3.7]
+        case .battleTank, .cagedTank: return [8, 3.7]
+        case .selfPropelledGun: return [6.8, 3.3]
         case .troopCarrier: return [5.3, 2.8]
         case .fightingVehicle: return [6.6, 3.3]
         case .rocketTruck: return [8, 2.6]

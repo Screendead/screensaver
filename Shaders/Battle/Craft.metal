@@ -13,7 +13,7 @@ struct CraftPoint { float2 at, out, slope; float across; uint part; };
 constant uint AIMS = 1, SPINS = 2, SWINGS = 3, STRIDES = 4, ROLLS = 5, CRAWLS = 6, RECOILS = 7, ROWS = 8, HURLS = 9, DRAWN = 10, SWAYS = 11;
 constant uint CRAFT_FILL = 0, CRAFT_LINE = 1, CRAFT_SHADE = 2, CRAFT_BEAM = 3, CRAFT_SCAR = 4, CRAFT_SMOKE = 5;
 constant uint RUNNING = 1, RESTING = 2;
-// CraftSeen.lit, how a part comes by its light: by daylight, 1; of its own, 2; by its warmth, 3; and from here on it is a shadow: all of it, its inside, its edge.
+// CraftSeen.lit, how a part comes by its light: by daylight, 1; of its own, 2; by its warmth, 3; a shadow, 4.
 constant uint SHADES = 4;
 
 struct CraftSeen { float4 at [[position]]; float2 slope; float across; float half_ [[flat]]; float4 light [[flat]]; float gloss [[flat]]; uint lit [[flat]]; };
@@ -79,7 +79,7 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         const float turn = 6.2831853 * (p.beat * (j.kind == SPINS || j.kind == ROLLS ? j.a : 1.0) + j.phase);
         float angle = 0;
         switch (j.kind) {
-            case AIMS: { const float2 to = float2(dot(p.aim, p.head), dot(p.aim, float2(-p.head.y, p.head.x))); angle = atan2(to.y, to.x); if (j.a > 0) angle = clamp(angle, -j.a, j.a); break; }
+            case AIMS: { const float2 to = float2(dot(p.aim, p.head), dot(p.aim, float2(-p.head.y, p.head.x))); const float2 off = craftTurn(to, -j.phase); angle = atan2(off.y, off.x); angle = j.phase + (j.a > 0 ? clamp(angle, -j.a, j.a) : angle); break; }
             case SPINS: angle = turn; break;
             case SWINGS: angle = j.a * sin(turn); break;
             case SWAYS: angle = j.a * sin(v.time * 2.2 + j.phase * 6.28 + who); break;
@@ -118,14 +118,18 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         // glow: 1 if it falls on the ground, however high the craft flies; 0 if on the craft itself.
         on += shadowOf(v) * ((high + up) * v.metre * p.scale + p.lift * part.glow);
         there *= min(1.0, part.thick * u) * smoothstep(-0.02, 0.06, v.sun);
-        return { float4(onScreen(on + out / px, v), 0, 1), 0, q.across, 0, float4(daylight(v, 0) / daylight(v, craftSun(v).z), there), 0, asked.y };
+        return { float4(onScreen(on + out / px, v), 0, 1), 0, q.across, 0, float4(daylight(v, 0) / daylight(v, craftSun(v).z), there), 0, SHADES };
     }
 
     CraftSeen o = { 0, slope, q.across, 0, 0, stuff.gloss, 1 };
-    const float3 ink = inkOf(p.side, inks);
+    // A side that is not in the fight is nobody's: its craft are grey.
+    const float3 ink = p.side < asked.y ? inkOf(p.side, inks) : float3(0.16, 0.18, 0.22);
     const float hot = stuff.heat * p.heat;
     float3 skin = stuff.skin;
-    if (stuff.coat > 0) {
+    if (stuff.coat > 1) {
+        const float3 paints[7] = { float3(0.46, 0.46, 0.45), float3(0.030, 0.032, 0.036), float3(0.20, 0.21, 0.22), float3(0.23, 0.032, 0.026), float3(0.045, 0.085, 0.17), float3(0.33, 0.31, 0.26), float3(0.60, 0.60, 0.58) };
+        skin = paints[uint(7 * unit(pcg3(uint3(who, 11, 5)).x))];
+    } else if (stuff.coat > 0) {
         const float3 coats[5] = { float3(0.125, 0.058, 0.028), float3(0.21, 0.095, 0.035), float3(0.055, 0.032, 0.022), float3(0.40, 0.375, 0.34), float3(0.026, 0.022, 0.021) };
         skin = coats[uint(5 * unit(pcg3(uint3(who, uint(int(round(part.anchor.y * 1.6)) + 40), 5)).x))];
     }
@@ -187,27 +191,31 @@ static inline float4 craftLight(CraftSeen in, constant Look& v) {
 }
 fragment float4 craftFragment(CraftSeen in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float4 c = craftLight(in, v);
-    return in.lit >= SHADES ? float4(0, 0, 0, c.a * (1 - in.light.g)) : float4(c.rgb * c.a, c.a);
+    return in.lit == SHADES ? float4(0, 0, 0, c.a * (1 - in.light.g)) : float4(c.rgb * c.a, c.a);
 }
 // By daylight what lies in one shadow already takes no other. The target has no room to say so, but its numbers have: what is in shadow is kept so many times
-// brighter than anything can be, which costs it nothing, until all is drawn (craftUnveiled). First the shadows' insides, then their edges.
-constant float VEILED = 4096, VEIL_FROM = 16;
-// What is too dark to be kept so is dark enough.
-static inline float3 craftVeil(float3 c, bool veiled) { return veiled && max(c.r, max(c.g, c.b)) > 1.5 * VEIL_FROM / VEILED ? c * VEILED : c; }
+// brighter than anything can be, and what is on a shadow's edge less many times, which costs them nothing, until all is drawn (craftUnveiled). x, how many
+// times; y, above what that shows.
+constant float2 VEILS[3] = { float2(1, 0), float2(256, 8), float2(16384, 128) };
+static inline uint craftVeil(float3 c) { const float m = max(c.r, max(c.g, c.b)); return m > VEILS[2].y ? 2 : m > VEILS[1].y ? 1 : 0; }
+// What is too dark or too bright to be kept so, with room for what the target rounds off, is left as it is.
+static inline float4 craftVeiled(float3 c, uint veil) {
+    const float m = max(c.r, max(c.g, c.b)) * VEILS[veil].x;
+    return float4(veil > 0 && m > 1.1 * VEILS[veil].y && m < (veil == 1 ? VEILS[2].y / 1.1 : 60000) ? c * VEILS[veil].x : c, 1);
+}
 fragment float4 craftDayFragment(CraftSeen in [[stage_in]], float4 under [[color(0)]], constant Look& v [[buffer(0)]]) {
-    const bool veiled = max(under.r, max(under.g, under.b)) > VEIL_FROM;
-    if (in.lit >= SHADES) {
+    const uint veil = craftVeil(under.rgb);
+    const float3 there = under.rgb / VEILS[veil].x;
+    if (in.lit == SHADES) {
         const float a = in.light.a * saturate(1 - abs(in.across));
-        if (veiled || (in.lit == SHADES + 1 && a < 0.999) || (in.lit == SHADES + 2 && a >= 0.999)) return under;
-        const float3 c = under.rgb * mix(float3(1), in.light.rgb, a);
-        return float4(craftVeil(c, a >= 0.999), 1);
+        if (veil == 2 || (veil == 1 && a < 0.85)) return under;
+        const float3 whole = veil == 1 ? there / mix(float3(1), in.light.rgb, 0.5) : there;
+        return craftVeiled(whole * mix(float3(1), in.light.rgb, a), a >= 0.85 ? 2 : a > 0.2 ? 1 : 0);
     }
     const float4 c = craftLight(in, v);
-    if (c.a >= 0.999) return float4(c.rgb, 1);
-    const float3 all = c.rgb * c.a + under.rgb * (1 - c.a) / (veiled ? VEILED : 1);
-    return float4(craftVeil(all, veiled), 1);
+    return c.a >= 0.999 ? float4(c.rgb, 1) : craftVeiled(mix(there, c.rgb, c.a), veil);
 }
-fragment float4 craftUnveiled(Whole in [[stage_in]], float4 under [[color(0)]]) { return max(under.r, max(under.g, under.b)) > VEIL_FROM ? float4(under.rgb / VEILED, 1) : under; }
+fragment float4 craftUnveiled(Whole in [[stage_in]], float4 under [[color(0)]]) { return float4(under.rgb / VEILS[craftVeil(under.rgb)].x, 1); }
 
 // The workbench's sheet of them: plain ground, and the picture as the screen has it.
 fragment float4 craftGroundFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]]) {
