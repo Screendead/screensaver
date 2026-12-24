@@ -18,7 +18,7 @@ struct Idea: Codable, Equatable {
     /// In words, of `ways` ways.
     func words(_ ways: Int) -> String {
         func way(_ k: Int) -> String { ways == 1 ? "straight on" : k == 0 ? "left" : k == ways - 1 ? "right" : ways == 3 ? "centre" : k == 1 ? "centre left" : "centre right" }
-        var s = lure ? "draw them in \(way(main)) and close the bag" : hour >= 70 ? "stand, then strike \(way(main)) at \(Int(hour)) s" : hour >= 25 ? "strike \(way(main)) at \(Int(hour)) s" : "storm \(way(main))"
+        var s = lure ? "draw them in \(way(main)) and close the bag" : hour >= 40 ? "stand, then strike \(way(main)) at \(Int(hour)) s" : hour >= 25 ? "strike \(way(main)) at \(Int(hour)) s" : "storm \(way(main))"
         s += " with \(mass)"
         if after == .roll { s += ", then roll them up" }
         if feint != main { s += "; a show \(way(feint))" }
@@ -37,7 +37,7 @@ struct Temper {
     ]
     func fancy(_ i: Idea, foot: Int) -> Float {
         var x = bold * (i.hour < 15 ? 1 : 0) + sly * ((i.feint != i.main && i.hour >= 25 ? 0.6 : 0) + (i.lure ? 0.8 : 0))
-        x += wide * (i.after == .roll || [.left, .right, .both].contains(i.horse) ? 1 : 0) + firm * (i.hour >= 70 || i.rest == .mouth ? 1 : 0) + massed * (i.mass >= foot - 1 ? 1 : 0)
+        x += wide * (i.after == .roll || [.left, .right, .both].contains(i.horse) ? 1 : 0) + firm * (i.hour >= 40 || i.rest == .mouth ? 1 : 0) + massed * (i.mass >= foot - 1 ? 1 : 0)
         return 0.05 * x
     }
 }
@@ -140,12 +140,12 @@ final class Strategist {
                     one.append(Idea(foe: foe, main: main, mass: mass, hour: hour, after: after, rest: rest, horse: horse, reserve: reserve, feint: feint, lure: lure))
                 }
                 idea(big, 0, .seat, .gate, .main, false, far)
-                idea(big, 35, .seat, .gate, .main, true, far)
-                idea(big, 30, .roll, .gate, .main, false, far)
-                idea(half, 40, .seat, .press, .both, false, main)
-                idea(half, 40, .seat, .gate, main < k / 2 || k == 1 ? .right : .left, true, far)
-                idea(half, 80, .seat, .mouth, .keep, true, far)
-                idea(half, 35, .seat, .mouth, .keep, false, far, true)
+                idea(big, 25, .seat, .gate, .main, true, far)
+                idea(big, 12, .roll, .gate, .main, false, far)
+                idea(half, 25, .seat, .press, .both, false, main)
+                idea(half, 25, .seat, .gate, main < k / 2 || k == 1 ? .right : .left, true, far)
+                idea(half, 40, .seat, .gate, .keep, true, far)
+                idea(half, 25, .seat, .gate, .keep, false, far, true)
                 idea(half, 0, .seat, .press, .raid, false, main)
             }
             sets.append(one)
@@ -166,7 +166,7 @@ final class Strategist {
         switch dice.below(9) {
         case 0: j.main = dice.below(k)
         case 1: j.mass = 1 + dice.below(max(foot, 1))
-        case 2: j.hour = [0, 15, 25, 35, 50, 70, 95][dice.below(7)]
+        case 2: j.hour = [0, 0, 8, 16, 25, 40][dice.below(6)]
         case 3: j.after = j.after == .seat ? .roll : .seat
         case 4: j.rest = Idea.Rest.allCases[dice.below(3)]
         case 5, 6: j.horse = Idea.Horse.allCases[dice.below(6)]
@@ -215,6 +215,15 @@ final class Strategist {
         Mind(ideas: ideas, plans: plans, value: Array(repeating: 0, count: plans.count), tried: Array(repeating: 0, count: plans.count), weight: Array(repeating: 1 / Float(max(plans.count, 1)), count: plans.count))
     }
 
+    /// Any plan that comes to mind, unweighed.
+    func whims(_ all: [Counter], _ dice: inout Dice) -> [Choice] {
+        (0..<atlas.sides).map { s in
+            let list = ideas(s, all, most: 12, &dice)
+            guard !list.isEmpty else { return Choice(idea: nil, legs: [], value: 0) }
+            let i = list[dice.below(list.count)]
+            return Choice(idea: i, legs: orders(i, s, all, now: 0), value: 0)
+        }
+    }
     /// Every side's opening, all of them thinking of all the others at once.
     func openings(_ all: [Counter], _ tempers: [Temper], breadth: Int = 36, each: Int = 8, threads: Int = 4, _ dice: inout Dice) -> [Choice] {
         let sides = atlas.sides, corps = (all.map(\.corps).max() ?? 0) + 1, book = Wargame.Book(corps: corps, most: sides * (breadth + 24) + 1)

@@ -33,6 +33,15 @@ package final class Command {
     let staffs: [Staff], lie: Lie, router: Router
     /// The generals' map and their way of thinking; nil where every marshal goes by his own judgement.
     let atlas: Atlas?, strategist: Strategist?
+    /// What the generals had before them when they made their first plans, and what those were.
+    var opening: (all: [Counter], legs: [[[Leg]]])?
+    /// What the first side has made of it so far, against the best of the others.
+    var margin: Float {
+        var left = SIMD4<Float>()
+        for u in units where !u.phantom { left[u.side] += u.report.men * u.arm.worth / max(began[u.side], 1) }
+        let gone = (1..<sides).map { beaten[$0] ? -0.6 : left[$0] }.max() ?? 0
+        return (beaten[0] ? -0.6 : left[0]) - gone + 0.25 * (holds(0) - ((1..<sides).map(holds).max() ?? 0))
+    }
     /// What each side means to do, what it fights to keep, and who has the upper hand where.
     package internal(set) var schemes: [Scheme] = [], seats: [Seat] = [], sway: Sway
 

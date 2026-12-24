@@ -20,7 +20,10 @@ struct Counter {
 /// enemy may be up to. What a corps does to another here is fitted to what the staff's table says of the same armies (`foresee` in the workbench).
 final class Wargame {
     /// How fast corps wear each other down, and how much worse it is to be struck from two sides, or to be cut off.
-    struct Odds { var kill: Float = 0.030, fire: Float = 0.030, flank: Float = 1.0, shake: Float = 1.5, fright: Float = 0.016, lost: Float = 0.024, held: Float = 0.8, pace: Float = 0.72 }
+    struct Odds { var kill: Float = 0.030, fire: Float = 0.030, flank: Float = 1.0, shake: Float = 1.5, fright: Float = 0.016, lost: Float = 0.024, held: Float = 0.95, pace: Float = 0.72
+        /// Horse against foot that looks at it, and how many battalions fight for every 70 units of front.
+        var horse: Float = 0.8, crowd: Float = 1
+    }
     nonisolated(unsafe) static var odds = Odds()
 
     static let legs = 5
@@ -77,10 +80,10 @@ final class Wargame {
                         if u[i].show || u[j].show { if u[i].show { u[i].strength = 0 }; if u[j].show { u[j].strength = 0 }; continue }
                         let gap = max(square.squareRoot(), 1), close = min((r - gap) / (0.45 * r), 1), way = d / gap
                         // No more of either can fight than there is room for between them.
-                        let front = min(2 * min(reach(i), reach(j)), min(atlas.room[Int(u[i].square)], atlas.room[Int(u[j].square)]) + 40) / 70
+                        let front = min(2 * min(reach(i), reach(j)), min(atlas.room[Int(u[i].square)], atlas.room[Int(u[j].square)]) + 40) / 70 * o.crowd
                         let a = min(u[i].strength, front) * close, b = min(u[j].strength, front) * close
-                        hurt[j].x += o.kill * a * (u[i].horse && !u[j].horse ? 0.8 : 1)
-                        hurt[i].x += o.kill * b * (u[j].horse && !u[i].horse ? 0.8 : 1)
+                        hurt[j].x += o.kill * a * (u[i].horse && !u[j].horse ? o.horse : 1)
+                        hurt[i].x += o.kill * b * (u[j].horse && !u[i].horse ? o.horse : 1)
                         press[i] += SIMD4(way.x * b, way.y * b, b, a)
                         press[j] += SIMD4(-way.x * a, -way.y * a, a, b)
                     }
@@ -165,7 +168,7 @@ final class Wargame {
             for s in 0..<sides {
                 var best: Float = -1, hold: Float = 0, peril: Float = 0
                 for k in 0..<sides where k != s { best = max(best, left[k]); hold = max(hold, ground[k]); peril = max(peril, out[k] == 1 ? 1 : threat[k]) }
-                worth[s] = left[s] - best + 0.15 * (ground[s] - hold) + 0.6 * (peril - max(out[s], threat[s]))
+                worth[s] = left[s] - best + 0.25 * (ground[s] - hold) + 0.6 * (peril - max(out[s], threat[s]))
             }
             return worth
         } }

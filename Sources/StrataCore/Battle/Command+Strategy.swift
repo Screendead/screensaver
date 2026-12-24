@@ -2,8 +2,8 @@ import Foundation
 import simd
 
 /// How much a general thinks: the saver's play their plans out and think again every few seconds; those at school only take the first good plan;
-/// and without any, every marshal goes where his own judgement sends him.
-package enum Wit { case none, quick, full }
+/// the rash take any; and without one, every marshal goes where his own judgement sends him.
+package enum Wit { case none, rash, quick, full }
 
 /// A general's second thoughts, worked out on another thread. They are heard at a set moment, however long they took, so that a battle is
 /// always the same battle.
@@ -47,7 +47,8 @@ extension Command {
     func plan(_ wits: [Wit]) {
         guard let strategist else { return }
         let all = parade(), tempers = houses.map { Temper.of[$0.name] ?? Temper() }
-        let choices = wits.contains(.full) ? strategist.openings(all, tempers, &dice) : strategist.openings(all, tempers, breadth: 8, each: 2, threads: 1, &dice)
+        let choices = wits.contains(.full) ? strategist.openings(all, tempers, &dice) : wits.contains(.quick) ? strategist.openings(all, tempers, breadth: 8, each: 2, threads: 1, &dice) : strategist.whims(all, &dice)
+        opening = (all, choices.map(\.legs))
         for (s, choice) in zip(staffs, choices) where wits[s.side] != .none {
             s.idea = choice.idea
             for c in s.corps.indices { s.corps[c].legs = c < choice.legs.count ? choice.legs[c] : [] }
@@ -184,7 +185,7 @@ extension Command {
                 let next = atlas.next[Int(l.spot)]
                 while case let q = Int(next[square]), q != square, way.count < 400 { square = q; way.append(field.ways.stand[q]) }
             }
-            let kinds = legs.map(\.kind), kind: Scheme.Kind = kinds.contains(.flank) ? .flank : kinds.first ?? .hold
+            let kinds = legs.map(\.kind), kind: Scheme.Kind = kinds.contains(.flank) ? .flank : kinds.last == .strike ? .strike : kinds.first ?? .hold
             return Scheme.Move(kind: kind, way: way, sets: hour, weight: k.phantom ? 4 : k.strength)
         }, made: time)
     }
