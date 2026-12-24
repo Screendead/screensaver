@@ -26,6 +26,8 @@ package final class Battle: Fight {
     package internal(set) var n = 0
     private(set) var rules: Rules
     let count: Int, ground: Ground, havoc: Havoc
+    /// What else there is to see, lowest first.
+    private(set) var layers: [any Layer] = []
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
     private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer
@@ -184,6 +186,7 @@ package final class Battle: Fight {
                         was, hosts], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self)
+        for l in layers { l.tick(p, self) }
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         flying[slot] = cb

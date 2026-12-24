@@ -5,6 +5,9 @@
 constant uint STRATEGIC = 0, SATELLITE = 1, THERMAL = 2;
 static inline float3 heatOf(float warmth) { return float3(pow(max(warmth, 0.0), 1.6)); }
 static inline float3 seen(constant Look& v, float3 ink, float3 skin, float warmth) { return v.optic == STRATEGIC ? ink : v.optic == SATELLITE ? skin : heatOf(warmth); }
+// Which way the light travels over the field, always from the upper left, and how far and which way the shadow falls of a thing one unit high.
+constant float2 SUNWARD = float2(0.6, 0.8);
+static inline float2 shadowOf(constant Look& v) { const float s = clamp(v.sun, 0.12, 0.98); return SUNWARD * min(sqrt(1 - s * s) / s, 5.0) * smoothstep(-0.02, 0.06, v.sun); }
 // The light of the hour on a face that looks up, and on one turned `facing` to the sun, -1 to 1: warm and low at the day's ends, blue and faint by night.
 static inline float3 daylight(constant Look& v, float facing) {
     const float up = smoothstep(-0.08, 0.35, v.sun);

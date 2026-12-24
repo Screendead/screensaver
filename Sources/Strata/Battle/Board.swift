@@ -69,6 +69,8 @@ final class Board: Easel {
             strips(e, values.count * each)
         }
 
+        func lay(_ depth: Depth, _ e: MTLRenderCommandEncoder) { for l in battle.layers where l.depth == depth { l.draw(e, gpu, look, battle) } }
+
         // A moment drawn twice leaves its trails as they were.
         if fresh || ticks > 0 {
             let e = target(cb, trail, fresh ? .clear : .load), t = gone
@@ -104,6 +106,7 @@ final class Board: Easel {
             e.setFragmentTexture(battle.ground.relief, index: 0)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
+        lay(.ground, e)
         for a in atlas.arrows {
             var sweep = a.sweep
             bind(e, "planVertex", "planFragment", [a.points])
@@ -117,6 +120,7 @@ final class Board: Easel {
         e.setFragmentTexture(trail, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         men(e, "soldierVertex", "soldierFragment")
+        lay(.men, e)
         fire(e, tail: 0.6)
         var wind = havoc.wind, cells = UInt32(havoc.blaze.width)
         bind(e, "flameVertex", "strokeFragment", [havoc.hearths])
@@ -128,10 +132,12 @@ final class Board: Easel {
         list(e, "blastVertex", "blastFragment", atlas.ruins)
         bind(e, "cinderVertex", "strokeFragment", [havoc.cinders])
         strips(e, Havoc.cinders)
+        lay(.air, e)
         list(e, "citadelVertex", "citadelFragment", atlas.citadels.map { var c = $0; c.beat -= (1 - part) * c.haste / battle.pace; return c })
         list(e, "knellVertex", "knellFragment", [tale], each: 4)
         list(e, "orderVertex", "strokeFragment", havoc.orders, each: Havoc.orderSteps)
         list(e, "bannerVertex", "bannerFragment", havoc.officers(part))
+        lay(.chart, e)
         e.endEncoding()
 
         let last = cb.makeComputeCommandEncoder()!
