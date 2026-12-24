@@ -137,10 +137,10 @@ case "clip":
     track.warm(t, until: a.from)
     t.picture(at: a.from, into: out, fixed: fixed)
     (t.ears, track.speed) = (track, a.speed)
-    for _ in 0..<Int(a.secs * Double(a.fps)) {
+    for _ in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         t.picture(after: a.speed / Double(a.fps), into: out, fixed: fixed)
         film.add(pixels(out))
-    }
+    } }
     film.end()
     track.join(silent, into: a.file)
     tell(t.fight)

@@ -112,8 +112,9 @@ package final class Battle: Fight {
         heard = (0...Battle.late).map { _ in lab.buffer(Battle.heardWords * 4, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
-        layers = [works, Mail(self)]
-        if command.night > 0 { layers += Night(self).parts }
+        let mail = Mail(self)
+        layers = [works, mail]
+        if command.night > 0 { layers += Night(self, among: mail.couriers).parts }
 
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0]], rules) }
@@ -140,8 +141,8 @@ package final class Battle: Fight {
         }
         command.trails.withUnsafeBytes { trails[slot].contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         memset(musters[slot].contents(), 0, musters[slot].length)
-        memset(heard[slot].contents(), 0, heard[slot].length)
         works.clear(slot)
+        memset(heard[slot].contents(), 0, heard[slot].length)
     }
     /// Goes on from where another left off.
     fileprivate func resume(_ was: Battle) { (n, seconds, pace, clock, also) = (was.n, was.seconds, was.pace, was.clock, was.also) }
@@ -152,7 +153,11 @@ package final class Battle: Fight {
     private func hear() {
         guard n >= Battle.late else { return }
         let slot = (n - Battle.late) % posts.count
-        if let f = flying[slot], f.status != .completed { f.waitUntilCompleted() }
+        if let f = flying[slot] {
+            if f.status != .completed { f.waitUntilCompleted() }
+            // Work the GPU gave up on counted nobody. That is no news of anybody.
+            if let e = f.error { BugLog.note("battle: the tick \(n - Battle.late) failed on the GPU: \(e.localizedDescription)"); return }
+        }
         let m = musters[slot].contents().bindMemory(to: SIMD8<Int32>.self, capacity: reports.count), p = posts[slot].contents().bindMemory(to: Post.self, capacity: reports.count)
         for i in reports.indices {
             let v = m[i], in_hand = Float(v[0])
@@ -161,8 +166,8 @@ package final class Battle: Fight {
             let middle = SIMD2(Float(v[2]), Float(v[3])) / (8 * in_hand), spread = max(Float(v[4]) / in_hand - simd_length_squared(middle), 0).squareRoot() * 0.94
             reports[i] = Report(men: in_hand, broken: Float(v[1]), at: p[i].at + middle, spread: spread, nerve: Float(v[5]) / (256 * in_hand), engaged: Float(v[6]) / in_hand)
         }
-        listen(to: heard[slot])
         works.hear(slot, command)
+        listen(to: heard[slot])
     }
 
     struct Shot { var from: SIMD2<Float>, to: SIMD2<Float>, born: UInt32, lands: UInt32, side: UInt32, burst: UInt32 }
@@ -292,6 +297,7 @@ extension Battle {
     package var longest: Int { Int((lab.number("longest", 240) + command.night) * Float(Battle.rate)) }
     package func award(to side: Int) { command.award(to: side) }
     package var plans: [Int?]? { command.kinds }
+    package var patient: Bool { get { command.patient } set { command.patient = newValue } }
     package func easel() -> any Easel { Board(self) }
     package var story: String { zip(command.houses.indices, command.houses).map { s, h in "\(h.name) \(Int(command.units.reduce(0) { $0 + ($1.side == s && !$1.phantom ? $1.report.men : 0) }))" }.joined(separator: ", ") }
     package var account: [String: Any] {
