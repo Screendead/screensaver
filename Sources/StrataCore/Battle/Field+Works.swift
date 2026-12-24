@@ -84,8 +84,8 @@ extension Maker {
             if stands { standing(at, way, half); continue }
             // Where the armies stand the ruins are thinner.
             let camp = plan.camps.prefix(plan.sides).contains { $0.off(at) < 0 }, lot = dice.uniform()
-            if lot > (camp ? 0.16 : 0.82) { continue }
-            if lot < 0.05 { plot(at, way, half) { c in self.cover[c] = 1 }; outline(at, way, half, .ruin); continue }
+            if lot > (camp ? (plan.sides > 2 ? 0.05 : 0.16) : 0.82) { continue }
+            if !camp, lot < 0.05 { plot(at, way, half) { c in self.cover[c] = 1 }; outline(at, way, half, .ruin); continue }
             ruins(at, way, half)
         } }
         let keep = cover.copy

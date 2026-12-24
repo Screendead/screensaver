@@ -112,18 +112,15 @@ extension Maker {
     /// Outside the barriers no slope is steeper than men climb: of the highest ground that rises no faster and the lowest that falls no faster, what lies halfway.
     func ease() {
         let h = h, n = h.count, wide = g.x, high = g.y
-        let step = 0.6 * cell, across = step * 1.4142, over = h.copy, under = h.copy
-        @inline(__always) func pass(_ c: Int, _ q: Int, _ d: Float) {
-            guard bars[q] < 0 else { return }
-            over[c] = min(over[c], over[q] + d)
-            under[c] = max(under[c], under[q] - d)
-        }
-        @inline(__always) func pass(_ c: Int, _ s: Int) {
+        let step = 0.6 * cell, across = step * 1.4142, over = Sheet<Float>(n, 1e6), under = Sheet<Float>(n, -1e6)
+        for c in 0..<n where bars[c] < 0 { (over[c], under[c]) = (h[c], h[c]) }
+        @inline(__always) func pass(_ c: Int, _ a: Int, _ b: Int, _ d: Int, _ e: Int) {
             guard bars[c] < 0 else { return }
-            pass(c, c - s, step); pass(c, c - s * wide, step); pass(c, c - s * (wide + 1), across); pass(c, c - s * (wide - 1), across)
+            over[c] = min(over[c], min(over[a], over[b]) + step, min(over[d], over[e]) + across)
+            under[c] = max(under[c], max(under[a], under[b]) - step, max(under[d], under[e]) - across)
         }
-        for y in 1..<(high - 1) { for x in 1..<(wide - 1) { pass(y * wide + x, 1) } }
-        for y in stride(from: high - 2, to: 0, by: -1) { for x in stride(from: wide - 2, to: 0, by: -1) { pass(y * wide + x, -1) } }
+        for y in 1..<(high - 1) { for x in 1..<(wide - 1) { let c = y * wide + x; pass(c, c - 1, c - wide, c - wide - 1, c - wide + 1) } }
+        for y in stride(from: high - 2, to: 0, by: -1) { for x in stride(from: wide - 2, to: 0, by: -1) { let c = y * wide + x; pass(c, c + 1, c + wide, c + wide + 1, c + wide - 1) } }
         for c in 0..<n where bars[c] < 0 { h[c] = (over[c] + under[c]) * 0.5 }
         for x in 0..<wide { h[x] = h[x + wide]; h[n - wide + x] = h[n - 2 * wide + x] }
         for y in 0..<high { h[y * wide] = h[y * wide + 1]; h[y * wide + wide - 1] = h[y * wide + wide - 2] }
@@ -461,13 +458,14 @@ extension Maker {
         func arm(_ from: SIMD2<Float>, _ way: Float, _ half: Float, _ depth: Int) {
             var p = from, a = way, s = Field.Stream(course: [], half: [])
             let far = (depth == 0 ? dice.uniform(150, 260) : dice.uniform(120, 250)) * k, turn = dice.uniform(0, 99)
-            while Float(s.course.count) * 5 < far || depth > 3 {
+            while Float(s.course.count) * 5 < far || depth > 2 {
                 s.course.append(plan.world(SIMD2(p.x, p.y * up)))
                 s.half.append(half * (1 + 0.2 * n.at(p / 60)))
                 a += 0.16 * n.at(SIMD2(Float(s.course.count) / 9, turn)) - 0.05 * a
                 func free(_ b: Float) -> Float { let q = p + 46 * k * SIMD2(sin(a + b), cos(a + b)), w = plan.world(SIMD2(q.x, q.y * up)); return plan.camps.prefix(plan.sides).map { min($0.off(w), simd_distance($0.seat, w) - 70 * k) }.min()! }
                 let left = free(-0.8), right = free(0.8)
                 if min(left, right) < 50 * k { a += left > right ? -0.22 : 0.22 }
+                a = min(max(a, -1.05), 1.05)
                 p += SIMD2(sin(a), cos(a)) * 5
                 let w = plan.world(SIMD2(p.x, p.y * up))
                 let off = simd_length(simd_max(simd_max(-w, w - extent), .zero))
