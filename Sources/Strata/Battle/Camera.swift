@@ -101,7 +101,6 @@ final class Camera {
         }
         list(e, "citadelVertex", "citadelFragment", seats)
         list(e, "knellVertex", "knellFragment", [tale], each: 4)
-        list(e, "orderVertex", "strokeFragment", havoc.orders, each: Havoc.orderSteps)
         list(e, "bannerVertex", "bannerFragment", havoc.officers(part))
         lay(.chart, e)
         e.endEncoding()

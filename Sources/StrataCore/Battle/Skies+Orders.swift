@@ -103,7 +103,8 @@ extension Skies {
             let late = s.dice.uniform(2.5, 7)
             s.calls[st.side].append(Call(at: to, corps: k, heard: c.time + late))
             if let g = c.officers.first(where: { $0.side == st.side && $0.rank == 0 && $0.alive }) {
-                c.send(Dispatch(from: c.officers[st.corps[k].marshal].at, to: g.at, side: st.side, rank: 0, up: true, sent: c.ticks, comes: c.ticks + Int(late * 30), manner: c.era == .greatWar ? .wire : .radio, words: "SEND AIRCRAFT TO MY FRONT"))
+                let words = switch c.era { case .greatWar: "SEND AEROPLANES OVER MY FRONT"; case .worldWar: "REQUEST AIR ON MY FRONT"; case .jets: "REQUEST CLOSE AIR SUPPORT"; default: "NEED DRONES ON MY FRONT" }
+                c.send(words, side: st.side, rank: 0, up: true, from: c.officers[st.corps[k].marshal].at, to: g.at)
             }
         }
     }

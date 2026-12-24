@@ -1,7 +1,6 @@
-// Those who command: where they stand, and their orders on the way.
+// Those who command: where they stand.
 
 struct Officer { float2 at; uint side, rank; };             // rank: 0 the general, 1 a marshal
-struct Order { float2 from, to; float born; uint side, rank, spare; };    // rank: 0 from the general, 1 from a marshal, 2 a captain's report
 // An officer's end, and the general of whoever has won.
 struct Tale { float2 heart, wind; struct Fall { float2 at; float born; uint side, rank, spare[3]; } falls[4]; };
 constant float MOURNED = 2.4;
@@ -34,28 +33,6 @@ fragment float4 bannerFragment(Banner in [[stage_in]], constant Look& v [[buffer
     const float solid = min(cloth, pole);
     const float3 c = pole < cloth ? mix(in.ink.rgb, float3(1), 0.4) * 2.6 : in.ink.rgb * (fold > 0 ? 3.6 : 2.0);
     return float4(marked(v, c) * saturate(0.5 - solid), saturate(0.9 * v.line + 0.5 - solid));
-}
-
-// An order runs along a hair that bows a little to one side, and the hair is gone behind it.
-constant uint ORDER_STEPS = 13;
-vertex Stroke orderVertex(const device Order* orders [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint k [[vertex_id]], uint i [[instance_id]]) {
-    const Order o = orders[i / ORDER_STEPS];
-    const uint piece = i % ORDER_STEPS;
-    const float2 way = o.to - o.from;
-    const float far = length(way), lasts = 0.22 + far / 900, t = (v.time - o.born) / lasts;
-    if (t < 0 || t > 1.5 || far < 2 || v.dawn < 0.75 || v.dusk > 0.4) return noStroke();
-    const float bow = (rand3(uint3(uint(o.from.x * 16), uint(o.to.y * 16), 3)).x - 0.5) * 0.34;
-    const float head = t * t * (3 - 2 * min(t, 1.0)), h = min(head, 1.0);
-    #define ALONG(s) (mix(o.from, o.to, s) + float2(-way.y, way.x) * bow * 4 * (s) * (1 - (s)))
-    if (piece == ORDER_STEPS - 1) {
-        if (t < 1) return strokeAt(ALONG(max(h - 0.03 - 5 / far, 0.0)), ALONG(h), v.line * (o.rank == 0 ? 0.95 : 0.7), 0, marked(v, inkOf(o.side, inks) * 4), k, v);
-        const float2 e = float2(1.6 * v.line * (1.5 - t) * 2 / pixelsPerUnit(v), 0);
-        return strokeAt(o.to - e, o.to + e, v.line * 0.4, v.line * 0.4, marked(v, inkOf(o.side, inks) * 4), k, v);
-    }
-    const float a = max(h * float(piece) / (ORDER_STEPS - 1), t - 0.55), b = h * float(piece + 1) / (ORDER_STEPS - 1);
-    if (a >= b) return noStroke();
-    return strokeAt(ALONG(a), ALONG(b), v.line * (o.rank == 0 ? 0.5 : 0.32), v.line * (o.rank == 0 ? 0.5 : 0.32), marked(v, inkOf(o.side, inks) * (o.rank == 0 ? 0.9 : 0.55)), k, v);
-    #undef ALONG
 }
 
 // The news that an officer has fallen: his standard bursts, and a ring runs out through the ranks in his colour, tearing as it goes.

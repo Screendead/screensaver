@@ -28,7 +28,9 @@ package struct Table {
         return Outcome(will: c.will, victor: c.victor, seconds: c.time, how: c.victor == nil ? "open" : c.seats.contains { $0.fell != nil } ? "seat" : "army")
     }
     package func command(_ minds: [Minds], men: Int = 11000, seed: UInt32, wits: [Wit]) -> Command {
-        Command(field: field, houses: minds.map { _ in House(name: "", hue: 0, genome: []) }, minds: minds, men: men, seed: seed, units: nil, lie: lie, router: Router(field.ways), wits: wits, atlas: minds.count == 2 ? atlas : nil)
+        let c = Command(field: field, houses: minds.map { _ in House(name: "", hue: 0, genome: []) }, minds: minds, men: men, seed: seed, units: nil, lie: lie, router: Router(field.ways), wits: wits, atlas: minds.count == 2 ? atlas : nil)
+        c.unseen = true
+        return c
     }
 }
 
