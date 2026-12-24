@@ -30,10 +30,10 @@ final class Track: Ears {
     /// As much sound as a tick at `pace` lasts, kept or thrown away.
     func play(_ pace: Double, keep: Bool = true) {
         owed += 48000 / pace
-        let frames = Int(owed), start = CACurrentMediaTime()
+        let frames = Int(owed), start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         owed -= Double(frames)
         let s = orchestra.render(frames)
-        spent += CACurrentMediaTime() - start
+        spent += Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
         if keep { samples += s }
     }
     func hear(_ fight: any Fight, light: Float) {
@@ -45,9 +45,11 @@ final class Track: Ears {
         // As the theatre itself goes on: the tick a moment is seen in has been made by then.
         while Double(t.age) < seconds * Double(Battle.rate) {
             t.pass(to: Double(t.age + 1) / Double(Battle.rate))
-            let start = CACurrentMediaTime()
+            // By the thread's own time: on a busy Mac the clock on the wall counts whoever else was let run meanwhile.
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             orchestra.hear(t.fight, light: 1)
-            (heard, slowest) = (heard + CACurrentMediaTime() - start, max(slowest, CACurrentMediaTime() - start))
+            let took = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
+            (heard, slowest) = (heard + took, max(slowest, took))
             if keep { for n in t.fight.din.noises { said[n.sound.rawValue] += n.many }; ticks += 1 }
             play(Double(t.fight.pace), keep: keep)
         }
