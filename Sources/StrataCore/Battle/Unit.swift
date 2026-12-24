@@ -72,7 +72,7 @@ package struct Unit: Codable {
         let gap = drill.gap
         func files(_ deep: Float) -> Float { max((n / deep).rounded(.up), 1) }
         switch shape {
-        case .column: return (max(min(drill.long > 0 ? 1 : drill.men < 40 ? 2 : arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
+        case .column: return (max(min(drill.long > 0 ? 1 : drill.men < 40 && drill.heads > 1 ? 2 : arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
         case .line: return (files(drill.deep), gap)
         case .block: return (max((n * 1.8).squareRoot().rounded(.up), 1), gap)
         case .loose: return (files(drill.men < 40 && drill.missile > 0 ? drill.deep : 4), gap * 1.7)
