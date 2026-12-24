@@ -53,6 +53,7 @@ final class Board: Easel {
             e.setVertexBuffer(battle.latest, offset: 0, index: 3)
             e.setVertexBytes(&tale, length: MemoryLayout<Havoc.Tale>.stride, index: 4)
             zip(atlas.stirred, atlas.stir).map { $0 + ($1 - $0) * part }.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 5) }
+            e.setVertexBuffer(battle.drills, offset: 0, index: 6)
             e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
         }
         func strips(_ e: MTLRenderCommandEncoder, _ count: Int) { if count > 0 { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) } }

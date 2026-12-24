@@ -5,19 +5,19 @@ import simd
 /// soldiers on the GPU would report, near enough to learn from, thousands of times faster. Its numbers are fitted to what real units do to
 /// each other: `duel` and `reckon` in the workbench print the two side by side.
 package final class Reckoning {
-    /// How an arm's blows tell on another's: rows the one that strikes, columns the one struck, in the order of Arm.
-    private static let versus: [[Float]] = [[1.0, 2.6, 1.6, 11, 4.5, 1.0], [0.6, 1.0, 0.8, 1.0, 1.0, 1.0], [1.5, 3.0, 1.75, 8.0, 1.8, 1.4],
-                                            [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.8, 1.0, 0.6, 1.4, 1.0, 1.0], [0.6, 1.2, 0.9, 2.0, 1.3, 1.0]]
     /// Seconds between looks at the table.
     package static let step: Float = 0.5
 
     package let command: Command
+    /// How one sort of troops tells on another here (Age.odds).
+    private let odds: [Float]
     package private(set) var reports: [Report]
     /// How fast each was going, and how many enemies it had its hands full with, when last looked at.
     private var speed: [Float], foes: [Float]
 
     package init(_ command: Command) {
         self.command = command
+        odds = command.era.age.odds
         reports = command.units.map(\.report)
         speed = Array(repeating: 0, count: reports.count)
         foes = speed
@@ -26,7 +26,7 @@ package final class Reckoning {
     /// How a unit stands, as those who strike it find it.
     private struct Body {
         /// `guise`: the side it is taken for.
-        var side: Int, guise: Int, arm: Int, shape: Shape, phantom: Bool, face: SIMD2<Float>, wide: Float, deep: Float, reach: Float
+        var side: Int, guise: Int, kind: Int, arm: Arm, shape: Shape, phantom: Bool, face: SIMD2<Float>, wide: Float, deep: Float, reach: Float
         /// Men each of its men would kill in a second if all his blows fell, of those whose health is 1.
         var edge: Float, health: Float, fierce: Bool
     }
@@ -37,7 +37,7 @@ package final class Reckoning {
         let units = command.units, dt = Reckoning.step, n = units.count, field = command.field
         let body = units.map { u -> Body in
             let e = u.extent, d = u.drill
-            return Body(side: u.side, guise: u.charges ? u.side : u.colours, arm: Int(u.arm.rawValue), shape: u.shape, phantom: u.phantom, face: u.face, wide: 2 * e.y, deep: e.x, reach: (e.y * e.y + 0.25 * e.x * e.x).squareRoot(),
+            return Body(side: u.side, guise: u.charges ? u.side : u.colours, kind: u.troop.slot, arm: u.arm, shape: u.shape, phantom: u.phantom, face: u.face, wide: 2 * e.y, deep: e.x, reach: (e.y * e.y + 0.25 * e.x * e.x).squareRoot(),
                         edge: 30 * d.blow / d.beat, health: d.health, fierce: u.charges)
         }
         let split = foes
@@ -85,8 +85,8 @@ package final class Reckoning {
                         let holds = (grip(i, j), grip(j, i))
                         // `way`: from the one who strikes to the one struck.
                         func strike(_ x: Int, _ y: Int, _ way: SIMD2<Float>, _ high: Float, _ hold: Float) {
-                            let a = body[x], b = body[y], behind = simd_dot(b.face, way), ring = b.shape == .ring, horse = a.arm == 2 && b.arm != 2, pikes = b.arm == 2 && a.arm == 0
-                            var kills = 0.34 * high * hold * r[x].men / max(split[x], 1) / (1 + press[x]) * a.edge * Reckoning.versus[a.arm][b.arm] / b.health
+                            let a = body[x], b = body[y], behind = simd_dot(b.face, way), ring = b.shape == .ring, horse = a.arm == .horse && b.arm != .horse, pikes = b.arm == .horse && a.arm == .foot
+                            var kills = 0.34 * high * hold * r[x].men / max(split[x], 1) / (1 + press[x]) * a.edge * odds[16 * a.kind + b.kind] / b.health
                             if horse, ring { kills *= 0.1 }
                             if pikes, a.shape == .ring { kills *= 7 }
                             // A unit struck where it does not look is slow to strike back, and loses heart at once; so does horse on pikes that stand and wait for it.
@@ -95,7 +95,7 @@ package final class Reckoning {
                             if blind { kills *= 0.45 }
                             if horse { ridden[y] += kills * dt } else { lost[y] += kills * dt }
                             if r[y].engaged < 0.05, !ring { fright[y] += 0.2 * min(max(behind + 1, 0), 1) }
-                            fright[y] += (0.027 * (a.arm == 2 && b.arm == 2 ? 0 : 1) + (ring || a.shape != .ring ? 0 : 0.012) + (horse && !ring ? 0.02 + (b.fierce ? 0.05 : 0) : 0) + (pikes ? (a.shape == .ring ? 0.003 : a.fierce || simd_dot(a.face, way) < 0.5 ? 0 : 0.04) : 0)) * dt
+                            fright[y] += (0.027 * (a.arm == .horse && b.arm == .horse ? 0 : 1) + (ring || a.shape != .ring ? 0 : 0.012) + (horse && !ring ? 0.02 + (b.fierce ? 0.05 : 0) : 0) + (pikes ? (a.shape == .ring ? 0.003 : a.fierce || simd_dot(a.face, way) < 0.5 ? 0 : 0.04) : 0)) * dt
                             busy[x] = max(busy[x], hold)
                         }
                         let h = min(max(1 + 0.02 * (field.height(at: r[i].at) - field.height(at: r[j].at)), 0.7), 1.4)
@@ -118,7 +118,7 @@ package final class Reckoning {
                         } else {
                             // Light troops pick their men; the others fire at a mass, and find little in open order.
                             let picked = units[i].arm == .rangers, hit = (picked ? 0.22 : 0.54 * (1 - 0.62 * far / g.range)) * (loose ? (picked ? 0.55 : 0.25 * 2.1 / units[t].drill.gap) : b.shape == .ring ? 0.42 : 1)
-                                * (moving ? 0.3 : 1) * (b.arm == 2 ? 1.3 : 1)
+                                * (moving ? 0.3 : 1) * (b.arm == .horse ? 1.3 : 1)
                             shot[t] += powder * r[i].men * 30 / g.load * g.shot * hit * sheltered * (1 + 0.5 * min(press[t], 2)) / b.health * dt * (b.phantom ? 9 : 1)
                         }
                     }

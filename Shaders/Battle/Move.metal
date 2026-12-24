@@ -1,8 +1,5 @@
 // Where a man goes: to his place in the ranks, at a foe within reach, or, once his nerve has gone, off the field.
 
-// How quickly he changes his pace, in units a second each second: horse in full career turn wide.
-constant float LIMBER[6] = { 110, 100, 85, 30, 140, 140 };
-
 static inline float going(texture2d<float> land, float2 at, constant Rules& r) { return land.sample(ground, at / r.size, level(0)).r * 1.25; }
 // How far it is to the nearest place no man can stand, below 0 in it, and the way from there.
 static inline float room(texture2d<float> shore, float2 at, constant Rules& r) { return shore.sample(ground, at / r.size, level(0)).r; }
@@ -128,8 +125,8 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     Soldier a = sorted[i];
     const Sense s = senses[i];
     constant Post& p = posts[a.unit];
-    const uint arm = armOf(a.mood), side = sideOf(a.mood), self = selfOf(a.mood), did = s.did & 3;
-    constant Drill& d = drills[arm];
+    const uint kind = kindOf(a.mood), arm = drills[kind].arm, side = sideOf(a.mood), self = selfOf(a.mood), did = s.did & 3;
+    constant Drill& d = drills[kind];
     const float shelter = 1 - 0.5 * land.sample(ground, a.at / r.size, level(0)).g;
     float hurt = (wounds[i] & 0xffff) / 1024.0 / d.health, shock = (wounds[i] >> 16) / 1024.0;
     float2 thrown = float2(s.thrown), fled = 0;
@@ -236,7 +233,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
             want = headingOf(way) * d.rush * 0.7;
         } else if (hand && !through && s.near < 6 && did != 2 && !bold && (p.flags & CHARGE || s.near < 5)) {
             const float2 u = s.foe / max(s.near, 0.1);
-            const float gap = s.near - (d.reach + BODY[arm]) * 0.62;
+            const float gap = s.near - (d.reach + d.wide) * 0.62;
             // Two who fight lean on each other, and go round each other, and so does the knot they are in. The draw takes his speed for the way he strikes.
             const uint2 knot = uint2(a.at / 26 + 0.4 * sin(r.n * 0.006 + a.at.yx * 0.05));
             want = u * clamp(gap * 6, 7.0, d.rush) + float2(-u.y, u.x) * (pcg3(uint3(knot, r.seed)).x & 1 ? 5 : -5) * (s.near < 5);
@@ -244,14 +241,14 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         } else if (way & HUNTS) want = headingOf(way) * d.rush * (0.7 + 0.4 * unit(pcg3(uint3(self, a.unit, 14)).x));
         else if (way & ROUND) want = headingOf(way) * hurry;
         else {
-            want = drift * (p.shape == COLUMN ? 0.0 : 1.0) + want * min(hurry, min(sqrt(LIMBER[arm] * far), far * 4)) / max(far, 0.01);
+            want = drift * (p.shape == COLUMN ? 0.0 : 1.0) + want * min(hurry, min(sqrt(d.limber * far), far * 4)) / max(far, 0.01);
             want *= min(1.0, hurry * 1.1 / max(length(want), 0.01));
         }
         if (p.flags & VICTOR) want += 7 * gauss2(uint3(a.unit << 8 | self, r.n / 7, 6));
     }
     want *= ease;
     float2 change = want - a.speed;
-    const float most = LIMBER[arm] * DT * (dot(want, a.speed) < 0 ? 1.6 : 1.0);
+    const float most = d.limber * DT * (dot(want, a.speed) < 0 ? 1.6 : 1.0);
     a.speed += change * min(1.0, most / max(length(change), 1e-4)) + thrown;
     // No one walks through a foe, and horse lose their impetus on each man they ride down.
     const float crush = s.did >> 2;
@@ -277,7 +274,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     a.wait = (did == 1 ? uint(d.beat) : max(a.wait & 255, 1u) - 1) | way | proven | scared << SCARED;
     // A shot is seen from 12 down to 9, a blow from 4 down to 1.
     const uint faded = max(flashOf(a.mood), 1u) - 1, flash = did ? (did == 1 ? 4 : 12) : faded == 8 ? 0 : faded, sore = hurt > 0.02 ? 6 : max(hurtOf(a.mood), 1u) - 1;
-    a.mood = LIVING | (broken ? BROKEN : 0) | side << 2 | arm << 5 | flash << 8 | sore << 16 | self << 24;
+    a.mood = LIVING | (broken ? BROKEN : 0) | side << 2 | kindBits(kind) | flash << 8 | sore << 16 | self << 24;
     men[i] = a;
 
     device atomic_int* m = musters + a.unit * 8;
@@ -305,6 +302,6 @@ kernel void enlist(device Soldier* men [[buffer(0)]], const device uint* unitOf 
     a.unit = u;
     a.rank = rank;
     a.wait = i % 20 | 127 << 17;
-    a.mood = LIVING | p.side << 2 | p.arm << 5 | self << 24;
+    a.mood = LIVING | p.side << 2 | kindBits(p.kind) | self << 24;
     men[i] = a;
 }

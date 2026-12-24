@@ -19,7 +19,7 @@ package struct Route: Codable, ExpressibleByArrayLiteral {
 
 /// A body of men under one captain. Its men are the battle's own; here is where they ought to be.
 package struct Unit: Codable {
-    package let side: Int, corps: Int, arm: Arm
+    package let side: Int, corps: Int, troop: Troop, arm: Arm
     /// Men it began with, and the index of the first of them among all soldiers.
     package let men: Int, first: Int
     /// Where its front rank's middle stands, the way it looks, and how it is drawn up.
@@ -49,13 +49,15 @@ package struct Unit: Codable {
     /// Whether it feels it: horse and light troops live off the land for longer.
     package var lost: Bool { cut > (arm == .horse || arm == .rangers ? 18 : 6) }
 
-    package var drill: Drill { arm.drill }
+    package var drill: Drill { troop.drill }
     package var fights: Bool { report.men >= 1 && !phantom }
     /// Its strength in battalions of foot.
-    package var strength: Float { report.men * arm.worth / 500 }
+    package var strength: Float { report.men * drill.worth / 500 }
+    /// Its men in hand, where heads are counted.
+    var heads: Float { report.men * drill.heads }
 
-    package init(side: Int, corps: Int, arm: Arm, men: Int, first: Int, at: SIMD2<Float>, face: SIMD2<Float>, shape: Shape = .line) {
-        (self.side, self.corps, self.arm, self.men, self.first, self.at, self.face, self.shape, colours) = (side, corps, arm, men, first, at, face, shape, side)
+    package init(side: Int, corps: Int, troop: Troop, men: Int, first: Int, at: SIMD2<Float>, face: SIMD2<Float>, shape: Shape = .line) {
+        (self.side, self.corps, self.troop, arm, self.men, self.first, self.at, self.face, self.shape, colours) = (side, corps, troop, troop.arm, men, first, at, face, shape, side)
         (look, station, front, post, facing) = (face, at, face, at, face)
         report = Report(men: Float(men), at: at)
         report.at = middle
@@ -67,7 +69,7 @@ package struct Unit: Codable {
         func files(_ deep: Float) -> Float { max((n / deep).rounded(.up), 1) }
         switch shape {
         case .column: return (max(min(arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
-        case .line: return (files(arm == .foot ? 10 : arm == .guns ? 1 : 5), gap)
+        case .line: return (files(drill.deep), gap)
         case .block: return (max((n * 1.8).squareRoot().rounded(.up), 1), gap)
         case .loose: return (files(4), gap * 1.7)
         case .wedge, .ring: return (max(n.squareRoot().rounded(.up), 1), gap)
@@ -86,28 +88,9 @@ package struct Unit: Codable {
     package var middle: SIMD2<Float> { at - face * extent.x / 2 }
 }
 
-extension Arm {
+extension Drill {
     /// Whether it is drilled to stand so. Heavy troops have no open order, and light ones nothing else to speak of.
-    func knows(_ shape: Shape) -> Bool {
-        switch self {
-        case .foot: return shape != .loose
-        case .rifles: return shape == .line || shape == .loose
-        case .horse: return shape == .line || shape == .wedge || shape == .block
-        case .guns: return shape == .line
-        case .rangers, .raiders: return shape == .loose
-        }
-    }
-    /// What one man of it is worth, in men of foot: what an army pays for him, and how a staff counts him.
-    package var worth: Float {
-        switch self {
-        case .foot: return 1
-        case .rifles: return 1.3
-        case .horse: return 2.6
-        case .guns: return 30
-        case .rangers: return 1.5
-        case .raiders: return 3
-        }
-    }
+    func knows(_ shape: Shape) -> Bool { knows >> shape.rawValue & 1 == 1 }
 }
 
 /// An order on its way down, or a report on its way up, for the eye.

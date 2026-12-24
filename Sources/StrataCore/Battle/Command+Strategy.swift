@@ -32,7 +32,7 @@ extension Command {
                 let k = s.corps[c]
                 guard !k.units.isEmpty else { return nil }
                 let x: Float = k.phantom ? 0 : k.horse ? (wings.count < 2 ? 0 : wings.first == c ? -0.44 : 0.44) : (Float(foot.firstIndex(of: c)!) + 0.5) / Float(foot.count) - 0.5
-                return counter(s.side, c, at: camp.at + right * x * camp.width, strength: k.units.reduce(Float(0)) { $0 + Float(units[$1].men) * units[$1].arm.worth / 500 }, horse: k.horse, show: k.phantom)
+                return counter(s.side, c, at: camp.at + right * x * camp.width, strength: k.units.reduce(Float(0)) { $0 + Float(units[$1].men) * units[$1].drill.worth / 500 }, horse: k.horse, show: k.phantom)
             }
         }
     }
@@ -196,8 +196,8 @@ extension Command {
                 var at = SIMD2<Float>(), weight: Float = 0, strength: Float = 0
                 for j in corps.units {
                     // He takes them all for what they look like. Whom he has never seen he puts where their line should be.
-                    let g = s.sightings[j], seen = g.time > -999, was = units[j], full = Float(was.men) * was.arm.worth / 500, now = g.empty ? 0 : seen ? g.strength : full
-                    k.units[j].report = Report(men: now * 500 / was.arm.worth, at: seen ? g.at : was.report.at)
+                    let g = s.sightings[j], seen = g.time > -999, was = units[j], full = Float(was.men) * was.drill.worth / 500, now = g.empty ? 0 : seen ? g.strength : full
+                    k.units[j].report = Report(men: now * 500 / was.drill.worth, at: seen ? g.at : was.report.at)
                     if seen { k.units[j].at += g.at - was.middle }
                     k.units[j].phantom = false
                     strength += now

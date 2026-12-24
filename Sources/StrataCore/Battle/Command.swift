@@ -43,7 +43,7 @@ package final class Command {
     /// Whether this is only a general's imagining, that nobody looks at.
     let imagined: Bool
     /// What part of its strength a side has left.
-    func standing(_ s: Int) -> Float { beaten[s] ? -0.4 : units.reduce(Float(0)) { $0 + ($1.side == s && !$1.phantom ? $1.report.men * $1.arm.worth : 0) } / max(began[s], 1) }
+    func standing(_ s: Int) -> Float { beaten[s] ? -0.4 : units.reduce(Float(0)) { $0 + ($1.side == s && !$1.phantom ? $1.report.men * $1.drill.worth : 0) } / max(began[s], 1) }
     /// What part of all the foot has an enemy within musket shot, skirmishers apart.
     package var met: Float {
         let foot = units.filter { $0.fights && $0.arm == .foot }, all = units.filter { $0.fights && [.foot, .rifles, .horse].contains($0.arm) }
@@ -70,7 +70,7 @@ package final class Command {
         dice = Dice(seed, 7)
         beaten = Array(repeating: false, count: sides)
         homes = (0..<minds.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
-        let armies = given.map { [($0, [])] } ?? minds.enumerated().map { Command.army($0, $1, men: men) }
+        let armies = given.map { [($0, [])] } ?? minds.enumerated().map { field.engagement.era.age.army($0, $1, men: men, field.engagement.era) }
         var all: [Unit] = [], staffs: [Staff] = []
         let count = armies.reduce(0) { $0 + $1.0.count }
         for (s, (units, corps)) in armies.enumerated() where given == nil {
@@ -88,7 +88,7 @@ package final class Command {
         var first = 0
         units = .allocate(capacity: all.count)
         for (i, u) in all.enumerated() {
-            var v = Unit(side: u.side, corps: u.corps, arm: u.arm, men: u.men, first: first, at: u.at, face: u.face, shape: u.shape)
+            var v = Unit(side: u.side, corps: u.corps, troop: u.troop, men: u.men, first: first, at: u.at, face: u.face, shape: u.shape)
             v.phantom = u.phantom
             (units.baseAddress! + i).initialize(to: v)
             first += u.men
@@ -106,7 +106,7 @@ package final class Command {
         }
         posts = Array(repeating: Post(), count: all.count)
         trails = Array(repeating: .zero, count: all.count * Command.trail)
-        for u in all where !u.phantom { began[u.side] += Float(u.men) * u.arm.worth }
+        for u in all where !u.phantom { began[u.side] += Float(u.men) * u.drill.worth }
         if let orders { obey(orders) } else { plan(wits, men: men) }
         for s in staffs { deploy(s) }
         // General and marshals make up their minds before the battle begins, while nobody is waiting for a frame.
@@ -240,7 +240,7 @@ package final class Command {
             for s in 0..<sides where !beaten[s] { siege(s); pincers(s); if !imagined || Int(time) % 4 == 0 { lifelines(s) } }
         }
         var left = Array(repeating: Float(0), count: sides)
-        for u in units where !u.phantom { left[u.side] += u.report.men * u.arm.worth }
+        for u in units where !u.phantom { left[u.side] += u.report.men * u.drill.worth }
         let held = (0..<sides).map { beaten[$0] ? 0 : holds($0) }, most = held.max() ?? 0, late = 0.00002 * max(time - 150, 0)
         for s in 0..<sides where !beaten[s] {
             let part = left[s] / max(began[s], 1)
@@ -393,7 +393,7 @@ package final class Command {
         (p.at, p.face, p.files, p.gap) = (u.at, u.face, o.files, o.gap)
         p.pace = pace(u) * 1.25
         if let t = u.target { (p.aim, p.around) = (units[t].report.at, units[t].report.spread) }
-        (p.side, p.arm, p.shape, p.men, p.first, p.colours) = (UInt32(u.side), u.arm.rawValue, u.shape.rawValue, UInt32(u.men), UInt32(u.first), UInt32(u.colours))
+        (p.side, p.kind, p.shape, p.men, p.first, p.colours) = (UInt32(u.side), UInt32(u.troop.slot), u.shape.rawValue, UInt32(u.men), UInt32(u.first), UInt32(u.colours))
         p.flags = (u.charges ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0) | (u.seen || !staffed ? 0 : Post.hidden)
             | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0)
         posts[i] = p

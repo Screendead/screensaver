@@ -5,9 +5,6 @@ static inline float turnOf(uint unit_, uint rank, float files) { return 0.62 * u
 
 struct Man { float4 at [[position]]; float box [[point_size]]; float reach [[flat]]; float2 along [[flat]]; float4 bar [[flat]]; float round_ [[flat]]; float4 ink [[flat]]; };
 static inline Man noMan() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0 }; }
-// Half as long and half as wide, in points of `line`, either way of two bars that cross; the second is for guns and saboteurs.
-constant float4 BUILD[6] = { float4(0.44, 0.44, 0, 0), float4(0.68, 0.27, 0, 0), float4(1.02, 0.38, 0, 0), float4(2.0, 0.42, 0.42, 1.25), float4(0.46, 0.46, 0, 0), float4(0.78, 0.24, 0.24, 0.78) };
-constant float SOFT[6] = { 0.40, 0, 0.36, 0, 0, 0 };
 
 // The fallen lie as they fell, small and dark, in their own colour.
 vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint i [[vertex_id]]) {
@@ -22,17 +19,18 @@ vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& 
 }
 
 vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
-                         constant Tale& tale [[buffer(4)]], constant float* stir [[buffer(5)]], uint i [[vertex_id]]) {
+                         constant Tale& tale [[buffer(4)]], constant float* stir [[buffer(5)]], constant Drill* drills [[buffer(6)]], uint i [[vertex_id]]) {
     const Soldier a = men[i];
     if (!(a.mood & LIVING)) return noMan();
     constant Post& p = posts[a.unit];
-    const uint arm = armOf(a.mood), flash = flashOf(a.mood), hurt = hurtOf(a.mood);
+    constant Drill& kind = drills[kindOf(a.mood)];
+    const uint arm = kind.arm, flash = flashOf(a.mood), hurt = hurtOf(a.mood);
     const bool broken = a.mood & BROKEN;
     const float3 own = rand3(uint3(a.unit, a.rank, 3));
     const float hue = unit(pcg3(uint3(a.unit, 12, 3)).x);
     float2 at = a.at - a.step * (1 - v.part), along = p.face;
     const float pace = length(a.step) * 30;
-    float4 bar = BUILD[arm] * v.line;
+    float4 bar = float4(kind.bars) * v.line;
     float light = 1.4 * (0.84 + 0.32 * own.x) * (0.94 + 0.12 * hue), pale = 0;
     float3 ink = inkOf(p.colours, inks);
 
@@ -92,7 +90,7 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     // What is thinner than the pixels is fainter instead.
     const float4 drawn = select(max(bar, float4(0.5)), float4(0), bar <= 0);
     const float thin = bar.x * bar.y / (drawn.x * drawn.y), reach = max(max(length(drawn.xy), length(drawn.zw)), 1.0) + 1;
-    return { float4(onScreen(at, v), 0, 1), 2 * reach, reach, along, drawn, SOFT[arm] * v.line * (broken ? 0.86 : 1.0), float4(c, thin) };
+    return { float4(onScreen(at, v), 0, 1), 2 * reach, reach, along, drawn, kind.round_ * v.line * (broken ? 0.86 : 1.0), float4(c, thin) };
 }
 static inline float inBar(float2 q, float2 half_, float round_) {
     const float2 d = abs(q) - half_ + round_;
