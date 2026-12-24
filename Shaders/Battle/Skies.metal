@@ -27,14 +27,14 @@ vertex Stroke wispVertex(const device Wisp* wisps [[buffer(0)]], constant Look& 
         case CONTRAIL: {
             const float2 drift = float2(6, 4) * age * (w.life > 3 ? 0.35 : 0.0);
             a += drift; b += drift;
-            broad = tip = wide * (0.7 + 1.6 * x);
-            there = (1 - x) * (1 - x) * smoothstep(0.0, 0.06, x);
+            broad = tip = wide * (0.5 + 1.9 * x);
+            there = (1 - x) * (1 - x) * smoothstep(0.0, 0.10, x) * (v.optic == SATELLITE ? 0.34 : 1.0);
             ink = mix(own, 0.6, 0.35) * 0.42; skin = daylight(v, 0.9) * 0.95; warm = 0.42;
             break;
         }
         case SMOULDER: {
-            const float2 drift = (u.xy - 0.5) * 16 * x + float2(5, 3.5) * age;
-            a += drift; b += drift;
+            const float2 drift = (u.xy - 0.5) * 7 * x + float2(5, 3.5) * age, on = (b - a) * 0.25 * x;
+            a += drift - on; b += drift + on;
             broad = tip = wide * (0.8 + 1.1 * min(x * 4, 1.0)) * (1 - 0.5 * x);
             there = min(1.0, 2.2 * (1 - x));
             ink = x < 0.22 ? ember(x * 3.2) * (0.6 + 0.5 * u.z) : mix(float3(0.20, 0.05, 0.10), float3(0.055, 0.05, 0.085), saturate(x * 1.6));
@@ -120,7 +120,7 @@ static Fallen fallAt(Falling f, bool shade, constant Look& v, constant float4* i
     const float px = pixelsPerUnit(v), near = 1 + 0.0012 * f.lift;
     const bool chute = f.kind == 2;
     // A canopy opens in its first moments.
-    const float2 half_ = chute ? float2(4.3 * near * smoothstep(0.0, 0.09, f.down)) : max(float2(0.24, 0.075) * f.size * (f.kind == 1 ? 0.8 : 1.0) * near, float2(1.5, 0.6) * v.line / px);
+    const float2 half_ = chute ? float2(3.4 * near * smoothstep(0.0, 0.09, f.down)) : max(float2(0.145, 0.045) * f.size * near, float2(1.15, 0.42) * v.line / px);
     const float2 o = (half_ + 1.5 / px) * float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1), at = f.at + (shade ? shadowOf(v) * f.lift : 0);
     if (lingers(v) < 0.5) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0 };
     return { float4(onScreen(at + f.head * o.x + float2(-f.head.y, f.head.x) * o.y, v), 0, 1), o, half_, inkOf(f.side, inks), f.down, rand3(uint3(f.seed, 3, 3)).x, f.kind, shade };
@@ -134,11 +134,11 @@ fragment float4 fallFragment(Fallen in [[stage_in]], constant Look& v [[buffer(0
         if (in.shade) return float4(seen(v, in.own * 0.16, float3(0.02), 0.2) * a, a) * (v.optic == THERMAL ? 0.0 : v.optic == SATELLITE ? 0.55 : 1.0);
         const float gore = abs(fract(atan2(in.from.y, in.from.x) / 6.2831853 * 8 + in.turn) - 0.5) * 2, rib = saturate(1.2 - gore * far * 0.8 * px / max(v.line, 1.0)), rim = saturate(1.3 - (r - far) * px / max(v.line * 0.8, 1.0));
         const float lit = 0.75 + 0.35 * dot(in.from / max(r, 1e-3), -SUNWARD);
-        return float4(seen(v, in.own * (rim > 0.3 ? 2.6 * rim : rib > 0.4 ? 0.7 : 0.10), daylight(v, lit) * mix(float3(0.80, 0.78, 0.70), in.own, 0.12), 0.5 + 0.12 * (1 - far / r)) * a, a);
+        return float4(seen(v, in.own * (rim > 0.3 ? 2.6 * rim : rib > 0.4 ? 0.7 : 0.10), daylight(v, lit) * mix(float3(0.46, 0.45, 0.40), in.own, 0.10), 0.5 + 0.12 * (1 - far / r)) * a, a);
     }
     // A bomb is blunt before and has fins behind.
     const float2 q = in.from / in.half_;
     const float wide = q.x > 0.35 ? sqrt(saturate(1 - pow((q.x - 0.35) / 0.65, 2))) : q.x < -0.62 ? 1.0 : 0.72 + 0.28 * smoothstep(-0.6, 0.1, q.x), a = saturate((wide - abs(q.y)) * in.half_.y * px + 0.5) * saturate((1 - abs(q.x)) * in.half_.x * px + 0.5);
     if (in.shade) return float4(seen(v, in.own * 0.45, float3(0.015), 0.2) * a, a) * (v.optic == THERMAL ? 0.0 : v.optic == SATELLITE ? 0.6 : 1.0);
-    return float4(seen(v, mix(in.own, 1, 0.45) * 2.8, daylight(v, 0.5) * 0.16, 0.45) * a, a);
+    return float4(seen(v, mix(in.own, 1, 0.35) * 2.2, daylight(v, 0.5) * 0.16, 0.45) * a, a);
 }

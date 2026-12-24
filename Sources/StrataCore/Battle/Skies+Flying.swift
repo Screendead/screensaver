@@ -288,7 +288,7 @@ extension Skies {
         }
         if f.craft == .jet {
             f.now.wing(to: o.now.at + o.now.go * min(far / 460, 0.8), pace: f.rounds > 0 ? m.pace : m.fast, lift: o.now.lift, m, hard: 1)
-            if f.rounds > 0, far > 90, far < 480, nose > 0.86, f.clock > 0.6 { f.rounds -= 1; f.clock = -1.6; missile(at: o.id, from: f.now, side: f.side, sure: 0.5) }
+            if f.rounds > 0, far > 90, far < 480, nose > 0.86, f.clock > 0.6 { f.rounds -= 1; f.clock = -1.6; missile(at: o.id, from: f.now, side: f.side, sure: 0.35) }
             if f.rounds == 0, f.clock > -0.9 { (f.state, f.foe) = (.home, nil) }
             return
         }
@@ -305,7 +305,7 @@ extension Skies {
         if far < 125, far > 12, nose > 0.985, f.rounds > 0, abs(f.now.lift - o.now.lift) < 70 {
             f.rounds -= 1
             puffs.append(Puff(kind: .tracer, a: f.now.at + f.now.ahead * 6, b: o.now.at + o.now.go * 0.12 + SIMD2(s.dice.normal(), s.dice.normal()) * 5, lift: SIMD2(f.now.lift, o.now.lift), side: f.side))
-            if s.dice.uniform() < (big ? 0.6 : 0.42) { hurt(k, s.dice.uniform(0.12, 0.34)) }
+            if s.dice.uniform() < (big ? 0.6 : 0.3) { hurt(k, s.dice.uniform(0.12, 0.3)) }
         }
         if f.rounds <= 0 { (f.state, f.foe) = (.home, nil) }
         // He keeps to the field he was sent to.
@@ -354,7 +354,7 @@ extension Skies {
         guard let who, !c.beaten[c.units[who].side] else { return }
         let u = c.units[who], from = u.report.at + SIMD2(s.dice.normal(), s.dice.normal()) * min(u.report.spread, 30) * 0.6
         puffs.append(Puff(kind: .tracer, a: from, b: f.now.at + f.now.go * 0.1 + SIMD2(s.dice.normal(), s.dice.normal()) * 7, lift: SIMD2(0, f.now.lift), side: u.side, size: 0.6))
-        if s.dice.uniform() < (small ? 0.045 : 0.10) { f.health -= small ? 1 : s.dice.uniform(0.08, 0.3) * (150 - near.squareRoot() * 0.5) / 150 }
+        if s.dice.uniform() < (small ? 0.012 : 0.045) { f.health -= small ? 1 : s.dice.uniform(0.08, 0.3) * (150 - near.squareRoot() * 0.5) / 150 }
     }
 
     // MARK: What becomes of it
@@ -389,6 +389,7 @@ extension Skies {
             if !small, !out(c, f.now.at, by: -6) { let at = f.now.at; c.strikes.append(Strike(from: at, to: at, delay: 0.07, size: f.craft == .heavyBomber ? 20 : f.craft == .balloon ? 9 : 12, side: 1 - min(f.side, 1), kind: .magazine)) }
             if !out(c, f.now.at, by: 0), f.craft != .balloon { s.wrecks.append(Wreck(craft: f.craft, side: f.side, at: f.now.at, head: f.now.head, born: s.ticks)) }
         }
+        s.wrecks.removeAll { [.quadcopter, .loiterer].contains($0.craft) && now - $0.born > 150 }
         if s.wrecks.count > 60 { s.wrecks.removeFirst(s.wrecks.count - 60) }
         s.flyers.removeAll { f in f.state == .gone || (f.state == .fall ? f.now.lift <= 0 : f.craft == .missile ? f.fuel < 0 : f.state == .home && out(c, f.now.at, by: 90)) }
         let up = Set(s.flyers.map(\.flight))
@@ -485,9 +486,9 @@ extension Skies {
         let beat = Int((f.clock + f.luck * 3) / 1.7), a = Float((beat &* 7 &+ f.id &* 13) % 16) * .pi / 8, r = 40 + 120 * abs(sin(Float(beat &* 5 &+ f.id)))
         let far = simd_distance(f.now.at, g.mark)
         f.now.hover(to: far > 260 ? g.mark + SIMD2(cos(Float(f.id)), sin(Float(f.id))) * 120 : g.mark + SIMD2(cos(a), sin(a)) * r, pace: far > 260 ? m.pace * 1.5 : m.pace, lift: m.lift * (0.8 + 0.5 * f.luck), look: nil, m)
-        if far < 300, f.clock > 2.5 + 5 * f.luck, (s.ticks + f.id) % 7 == 0, c.victor == nil, let (to, prey) = shown(c, f, 200) { (f.mark, f.prey, f.state, f.clock) = (to, prey, .run, 0) }
+        if far < 300, f.clock > 5 + 16 * f.luck, (s.ticks + f.id) % 7 == 0, c.victor == nil, let (to, prey) = shown(c, f, 200) { (f.mark, f.prey, f.state, f.clock) = (to, prey, .run, 0) }
         // The enemy's jammers take the sense out of it.
-        for b in s.batteries where b.alive && b.kind == .jammer && b.side != f.side && simd_distance_squared(b.at, f.now.at) < b.reach * b.reach && s.dice.uniform() < 0.03 { (f.state, f.clock) = (.stray, 0) }
+        for b in s.batteries where b.alive && b.kind == .jammer && b.side != f.side && simd_distance_squared(b.at, f.now.at) < b.reach * b.reach && s.dice.uniform() < 0.008 { (f.state, f.clock) = (.stray, 0) }
     }
     /// Hangs over its prey for a moment, then goes down on it with all it has.
     private func plunge(_ c: Command, _ f: inout Flyer, size: Float) {
@@ -552,7 +553,7 @@ extension Skies {
         b.heat = max(b.heat - dt * 0.12, 0)
         guard b.kind != .jammer, c.victor == nil || c.victor == b.side else { return }
         var best: Float = 0, foe: Flyer?
-        for f in s.flyers where f.side != b.side && f.flies && f.craft != .quadcopter {
+        for f in s.flyers where f.side != b.side && f.flies && f.craft != .quadcopter && !(b.kind == .archie && f.craft == .spyDrone) {
             let far = simd_distance(f.now.at, b.at)
             if far < b.reach, !(b.kind == .missiles && (f.now.lift < 26 || f.craft == .loiterer)) { let w = (1.2 - far / b.reach) * (f.craft == .heavyBomber || f.craft == .strategicBomber ? 1.3 : 1); if w > best { (best, foe) = (w, f) } }
         }
@@ -565,7 +566,7 @@ extension Skies {
             b.heat = 1
             var p = Pose(at: b.at)
             (p.head, p.go) = (atan2(want.y, want.x), want * 120)
-            missile(at: foe.id, from: p, side: b.side, sure: foe.craft == .strategicBomber ? 0.35 : 0.42)
+            missile(at: foe.id, from: p, side: b.side, sure: foe.craft == .strategicBomber || foe.craft == .spyDrone ? 0.2 : 0.27)
         } else {
             b.load = s.dice.uniform(0.35, 0.75)
             b.heat = min(b.heat + 0.25, 1)

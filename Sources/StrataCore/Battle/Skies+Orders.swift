@@ -8,25 +8,25 @@ extension Skies {
     static func book(_ e: Era) -> [Flight.Errand: Sortie] {
         switch e {
         case .greatWar:
-            return [.watch: Sortie(craft: .balloon, many: 1, first: 0, every: 14, times: 6), .cover: Sortie(craft: .biplane, many: 2, first: 6, every: 17, times: 12),
-                    .spot: Sortie(craft: .biplane, many: 1, first: 3, every: 24, times: 9), .strafe: Sortie(craft: .biplane, many: 2, first: 24, every: 22, times: 9)]
+            return [.watch: Sortie(craft: .balloon, many: 1, first: 0, every: 14, times: 6), .cover: Sortie(craft: .biplane, many: 2, first: 6, every: 10, times: 20),
+                    .spot: Sortie(craft: .biplane, many: 1, first: 3, every: 17, times: 12), .strafe: Sortie(craft: .biplane, many: 2, first: 22, every: 14, times: 14)]
         case .worldWar:
-            return [.cover: Sortie(craft: .fighter, many: 4, first: 16, every: 17, times: 12), .dive: Sortie(craft: .diveBomber, many: 5, first: 24, every: 27, times: 7),
+            return [.cover: Sortie(craft: .fighter, many: 4, first: 16, every: 12, times: 17), .dive: Sortie(craft: .diveBomber, many: 5, first: 24, every: 27, times: 7),
                     .carpet: Sortie(craft: .heavyBomber, many: 24, first: 32, every: 75, times: 2), .strafe: Sortie(craft: .fighter, many: 2, first: 40, every: 31, times: 6),
                     .drop: Sortie(craft: .transport, many: 3, first: 27, every: 60, times: 2)]
         case .jets:
-            return [.cover: Sortie(craft: .jet, many: 2, first: 20, every: 21, times: 10), .raid: Sortie(craft: .strikeJet, many: 2, first: 23, every: 13, times: 14),
-                    .hunt: Sortie(craft: .gunship, many: 2, first: 14, every: 24, times: 9), .lift: Sortie(craft: .liftHelicopter, many: 2, first: 22, every: 40, times: 2),
+            return [.cover: Sortie(craft: .jet, many: 2, first: 18, every: 12, times: 18), .raid: Sortie(craft: .strikeJet, many: 2, first: 23, every: 8, times: 26),
+                    .hunt: Sortie(craft: .gunship, many: 3, first: 14, every: 13, times: 16), .lift: Sortie(craft: .liftHelicopter, many: 2, first: 22, every: 40, times: 2),
                     .carpet: Sortie(craft: .strategicBomber, many: 1, first: 45, every: 90, times: 2)]
         case .drones:
-            return [.spy: Sortie(craft: .spyDrone, many: 1, first: 0, every: 10, times: 9), .swarm: Sortie(craft: .quadcopter, many: 8, first: 17, every: 5, times: 60),
-                    .loiter: Sortie(craft: .loiterer, many: 3, first: 21, every: 17, times: 14), .guards: Sortie(craft: .quadcopter, many: 4, first: 12, every: 15, times: 14),
+            return [.spy: Sortie(craft: .spyDrone, many: 1, first: 0, every: 6, times: 18), .swarm: Sortie(craft: .quadcopter, many: 9, first: 14, every: 3.2, times: 90),
+                    .loiter: Sortie(craft: .loiterer, many: 3, first: 19, every: 11, times: 22), .guards: Sortie(craft: .quadcopter, many: 4, first: 10, every: 9, times: 26),
                     .lob: Sortie(craft: .strikeJet, many: 2, first: 36, every: 45, times: 4)]
         default: return [:]
         }
     }
     /// How many of a kind of flight a side keeps up at once.
-    private static func most(_ e: Flight.Errand) -> Int { switch e { case .watch, .spy, .cover, .hunt, .raid, .loiter: return 2; case .swarm: return 5; default: return 1 } }
+    private static func most(_ e: Flight.Errand) -> Int { switch e { case .watch, .spy, .cover, .hunt, .raid, .loiter, .guards: return 2; case .swarm: return 5; default: return 1 } }
     /// What shoots at them from the ground, for each side.
     static func shield(_ e: Era) -> [Battery.Kind] {
         switch e {
