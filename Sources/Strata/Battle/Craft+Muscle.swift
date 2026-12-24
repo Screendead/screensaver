@@ -4,7 +4,6 @@ import StrataCore
 // Of wood, iron and muscle.
 extension Pen {
     func draw(_ craft: Craft) {
-        let s = craft.size
         switch craft {
         case .chariot: chariot()
         case .elephant: elephant()
@@ -37,9 +36,42 @@ extension Pen {
         case .robot: robot()
         case .car: car()
         case .bus: bus()
-        default: box(-s.x / 2, s.x / 2, -s.y / 2, s.y / 2, .olive, ink: 1, stands: 2)
+        case .balloon: balloon()
+        case .biplane: biplane()
+        case .fighter: fighter()
+        case .diveBomber: diveBomber()
+        case .heavyBomber: heavyBomber()
+        case .transport: transport()
+        case .jet: jet()
+        case .strikeJet: strikeJet()
+        case .strategicBomber: strategicBomber()
+        case .gunship: gunship()
+        case .liftHelicopter: liftHelicopter()
+        case .spyDrone: spyDrone()
+        case .quadcopter: quadcopter()
+        case .loiterer: loiterer()
+        case .missile: missile()
+        case .galley: galley()
+        case .longship: longship()
+        case .cog: cog()
+        case .galleon: galleon()
+        case .frigate: frigate()
+        case .shipOfTheLine: shipOfTheLine()
+        case .dreadnought: dreadnought()
+        case .battleship: battleship()
+        case .cruiser: cruiser()
+        case .destroyer: destroyer()
+        case .torpedoBoat: torpedoBoat()
+        case .submarine: submarine()
+        case .carrier: carrier()
+        case .landingCraft: landingCraft()
+        case .missileDestroyer: missileDestroyer()
+        case .corvette: corvette()
+        case .supercarrier: supercarrier()
+        case .seaDrone: seaDrone()
+        case .dinghy: dinghy()
         }
-        finish(s, flies: Craft.balloon.rawValue <= craft.rawValue && craft.rawValue <= Craft.missile.rawValue, smokes: craft.rawValue >= Craft.rhomboid.rawValue)
+        finish(craft.size, flies: Craft.balloon.rawValue <= craft.rawValue && craft.rawValue <= Craft.missile.rawValue, smokes: craft.rawValue >= Craft.rhomboid.rawValue)
     }
 
     // Who drives, pulls and serves them.

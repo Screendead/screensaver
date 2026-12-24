@@ -167,7 +167,7 @@ extension Pen {
             camouflage(-1.1, 1.0, -0.75, 0.75, [.olive, .leather], 3, seed: 14)
             box(1.42, 0, 0.36, 1.55, .dun, tall: 0.15, ink: 0.7)
             fill(whole([-1.50, 0.62, -1.50, 0.62, -1.98, 0.55, -1.98, 0.55]), .dun, ink: 0.6, bevel: 0.04, fine: 0.8)
-            disc(-0.45, -0.55, 0.36, .dun, ink: 0.7, bevelled: 0.08, tall: 0.25)
+            disc(-0.45, -0.55, 0.36, .dun, ink: 0.7, bevel: 0.08, tall: 0.25)
             hatch(-0.45, -0.55, 0.25, .dun, ink: 0.4); hatch(0.05, 0.58, 0.25, .dun)
             both { for i in 0..<3 { bar([0.72 + 0.14 * Float(i), 1.0], [0.92 + 0.14 * Float(i), 1.22], 0.10, nil, .iron, ink: 0.3, fine: 0.25) } }
             line([[-0.3, 1.02], [-0.85, 0.98]], .track, ink: 0, wide: 0.16, fine: 0.2)
@@ -176,7 +176,6 @@ extension Pen {
             pennant(-1.3, 0.6)
         }
     }
-    private func disc(_ x: Float, _ y: Float, _ r: Float, _ made: Made, ink: Float, bevelled: Float, tall: Float) { fill(oval(x, y, r, r, 20), made, ink: ink, bevel: bevelled, tall: tall, fine: r * 1.6) }
 
     func halftrack() {
         shadow([[-3.05, -1.02], [2.0, -1.02], [2.9, -0.55], [2.9, 0.55], [2.0, 1.02], [-3.05, 1.02]], to: 1.7)
@@ -292,7 +291,7 @@ extension Pen {
             box(-2.25, -1.66, -1.12, 1.12, .dark, ink: 0.7, tall: 0.2, fine: 0.9)
             for i in 0..<4 { box(-1.96, -0.82 + 0.54 * Float(i), 0.44, 0.44, i % 2 == 0 ? .dun : .olive, tall: 0.1) }
             box(1.05, -0.42, 0.52, 0.40, .green, tall: 0.3); box(1.26, -0.42, 0.06, 0.28, .glass, tall: 0, ink: 0.8)
-            disc(0.25, 0.55, 0.17, .dark, ink: 0.6, bevelled: 0.04, tall: 0.35)
+            disc(0.25, 0.55, 0.17, .dark, ink: 0.6, bevel: 0.04, tall: 0.35)
             hatch(-0.35, -0.50, 0.30, .green); hatch(-0.30, 0.52, 0.31, .green)
             machineGun(-0.15, 0.52, long: 1.15); machineGun(-0.25, -0.52, long: 0.8, turn: -0.2)
             both { for i in 0..<4 { bar([0.15 - 0.22 * Float(i), 1.18 + 0.03 * Float(i)], [0.32 - 0.22 * Float(i), 1.42 + 0.03 * Float(i)], 0.12, nil, .iron, ink: 0.3, fine: 0.25) } }
@@ -325,7 +324,7 @@ extension Pen {
         both { box(-2.25, -0.55, 0.64, 1.02, .green, ink: 0.4, bevel: 0.03, tall: 0.15, fine: 0.7) }
         for (i, y) in ([-0.3, 0.3, -0.3, 0.3] as [Float]).enumerated() { man(-0.9 - 0.65 * Float(i / 2) - 0.08 * Float(i % 2), y, turn: y * 2, .tunic, helmet: .olive) }
         on(.aim, 0.15, 0) {
-            disc(0.15, 0, 0.42, .green, ink: 0.7, bevelled: 0.06, tall: 0.3); disc(0.15, 0, 0.27, .hole, ink: 0, fine: 0.4)
+            disc(0.15, 0, 0.42, .green, ink: 0.7, bevel: 0.06, tall: 0.3); disc(0.15, 0, 0.27, .hole, ink: 0, fine: 0.4)
             both { fill([[0.62, 0.14], [0.70, 0.14], [0.48, 0.52], [0.40, 0.52]], .green, ink: 0.6, tilt: [1, 0], tall: 0.3, fine: 0.5) }
             machineGun(0.55, 0, long: 1.35); man(0.1, 0, .tunic, helmet: .olive)
         }
@@ -450,7 +449,7 @@ extension Pen {
         grille(-0.70, -0.42, -0.22, 0.22, 4)
         disc(0.62, 0.18, 0.05, .glass, ink: 0, glow: 3, fine: 0.3)
         on(.aim, 0, 0, wreck: (0.8, 0, 0)) {
-            disc(0, 0, 0.27, .grey, ink: 0.7, bevelled: 0.04, tall: 0.15)
+            disc(0, 0, 0.27, .grey, ink: 0.7, bevel: 0.04, tall: 0.15)
             on(.recoil, a: 0.06) { bar([-0.40, 0], [0.28, 0], 0.13, nil, .iron, ink: 0.7, aloft: (0.3, 0.3), fine: 0.4); bar([0.26, 0], [1.02, 0], 0.05, nil, .barrel, ink: 1.4, aloft: (0.3, 0.3), fine: 9) }
             box(-0.22, 0.14, 0.13, 0.31, .dun, ink: 0.5, bevel: 0.03, tall: 0.15, fine: 0.35); disc(0.10, -0.20, 0.07, .glass, ink: 0.3, glow: 2.4, tall: 0.2, fine: 0.35)
         }
