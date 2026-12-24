@@ -5,6 +5,8 @@ import simd
 package struct Outcome {
     /// What will to fight each side has left.
     package var will: [Float], victor: Int?, seconds: Float
+    /// How it ended: a seat taken, or an army broken.
+    package var how = ""
     /// What side `s` made of it.
     package func score(_ s: Int) -> Float {
         will[s] - (will.indices.filter { $0 != s }.map { will[$0] }.max() ?? 0) + (victor.map { $0 == s ? 0.35 : -0.35 } ?? 0)
@@ -13,17 +15,18 @@ package struct Outcome {
 
 /// Fields for the table: smaller than the saver's, and each used for a few battles before it is thrown away.
 package struct Table {
-    let field: Field, lie: Lie
+    let field: Field, lie: Lie, atlas: Atlas
     package init(_ seed: UInt32) {
         field = Field(seed: seed, size: SIMD2(864, 560))
         lie = Lie(field)
+        atlas = Atlas(field, sides: 2, router: Router(field.ways))
     }
     /// Fights a battle through between these minds, the first in the first camp, for at most `limit` seconds.
-    package func play(_ minds: [Minds], men: Int = 11000, seed: UInt32, limit: Float = 240) -> Outcome {
-        let c = Command(field: field, houses: minds.map { _ in House(name: "", hue: 0, genome: []) }, minds: minds, men: men, seed: seed, units: nil, lie: lie, router: Router(field.ways))
+    package func play(_ minds: [Minds], men: Int = 11000, seed: UInt32, limit: Float = 240, wits: [Wit]? = nil) -> Outcome {
+        let c = Command(field: field, houses: minds.map { _ in House(name: "", hue: 0, genome: []) }, minds: minds, men: men, seed: seed, units: nil, lie: lie, router: Router(field.ways), wits: wits ?? minds.map { _ in .quick }, atlas: minds.count == 2 ? atlas : nil)
         let r = Reckoning(c)
         while c.time < limit, c.victor == nil { r.tick() }
-        return Outcome(will: c.will, victor: c.victor, seconds: c.time)
+        return Outcome(will: c.will, victor: c.victor, seconds: c.time, how: c.victor == nil ? "open" : c.seats.contains { $0.fell != nil } ? "seat" : "army")
     }
 }
 

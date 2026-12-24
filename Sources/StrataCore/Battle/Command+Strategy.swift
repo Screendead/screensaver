@@ -1,0 +1,197 @@
+import Foundation
+import simd
+
+/// How much a general thinks: the saver's play their plans out and think again every few seconds; those at school only take the first good plan;
+/// and without any, every marshal goes where his own judgement sends him.
+package enum Wit { case none, quick, full }
+
+/// A general's second thoughts, worked out on another thread. They are heard at a set moment, however long they took, so that a battle is
+/// always the same battle.
+final class Thought {
+    let due: Float
+    private let made = DispatchGroup()
+    private var found: Strategist.Choice?
+    init(due: Float, _ think: @escaping () -> Strategist.Choice?) {
+        self.due = due
+        DispatchQueue.global(qos: .userInitiated).async(group: made) { self.found = think() }
+    }
+    init(due: Float, was: Strategist.Choice?) { (self.due, found) = (due, was) }
+    var choice: Strategist.Choice? { made.wait(); return found }
+}
+
+/// From a general's plan to where each corps goes, and what he makes of the war as it goes on.
+extension Command {
+    private func counter(_ side: Int, _ c: Int, at: SIMD2<Float>, strength: Float, whole: Float, guns: Float, horse: Bool, show: Bool) -> Counter {
+        let s = field.ways.footing(at)
+        var k = Counter(side: side, corps: c, square: Int32(s), at: field.ways.stand[s], strength: strength, whole: max(whole, 0.1), guns: guns, pace: 0.92 * (horse ? Arm.horse : .foot).drill.pace, horse: horse, show: show)
+        k.face = field.camps[side].face
+        return k
+    }
+    private func batteries(_ k: Corps) -> Float { k.units.reduce(0) { $0 + (units[$1].arm == .guns ? units[$1].report.men / Arm.guns.drill.men : 0) } }
+
+    /// The armies as they stand in their camps before anyone has a plan, for all generals to think about.
+    private func parade() -> [Counter] {
+        staffs.flatMap { s -> [Counter] in
+            let camp = field.camps[s.side], right = SIMD2(-camp.face.y, camp.face.x), foot = s.corps.indices.filter { !s.corps[$0].horse && !s.corps[$0].phantom }, wings = s.corps.indices.filter { s.corps[$0].horse }
+            return s.corps.indices.compactMap { c in
+                let k = s.corps[c]
+                guard !k.units.isEmpty else { return nil }
+                let x: Float = k.phantom ? 0 : k.horse ? (wings.count < 2 ? 0 : wings.first == c ? -0.44 : 0.44) : (Float(foot.firstIndex(of: c)!) + 0.5) / Float(foot.count) - 0.5
+                let whole = k.units.reduce(Float(0)) { $0 + Float(units[$1].men) * units[$1].arm.worth / 500 }
+                return counter(s.side, c, at: camp.at + right * x * camp.width + camp.face * camp.depth * 0.3, strength: whole, whole: whole, guns: batteries(k), horse: k.horse, show: k.phantom)
+            }
+        }
+    }
+
+    /// The generals make their plans, and each corps gets its orders and its place in the line for them.
+    func plan(_ wits: [Wit]) {
+        guard let strategist else { return }
+        let all = parade(), tempers = houses.map { Temper.of[$0.name] ?? Temper() }
+        let choices = wits.contains(.full) ? strategist.openings(all, tempers, &dice) : strategist.openings(all, tempers, breadth: 8, each: 2, threads: 1, &dice)
+        for (s, choice) in zip(staffs, choices) where wits[s.side] != .none {
+            s.idea = choice.idea
+            for c in s.corps.indices { s.corps[c].legs = c < choice.legs.count ? choice.legs[c] : [] }
+            if wits[s.side] == .full { s.ponders = 14 + 2.3 * Float(s.side) }
+        }
+    }
+
+    /// Where along its camp's front a corps should begin, from -1 to 1 of half its width, and whether in the second line: near the way it is to take.
+    func berth(_ s: Staff, _ c: Int) -> (across: Float, behind: Bool)? {
+        guard let first = s.corps[c].legs.first, let last = s.corps[c].legs.last else { return nil }
+        let camp = field.camps[s.side], right = SIMD2(-camp.face.y, camp.face.x), wide = max(camp.width / 2, 1)
+        let to = atlas!.spots[Int(first.spot)]
+        return (min(max(simd_dot(to - camp.at, right) / wide, -0.9), 0.9), first.kind == .reserve || last.kind == .reserve)
+    }
+
+    /// A marshal carries out what he was told: on to the next spot once he has come to the last and it is time, and back if that is what was meant.
+    func direct(_ s: Staff, _ c: Int) {
+        let k = s.corps[c]
+        guard let atlas, !k.legs.isEmpty, k.strength > 0 || k.phantom else { marshal(s, c); return }
+        let square = field.ways.footing(k.at), leg = k.legs[k.leg]
+        var on = !k.sent
+        if k.leg + 1 < k.legs.count, time >= k.legs[k.leg + 1].wait {
+            let far = atlas.far[Int(leg.spot)][square], next = atlas.far[Int(k.legs[k.leg + 1].spot)]
+            let come = far < 120 || next[square] < next[field.ways.footing(atlas.spots[Int(leg.spot)])] - 30
+            switch leg.kind {
+            case .lure, .feint: if k.engaged > 0.03 || k.nerve < 0.85 || k.phantom && nearest(s, k.at) < 150 { s.corps[c].leg += 1; on = true }
+            default: if come { s.corps[c].leg += 1; on = true }
+            }
+        }
+        instruct(s, c)
+        guard on else { return }
+        s.corps[c].sent = true
+        send(s, c)
+    }
+    private func nearest(_ s: Staff, _ p: SIMD2<Float>) -> Float { s.known.map { simd_distance($0.at, p) }.min() ?? .infinity }
+
+    /// The corps sets out for the spot its present order names, beside any others that go there.
+    private func send(_ s: Staff, _ c: Int) {
+        let k = s.corps[c], leg = k.legs[k.leg], spot = atlas!.spots[Int(leg.spot)]
+        let ahead = k.leg + 1 < k.legs.count ? atlas!.spots[Int(k.legs[k.leg + 1].spot)] : nil
+        // It looks where the enemy is, or is to be expected.
+        var look = SIMD2<Float>()
+        for g in s.known { let d = g.at - spot, far = max(simd_length(d), 30); if far < 420 { look += d / far * g.strength / (1 + far * far / 32000) } }
+        let to = simd_length(look) > 0.15 ? look : (ahead ?? s.foesAt) - spot, face = simd_length(to) > 1e-3 ? simd_normalize(to) : k.face, right = SIMD2(-face.y, face.x)
+        let mates = s.corps.indices.filter { !s.corps[$0].legs.isEmpty && s.corps[$0].strength > 0 && s.corps[$0].legs[s.corps[$0].leg].spot == leg.spot && s.corps[$0].legs[s.corps[$0].leg].kind != .feint }
+            .sorted { simd_dot(s.corps[$0].at, right) < simd_dot(s.corps[$1].at, right) }
+        var at = spot
+        if mates.count > 1, let j = mates.firstIndex(of: c) {
+            let room = max(atlas!.room[field.ways.footing(spot)], 150), abreast = min(max(Int(room / 230), 1), mates.count), row = j / abreast, there = min(abreast, mates.count - row * abreast)
+            at += right * (Float(j % abreast) - Float(there - 1) / 2) * min(room / Float(abreast), 270) - face * Float(row) * 130
+        }
+        at = field.ways.stand[field.ways.footing(simd_clamp(at, SIMD2(40, 40), SIMD2<Float>(field.size) - 40))]
+        march(s, c, to: at, face: face, reach: leg.kind == .hold || leg.kind == .lure ? 54 : 16, wary: leg.kind == .flank)
+    }
+
+    /// Sends a corps to a place, to draw up there facing one way. `wary`: by a way where the enemy does not see it, if there is one.
+    func march(_ s: Staff, _ c: Int, to at: SIMD2<Float>, face: SIMD2<Float>, reach: Float, wary: Bool = false) {
+        let k = s.corps[c]
+        var area: Float = 0
+        for i in k.units where units[i].report.men >= 1 { let e = units[i].extent; area += (e.x + Command.space) * (2 * e.y + Command.space) }
+        // How wide it stands for its depth is the fourth of its orders.
+        let wide = min(max((area * 1.8 * exp(0.6 * k.orders[3])).squareRoot(), 150), 560), f = front(s, c, at, face, wide, reach: reach)
+        (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there) = (at, face, wide, false)
+        if wary {
+            let n = field.ways.stand.count
+            withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { dread in
+                for q in 0..<n {
+                    let p = SIMD2(Float(q % lie.squares.x) + 0.5, Float(q / lie.squares.x) + 0.5) * Float(Field.square), v = s.chart.read(p)
+                    dread[q] = min(1.2 * v[3] / 4 + 1.5 * v[2], 4) * (1 - 0.6 * lie.cover[q])
+                }
+                router.distances(to: at, into: s.far[c], dread: dread.baseAddress!)
+            }
+        } else { router.distances(to: at, into: s.far[c]) }
+        // How far back it can stand there before it comes to the edge of the field.
+        var room: Float = 0
+        while case let p = at - face * room, p.x > 14, p.y > 14, p.x < Float(field.size.x) - 14, p.y < Float(field.size.y) - 14 { room += 10 }
+        arrange(s, c, on: f, room: room)
+        for i in k.units where units[i].report.men >= 1 { signals.append(Signal(from: officers[k.marshal].at, to: units[i].report.at, side: s.side, rank: 1)) }
+    }
+
+    /// What a general believes: his own corps as they are, and the enemy's where they were last seen, as strong as they looked then.
+    private func belief(_ s: Staff) -> [Counter] {
+        staffs.filter { !beaten[$0.side] }.flatMap { o in o.corps.indices.compactMap { c -> Counter? in
+            let k = o.corps[c]
+            if o.side == s.side {
+                guard k.strength > 0.3 || k.phantom && k.units.contains(where: { units[$0].report.men >= 1 }) else { return nil }
+                var me = counter(s.side, c, at: k.strength > 0 ? k.at : k.standard, strength: k.phantom ? 4 : k.strength, whole: k.whole, guns: batteries(k), horse: k.horse, show: k.phantom)
+                (me.nerve, me.face) = (0.3 + 0.7 * k.nerve, k.heading)
+                return me
+            }
+            var at = SIMD2<Float>(), weight: Float = 0, strength: Float = 0, whole: Float = 0, guns: Float = 0
+            for j in k.units where !s.sightings[j].empty {
+                let g = s.sightings[j], full = Float(units[j].men) * (units[j].phantom ? 1 : units[j].arm.worth) / 500
+                whole += full
+                strength += g.time > -999 ? g.strength : full
+                if units[j].arm == .guns { guns += 1 }
+                if g.time > -999 { at += g.at * (g.strength + 0.02); weight += g.strength + 0.02 }
+            }
+            guard strength > 0.4 else { return nil }
+            let camp = field.camps[o.side]
+            return counter(o.side, c, at: weight > 0.1 ? at / weight : camp.at + camp.face * camp.depth * 0.3, strength: strength, whole: whole, guns: guns, horse: k.horse, show: false)
+        } }
+    }
+
+    /// The general goes over it all again every few seconds, and changes his mind if there is clearly something better.
+    func ponder(_ s: Staff) {
+        guard let strategist else { return }
+        if let t = s.thought, time >= t.due {
+            s.thought = nil
+            s.ponders = time + 9
+            if let new = t.choice {
+                s.idea = new.idea
+                for c in s.corps.indices where c < new.legs.count && !new.legs[c].isEmpty { (s.corps[c].legs, s.corps[c].leg, s.corps[c].sent) = (new.legs[c], 0, false) }
+                if let g = officers.first(where: { $0.side == s.side && $0.rank == 0 }) {
+                    for k in s.corps where k.strength > 0 { signals.append(Signal(from: g.at, to: officers[k.marshal].at, side: s.side, rank: 0)) }
+                }
+                schemes[s.side] = scheme(s)
+            }
+        }
+        guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
+        let all = belief(s), going = s.corps.map { Array($0.legs.dropFirst($0.leg)) }, now = time, side = s.side, temper = Temper.of[houses[side].name] ?? Temper()
+        var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(now * 10))
+        s.thought = Thought(due: time + 2) { strategist.again(side, all, going: going, at: now, temper, &dice) }
+    }
+
+    /// The plan for the eye: for each corps the road it has before it.
+    func scheme(_ s: Staff) -> Scheme {
+        guard let atlas else { return Scheme(moves: s.corps.map { Scheme.Move(kind: .hold, way: [$0.standard], sets: time, weight: 0) }, made: time) }
+        return Scheme(moves: s.corps.map { k in
+            let legs = k.legs.dropFirst(k.leg), from = k.strength > 0 && time > 0 ? k.at : k.standard
+            var square = field.ways.footing(from), way = [from], hour = time
+            for l in legs {
+                hour = max(hour, l.wait)
+                let next = atlas.next[Int(l.spot)]
+                while case let q = Int(next[square]), q != square, way.count < 400 { square = q; way.append(field.ways.stand[q]) }
+            }
+            let kinds = legs.map(\.kind), kind: Scheme.Kind = kinds.contains(.flank) ? .flank : kinds.first ?? .hold
+            return Scheme.Move(kind: kind, way: way, sets: hour, weight: k.phantom ? 4 : k.strength)
+        }, made: time)
+    }
+
+    /// Words for a side's plan, for the workbench.
+    package func intent(_ side: Int) -> String {
+        guard let s = staffs.first(where: { $0.side == side }), let i = s.idea, let atlas else { return "every marshal for himself" }
+        return i.words(atlas.approaches(of: side, to: i.foe).count) + (sides > 2 ? " (at \(houses[i.foe].name))" : "")
+    }
+}

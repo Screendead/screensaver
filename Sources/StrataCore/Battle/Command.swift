@@ -31,21 +31,25 @@ package final class Command {
     private var began: [Float]
     var dice: Dice
     let staffs: [Staff], lie: Lie, router: Router
+    /// The generals' map and their way of thinking; nil where every marshal goes by his own judgement.
+    let atlas: Atlas?, strategist: Strategist?
     /// What each side means to do, what it fights to keep, and who has the upper hand where.
     package internal(set) var schemes: [Scheme] = [], seats: [Seat] = [], sway: Sway
 
     /// `men`: about how many a side brings. Or the `units` given, for trials. `lie` and `router` may be shared by battles on one field, one
     /// after another.
-    package convenience init(field: Field, houses: [House], men: Int, seed: UInt32, units: [Unit]? = nil) {
-        self.init(field: field, houses: houses, minds: houses.map { Minds($0.genome) }, men: men, seed: seed, units: units, lie: Lie(field), router: Router(field.ways))
+    package convenience init(field: Field, houses: [House], men: Int, seed: UInt32, units: [Unit]? = nil, wit: Wit = .full) {
+        self.init(field: field, houses: houses, minds: houses.map { Minds($0.genome) }, men: men, seed: seed, units: units, lie: Lie(field), router: Router(field.ways), wits: houses.map { _ in wit })
     }
-    init(field: Field, houses: [House], minds: [Minds], men: Int, seed: UInt32, units given: [Unit]?, lie: Lie, router: Router) {
+    init(field: Field, houses: [House], minds: [Minds], men: Int, seed: UInt32, units given: [Unit]?, lie: Lie, router: Router, wits: [Wit], atlas: Atlas? = nil) {
         self.field = field
         self.houses = houses
         self.lie = lie
         self.router = router
         self.seed = seed
         sides = minds.count
+        self.atlas = wits.allSatisfy { $0 == .none } || given != nil ? nil : atlas ?? Atlas(field, sides: minds.count, router: router)
+        strategist = self.atlas.map(Strategist.init)
         dice = Dice(seed, 7)
         beaten = Array(repeating: false, count: sides)
         homes = (0..<minds.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
@@ -86,12 +90,13 @@ package final class Command {
         posts = Array(repeating: Post(), count: all.count)
         trails = Array(repeating: .zero, count: all.count * Command.trail)
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.arm.worth }
+        plan(wits)
         for s in staffs { deploy(s) }
         // General and marshals make up their minds before the battle begins, while nobody is waiting for a frame.
         for s in staffs { look(s); gather(s); chart(s) }
-        for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); marshal(s, c) } }
+        for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); if s.corps[c].legs.isEmpty { marshal(s, c) } else { direct(s, c) } } }
         signals = []
-        schemes = staffs.map(sketch)
+        schemes = staffs.map(scheme)
         settle()
         sway.count(units)
         sway.shift(1)
@@ -127,6 +132,8 @@ package final class Command {
     private init(field: Field, kept k: Kept) {
         (self.field, houses, seed, dice) = (field, k.houses, k.seed, k.dice)
         (lie, router, sides) = (Lie(field), Router(field.ways), k.houses.count)
+        atlas = k.staffs.contains { $0.corps.contains { !$0.legs.isEmpty } } ? Atlas(field, sides: k.houses.count, router: router) : nil
+        strategist = atlas.map(Strategist.init)
         (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
         (will, bled, holders, schemes, seats, sway) = (k.will, k.bled, k.holders, k.schemes, k.seats, Sway(field.size))
         homes = (0..<k.houses.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
@@ -163,13 +170,14 @@ package final class Command {
                 for c in s.corps.indices where !s.corps[c].units.isEmpty && time > 0.5 + 0.3 * Float((c * 5 + s.side * 3) % 8) {
                     bear(s, c, dt, look: due(0.7, c + 3 * s.side))
                     if due(9, c + 7 * s.side) { general(s, c) }
-                    if due(6, c + 5 * s.side) { marshal(s, c) }
+                    if s.corps[c].legs.isEmpty { if due(6, c + 5 * s.side) { marshal(s, c) } } else if due(1.2, c + 5 * s.side) { direct(s, c) }
                     for i in s.corps[c].units where units[i].report.men >= 1 {
                         if due(1.6, i) { captain(s, c, i) }
                         if units[i].drill.range > 0, due(0.5, i) { aim(s, i) }
                     }
                 }
                 cunning(s, dt)
+                ponder(s)
             }
         }
         for i in units.indices {
@@ -188,19 +196,6 @@ package final class Command {
         for i in 0..<n where Float(i) / Float(n - 1) >= m.done { let d = simd_distance_squared(m.way[i], at); if d < near { (near, k) = (d, i) } }
         if near < 120 * 120 { schemes[side].moves[c].done = Float(k) / Float(n - 1) }
     }
-    /// For now: every corps to the nearest enemy's seat, each by its own trade.
-    private func sketch(_ s: Staff) -> Scheme {
-        let foe = seats.indices.filter { $0 != s.side }.min { simd_distance(seats[$0].at, seats[s.side].at) < simd_distance(seats[$1].at, seats[s.side].at) }
-        let far = UnsafeMutablePointer<Float>.allocate(capacity: field.ways.stand.count)
-        defer { far.deallocate() }
-        if let foe { router.distances(to: seats[foe].at, into: far) }
-        return Scheme(moves: s.corps.enumerated().map { c, k in
-            let kind: Scheme.Kind = k.phantom ? .feint : k.horse ? .flank : [.strike, .hold, .strike, .reserve, .lure][c % 5]
-            var way = [k.standard], left = kind == .hold || kind == .reserve ? 200 : Float.infinity
-            while foe != nil, left > 0, way.count < 400, case let on = router.way(from: way.last!, down: far, reach: 1), let p = on.first { left -= simd_distance(p, way.last!); way.append(p) }
-            return Scheme.Move(kind: kind, way: way, sets: Float(c) * 2, weight: k.strength)
-        })
-    }
 
     /// Who holds what, what that and the losses have cost each side's will, and who is beaten.
     private func count(_ dt: Float) {
@@ -213,6 +208,9 @@ package final class Command {
                 if most > 0.4, most > 0.6 * there.sum() { holders[p] = (0..<4).first { there[$0] == most }! }
             }
         }
+        if staffed, Int(time) != Int(time - dt) {
+            for s in 0..<sides where !beaten[s] { siege(s); lifelines(s) }
+        }
         var left = Array(repeating: Float(0), count: sides)
         for u in units where !u.phantom { left[u.side] += u.report.men * u.arm.worth }
         let held = (0..<sides).map { beaten[$0] ? 0 : holds($0) }, most = held.max() ?? 0, late = 0.00002 * max(time - 150, 0)
@@ -224,6 +222,52 @@ package final class Command {
         }
         let standing = (0..<sides).filter { !beaten[$0] }
         if standing.count <= 1 { victor = standing.first ?? left.indices.max { left[$0] < left[$1] } }
+    }
+    /// A second of whoever stands at a side's seat. When the enemy has had the better of it there for long enough, it is his.
+    private func siege(_ s: Int) {
+        var foes: Float = 0, own: Float = 0
+        for u in units where u.fights {
+            let d = simd_distance_squared(u.report.at, seats[s].at)
+            if u.side == s { if d < 150 * 150 { own += u.strength } } else if d < 100 * 100 { foes += u.strength }
+        }
+        seats[s].threat = foes > 0.8 && foes > 1.2 * own ? min(seats[s].threat + 1 / 8, 1) : max(seats[s].threat - 1 / 12, 0)
+        if seats[s].threat >= 1 { seats[s].fell = time; rout(s) }
+    }
+    /// Which of a side's units can no longer come home but through the enemy.
+    private func lifelines(_ s: Int) {
+        let ways = field.ways, n = ways.stand.count, own = strengths
+        withUnsafeTemporaryAllocation(of: Int32.self, capacity: 2 * n) { all in
+            let list = all.baseAddress!, seen = list + n
+            for q in 0..<n { seen[q] = 0 }
+            func shut(_ q: Int) -> Bool {
+                let c = min(q / ways.squares.x / 2, own.size.y - 1) * own.size.x + min(q % ways.squares.x / 2, own.size.x - 1), mine = own.maps[s * own.count + c]
+                var foes: Float = 0
+                for k in 0..<sides where k != s && !beaten[k] { foes += own.maps[k * own.count + c] }
+                return foes > 0.5 && foes > 1.6 * mine
+            }
+            var head = 0, tail = 1
+            list[0] = Int32(ways.footing(seats[s].at))
+            seen[Int(list[0])] = 1
+            while head < tail {
+                let q = Int(list[head])
+                head += 1
+                for k in 0..<8 where ways.cost[q * 8 + k] < .infinity {
+                    let t = q + Ways.steps[k].y * ways.squares.x + Ways.steps[k].x
+                    if seen[t] == 0, !shut(t) { seen[t] = 1; list[tail] = Int32(t); tail += 1 }
+                }
+            }
+            for i in units.indices where units[i].side == s && units[i].fights && units[i].arm != .raiders {
+                units[i].cut = seen[ways.footing(units[i].report.at)] == 1 ? max(units[i].cut - 3, 0) : units[i].cut + 1
+            }
+        }
+    }
+    /// Every side's strength about each square of 32 units, as it is.
+    private var strengths: (size: SIMD2<Int>, count: Int, maps: [Float]) {
+        let size = SIMD2((field.size.x + 31) / 32, (field.size.y + 31) / 32), n = size.x * size.y
+        var maps = [Float](repeating: 0, count: n * sides)
+        for u in units where u.fights { let c = simd_clamp(SIMD2<Int>(u.report.at / 32), .zero, size &- 1); maps[u.side * n + c.y * size.x + c.x] += u.strength }
+        maps.withUnsafeMutableBufferPointer { m in for k in 0..<sides { Chart.blur(m.baseAddress! + k * n, size, 1.4) } }
+        return (size, n, maps)
     }
     /// Ends the battle in a side's favour, whatever is left of the others.
     package func award(to side: Int) {
@@ -282,7 +326,7 @@ package final class Command {
         if let t = u.target { (p.aim, p.around) = (units[t].report.at, units[t].report.spread) }
         (p.side, p.arm, p.shape, p.men, p.first, p.colours) = (UInt32(u.side), u.arm.rawValue, u.shape.rawValue, UInt32(u.men), UInt32(u.first), UInt32(u.colours))
         p.flags = (u.charges ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0) | (u.seen || !staffed ? 0 : Post.hidden)
-            | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0)
+            | (u.lost ? Post.cut : 0) | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0)
         posts[i] = p
     }
 }

@@ -23,6 +23,7 @@ let usage = """
                                    trials of units on made-up ground: with no scene, the table of who beats whom (tools/battle/Duel.swift)
   lesson <a.genome> --against <b.genome> --house Rosalind --secs 230 --threads 2   what a beaten house learns while the next battle is on,
                                    and whether it holds (no GPU)
+  wits full --against none --set battles=60   what it is worth to have a general who plans: full, quick or none (no GPU)
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
   reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
@@ -183,6 +184,7 @@ case "reckon": reckon()
 case "tricks": tricks()
 case "lesson": lesson()
 case "market": market()
+case "wits": wits()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map":
     let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform, sides: a.sides), g = field.grid

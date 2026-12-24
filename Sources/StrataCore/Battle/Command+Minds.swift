@@ -81,11 +81,7 @@ extension Command {
             let v = net.finish(w, sum)[0]
             if v > best { best = v; chosen = g }
         }
-        let order = Minds.order
-        var sum = order.begin(w)
-        for i in 0..<Minds.corpsInputs { order.add(w, own[i], i, &sum) }
-        let y = order.finish(w, sum)
-        s.corps[c].orders = SIMD4(tanh(y[0]), tanh(y[1]), tanh(y[2]), tanh(y[3]))
+        instruct(s, c)
 
         // It draws up there facing whoever is nearest, or whoever is expected.
         var look = SIMD2<Float>(), size: Float = 0
@@ -97,18 +93,16 @@ extension Command {
         let face = size > 0.02 && simd_length(look) > 0.2 * size ? simd_normalize(look) : simd_normalize(s.foesAt - chosen.0 + SIMD2(0.01, 0))
         let moved = simd_distance(chosen.0, k.objective) > 40 || simd_dot(face, k.face) < 0.8
         guard moved else { return }
-        var area: Float = 0
-        for i in k.units where units[i].report.men >= 1 { let e = units[i].extent; area += (e.x + Command.space) * (2 * e.y + Command.space) }
-        // How wide it stands for its depth is the fourth of his orders.
-        let wide = min(max((area * 1.8 * exp(0.6 * s.corps[c].orders[3])).squareRoot(), 150), 560)
-        let f = front(s, c, chosen.0, face, wide, reach: chosen.1 == .foe ? 12 : 54)
-        (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there) = (chosen.0, face, wide, false)
-        router.distances(to: chosen.0, into: s.far[c])
-        // How far back it can stand there before it comes to the edge of the field.
-        var room: Float = 0
-        while case let p = chosen.0 - face * room, p.x > 14, p.y > 14, p.x < Float(field.size.x) - 14, p.y < Float(field.size.y) - 14 { room += 10 }
-        arrange(s, c, on: f, room: room)
-        for i in k.units where units[i].report.men >= 1 { signals.append(Signal(from: officers[k.marshal].at, to: units[i].report.at, side: s.side, rank: 1)) }
+        march(s, c, to: chosen.0, face: face, reach: chosen.1 == .foe ? 12 : 54)
+    }
+    /// What a marshal tells his captains: numbers that mean what the captains have come to make of them.
+    func instruct(_ s: Staff, _ c: Int) {
+        guard officers[s.corps[c].marshal].alive else { s.corps[c].orders = .zero; return }
+        let order = Minds.order, w = UnsafePointer(s.minds.w), own = inputs(s, c, s.chart.read(s.corps[c].at))
+        var sum = order.begin(w)
+        for i in 0..<Minds.corpsInputs { order.add(w, own[i], i, &sum) }
+        let y = order.finish(w, sum)
+        s.corps[c].orders = SIMD4(tanh(y[0]), tanh(y[1]), tanh(y[2]), tanh(y[3]))
     }
 
     /// The standard goes on towards the corps's objective, no faster than the corps can follow, and every unit's place goes with it: the line
