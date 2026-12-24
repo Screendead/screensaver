@@ -28,6 +28,8 @@ A row of takes.json:
                              `each` of them a second, their `speed`, `dB` and `low` between two bounds (the soft ones are the dull ones: they are far off),
                              `seed` for another throw of the same. Not in a loop: a volley. The first at once, the most of them soon after it, the last
                              by `seconds`, and all their tails after that
+  dies                       [until, by], in seconds: left alone until the one, 40 dB under its peak by the other and 60 soon after, in one falling line. It ends
+                             where nothing more is heard of it
   off                        left out of the bank
   good                       somebody listened to it and it is good, whatever the rule says
 
@@ -173,6 +175,9 @@ def take(folder, row):
     elif not row.get("loop"):
         if row.get("now"):
             x = x[max(int(np.argmax(np.abs(x) > np.abs(x).max() * 0.12)) - RATE // 1000, 0):]
+        if "dies" in row:
+            x = damped(x, *row["dies"])
+            row = {**row, "fade": 0.08}
         x = faded(x, {**row, "rise": 0.0005} if row.get("now") else row)
     if row.get("loop"):
         # Small pieces cut short add up to something that leans to one side. Taken out as of a ring, so that the seam holds.
@@ -186,6 +191,22 @@ def level(x, seconds):
     n = round(seconds * RATE)
     c = np.cumsum(np.concatenate([[0.0], x * x]))
     return 10 * np.log10(np.maximum(c[n:] - c[:-n], 0) / n + 1e-12)
+
+
+def damped(x, until, by):
+    """As if the air took it faster: the loss begins gently and then grows by so many dB a second, no more of them than it takes."""
+    n, t = round(0.02 * RATE), np.maximum(np.arange(len(x)) / RATE - until, 0)
+    line, top = t * t / (t + 0.15), 20 * np.log10(np.abs(x[:round(until * RATE)]).max())
+    marks = [(round(when * RATE), top - under) for when, under in ((by, 40), (until + 1.4 * (by - until), 60)) if round(when * RATE) + n < len(x)]
+    rings = lambda k: any(level(x * 10 ** (-k * line / 20), 0.02)[at:].max() > limit for at, limit in marks)
+    if rings(0):
+        least, most = 0.0, 400.0
+        for _ in range(16):
+            k = (least + most) / 2
+            least, most = (k, most) if rings(k) else (least, k)
+        x = x * 10 ** (-most * line / 20)
+    heard = np.flatnonzero(level(x, 0.02) > top - 60)
+    return x[:min(heard[-1] + round(0.09 * RATE), len(x))]
 
 
 def between(x, low, high):
