@@ -159,8 +159,8 @@ package final class Command {
             for s in staffs where !beaten[s.side] {
                 if due(0.5, s.side) { look(s); gather(s); chart(s) }
                 lead(s, dt)
-                // The armies stand drawn up for a moment; then the corps move off, one after another.
-                for c in s.corps.indices where !s.corps[c].units.isEmpty && time > 5 + 0.8 * Float((c * 5 + s.side * 3) % 8) {
+                // The corps move off one after another.
+                for c in s.corps.indices where !s.corps[c].units.isEmpty && time > 0.5 + 0.3 * Float((c * 5 + s.side * 3) % 8) {
                     bear(s, c, dt, look: due(0.7, c + 3 * s.side))
                     if due(9, c + 7 * s.side) { general(s, c) }
                     if due(6, c + 5 * s.side) { marshal(s, c) }

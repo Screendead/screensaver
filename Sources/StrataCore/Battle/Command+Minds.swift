@@ -120,7 +120,7 @@ extension Command {
         for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers { lag += min(simd_distance(units[i].at, units[i].station), 200); count += 1 }
         lag /= max(count, 1)
         if look || k.way.isEmpty { s.corps[c].way = router.way(from: k.standard, down: s.far[c], reach: 120) }
-        var at = k.standard, heading = k.heading, left = (k.horse ? 27 : 13) * max(field.going[field.index(at)], 0.4) * min(max(1.7 - lag / 45, 0.12), 1) * dt
+        var at = k.standard, heading = k.heading, left = 0.92 * (k.horse ? Arm.horse : .foot).drill.pace * max(field.going[field.index(at)], 0.4) * min(max(1.7 - lag / 45, 0.12), 1) * dt
         while left > 0, let next = s.corps[c].way.first {
             let go = next - at, far = simd_length(go)
             if far > 0.01 { let t = heading + (go / far - heading) * min(dt * 0.9, 1); heading = simd_length(t) > 0.05 ? simd_normalize(t) : go / far }
