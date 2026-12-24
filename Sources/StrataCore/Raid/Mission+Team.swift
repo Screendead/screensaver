@@ -169,6 +169,8 @@ extension Mission {
     mutating func withdraw(_ site: Site) {
         (phase, called) = (.out, n)
         var air = false
+        // A helicopter that has not yet put its men down takes them home again.
+        for c in craft.indices where craft[c].role == .lift && craft[c].state >= 3 { (craft[c].state, craft[c].path) = (2, [craft[c].at + simd_normalize(craft[c].at - site.size / 2 + 1e-3) * simd_length(site.size)]) }
         for k in elements.indices {
             let boat = site.rims[elements[k].from] != site.ways[elements[k].from]
             elements[k].exit = boat ? site.ways[elements[k].from] : kit.air ? site.lz : site.rims[elements[k].from]

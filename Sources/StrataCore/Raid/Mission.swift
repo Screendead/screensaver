@@ -309,11 +309,13 @@ package struct Mission: Codable {
     package var likeness: UInt64 {
         var h: UInt64 = 0xCBF2_9CE4_8422_2325
         func mix(_ x: UInt32) { h = (h ^ UInt64(x)) &* 0x100_0000_01B3 }
+        // A nought is a nought whichever sign it has: nothing a raid does can tell them apart, and one put away comes back without it.
+        func mix(_ x: Float) { mix((x + 0).bitPattern) }
         var d = dice
         mix(UInt32(n)); mix(UInt32(phase.rawValue)); mix(UInt32(truncatingIfNeeded: d.bits()))
-        for p in people { mix(p.at.x.bitPattern); mix(p.at.y.bitPattern); mix(p.face.x.bitPattern); mix(p.health.bitPattern); mix(UInt32(p.mode.rawValue)); mix(UInt32(truncatingIfNeeded: p.foe)); mix(p.notice.bitPattern) }
+        for p in people { mix(p.at.x); mix(p.at.y); mix(p.face.x); mix(p.face.y); mix(p.health); mix(UInt32(p.mode.rawValue)); mix(UInt32(truncatingIfNeeded: p.foe)); mix(p.notice) }
         for d in doors { mix(UInt32(d)) }
-        for v in craft { mix(v.at.x.bitPattern); mix(v.at.y.bitPattern) }
+        for v in craft { mix(v.at.x); mix(v.at.y) }
         return h
     }
 }
