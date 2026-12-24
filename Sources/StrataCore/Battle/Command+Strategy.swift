@@ -99,7 +99,7 @@ extension Command {
         var at = spot
         if mates.count > 1, let j = mates.firstIndex(of: c) {
             // As many abreast as there is room for, and the others behind them.
-            let size = mates.map { footprint(s, $0) }, room = max(atlas!.room[field.ways.footing(spot)], 200)
+            let size = mates.map { footprint(s, $0, most: atlas!.breadth[Int(leg.spot)]) }, room = atlas!.breadth[Int(leg.spot)]
             var rows: [[Int]] = [[]], wide: Float = 0
             for m in mates.indices { if wide + size[m].x > room * 1.25, !rows[rows.count - 1].isEmpty { rows.append([]); wide = 0 }; rows[rows.count - 1].append(m); wide += size[m].x + 12 }
             var back: Float = 0
@@ -112,21 +112,21 @@ extension Command {
             }
         }
         at = field.ways.stand[field.ways.footing(simd_clamp(at, SIMD2(40, 40), SIMD2<Float>(field.size) - 40))]
-        march(s, c, to: at, face: face, reach: leg.kind == .hold || leg.kind == .lure ? 54 : 16, wary: leg.kind == .flank)
+        march(s, c, to: at, face: face, most: atlas!.breadth[Int(leg.spot)], reach: leg.kind == .hold || leg.kind == .lure ? 54 : 16, wary: leg.kind == .flank)
     }
 
     /// How wide a corps stands, and how deep.
-    private func footprint(_ s: Staff, _ c: Int) -> SIMD2<Float> {
+    private func footprint(_ s: Staff, _ c: Int, most: Float = .infinity) -> SIMD2<Float> {
         var area: Float = 0
         for i in s.corps[c].units where units[i].report.men >= 1 { let e = units[i].extent; area += (e.x + Command.space) * (2 * e.y + Command.space) }
         // How wide it stands for its depth is the fourth of its orders.
-        let wide = min(max((area * 1.8 * exp(0.6 * s.corps[c].orders[3])).squareRoot(), 150), 560)
+        let wide = min(max((area * 1.8 * exp(0.6 * s.corps[c].orders[3])).squareRoot(), 150), 560, most)
         return SIMD2(wide, area / wide * 1.15)
     }
 
     /// Sends a corps to a place, to draw up there facing one way. `wary`: by a way where the enemy does not see it, if there is one.
-    func march(_ s: Staff, _ c: Int, to at: SIMD2<Float>, face: SIMD2<Float>, reach: Float, wary: Bool = false) {
-        let k = s.corps[c], wide = footprint(s, c).x, f = front(s, c, at, face, wide, reach: reach)
+    func march(_ s: Staff, _ c: Int, to at: SIMD2<Float>, face: SIMD2<Float>, most: Float = .infinity, reach: Float, wary: Bool = false) {
+        let k = s.corps[c], wide = footprint(s, c, most: most).x, f = front(s, c, at, face, wide, reach: reach)
         (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there, s.corps[c].wary) = (at, face, wide, false, wary)
         if wary {
             let n = field.ways.stand.count

@@ -17,13 +17,13 @@ struct Idea: Codable, Equatable {
 
     /// In words, of `ways` ways.
     func words(_ ways: Int) -> String {
-        func way(_ k: Int) -> String { ways == 1 ? "straight on" : k == 0 ? "left" : k == ways - 1 ? "right" : ways == 3 ? "centre" : k == 1 ? "centre left" : "centre right" }
+        func way(_ k: Int) -> String { ways == 1 ? "straight on" : k == 0 ? "left" : k == ways - 1 ? "right" : 2 * k == ways - 1 ? "centre" : 2 * k < ways - 1 ? "centre left" : "centre right" }
         var s = lure ? "draw them in \(way(main)) and close the bag" : hour >= 34 ? "stand, then strike \(way(main)) at \(Int(hour)) s" : hour >= 8 ? "strike \(way(main)) at \(Int(hour)) s" : "storm \(way(main))"
         s += " with \(mass)"
         if after == .roll { s += ", then roll them up" }
         if feint != main { s += "; a show \(way(feint))" }
         s += ["; horse behind it", "; horse round the left", "; horse round the right", "; horse round both sides", "; horse in hand", "; horse to their seat"][horse.rawValue]
-        s += ["; hold the other gates", "; hold back elsewhere", "; press everywhere"][rest.rawValue]
+        s += ["; pin the rest", "; hold back elsewhere", "; press everywhere"][rest.rawValue]
         return s + (reserve ? "; a corps in reserve" : "")
     }
 }
@@ -107,8 +107,9 @@ final class Strategist {
             } else { give(c, [leg(ways[main].near, .strike), leg(ways[main].gate, .strike, hour), leg(ways[main].beyond, .strike, hour)] + through) }
         }
         var taken = [Int](repeating: 0, count: ways.count)
+        let each = ways.count > 1 ? abs(ways[1].across - ways[0].across) : 200
         for (n, c) in foot.enumerated() where n < from || n >= from + mass {
-            let k = ways.indices.filter { $0 != main || ways.count == 1 }.min { abs(ways[$0].across - across(c)) + 300 * Float(taken[$0]) < abs(ways[$1].across - across(c)) + 300 * Float(taken[$1]) }!, w = ways[k]
+            let k = ways.indices.filter { $0 != main || ways.count == 1 }.min { abs(ways[$0].across - across(c)) + 3 * each * Float(taken[$0]) < abs(ways[$1].across - across(c)) + 3 * each * Float(taken[$1]) }!, w = ways[k]
             taken[k] += 1
             switch idea.rest {
             case .gate: give(c, [leg(w.near, .hold), leg(w.gate, .hold)])
@@ -117,16 +118,19 @@ final class Strategist {
             }
         }
         for (n, c) in horse.enumerated() {
-            /// Round by the outermost way, to be behind the enemy when the blow falls.
-            func round(_ k: Int, _ end: [Leg]) { give(c, [leg(ways[k].near, .flank), leg(ways[k].gate, .flank), leg(ways[k].beyond, .flank)] + end) }
+            /// Round the end of the line, to be behind the enemy when the blow falls.
+            func round(_ left: Bool, _ end: [Leg]) {
+                let w = atlas.round(left, of: side, to: foe) ?? ways[left ? 0 : ways.count - 1]
+                give(c, [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank)] + end)
+            }
             let rear = [leg(ways[main].beyond, .strike, hour), leg(foe, .strike)]
             switch idea.horse {
             case .main: give(c, [leg(ways[main].near, .flank), leg(ways[main].gate, .strike, hour + 8), leg(ways[main].beyond, .strike, hour + 8), leg(foe, .strike)])
-            case .left: round(0, rear)
-            case .right: round(ways.count - 1, rear)
-            case .both: round(n % 2 == 0 ? 0 : ways.count - 1, rear)
+            case .left: round(true, rear)
+            case .right: round(false, rear)
+            case .both: round(n % 2 == 0, rear)
             case .keep: give(c, [leg(ways[centre].near, .reserve)])
-            case .raid: round(main > centre ? 0 : ways.count - 1, [leg(foe, .strike)])
+            case .raid: round(main > centre, [leg(foe, .strike)])
             }
         }
         let show = ways[min(idea.feint, ways.count - 1)]
@@ -145,17 +149,18 @@ final class Strategist {
             guard k > 0 else { continue }
             var one: [Idea] = []
             for main in 0..<k {
-                let far = main < k / 2 || k == 1 ? k - 1 : 0, big = max(foot - k + 1, (foot + 1) / 2), half = max((foot + 1) / 2, 1)
+                let far = main < k / 2 || k == 1 ? k - 1 : 0, big = max(min(foot - k + 1, 3), min(foot, 2)), half = max(min(foot - k + 1, 2), 1)
                 func idea(_ mass: Int, _ hour: Float, _ after: Idea.After, _ rest: Idea.Rest, _ horse: Idea.Horse, _ reserve: Bool, _ feint: Int, _ lure: Bool = false) {
                     one.append(Idea(foe: foe, main: main, mass: mass, hour: hour, after: after, rest: rest, horse: horse, reserve: reserve, feint: feint, lure: lure))
                 }
-                idea(big, 0, .seat, .gate, .main, false, far)
-                idea(big, 16, .seat, .gate, .main, true, far)
-                idea(big, 0, .roll, .gate, .main, false, far)
+                idea(big, 0, .seat, .press, .main, false, far)
+                idea(big, 0, .roll, .press, .main, false, far)
                 idea(half, 0, .seat, .press, .both, false, main)
-                idea(half, 0, .seat, .gate, main < k / 2 || k == 1 ? .right : .left, true, far)
-                idea(half, 34, .seat, .gate, .keep, true, far)
-                idea(half, 16, .seat, .gate, .keep, false, far, true)
+                idea(half, 0, .roll, .press, main < k / 2 || k == 1 ? .left : .right, false, far)
+                idea(half, 0, .seat, .press, main < k / 2 || k == 1 ? .right : .left, true, far)
+                idea(big, 12, .seat, .gate, .main, true, far)
+                idea(big, 20, .roll, .gate, .both, false, far)
+                idea(half, 16, .seat, .press, .keep, false, far, true)
                 idea(half, 0, .seat, .press, .raid, false, main)
             }
             sets.append(one)

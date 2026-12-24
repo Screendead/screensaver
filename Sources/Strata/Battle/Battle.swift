@@ -173,7 +173,7 @@ package final class Battle {
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
-        if !command.schemes.isEmpty { havoc.tick(p, self) }
+        havoc.tick(p, self)
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         flying[slot] = cb
