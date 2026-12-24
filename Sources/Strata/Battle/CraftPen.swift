@@ -17,7 +17,7 @@ struct Stuff {
     }
 }
 enum Made: UInt32, CaseIterable {
-    case oak, plank, tarred, canvas, hide, coat, mane, crew, bronze, iron, steel, olive, green, sand, dun, grey, navy, deck, teak, tarmac, rubber, track, glass, cloth, tunic, badge, leather, rope, silver, white, red, soot, hole, engine, barrel, straw, ivory, dark, lamp, sea, paint
+    case oak, plank, tarred, canvas, hide, coat, mane, crew, bronze, iron, steel, olive, green, sand, dun, grey, navy, deck, teak, tarmac, rubber, track, glass, cloth, tunic, badge, leather, rope, silver, white, red, soot, hole, engine, barrel, straw, ivory, dark, lamp, sea, paint, flame
 
     var stuff: Stuff {
         switch self {
@@ -60,6 +60,7 @@ enum Made: UInt32, CaseIterable {
         case .ivory: return Stuff(0.66, 0.60, 0.46, gloss: 0.4, warmth: 0.3)
         case .dark: return Stuff(0.034, 0.036, 0.036)
         case .lamp: return Stuff(0.9, 0.62, 0.25, gloss: 0.5, heat: 0.4)
+        case .flame: return Stuff(3.2, 1.7, 0.6, heat: 2.2)
         case .paint: return Stuff(0.3, 0.3, 0.3, gloss: 1.2, coat: 2)
         case .sea: return Stuff(0.75, 0.80, 0.82)
         }
@@ -98,7 +99,7 @@ struct Eyes: OptionSet {
 final class Pen {
     private(set) var points: [CraftPoint] = [], parts: [CraftPart] = [], nodes = [Joint()], body: [[UInt32]] = [], ground: [[UInt32]] = []
     /// Where what is drawn next goes: about which point, turned and scaled how, on which joint.
-    private var frame = matrix_identity_float3x3, node: UInt32 = 0, outlines: [([Spot], Float)] = []
+    private var frame = matrix_identity_float3x3, node: UInt32 = 0, outlines: [([Spot], Float)] = [], riding = false
 
     // Where.
 
@@ -111,6 +112,8 @@ final class Pen {
         draw()
         within(simd_float3x3(diagonal: SIMD3(1, -1, 1)), draw)
     }
+    /// Craft drawn on the deck of another, on which their shadows fall.
+    func aboard(_ draw: () -> Void) { riding = true; draw(); riding = false }
     private func within(_ m: simd_float3x3, _ draw: () -> Void) {
         let old = frame
         frame = frame * m
@@ -126,6 +129,7 @@ final class Pen {
         var j = Joint(parent: old, kind: kind.rawValue, a: a, b: b, pivot: put([x, y]), phase: phase, gone: gone ? 1 : 0)
         switch kind {
         case .swing, .oar, .draw, .sway: j.a *= hand
+        case .aim: j.phase *= hand
         case .stride: let d = frame * SIMD3(a, b, 0); (j.a, j.b) = (d.x, d.y)
         case .recoil, .crawl: j.a *= size
         default: break
@@ -148,7 +152,7 @@ final class Pen {
         var o = outline.map(put), lean = slopes?.map(turned)
         if area(o) < 0 { o.reverse(); lean?.reverse() }
         let n = o.count, m = miters(o), thick = 2 * abs(area(o)) / max(girth(o), 1e-4), fall = turned(tilt)
-        if let stands { outlines.append((o, stands * size)) }
+        if let stands { if riding { shade(o, low: stands * size, high: stands * size, into: &body, fine: .infinity) } else { outlines.append((o, stands * size)) } }
         if tall > 0 { shade(o, low: 0, high: tall * size, into: &body, fine: fine ?? .infinity) }
         let p = part(.fill, made, eyes, ink: 0, glow: glow, wide: 0, thick: thick, fine: fine ?? thick * 1.4, alpha: alpha, when: when, anchor: middle(o))
         let round = bevel * size
@@ -210,11 +214,14 @@ final class Pen {
     }
     /// The shadow of a beam on what is drawn already, or on the ground.
     func shadow(_ a: Spot, _ b: Spot, _ wide: Float, from low: Float, to high: Float) {
+        guard !riding else { return }
         let d = simd_normalize(b - a), s = Spot(-d.y, d.x) * wide / 2
         beam([a - s, b - s, b + s, a + s], low: low, high: high, onGround: 1, into: &ground, fine: .infinity)
     }
     /// The shadow of something that stands on the ground.
-    func shadow(_ outline: [Spot], from low: Float = 0, to high: Float) { shade(outline.map(put), low: low * size, high: high * size, onGround: 1, into: &ground, fine: .infinity) }
+    func shadow(_ outline: [Spot], from low: Float = 0, to high: Float) { if !riding { shade(outline.map(put), low: low * size, high: high * size, onGround: 1, into: &ground, fine: .infinity) } }
+    /// The same on what is drawn already.
+    func fall(_ outline: [Spot], from low: Float, to high: Float) { shade(outline.map(put), low: low * size, high: high * size, into: &body, fine: .infinity) }
 
     private func shade(_ outline: [Spot], low: Float, high: Float, onGround fallen: Float = 0, into list: inout [[UInt32]], fine: Float) {
         var o = outline
@@ -246,8 +253,8 @@ final class Pen {
 
     // Shapes there are many of.
 
-    func disc(_ x: Float, _ y: Float, _ r: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, dome: Float = 0, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes? = nil, when: CraftPart.When = .always) {
-        fill(oval(x, y, r, r), made, ink: ink, glow: glow, dome: dome, tall: tall, stands: stands, fine: fine, alpha: alpha, for: eyes, when: when)
+    func disc(_ x: Float, _ y: Float, _ r: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, dome: Float = 0, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes? = nil, when: CraftPart.When = .always) {
+        fill(oval(x, y, r, r), made, ink: ink, glow: glow, bevel: bevel, dome: dome, tall: tall, stands: stands, fine: fine, alpha: alpha, for: eyes, when: when)
     }
     func box(_ x0: Float, _ x1: Float, _ y0: Float, _ y1: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, tilt: Spot = .zero, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes? = nil, when: CraftPart.When = .always) {
         fill([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], made, ink: ink, glow: glow, bevel: bevel, tilt: tilt, tall: tall, stands: stands, fine: fine, alpha: alpha, for: eyes, when: when)
@@ -262,7 +269,8 @@ final class Pen {
         if !outlines.isEmpty {
             if flies {
                 let all = outlines.dropFirst().reduce(path(outlines[0].0)) { $0.union(path($1.0)) }
-                for o in loops(all) { shade(o, low: 0, high: 0, onGround: 1, into: &ground, fine: .infinity) }
+                let high = outlines.map(\.1).max()!
+                for o in loops(all) { shade(o, low: high, high: high, onGround: 1, into: &ground, fine: .infinity) }
             } else { for (o, high) in outlines { shade(o, low: 0, high: high, onGround: 1, into: &ground, fine: .infinity) } }
         }
         guard let main = outlines.first?.0 else { return }

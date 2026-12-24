@@ -79,7 +79,7 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         const float turn = 6.2831853 * (p.beat * (j.kind == SPINS || j.kind == ROLLS ? j.a : 1.0) + j.phase);
         float angle = 0;
         switch (j.kind) {
-            case AIMS: { const float2 to = float2(dot(p.aim, p.head), dot(p.aim, float2(-p.head.y, p.head.x))); angle = atan2(to.y, to.x); if (j.a > 0) angle = clamp(angle, -j.a, j.a); break; }
+            case AIMS: { const float2 to = float2(dot(p.aim, p.head), dot(p.aim, float2(-p.head.y, p.head.x))); const float2 off = craftTurn(to, -j.phase); angle = atan2(off.y, off.x); angle = j.phase + (j.a > 0 ? clamp(angle, -j.a, j.a) : angle); break; }
             case SPINS: angle = turn; break;
             case SWINGS: angle = j.a * sin(turn); break;
             case SWAYS: angle = j.a * sin(v.time * 2.2 + j.phase * 6.28 + who); break;
