@@ -19,12 +19,22 @@ A row of takes.json:
   crest                      dB its peaks may stand above its mean level: what stands higher is turned down, softly, for as long as it does
   cross                      seconds of a loop's seam: 1 if not said
   parts                      instead of one recording several, laid over each other: each its own file, from, to, channel, speed, high, low, rise and fade,
-                             and `dB` and `at`, how loud and how many seconds in
+                             and `at`, how many seconds in, and how loud: `dB` over what it was recorded at, or `peak`, where its peak is to stand
+  drive                      dB it is driven into its own ceiling, softly: a part, or all the parts together but those marked `over`. It gives a deep sound
+                             the overtones that small loudspeakers can still make. All together they then peak at 0 dB, and what is `over` stands on that
+  ceiling                    dB the whole is driven into a last soft ceiling, `over` and all
+  now                        what comes before the blow is cut off: it begins a millisecond before it
   strew                      the parts are thrown about a loop at random, a great many of them, wherever they fall, so that it has no seam: `seconds` long,
                              `each` of them a second, their `speed`, `dB` and `low` between two bounds (the soft ones are the dull ones: they are far off),
                              `seed` for another throw of the same. Not in a loop: a volley. The first at once, the most of them soon after it, the last
                              by `seconds`, and all their tails after that
   off                        left out of the bank
+  good                       somebody listened to it and it is good, whatever the rule says
+
+The rule (`judge`) is what twenty-one takes, listened to one by one, taught about a shot or a burst. Its clap: the loudest twentieth of a second stands 6 to
+35 dB over the half second after it; below that it is a roar with no blow in it, above that a click with nothing behind it. In a burst every round must fall
+away before the next, by 31 dB. And it is there at once: no more than 10 ms from the first of it to half its height. Its weight, what lies in 60 to 300 Hz
+against 1 to 8 kHz, is told beside them; the best liked, a Browning at 5 m, has 12 dB.
 """
 import argparse, json, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -34,6 +44,7 @@ import numpy as np
 
 RATE = 48000
 LEAD = 0.25
+JUDGED = "musket cannon gun rifle round rattle mortar blast bomb".split()
 
 
 @lru_cache(None)
@@ -45,7 +56,15 @@ def shape(path):
 
 def cut(folder, row):
     """A recording as it will be heard: resampled, filtered, one channel."""
-    return heard(folder, *[row.get(k) for k in ("file", "channel", "from", "to", "speed", "high", "low")]) * 10 ** (row.get("dB", 0) / 20)
+    x = heard(folder, *[row.get(k) for k in ("file", "channel", "from", "to", "speed", "high", "low")])
+    if "drive" in row and "parts" not in row:
+        x = driven(x, row["drive"])
+    return x * (10 ** (row["peak"] / 20) / np.abs(x).max() if "peak" in row else 10 ** (row.get("dB", 0) / 20))
+
+
+def driven(x, dB):
+    top = np.abs(x).max()
+    return np.tanh(x / top * 10 ** (dB / 20)) * top
 
 
 # Many of the great throngs are made of the same pieces.
@@ -129,7 +148,13 @@ def take(folder, row):
         if not row.get("loop"):
             parts = [(at, faded(x, p)) for (at, x), p in zip(parts, row["parts"])]
         size = (min if row.get("loop") else max)(at + len(x) for at, x in parts)
-        x = sum(np.pad(x, (at, size))[:size] for at, x in parts)
+        laid = lambda over: sum((np.pad(x, (at, size))[:size] for (at, x), p in zip(parts, row["parts"]) if bool(p.get("over")) == over), np.zeros(size))
+        x = laid(False)
+        if "drive" in row:
+            x = driven(x / np.abs(x).max(), row["drive"])
+        x = x + laid(True)
+        if "ceiling" in row:
+            x = np.tanh(x * 10 ** (row["ceiling"] / 20))
     else:
         x = cut(folder, row)
     mode = "wrap" if "strew" in row else "reflect"
@@ -146,7 +171,9 @@ def take(folder, row):
         alike = float((head * tail).sum() / np.sqrt((head ** 2).sum() * (tail ** 2).sum() + 1e-20))
         x = np.concatenate([(head * rise + tail * fall) / np.sqrt(1 + 2 * alike * rise * fall), x[n:-n]])
     elif not row.get("loop"):
-        x = faded(x, row)
+        if row.get("now"):
+            x = x[max(int(np.argmax(np.abs(x) > np.abs(x).max() * 0.12)) - RATE // 1000, 0):]
+        x = faded(x, {**row, "rise": 0.0005} if row.get("now") else row)
     if row.get("loop"):
         # Small pieces cut short add up to something that leans to one side. Taken out as of a ring, so that the seam holds.
         f = np.fft.rfftfreq(len(x), 1 / RATE)
@@ -155,11 +182,53 @@ def take(folder, row):
     return np.round(x * 32767).astype("<i2")
 
 
+def level(x, seconds):
+    n = round(seconds * RATE)
+    c = np.cumsum(np.concatenate([[0.0], x * x]))
+    return 10 * np.log10(np.maximum(c[n:] - c[:-n], 0) / n + 1e-12)
+
+
+def between(x, low, high):
+    n = len(x) + 4096
+    f = np.fft.rfftfreq(n, 1 / RATE)
+    return np.fft.irfft(np.fft.rfft(x, n) / np.sqrt((1 + (low / np.maximum(f, 1e-3)) ** 8) * (1 + (f / high) ** 8)), n)[:len(x)]
+
+
+def judge(voice, x):
+    """What is wrong with a shot, a burst or an explosion, if anything; and its weight, its clap (or the fall between rounds) and its wait."""
+    s = between(x, 120, 14000)
+    quick, slow = level(s, 0.005), level(s, 0.05)
+    top = quick[:2 * RATE].max()
+    begins = int(np.argmax(quick > top - 20))
+    wait = (int(np.argmax(quick > top - 6)) - begins) / RATE * 1000
+    blow = x[max(begins - RATE // 1000, 0):][:round(0.15 * RATE)]
+    weight = 10 * np.log10(((between(blow, 60, 300) ** 2).sum() + 1e-12) / ((between(blow, 1000, 8000) ** 2).sum() + 1e-12))
+    rounds, gap, k = [], round(0.05 * RATE), begins
+    if voice == "rattle":
+        while k + gap < len(quick):
+            at = k + int(np.argmax(quick[k:k + gap]))
+            if quick[at] > top - 10:
+                rounds.append(at)
+                k = at + gap
+            else:
+                k += gap // 2
+        falls = [quick[a] - quick[a:b].min() for a, b in zip(rounds, rounds[1:])]
+        clap = float(np.median(falls)) if falls else 0.0
+        wrong = [] if clap >= 31 else ["its rounds run together"]
+    else:
+        at = int(np.argmax(slow[:2 * RATE]))
+        after = s[at + RATE // 10:at + RATE // 2]
+        clap = float(slow[at] - 10 * np.log10((after ** 2).mean() + 1e-12)) if len(after) > RATE // 100 else 60.0
+        wrong = ["no blow in it"] if clap < 6 else ["a click with nothing behind it"] if clap > 35 else []
+    return wrong + (["late"] if wait > 10 else []), weight, clap, wait
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     a.add_argument("bundles", type=Path)
     a.add_argument("out", type=Path, nargs="?", default=Path(__file__).resolve().parents[2] / "build/sounds")
     a.add_argument("--voices", help="only these, with commas between them")
+    a.add_argument("--all", action="store_true", help="tell what the rule finds in every take, not only in those that break it")
     a = a.parse_args()
     rows = json.loads(Path(__file__).with_name("takes.json").read_text())
     rows = [r for r in rows if not r.get("off")]
@@ -181,6 +250,12 @@ def main():
     (a.out / "bank.pcm").write_bytes(b"".join(s.tobytes() for s in sounds))
     lines = ",\n  ".join(json.dumps(t, ensure_ascii=False) for t in takes)
     (a.out / "bank.json").write_text(f'{{"rate": {RATE}, "takes": [\n  {lines}\n]}}\n')
+    for k, (row, s) in enumerate(zip(rows, sounds)):
+        if row["voice"] in JUDGED:
+            wrong, weight, clap, wait = judge(row["voice"], s / 32768)
+            if a.all or wrong and not row.get("good"):
+                print(f"{row['voice']}[{sum(r['voice'] == row['voice'] for r in rows[:k])}] weight {weight:.0f} clap {clap:.0f} wait {wait:.0f} ms",
+                      ", ".join(wrong) or "right", "(good, as heard)" if row.get("good") else "")
     for v in dict.fromkeys(t["voice"] for t in takes):
         of = [t for t in takes if t["voice"] == v]
         print(f"{v:12} {len(of):3} takes  {sum(t['frames'] for t in of) / RATE:6.1f} s  {min(t['near'] for t in of)} to {max(t['near'] for t in of)} m")
