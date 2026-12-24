@@ -31,6 +31,8 @@ package final class Command {
     private var began: [Float]
     var dice: Dice
     let staffs: [Staff], lie: Lie, router: Router
+    /// What each side means to do, what it fights to keep, and who has the upper hand where.
+    package internal(set) var schemes: [Scheme] = [], seats: [Seat] = [], sway: Sway
 
     /// `men`: about how many a side brings. Or the `units` given, for trials. `lie` and `router` may be shared by battles on one field, one
     /// after another.
@@ -71,6 +73,8 @@ package final class Command {
             first += u.men
         }
         soldiers = first
+        sway = Sway(field.size)
+        seats = (0..<minds.count).map { Seat(at: field.camps[$0].seat) }
         began = Array(repeating: 0, count: minds.count)
         will = Array(repeating: 1, count: minds.count)
         bled = Array(repeating: 0, count: minds.count)
@@ -87,9 +91,12 @@ package final class Command {
         for s in staffs { look(s); gather(s); chart(s) }
         for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); marshal(s, c) } }
         signals = []
+        schemes = staffs.map(sketch)
         settle()
+        sway.count(units)
+        sway.shift(1)
     }
-    deinit { units.deallocate() }
+    deinit { units.deallocate(); sway.free() }
     package let soldiers: Int
 
     /// Posts and trails for units that have just been put where they are.
@@ -103,13 +110,13 @@ package final class Command {
     /// All that its next tick depends on beside the field, to be put away and taken up again.
     private struct Kept: Codable {
         var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
-        var will: [Float], bled: [Float], holders: [Int]
+        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat]
     }
     package var kept: Data? {
         let e = PropertyListEncoder()
         e.outputFormat = .binary
         return try? e.encode(Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
-                                  staffs: staffs.map(\.kept), will: will, bled: bled, holders: holders))
+                                  staffs: staffs.map(\.kept), will: will, bled: bled, holders: holders, schemes: schemes, seats: seats))
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.
@@ -121,7 +128,7 @@ package final class Command {
         (self.field, houses, seed, dice) = (field, k.houses, k.seed, k.dice)
         (lie, router, sides) = (Lie(field), Router(field.ways), k.houses.count)
         (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
-        (will, bled, holders) = (k.will, k.bled, k.holders)
+        (will, bled, holders, schemes, seats, sway) = (k.will, k.bled, k.holders, k.schemes, k.seats, Sway(field.size))
         homes = (0..<k.houses.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
         units = .allocate(capacity: k.units.count)
         _ = units.initialize(from: k.units)
@@ -134,6 +141,8 @@ package final class Command {
         }
         for s in staffs { for c in s.corps.indices { router.distances(to: s.corps[c].objective, into: s.far[c]) } }
         for i in units.indices { post(i) }
+        sway.count(units)
+        sway.shift(1)
     }
 
     /// `dt` seconds of command, on what the units last reported.
@@ -167,6 +176,30 @@ package final class Command {
             if units[i].report.men > 0 { march(i, dt) }
             post(i)
         }
+        if due(0.5, 5) { sway.count(units) }
+        sway.shift(min(dt * 1.2, 1))
+        for s in staffs { for c in s.corps.indices where s.corps[c].strength > 0 { follow(s.side, c, s.corps[c].at) } }
+    }
+    /// How far a corps has come along the way it was given.
+    private func follow(_ side: Int, _ c: Int, _ at: SIMD2<Float>) {
+        let m = schemes[side].moves[c], n = m.way.count
+        guard n > 1 else { return }
+        var near = Float.infinity, k = 0
+        for i in 0..<n where Float(i) / Float(n - 1) >= m.done { let d = simd_distance_squared(m.way[i], at); if d < near { (near, k) = (d, i) } }
+        if near < 120 * 120 { schemes[side].moves[c].done = Float(k) / Float(n - 1) }
+    }
+    /// For now: every corps to the nearest enemy's seat, each by its own trade.
+    private func sketch(_ s: Staff) -> Scheme {
+        let foe = seats.indices.filter { $0 != s.side }.min { simd_distance(seats[$0].at, seats[s.side].at) < simd_distance(seats[$1].at, seats[s.side].at) }
+        let far = UnsafeMutablePointer<Float>.allocate(capacity: field.ways.stand.count)
+        defer { far.deallocate() }
+        if let foe { router.distances(to: seats[foe].at, into: far) }
+        return Scheme(moves: s.corps.enumerated().map { c, k in
+            let kind: Scheme.Kind = k.phantom ? .feint : k.horse ? .flank : [.strike, .hold, .strike, .reserve, .lure][c % 5]
+            var way = [k.standard], left = kind == .hold || kind == .reserve ? 200 : Float.infinity
+            while foe != nil, left > 0, way.count < 400, case let on = router.way(from: way.last!, down: far, reach: 1), let p = on.first { left -= simd_distance(p, way.last!); way.append(p) }
+            return Scheme.Move(kind: kind, way: way, sets: Float(c) * 2, weight: k.strength)
+        })
     }
 
     /// Who holds what, what that and the losses have cost each side's will, and who is beaten.
