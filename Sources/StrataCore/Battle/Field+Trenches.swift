@@ -72,6 +72,7 @@ extension Maker {
         for t in [-0.3, 0, 0.3] as [Float] { for e: Float in [-1, 1] { places.append(Field.Place(at: place(e, depths[1], t * extent.y), kind: .pass, worth: 0.5)) } }
         places.append(Field.Place(at: town, kind: .town, worth: 0.8))
         places.append(Field.Place(at: wood, kind: .height, worth: 0.6))
+        roof()
         ways = Ways(size: size, grid: grid, going: going.list)
     }
 
@@ -209,6 +210,25 @@ extension Maker {
             let o = SIMD2((Float(c % self.grid.x) + 0.5), Float(c / self.grid.x) + 0.5) * Float(Field.cell) - at
             if abs(simd_dot(o, way)) <= half.x, abs(simd_dot(o, across)) <= half.y { self.works[c] = Work.ruin; self.cover[c] = 0.8 }
         }
+    }
+}
+
+extension Maker {
+    /// What the works are worth to whoever is in them.
+    func roof() {
+        var safe = [Float](repeating: 0, count: grid.x * grid.y)
+        for w in built {
+            let good: Float = w.kind == .trench ? 0.9 : w.kind == .pit ? 0.8 : w.kind == .house ? 0.55 + 0.3 * w.stands : 0
+            guard good > 0 else { continue }
+            if w.kind == .house {
+                let way = simd_normalize(w.b - w.a), side = SIMD2(-way.y, way.x), m = (w.a + w.b) / 2, half = SIMD2(simd_distance(w.a, w.b), w.width) / 2
+                along(m, m, simd_length(half) + 1) { c, _, _ in
+                    let o = SIMD2(Float(c % self.grid.x) + 0.5, Float(c / self.grid.x) + 0.5) * 2 - m
+                    if abs(simd_dot(o, way)) <= half.x + 1, abs(simd_dot(o, side)) <= half.y + 1 { safe[c] = max(safe[c], good) }
+                }
+            } else { along(w.a, w.b, w.width / 2 + 1.5) { c, _, _ in safe[c] = max(safe[c], good) } }
+        }
+        setting!.shelter = safe
     }
 }
 

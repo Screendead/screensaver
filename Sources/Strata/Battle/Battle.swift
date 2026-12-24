@@ -38,6 +38,8 @@ package final class Battle: Fight {
     let drills: MTLBuffer
     /// How many men each unit had in hand when it last dressed its ranks.
     let numbers: MTLBuffer
+    /// The way from each place to the nearest where men can take cover.
+    private let lodge: MTLTexture
     private let paths: Paths, flights: MTLBuffer
     /// For each tick not yet reported: what command told the men, what they report, and the work that reports it.
     var posts: [MTLBuffer], trails: [MTLBuffer], musters: [MTLBuffer]
@@ -63,6 +65,7 @@ package final class Battle: Fight {
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace, kinds: UInt32(command.era.troops.count))
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
+        lodge = Fronts.lodgings(lab, field)
         if let f = ground.fronts { layers.append(f) }
         let cells = Int(rules.cells.x * rules.cells.y)
         men = lab.buffer(count * Battle.soldier)
@@ -185,7 +188,7 @@ package final class Battle: Fight {
         p.run("fight", all, textures: [ground.relief], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot], was, versus], rules)
         p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, figures, start, drills, wounds, fallen, heads], rules)
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
-        p.run("move", all, textures: [ground.land, paths.shore],
+        p.run("move", all, textures: [ground.land, paths.shore, lodge],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.

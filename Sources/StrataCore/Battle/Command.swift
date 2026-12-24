@@ -108,7 +108,8 @@ package final class Command {
         trails = Array(repeating: .zero, count: all.count * Command.trail)
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.drill.worth }
         if let orders { obey(orders) } else { plan(wits, men: men) }
-        for s in staffs { deploy(s) }
+        works = field.works
+        for s in staffs { if dugIn { digIn(s) } else { deploy(s) } }
         // General and marshals make up their minds before the battle begins, while nobody is waiting for a frame.
         for s in staffs { look(s); gather(s); chart(s) }
         for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); if s.corps[c].legs.isEmpty { marshal(s, c) } else { direct(s, c) } } }
@@ -212,6 +213,7 @@ package final class Command {
                     }
                 }
                 cunning(s, dt)
+                if dugIn { barrage(s, dt) }
                 ponder(s)
             }
         }
@@ -220,6 +222,7 @@ package final class Command {
             post(i)
         }
         guard !imagined else { return }
+        if field.setting != nil { occupy() }
         if due(0.5, 5) { sway.count(units) }
         sway.shift(min(dt * 1.2, 1))
         if victor == nil, staffed, due(0.5, 9) { sketch() }

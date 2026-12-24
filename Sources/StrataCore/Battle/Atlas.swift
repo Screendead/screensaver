@@ -6,7 +6,7 @@ final class Atlas {
     /// A sector of the ground between two camps, or a way round it: a spot at each side's front, and one half way. `round`: which end it goes round, 0 for a sector.
     struct Avenue { let ends: SIMD2<Int>, mouths: SIMD2<Int>, gate: Int, round: Int }
 
-    let sides: Int, squares: Int
+    let sides: Int, squares: Int, dugIn: Bool
     /// The seats first, in the order of the sides.
     private(set) var spots: [SIMD2<Float>] = [], avenues: [Avenue] = []
     /// How wide a corps may stand there.
@@ -19,7 +19,7 @@ final class Atlas {
 
     /// Between two camps their fronts are shared out in sectors, side by side; and at either end there may be a way round.
     init(_ field: Field, sides: Int, router: Router) {
-        (self.sides, ways, squares) = (sides, field.ways, field.ways.stand.count)
+        (self.sides, ways, squares, dugIn) = (sides, field.ways, field.ways.stand.count, field.setting?.trace.isEmpty == false)
         stand = .allocate(capacity: squares)
         stand.initialize(from: ways.stand, count: squares)
         room = Atlas.room(ways)

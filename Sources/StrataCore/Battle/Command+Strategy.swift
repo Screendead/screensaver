@@ -46,7 +46,7 @@ extension Command {
         if wits.contains(.full) {
             let (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
             let weighed = council.openings(all, tempers, &dice) { orders, luck in
-                Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: 60)
+                Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: atlas?.dugIn == true ? 90 : 60)
             }
             choices = zip(wits, zip(choices, weighed)).map { $0 == .full ? $1.1 : $1.0 }
         }
@@ -169,7 +169,7 @@ extension Command {
 
     /// Sends a corps to a place, to draw up there facing one way. `wary`: by a way where the enemy does not see it, if there is one.
     func march(_ s: Staff, _ c: Int, to at: SIMD2<Float>, face: SIMD2<Float>, most: Float = .infinity, reach: Float, wary: Bool = false) {
-        let k = s.corps[c], wide = footprint(s, c, most: most).x, f = front(s, c, at, face, wide, reach: reach)
+        let k = s.corps[c], wide = dugIn && !k.horse && most < .infinity ? most : footprint(s, c, most: most).x, f = front(s, c, at, face, wide, reach: reach)
         (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there, s.corps[c].wary) = (at, face, wide, false, wary)
         if wary { stealthily(s, to: at, into: s.far[c]) } else { router.distances(to: at, into: s.far[c]) }
         // How far back it can stand there before it comes to the edge of the field.
@@ -232,7 +232,7 @@ extension Command {
         let (all, now) = belief(s), going = s.corps.map(\.ahead), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
         let done = idea.map { beaten[$0.foe] } ?? true
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
-        let turning = at > s.turned + 25
+        let turning = at > (dugIn ? lull(s) : s.turned + 25)
         s.thought = Thought(due: at + 3) {
             func fight(_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float> { Command(field: field, imagined: now, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
             return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, turning: turning, &dice, fight: fight)

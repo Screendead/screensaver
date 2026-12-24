@@ -176,6 +176,7 @@ extension Maker {
         places.append(Field.Place(at: gate + across(rail) * (simd_dot(extent / 2 - top, across(rail)) > 0 ? 22 * u : -22 * u), kind: .town, worth: 0.9))
         places.append(Field.Place(at: blocks[mill].middle, kind: .town, worth: 0.7))
         for e: Float in [-1, 1] { places.append(Field.Place(at: centre + avenue * (e * 270 * u), kind: .crossing, worth: 0.5)) }
+        roof()
         ways = Ways(size: size, grid: grid, going: going.list)
     }
 

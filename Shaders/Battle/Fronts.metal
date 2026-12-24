@@ -85,11 +85,11 @@ fragment float4 digFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0
         return float4(seen(v, 0, mix(float3(0.21, 0.175, 0.125), float3(0.34, 0.30, 0.235), rough) * daylight(v, normalize(float3(side * sign(in.on.y) * 0.45 + out * 0.05, 1)).x * frontSun(v).x + normalize(float3(side * sign(in.on.y) * 0.45, 1)).y * frontSun(v).y + 0.88 * frontSun(v).z), 0.20 + 0.13 * saturate(v.sun)), 1) * a;
     }
     const float a = saturate((in.half_ - d) * in.px + 0.5);
-    if (coat.layer == 1) return float4(seen(v, mix(float3(0.15, 0.15, 0.16), in.ink.rgb * 0.8, in.ink.a) * mix(0.35, 1.0, in.stands), 0, 0), 1) * a;
+    if (coat.layer == 1) return float4(seen(v, mix(float3(0.15, 0.15, 0.16), in.ink.rgb * 0.30, in.ink.a) * mix(0.35, 1.0, in.stands), 0, 0), 1) * a;
     // Down there it is dark but for the wall that faces the sun; boards on the floor.
     const float shade = smoothstep(-0.1, 0.75, dot(side * in.on.y, SUNWARD) / max(in.half_, 0.1)), boards = step(abs(in.on.y), 0.32 * in.half_) * (0.75 + 0.25 * step(0.3, fract(in.on.x / 1.1)));
     const float3 floor_ = mix(float3(0.045, 0.036, 0.026), float3(0.125, 0.10, 0.07), max(shade, 0.45 * boards));
-    return float4(seen(v, in.ink.rgb * 0.055 * in.ink.a, floor_ * day, 0.25 + 0.10 * saturate(v.sun)), 1) * a;
+    return float4(seen(v, in.ink.rgb * 0.025 * in.ink.a, floor_ * day, 0.25 + 0.10 * saturate(v.sun)), 1) * a;
 }
 // Wire on its stakes, coil in coil.
 fragment float4 wireFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0)]]) {

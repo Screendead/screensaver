@@ -120,14 +120,14 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
                  constant float2* trails [[buffer(8)]], constant float2* flights [[buffer(9)]], device atomic_int* musters [[buffer(10)]], const device uint* numbers [[buffer(11)]],
                  device Grave* graves [[buffer(12)]], device atomic_uint* heads [[buffer(13)]], const device ushort* roads [[buffer(14)]], const device float2* stands [[buffer(15)]],
                  constant Post* before [[buffer(16)]], const device uint* hosts [[buffer(17)]],
-                 constant Rules& r [[buffer(18)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], uint i [[thread_position_in_grid]]) {
+                 constant Rules& r [[buffer(18)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], texture2d<float> lodge [[texture(2)]], uint i [[thread_position_in_grid]]) {
     if (i >= start[r.cells.x * r.cells.y]) { men[i].mood = 0; return; }
     Soldier a = sorted[i];
     const Sense s = senses[i];
     constant Post& p = posts[a.unit];
     const uint kind = kindOf(a.mood), arm = drills[kind].arm, side = sideOf(a.mood), self = selfOf(a.mood), did = s.did & 3;
     constant Drill& d = drills[kind];
-    const float shelter = 1 - 0.5 * land.sample(ground, a.at / r.size, level(0)).g;
+    const float shelter = shelterOf(land.sample(ground, a.at / r.size, level(0)), 0.5, 0.72);
     float hurt = (wounds[i] & 0xffff) / 1024.0 / d.health, shock = (wounds[i] >> 16) / 1024.0;
     float2 thrown = float2(s.thrown), fled = 0;
     // Trodden down by horse.
@@ -203,7 +203,11 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         if (p.shape != RING && p.shape != LOOSE && arm != GUNS) o.y *= 1 + 0.3 * smoothstep(0.1, 0.5, haste);
         if (loose > 0.02) o += ragged(o, self, a.unit, p.gap, r) * loose * (p.shape == COLUMN ? float2(0.6, 1) : 1);
         const Stand stand = standOf(o, p, trails + a.unit * TRAIL);
-        const float2 from = stand.from, place = stand.off;
+        const float2 from = stand.from;
+        float2 place = stand.off;
+        // Men who stay where they are get down into the trench beside them, or to the windows of the house (Fronts.lodgings).
+        if (lodge.get_width() > 1 && gait < 4 && !(p.flags & CHARGE) && arm != HORSE)
+            place += lodge.sample(ground, (from + place) / r.size, level(0)).xy + 1.3 * (rand3(uint3(self, a.unit, 15)).xy * 2 - 1);
         if (looks && scared == 0) {
             // Those whose place is over the water crowd in among the others.
             const float some = walk(shore, from, from + place, 0.7, r);

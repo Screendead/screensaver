@@ -71,6 +71,7 @@ package final class Council {
 
     /// What each corps of `side` is to do for this idea, from where it stands now.
     func orders(_ idea: Idea, _ side: Int, _ all: [Counter], now: Float) -> [[Leg]] {
+        if atlas.dugIn { return orders(dugIn: idea, side, all, now: now) }
         let mine = all.filter { $0.side == side && $0.strength > 0 }, seat = atlas.spots[side], to = simd_normalize(atlas.spots[idea.foe] - seat + SIMD2(1e-3, 0)), right = SIMD2(-to.y, to.x)
         let ways = atlas.approaches(of: side, to: idea.foe), hour = idea.hour > 0 ? now + idea.hour : 0, foe = idea.foe
         var legs = [[Leg]](repeating: [], count: (all.filter { $0.side == side }.map(\.corps).max() ?? -1) + 1)
@@ -153,6 +154,7 @@ package final class Council {
         for foe in 0..<atlas.sides where foe != side && all.contains(where: { $0.side == foe }) {
             let k = atlas.approaches(of: side, to: foe).count
             guard k > 0 else { continue }
+            if atlas.dugIn { out += ideas(dugIn: foe, k, &dice); continue }
             for main in 0..<k {
                 let far = main < k / 2 ? k - 1 : 0
                 out.append(Idea(kind: .through, foe: foe, main: main, feint: far))

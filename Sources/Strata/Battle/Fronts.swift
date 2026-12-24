@@ -125,4 +125,33 @@ final class Fronts: Layer {
         }
     }
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink)) }
+
+    /// For each cell of the ground the way to the nearest trench, or to the inside of the nearest wall of a house; nothing where none is near, and a single cell for a field without any.
+    static func lodgings(_ lab: Lab, _ field: Field) -> MTLTexture {
+        guard field.setting != nil else { let t = lab.texture(.rg16Float, SIMD2(1, 1), drawn: true); return t }
+        let g = field.grid, n = g.x * g.y, t = lab.texture(.rg16Float, g), b = lab.buffer(n * 4, shared: true), to = b.contents().bindMemory(to: SIMD2<Float16>.self, capacity: n)
+        var near = [Float](repeating: .infinity, count: n)
+        for i in 0..<n { to[i] = .zero }
+        for w in field.works where [.trench, .pit, .house].contains(w.kind) {
+            let house = w.kind == .house, reach: Float = house ? w.width / 2 + 13 : 26, low = simd_max((simd_min(w.a, w.b) - reach) / 2, .zero), high = simd_min((simd_max(w.a, w.b) + reach) / 2, SIMD2<Float>(g &- 1))
+            guard low.x <= high.x, low.y <= high.y else { continue }
+            let long = max(simd_distance(w.a, w.b), 0.01), way = (w.b - w.a) / long, side = SIMD2(-way.y, way.x)
+            for y in Int(low.y)...Int(high.y) { for x in Int(low.x)...Int(high.x) {
+                let p = (SIMD2(Float(x), Float(y)) + 0.5) * 2, q = SIMD2(simd_dot(p - w.a, way), simd_dot(p - w.a, side)), i = y * g.x + x
+                var o: SIMD2<Float>
+                if house {
+                    // To the window: a step inside the nearest of the four walls.
+                    let c = SIMD2(q.x - long / 2, q.y), h = SIMD2(long, w.width) / 2 - 2.6, k = simd_clamp(c, -h, h), e = h - abs(k)
+                    o = (e.x < e.y ? SIMD2(k.x < 0 ? -h.x : h.x, k.y) : SIMD2(k.x, k.y < 0 ? -h.y : h.y)) - c
+                } else { o = SIMD2(min(max(q.x, 0), long), 0) - q }
+                let far = simd_length(o)
+                if far < near[i], far < (house ? 17 : 26) { near[i] = far; to[i] = SIMD2<Float16>(way * o.x + side * o.y) }
+            } }
+        }
+        let cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
+        e.copy(from: b, sourceOffset: 0, sourceBytesPerRow: g.x * 4, sourceBytesPerImage: n * 4, sourceSize: MTLSize(width: g.x, height: g.y, depth: 1), to: t, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
+        e.endEncoding()
+        cb.commit()
+        return t
+    }
 }
