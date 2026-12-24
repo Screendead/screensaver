@@ -98,6 +98,7 @@ final class SaverController {
             theatre = gpu.flatMap { Theatre(gpu: $0, seed: base, aspect: aspect, wish: wish,
                                             league: settings.league.flatMap { League(contentsOf: URL(fileURLWithPath: $0)) } ?? Resume.league, truce: goesOn ? Resume.truce : nil, curtain: true) }
             theatre?.optic = settings.optic ?? Prefs.optic
+            theatre?.warm()
             if settings.seed == 0, settings.league == nil { theatre?.settled = { Resume.keep($0) } }
             sessionSeed = theatre?.seed ?? base
         }
