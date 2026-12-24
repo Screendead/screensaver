@@ -55,9 +55,22 @@ package struct Drill {
     /// What one man of it is worth, in men of foot of the age of powder: what an army pays for him, and how a staff counts him; and for how many he counts where
     /// heads are counted. An age that fought with fewer men has them count for more, so that its battalions weigh with command what any battalion does.
     package var worth: Float = 1, heads: Float = 1
+    /// If it has a body longer than a man (a chariot, an engine, a tank; `wide` is half its breadth): half its length, how fast it turns, in radians a second, on the
+    /// spot from 1.2 on, and how fast its turret does; 0 if it has none.
+    package var long: Float = 0, turn: Float = 0, swing: Float = 0
+    /// What its armour keeps out and what its shots go through: each step that armour is ahead lets a fifth of the harm in.
+    package var armour: Float = 0, pierce: Float = 0
+    /// How much of what is fired at a man finds him while he keeps still: men who lie down show little of themselves.
+    package var low: Float = 1
+    /// Shots one after another each time it fires, and how long its spears are.
+    package var rounds: Float = 1, pole: Float = 0
+    /// The shader reads a whole word here, and an enumeration is one byte of it.
     package var arm: Arm = .foot
+    private var rest: (UInt8, UInt8, UInt8) = (0, 0, 0)
     /// The shapes it is drilled to stand in, a bit for each.
     package var knows: UInt32 = 0
+    /// What it is drawn as, if it has a body, and what it shoots.
+    package var craft: UInt32 = .max, missile: UInt32 = 0
 
     /// Every age's, where a staff can look things up by the million.
     static let table: UnsafePointer<Drill> = {
@@ -66,6 +79,11 @@ package struct Drill {
         return UnsafePointer(p)
     }()
 }
+/// What a shot is and how it flies (Shaders/Battle/Rigs.metal): a musket's or a cannon's, as the age of powder had them; what is drawn or thrown by arm, which falls
+/// among them; what an engine shoots flat, and what it hurls; rifles and machine guns; guns that shoot flat, and those that shoot over; rockets; missiles that
+/// follow their mark, and the slow ones that do it on four rotors.
+package enum Missile: UInt32 { case ball, arrow, stone, bolt, boulder, bullet, gun, shell, rocket, steered, copter }
+
 package func shapes(_ s: Shape...) -> UInt32 { s.reduce(0) { $0 | 1 << $1.rawValue } }
 
 /// What a unit's soldiers are told, every tick.

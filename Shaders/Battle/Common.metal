@@ -7,7 +7,8 @@ struct Drill {
     float pace, rush, reach, blow, beat, range, shot, load, flight, stray, burst, health, weight, gap, men, sight, hides, wide, limber;
     packed_float4 bars;
     float round_, deep, worth, heads;
-    uint arm, knows;
+    float long_, turn, swing, armour, pierce, low, rounds, pole;
+    uint arm, knows, craft, missile;
 };
 // orders is for the soldiers alone (Battle.orders): 1 if the unit dresses its ranks in this tick; how much of it is lost, and how much of it
 // runs, each of 127; the unit its men shoot at, counted from 1; and how much of it has a foe within reach, of 127.
@@ -31,6 +32,7 @@ struct Rules {
     uint open;                      // nothing on the field stops a man, and there are no roads
     float pace;                     // ticks in a second of whoever looks on
     uint kinds;                     // sorts of troops there are, sixteen at most
+    uint rigs;                      // bodies there are, wrecks and all (Rigs.metal)
 };
 constant float CELL = 4, DT = 1.0 / 30;
 constant uint TRAIL = 32;
@@ -71,10 +73,12 @@ static inline bool against(uint a, uint b) { return sideIn(a) != sideIn(b) && si
 struct Sense { float2 push, foe; half2 thrown; float near; ushort friends, foes, fleeing, did; };
 
 // A shot or a shell on its way.
-// side: also his kind, from bit 2, and from bit 5 who fired; burst: 0, or the units it bursts over, with 1024 for each kind.
+// side: also his kind, from bit 2, from bit 5 who fired, and from bit 26 what it is (Rigs.metal); burst: 0, or the units it bursts over, with 1024 for each kind;
+// from bit 13 how often it has still to bound, and from bit 16 the body it is meant for, counted from 1.
 struct Shot { float2 from, to; uint born, lands, side, burst; };
 static inline uint kindBy(uint side) { return ((side >> 2) & 7) | ((side >> 22) & 8); }
-// A burst. 32 bytes.
+static inline uint blastOf(uint burst) { return (burst >> 10) & 7; }
+// A burst. 32 bytes. kind: from bit 8 whose troops fired it, counted from 1.
 struct Burst { float2 at; float size, hurt; uint born, side, seed, kind; };
 struct Grave { float2 at; uint born, side; };
 
