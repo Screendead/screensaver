@@ -76,7 +76,7 @@ final class RaidEasel: Easel {
             for (k, way) in raid.routes[shown].enumerated() { trail(way, kind: Kind.route, ink: UInt32(k == raid.routes[shown].count - 1 && way.last == site.perches.first ? 7 : k), born: born + Float(k) * 6) }
             if turn >= m.schemes.count {
                 for (k, entry) in m.schemes[m.chosen].entries.enumerated() { ring(entry.stack, 1.6, kind: Kind.chalk, ink: UInt32(k), born: born + 30, steps: 10, into: &under) }
-                ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: born + 40, into: &under)
+                if m.kit.air, !site.afloat { ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: born + 40, into: &under) }
                 // The marksmen's arcs.
                 for p in site.perches.prefix(m.people.filter { $0.side == 0 }.count >= 12 ? 1 : 0) {
                     let aim = simd_normalize(site.rooms[0].box.mid - p), ink = SIMD4<Float>(0.16, 0.17, 0.2, 6)
@@ -124,7 +124,7 @@ final class RaidEasel: Easel {
         for (r, c) in m.cleared.enumerated() where c > 0 { if let d = site.rooms[r].doors.first { traces.append(Trace(at: site.doors[d].at + (site.rooms[r].box.mid - site.doors[d].at) * 0.16, age: (now - Float(m.when[r])) / 30, size: 0.3, kind: 3, ink: UInt32(c - 1))) } }
         if !map { for p in site.props where p.kind == .tree { traces.append(Trace(at: p.a, age: 0, size: p.b.x, kind: 4, ink: 0)) } }
         let bursts = m.bangs.map { Burst(at: $0.at, size: [2.2, 1.2, 8, 1.0][Int($0.kind.rawValue)], born: UInt32($0.born), seed: UInt32(truncatingIfNeeded: $0.born &* 31 &+ Int($0.at.x * 7)), kind: [3, 0, 2, 3][Int($0.kind.rawValue)]) }
-        let pieces = site.parked.filter { !map || found($0.at) < view.survey } + m.craft.compactMap { v in Craft(rawValue: v.craft).map { Piece($0, side: Int(v.side), at: v.at - v.step * (1 - part), head: v.head, lift: v.lift, heat: v.role == .lorry || v.role == .lift ? 0.8 : 0.3, beat: v.beat) } }
+        let pieces = site.parked.filter { !map || found($0.at) < view.survey } + m.craft.compactMap { v in Craft(rawValue: v.craft).map { Piece($0, side: Int(v.side), at: v.at - v.step * (1 - part), head: v.head, lift: v.lift, scale: v.role == .eye ? 0.6 : 1, heat: v.role == .lorry || v.role == .lift ? 0.8 : 0.3, beat: v.beat) } }
 
         func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ buffer: MTLBuffer?) {
             var look = look
@@ -150,7 +150,7 @@ final class RaidEasel: Easel {
         let e = cb.makeRenderCommandEncoder(descriptor: d)!
         bind(e, "wholeVertex", "raidGroundFragment", nil)
         e.setFragmentBytes(&view, length: MemoryLayout<View>.stride, index: 1)
-        e.setFragmentTextures([raid.cells, raid.glow], range: 0..<2)
+        e.setFragmentTextures([raid.cells, raid.glow, raid.shore], range: 0..<3)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         if !hatch.isEmpty, let b = hatch.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) {
             bind(e, "raidHatchVertex", "raidHatchFragment", b)
@@ -199,7 +199,7 @@ final class RaidEasel: Easel {
             lettering.write("BY " + m.schemes[m.chosen].name, at: under, ink: white, size: 13, much: much(settled, lasts: m.phase == .approach ? sets - first - Float(m.schemes.count) * each + 6 : 400), hang: SIMD2(-1, -1))
             if settled > 1, m.phase < .assault {
                 for (k, e) in m.schemes[m.chosen].entries.enumerated() { lettering.write("\(k + 1) " + Mission.Element.names[k], at: e.stack + SIMD2(0, -2), ink: ink(k), size: 9, much: much(settled - 1 - 0.3 * Float(k), lasts: 400), hang: SIMD2(0, 1)) }
-                lettering.write("LZ", at: site.lz, ink: white, size: 9, much: much(settled - 2.5, lasts: 400))
+                if m.kit.air, !site.afloat { lettering.write("LZ", at: site.lz, ink: white, size: 9, much: much(settled - 2.5, lasts: 400)) }
             }
         }
         // What is said, where it is said, for as long as it takes to read.

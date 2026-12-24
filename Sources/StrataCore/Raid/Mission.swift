@@ -104,7 +104,7 @@ package struct Mission: Codable {
             people.append(Person(side: 2, mode: .bound, unit: k, at: p, face: SIMD2(cos(a), sin(a)), dest: p, gait: 2.3, home: p))
         }
         for _ in 0..<site.team { people.append(Person(side: 0, mode: .gone, at: site.rims[0], dest: site.rims[0], gait: 1.6, home: site.rims[0])) }
-        if era != .worldWar { let c = site.size / 2; craft.append(Vehicle(role: .eye, craft: Craft.spyDrone.rawValue, side: 0, at: c + SIMD2(site.size.y * 0.36, 0), speed: 16, lift: 60)) }
+        if era != .worldWar { let c = site.size / 2; craft.append(Vehicle(role: .eye, craft: Craft.spyDrone.rawValue, side: 0, at: c + SIMD2(site.size.y * 0.46, 0), speed: 14, lift: 60)) }
         else { craft.append(Vehicle(role: .eye, craft: Craft.fighter.rawValue, side: 0, at: SIMD2(-40, site.size.y * 0.3), head: simd_normalize(SIMD2(1, 0.25)), speed: 0.5, lift: 80)) }
         wake(site)
     }

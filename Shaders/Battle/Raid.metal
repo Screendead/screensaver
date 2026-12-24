@@ -34,12 +34,23 @@ constant float3 RAID_LAMP = float3(1.0, 0.78, 0.5) * 0.12;
 // The ground and the floors. On the strategist's map there is none: black, but for the room it is all about. From above, what each is made of under the
 // lamps and the night; through the thermal sight, how warm each keeps.
 static inline float raidGrain(float2 p, uint seed) { return unit(pcg3(uint3(uint(p.x), uint(p.y), seed)).x); }
-fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant RaidView& r [[buffer(1)]], texture2d<float> cells [[texture(0)]], texture2d<float> glow [[texture(1)]]) {
+fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant RaidView& r [[buffer(1)]], texture2d<float> cells [[texture(0)]], texture2d<float> glow [[texture(1)]],
+                                   texture2d<float> shore [[texture(2)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     if (v.optic == STRATEGIC || at.x < 0 || at.y < 0 || at.x >= r.size.x || at.y >= r.size.y) return float4(0, 0, 0, 1);
     const float4 c = cells.read(uint2(at));
-    const uint kind = uint(c.r * 255 + 0.5), stands = uint(c.b * 255 + 0.5);
+    uint kind = uint(c.r * 255 + 0.5);
+    const uint stands = uint(c.b * 255 + 0.5);
     const float2 f = fract(at);
+    // Water ends between the cells, not along their edges: what is dry in a cell of water is the ground of the cell beside it.
+    const bool wet = shore.sample(ground, at / r.size).r > 0.5;
+    if (wet && c.g == 0) kind = 6;
+    else if (!wet && kind == 6) {
+        const float2 to = float2(f.x > 0.5 ? 1 : -1, f.y > 0.5 ? 1 : -1);
+        const float2 next[3] = { float2(to.x, 0), float2(0, to.y), to };
+        for (int k = 0; k < 3 && kind == 6; k++) kind = uint(cells.read(uint2(clamp(at + next[k], float2(0), r.size - 1))).r * 255 + 0.5);
+        if (kind == 6) kind = 0;
+    }
     const float fine = raidGrain(at * 9, 3), coarse = lattice(at * 0.35, 5), lamp = glow.sample(ground, at / r.size).r * r.power;
     float3 skin;
     float warmth;

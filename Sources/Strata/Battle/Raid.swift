@@ -11,7 +11,7 @@ final class Raid: Fight {
     let lab: Lab, engagement: Engagement, site: Site, inks: [SIMD4<Float>], names: [String], sun: Float
     private(set) var mission: Mission
     /// The place as the shaders read it: what each cell is made of, whose room it is, what stands in it; and the light of its lamps, four samples to the metre.
-    let cells: MTLTexture, glow: MTLTexture
+    let cells: MTLTexture, glow: MTLTexture, shore: MTLTexture
     /// Each plan's ways, as the leader would draw them: every element's from where it comes to the room it is after.
     let routes: [[[SIMD2<Float>]]]
 
@@ -41,6 +41,9 @@ final class Raid: Fight {
         cells = device.makeTexture(descriptor: d)!
         let bytes = (0..<site.w * site.h).flatMap { [site.ground[$0].rawValue, UInt8(truncatingIfNeeded: Int(site.room[$0]) + 1), site.block[$0], site.room[$0] >= 0 ? site.rooms[Int(site.room[$0])].use.rawValue : 255] }
         cells.replace(region: MTLRegionMake2D(0, 0, site.w, site.h), mipmapLevel: 0, withBytes: bytes, bytesPerRow: site.w * 4)
+        // Where there is water, to be read between the cells, so that a shore does not run in steps.
+        shore = device.makeTexture(descriptor: MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: site.w, height: site.h, mipmapped: false))!
+        shore.replace(region: MTLRegionMake2D(0, 0, site.w, site.h), mipmapLevel: 0, withBytes: site.ground.map { $0 == .water ? UInt8(255) : 0 }, bytesPerRow: site.w)
         let per = 4, g = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Float, width: site.w * per, height: site.h * per, mipmapped: false)
         glow = device.makeTexture(descriptor: g)!
         glow.replace(region: MTLRegionMake2D(0, 0, site.w * per, site.h * per), mipmapLevel: 0, withBytes: site.glow(per: per).map { Float16($0) }, bytesPerRow: site.w * per * 2)

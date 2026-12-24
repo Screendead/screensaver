@@ -81,23 +81,26 @@ extension Mission {
         for i in m.people.indices where m.people[i].side == 1 { if m.people[i].spotted < Mission.survey { m.people[i].known = true } else if m.dice.uniform() < 0.5 { m.people[i].mode = .gone } }
         return m
     }
-    /// Thinks again, in the middle of it: each of the `choices` played on from here a few times, with what he knows and other luck. Which is best.
-    package func pondered(_ site: Site, plays: Int = 6) -> Int {
-        let team = Float(people.reduce(0) { $0 + ($1.side == 0 ? 1 : 0) })
-        var best = 0, top = -Float.infinity
-        for (c, choice) in choices.enumerated() {
+    /// Thinks again, in the middle of it: each of the `choices` played on from here for two minutes, a few times over, with what he knows and other luck.
+    /// Which is best. Each choice on a thread of its own, and all of it in well under the two seconds and a half he is given.
+    package func pondered(_ site: Site, plays: Int = 4) -> Int {
+        let team = Float(people.reduce(0) { $0 + ($1.side == 0 ? 1 : 0) }), base = self, choices = choices
+        let scores = UnsafeMutablePointer<Float>.allocate(capacity: choices.count)
+        defer { scores.deallocate() }
+        DispatchQueue.concurrentPerform(iterations: choices.count) { c in
             var score: Float = 0
             for p in 0..<plays {
-                var m = self
-                (m.dreamt, m.wonders, m.dice) = (true, nil, Dice(site.seed &* 131 &+ UInt32(n) &+ UInt32(c * 17 + p), 83))
+                var m = base
+                (m.dreamt, m.wonders, m.dice) = (true, nil, Dice(site.seed &* 131 &+ UInt32(base.n) &+ UInt32(c * 17 + p), 83))
                 for i in m.people.indices where m.people[i].side == 1 && !m.people[i].known && m.dice.uniform() < 0.5 { m.people[i].mode = .gone }
-                m.act(site, choice)
-                while m.victor == nil, m.n < n + 9000 { m.tick(site, step: 4) }
-                score += (m.victor == 0 ? 1 : 0) - 0.4 * Float(m.people.reduce(0) { $0 + ($1.side == 0 && $1.mode == .down ? 1 : 0) }) / team
+                m.act(site, choices[c])
+                while m.victor == nil, m.n < base.n + 3600 { m.tick(site, step: 4) }
+                // What is not yet over counts for what it has got so far.
+                score += (m.victor == 0 ? 1 : m.victor == nil && m.secured != nil ? 0.6 : 0) - 0.4 * Float(m.people.reduce(0) { $0 + ($1.side == 0 && $1.mode == .down ? 1 : 0) }) / team
             }
-            if score > top { (top, best) = (score, c) }
+            scores[c] = score
         }
-        return best
+        return choices.indices.max { (scores[$0], -$0) < (scores[$1], -$1) } ?? 0
     }
 
     /// Plays each of the ways in through, `plays` times over with other luck, coarsely but by the rules of the raid itself, and takes the one that comes off

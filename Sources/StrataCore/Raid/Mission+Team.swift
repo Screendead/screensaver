@@ -133,9 +133,9 @@ extension Mission {
         // Things are not going as he meant them to: those who were to go for it are spent, or have been held up for most of a minute. He thinks again, which
         // takes him a moment, and says what is to be done. `choices`: an element that takes over, -1 to call it off, -3 to carry on.
         func strength(_ e: Element) -> Int { e.men.reduce(0) { $0 + (people[$1].able ? 1 : 0) } }
-        let spent = !elements.contains { $0.entry.job == .strike && strength($0) > 1 }, stuck = !spent && elements.contains { $0.entry.job == .strike && n > $0.moved + 1500 && $0.task != .secures }
+        let spent = !elements.contains { $0.entry.job == .strike && strength($0) > 1 }, stuck = !spent && elements.contains { $0.entry.job == .strike && n > $0.moved + 1500 && ($0.task == .stacks || $0.task == .enters || $0.task == .clears) }
         if wonders == nil, spent || stuck {
-            choices = elements.indices.filter { elements[$0].entry.job != .strike && elements[$0].colour != 7 && strength(elements[$0]) > 2 } + (stuck ? [-3, -1] : [-1])
+            choices = Array(elements.indices.filter { elements[$0].entry.job != .strike && elements[$0].colour != 7 && strength(elements[$0]) > 2 }.sorted { (strength(elements[$0]), -$0) > (strength(elements[$1]), -$1) }.prefix(2)) + (stuck ? [-3, -1] : [-1])
             if dreamt { act(site, stuck ? -3 : choices[0]) } else { wonders = n; say("WAIT ONE.", from: leader, to: prize, rank: 0) }
         } else if let w = wonders, n >= w + 75 {
             let choice = choices[min(answer ?? 0, choices.count - 1)]
@@ -313,7 +313,7 @@ extension Mission {
             (e.task, e.since, e.door, e.stage, e.safe) = (.stacks, n, d, 0, people[fit[0]].at)
         case .chases:
             for (j, i) in fit.enumerated() { let a = Float(j) * 1.6; order(i, to: site.near(prize + SIMD2(cos(a), sin(a)) * 1.6, room: site.roomAt(prize)), gait: 3, look: prize + SIMD2(cos(a), sin(a)) * 12) }
-            if fit.contains(where: { simd_distance(people[$0].at, prize) < 3 }) { (e.task, e.since, e.safe) = (.secures, n, people[fit[0]].at) }
+            if fit.contains(where: { simd_distance(people[$0].at, prize) < 3 || (n > e.since + 1500 && simd_distance(people[$0].at, prize) < 9) }) { (e.task, e.since, e.safe) = (.secures, n, people[fit[0]].at) }
         case .secures:
             for i in fit { people[i].crouch = true }
             guard n > e.since + [Site.Aim.hostages: 240, .capture: 150, .papers: 300, .demolish: 330][aim]!, secured == nil else { break }

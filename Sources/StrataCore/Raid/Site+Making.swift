@@ -200,7 +200,8 @@ extension Site {
             raise(at(0.64, 0.56, 0.70, 0.65), &dice, as: .plant)
             let dish = at(0.56, 0.26, 0.64, 0.38)
             put(.dish, dish, tall: true)
-            prize = dish.mid
+            // The charges go on its foot, where a man can get to it.
+            prize = SIMD2(dish.mid.x, flipY ? Float(dish.y0) - 1.5 : Float(dish.y1) + 1.5)
             put(.tank, at(0.7, 0.44, 0.74, 0.5), tall: true); put(.tower, at(0.46, 0.3, 0.48, 0.33), tall: true)
             for k in 0..<5 { put(.crate, at(0.33 + 0.022 * Float(k), 0.66, 0.345 + 0.022 * Float(k), 0.685)) }
             afloat = true
@@ -489,11 +490,18 @@ extension Site {
         // Where one kind of ground ends and another begins: the shore, the kerb, the rails.
         for c in w..<(w * h) where c % w > 0 {
             for (o, a, b) in [(c - w, SIMD2(0, 0), SIMD2(1, 0)), (c - 1, SIMD2(0, 0), SIMD2(0, 1))] as [(Int, SIMD2<Float>, SIMD2<Float>)] where ground[c] != ground[o] && room[c] < 0 && room[o] < 0 {
-                let pair = [ground[c], ground[o]], kind = pair.contains(.water) ? Stroke.shore : pair.contains(.rail) ? Stroke.rail : pair.contains(.tarmac) || pair.contains(.deck) || pair.contains(.concrete) || pair.contains(.tile) ? Stroke.kerb : nil
+                let pair = [ground[c], ground[o]], kind = pair.contains(.water) ? nil : pair.contains(.rail) ? Stroke.rail : pair.contains(.tarmac) || pair.contains(.deck) || pair.contains(.concrete) || pair.contains(.tile) ? Stroke.kerb : nil
                 let p = SIMD2(Float(c % w), Float(c / w))
                 if let kind { lines.append(Line(a: p + a, b: p + b, kind: kind)) }
             }
         }
+        // Where water ends, cut across the corners of the cells, so that a shore and a ship's side run as they would be drawn and not in steps.
+        for y in 1..<h { for x in 1..<w {
+            let wet = [ground[(y - 1) * w + x - 1], ground[(y - 1) * w + x], ground[y * w + x], ground[y * w + x - 1]].map { $0 == .water }, p = SIMD2(Float(x), Float(y))
+            let mids = [p + SIMD2(0, -0.5), p + SIMD2(0.5, 0), p + SIMD2(0, 0.5), p + SIMD2(-0.5, 0)], cuts = (0..<4).filter { wet[$0] != wet[($0 + 1) % 4] }
+            if cuts.count == 2 { lines.append(Line(a: mids[cuts[0]], b: mids[cuts[1]], kind: Stroke.shore)) }
+            else if cuts.count == 4 { lines.append(Line(a: mids[0], b: mids[wet[0] ? 3 : 1], kind: Stroke.shore)); lines.append(Line(a: mids[2], b: mids[wet[0] ? 1 : 3], kind: Stroke.shore)) }
+        } }
         for l in lamps where room[cell(l.at)] < 0 { round(l.at, 0.45, Stroke.lamp, 6) }
         // The survey draws it from where the team will come, outwards, a stroke at a time.
         let from = ways[0], far = simd_length(size)

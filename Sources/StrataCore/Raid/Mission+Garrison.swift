@@ -102,7 +102,7 @@ extension Mission {
             if v.role == .eye {
                 // A spy drone goes round and round overhead for as long as it lasts; in the forties one aeroplane goes over once, taking photographs.
                 if v.craft == Craft.fighter.rawValue { v.at += v.head * 42 * dt } else {
-                    let c = site.size / 2, r = site.size.y * 0.36, a = Float(n) / 30 * v.speed / r
+                    let c = site.size / 2, r = site.size.y * 0.46, a = Float(n) / 30 * v.speed / r
                     (v.at, v.head) = (c + SIMD2(cos(a), sin(a)) * r, SIMD2(-sin(a), cos(a)))
                     din.add(.drone, at: v.at / site.size, power: 0.12)
                 }
