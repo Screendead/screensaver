@@ -96,13 +96,14 @@ extension House {
 }
 
 /// A beaten house at the table with the minds that beat it, for as long as the next battle lasts. It works on a draft of its own, and takes it up only
-/// when it does clearly better against them: one battle says little, and a few dozen not much more. For the same reason it asks only what few
+/// when it does better against them in a hundred battles: one says little, and a few dozen not much more. For the same reason it asks only what few
 /// numbers decide, and leaves the rest of its minds to its children: a thousand battles, spread over four thousand weights, teach none of them anything.
 package final class Lesson {
     /// `gain`: by how much the draft did better than the old minds, if it was tried.
     package struct Sitting { package var genome: [Float], terms: Int, gain: Float?, proved: Bool }
-    /// Terms a draft has had before it is tried, the battles that takes, and how much better is clearly better.
-    static let due = 20, battles = 60, clear: Float = 0.1
+    /// Terms a draft has had before it is tried, the battles that takes, and how much better or worse is not mere luck. Lessons have paid whenever they
+    /// were measured, so a draft needs no more than a likely gain.
+    static let due = 20, battles = 100, clear: Float = 0.04
     /// The weights a lesson is about, and how far a house's arms may go from what it is known for.
     static let about = Array(Minds.arms) + Array(Minds.likings), leeway: Float = 0.6
 
