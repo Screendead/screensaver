@@ -103,6 +103,7 @@ func wits() {
         }
     }
     print(String(format: "%@ beat %@ %d times of %d, %d open, margin %+.2f, %.0f s a battle; %.0f ms of work each", a.file, a.rival, won, n, open, margin, seconds, (CACurrentMediaTime() - start) * 1000 * Double(a.threads) / Double(n)), how)
+    print(Command.tally)
 }
 
 /// Writes the source that ships each house's genome, from a folder with a file for each: Rosalind.genome and so on.

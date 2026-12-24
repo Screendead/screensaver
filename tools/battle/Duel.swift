@@ -368,6 +368,16 @@ func cost() {
 }
 
 /// How near the units are to a fight: how many there are, how many are at blows, how many charge, and how far the others are from the nearest enemy.
+func heaps(_ c: Command) -> String {
+    let live = c.units.indices.filter { c.units[$0].report.men > 60 && !c.units[$0].phantom && ![.guns, .rangers, .raiders].contains(c.units[$0].arm) && c.units[$0].report.engaged < 0.02 }
+    var on = 0, kinds: [String: Int] = [:]
+    for i in live {
+        let u = c.units[i], right = SIMD2(-u.facing.y, u.facing.x), e = u.extent
+        let over = live.filter { j in j != i && c.units[j].side == u.side && { let d = c.units[j].report.at - u.report.at; return abs(simd_dot(d, right)) < 0.6 * e.y && abs(simd_dot(d, u.facing)) < 0.6 * max(e.x, 16) }() }
+        if !over.isEmpty { on += 1; kinds[c.doing(i), default: 0] += 1 }
+    }
+    return "\(on) of \(live.count) heaped: \(kinds.sorted { $0.value > $1.value }.prefix(6).map { "\($0.key) \($0.value)" }.joined(separator: ", "))"
+}
 func contact(_ c: Command) -> String {
     let live = c.units.indices.filter { c.units[$0].report.men > 20 && !c.units[$0].phantom && c.units[$0].arm != .guns }
     let gaps = live.map { i -> Float in

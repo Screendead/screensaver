@@ -215,10 +215,15 @@ extension Command {
         let going = u.way.last ?? here
 
         var friends = SIMD32<Float>(repeating: 1e6), wide = SIMD16<Float>(), count = 0
-        for f in s.own where f.unit != i && count < 16 && simd_distance_squared(f.at, here) < 150 * 150 {
+        var beside = SIMD8<Int32>(repeating: -1), gaps = SIMD8<Float>(repeating: 170 * 170)
+        for f in s.own where f.unit != i {
+            let gap = simd_distance_squared(f.at, here)
+            if gap < gaps.max() { var k = 0; for n in 1..<8 where gaps[n] > gaps[k] { k = n }; (gaps[k], beside[k]) = (gap, Int32(f.unit)) }
+            guard count < 16, gap < 150 * 150 else { continue }
             (friends[2 * count], friends[2 * count + 1], wide[count]) = (f.at.x, f.at.y, f.half)
             count += 1
         }
+        (units[i].beside, units[i].foe) = (beside, close)
         let mine = u.extent
 
         // How far from his place in the line a captain may go of his own accord depends on what his corps is for. Beyond it he comes back, unless

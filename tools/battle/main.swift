@@ -127,7 +127,7 @@ case "play":
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
         plans(t.battle.command)
-        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness), a.marks ? String(format: "met %.2f; ", t.battle.command.met) + contact(t.battle.command) + "; " + astray(t.battle) + "; " + trembling(t) : "")
+        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness), a.marks ? heaps(t.battle.command) + "; " + contact(t.battle.command) + "; " + astray(t.battle) + "; " + trembling(t) : "")
         s += a.every
     }
     print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))

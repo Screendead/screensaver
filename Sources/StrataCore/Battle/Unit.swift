@@ -38,6 +38,10 @@ package struct Unit: Codable {
     package var seen: Bool { seenBy != 0 }
     /// The side whose colours it wears.
     package var colours: Int
+    /// The nearest of its own, whom it keeps clear of until it is near the enemy; -1 for none. And how near he is, as far as its captain knows.
+    var beside = SIMD8<Int32>(repeating: -1), foe = Float.greatestFiniteMagnitude
+    /// Whether it still keeps its distance from the others of its side.
+    var orderly: Bool { foe > 240 && !charges && report.engaged < 0.04 }
     /// Seconds since the enemy came between it and its seat.
     package var cut: Float = 0
     /// Seconds since it was caught between enemies on two sides.

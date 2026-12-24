@@ -337,6 +337,7 @@ package final class Command {
             let t = simd_mix(u.pointee.face, to, SIMD2(repeating: min(dt * rate, 1)))
             u.pointee.face = simd_length(t) > 0.05 ? simd_normalize(t) : to
         }
+        let from = u.pointee.at, orderly = u.pointee.orderly
         var left = pace(u.pointee) * max(field.going[field.index(u.pointee.at)], 0.35) * min(max(1.4 - lag / 40, 0), 1) * dt
         // A line that only shifts its ground keeps its front to the enemy, and goes the slower for it; a column, a charge and any longer march go where they look.
         let nimble: Float = u.pointee.shape == .column ? 4 : u.pointee.arm == .horse ? 2 : 1.6
@@ -346,9 +347,12 @@ package final class Command {
         if u.pointee.report.engaged > 0.04, u.pointee.arm != .horse, let next = u.pointee.way.first, simd_dot(next - u.pointee.at, u.pointee.face) > 0 || simd_distance(next, u.pointee.at) < 12 { left = 0 }
         while left > 0, let next = u.pointee.way.first {
             let go = next - u.pointee.at, far = simd_length(go)
+            // A corner is turned beside whoever else turns it.
+            if orderly, far < 26, u.pointee.way.last != next { u.pointee.way.removeFirst(); continue }
             if far > 0.01 { if shifts { left *= 0.75 + 0.25 * simd_dot(go / far, u.pointee.face) } else { turn(go / far, nimble) } }
             if far <= left { u.pointee.at = next; u.pointee.way.removeFirst(); left -= far } else { u.pointee.at += go / far * left; left = 0 }
         }
+        if orderly { elbow(i, from, dt) }
         let at = u.pointee.at, first = i * Command.trail
         trails.withUnsafeMutableBufferPointer { t in
             while simd_distance(t[first], at) >= Command.apart {
@@ -357,6 +361,27 @@ package final class Command {
                 t[first] = next
             }
         }
+    }
+    /// On the march no unit walks into one of its own, nor stands on it: it waits behind it, or goes along it. Those in open order, and the guns, let the others
+    /// through; and whoever has further to go passes those who have come where they were to be.
+    private func elbow(_ i: Int, _ from: SIMD2<Float>, _ dt: Float) {
+        let u = units.baseAddress! + i, e = u.pointee.extent, face = u.pointee.face, right = SIMD2(-face.y, face.x)
+        var step = u.pointee.at - from
+        let middle = from - face * e.x / 2, most = 0.4 * u.pointee.drill.pace * dt
+        for k in 0..<8 where u.pointee.beside[k] >= 0 {
+            let j = Int(u.pointee.beside[k]), v = units.baseAddress! + j
+            guard v.pointee.report.men >= 1, v.pointee.orderly, (v.pointee.drill.range > 0) == (u.pointee.drill.range > 0) else { continue }
+            if u.pointee.way.first != nil, v.pointee.way.first == nil { continue }
+            let ahead = v.pointee.face, aside = SIMD2(-ahead.y, ahead.x), o = v.pointee.extent, d = middle - (v.pointee.at - ahead * o.x / 2), across = simd_dot(d, aside), along = simd_dot(d, ahead)
+            let x = o.y + abs(simd_dot(face, aside)) * e.x / 2 + abs(simd_dot(right, aside)) * e.y + 5 - abs(across)
+            let y = o.x / 2 + abs(simd_dot(face, ahead)) * e.x / 2 + abs(simd_dot(right, ahead)) * e.y + 7 - abs(along)
+            guard x > 0, y > 0 else { continue }
+            let away = x < y ? aside * (across < 0 || across == 0 && i < j ? -1 : 1) : ahead * (along < 0 || along == 0 && i < j ? -1 : 1)
+            step -= away * min(simd_dot(step, away), 0)
+            if min(x, y) > 3 { step += away * most }
+        }
+        let to = simd_clamp(from + step, SIMD2(4, 4), SIMD2<Float>(field.size) - 4)
+        if field.going[field.index(to)] > 0 { u.pointee.at = to }
     }
     func pace(_ u: Unit) -> Float { u.charges ? u.drill.rush : u.drill.pace * (u.shape == .column ? 1.25 : u.shape == .ring ? 0.6 : 1) }
 

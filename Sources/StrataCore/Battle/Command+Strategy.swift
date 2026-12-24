@@ -19,6 +19,7 @@ final class Thought {
     var choice: Choice? { made.wait(); return found }
 }
 
+extension Command { nonisolated(unsafe) package static var tally: [String: Int] = [:]; static let lock = NSLock() }
 /// From a general's plan to where each corps goes, and what he makes of the war as it goes on.
 extension Command {
     private func counter(_ side: Int, _ c: Int, at: SIMD2<Float>, strength: Float, horse: Bool, show: Bool) -> Counter {
@@ -218,6 +219,11 @@ extension Command {
             s.thought = nil
             s.ponders = time + 4
             if let new = t.choice {
+                if !imagined {
+                    let home = [Leg(spot: Int32(s.side), kind: .strike)], n = zip(new.legs, s.corps).filter { !$0.isEmpty && $0 != $1.ahead }.count
+                    let what = new.idea != s.idea ? "another plan: \(new.idea?.kind as Any)" : n > 1 ? "stand" : zip(new.legs, s.corps).contains { $0 != $1.ahead && $0 == home } ? "one corps home" : "one corps elsewhere"
+                    Command.lock.lock(); Command.tally[what, default: 0] += 1; Command.lock.unlock()
+                }
                 s.idea = new.idea
                 // Whoever is told nothing new goes on as he was.
                 for c in s.corps.indices where c < new.legs.count && !new.legs[c].isEmpty && new.legs[c] != s.corps[c].ahead { (s.corps[c].legs, s.corps[c].leg, s.corps[c].sent) = (new.legs[c], 0, false) }
@@ -261,5 +267,15 @@ extension Command {
     package func intent(_ side: Int) -> String {
         guard let s = staffs.first(where: { $0.side == side }), let i = s.idea, let atlas else { return "every marshal for himself" }
         return i.words(atlas.approaches(of: side, to: i.foe).count) + (sides > 2 ? " (at \(houses[i.foe].name))" : "")
+    }
+}
+
+extension Command {
+    package func doing(_ i: Int) -> String {
+        let u = units[i]
+        guard let s = staffs.first(where: { $0.side == u.side }), u.corps < s.corps.count else { return "-" }
+        let k = s.corps[u.corps]
+        guard !k.legs.isEmpty else { return "none" }
+        return "\(k.legs[k.leg].kind)\(pours(k) ? " pouring" : k.there ? " there" : " going")"
     }
 }
