@@ -309,7 +309,7 @@ extension Vox {
                 say(at: 0, for: 0.14, pitch: (f, f * 1.05), mouth: (380, 900), loud: 0.6)
                 say(at: 0.15, for: 0.55 * l.v(0.3), pitch: (f * 1.3, f * 1.1), mouth: (720, 1250), to: (680, 1100))
             }
-            (level, hoarse, jitter, edge, arc) = (0.34, 0.55, 0.06, 0.24, 0.12 + 0.12 * l.u())
+            (level, hoarse, jitter, edge, arc) = (0.34, 0.4 + 0.3 * l.u(), 0.06, 0.18 + 0.12 * l.u(), -0.08 + 0.32 * l.u())
         case .scream:
             // A cry of pain or fear: high, hoarse, and not long.
             let f = (330 + 170 * l.u())
@@ -461,8 +461,8 @@ extension Grains {
             (lowest, highest, rings, struck, strokeFall, retune, uneven) = (1900, 4400, 0.09, 0.05, dying(0.16), 0.3, 2)
         default:
             // A fire's crackle: sparks of nothing but a click.
-            (lowest, highest, rings, struck, retune, uneven) = (1400, 5200, 0.004, 0.6, 0.3, 3)
-            (puff, puffHz, puffFall, band, snap) = (0.3, 4200, dying(0.004), 0.8, 1.2)
+            (lowest, highest, rings, struck, retune, uneven) = (900, 4200, 0.006, 0.8, 0.3, 3)
+            (puff, puffHz, puffFall, band, snap) = (0.6, 3000, dying(0.006), 0.7, 0.35)
         }
         offset = l.u()
         tuneAll()

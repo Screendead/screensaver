@@ -51,7 +51,7 @@ final class Score {
 
     init(_ synth: Synth) { self.synth = synth }
     /// A new fight: its first tick begins at once.
-    func reset(seed: UInt32) { (cursor, ticks, dice, was) = (0, 0, seed &* 747_796_405 | 1, [:]); rounds = [Int](repeating: 0, count: 16) }
+    func reset(seed: UInt32) { (cursor, ticks, dice, was, calls, lastCall) = (0, 0, seed &* 747_796_405 | 1, [:], [:], -1_000_000); rounds = [Int](repeating: 0, count: 16) }
 
     private struct Heard { var gain: Float, pan: Float, far: Float, delay: Int }
     /// How a place on the field reaches the ears of someone a little above the near edge of it.
@@ -69,6 +69,14 @@ final class Score {
         default: return nil
         }
     }
+    /// Whether a call may be blown now: a house does not call again before its last call is over, and no two calls begin within a second and a half.
+    private func called(_ n: Din.Noise) -> Bool {
+        let k = n.sound.rawValue << 3 | n.whose & 7
+        if cursor < (calls[k] ?? -1_000_000) + Int(4 * Synth.rate) || cursor < lastCall + Int(1.5 * Synth.rate) { return false }
+        (calls[k], lastCall) = (cursor, cursor)
+        return true
+    }
+    private var calls: [Int: Int] = [:], lastCall = -1_000_000
     private func luck() -> Float { chance(&dice) }
     private func seed() -> UInt32 { dice = dice &* 1_664_525 &+ 1_013_904_223; return dice }
 
@@ -87,7 +95,7 @@ final class Score {
         case .squelch: return 0.35
         case .flare: return 0.6
         case .catapult: return 0.8
-        case .crash: return 0.5
+        case .crash: return 0.36
         case .musket, .rifle: return 0.5
         case .round: return 0.35
         case .suppressed: return 0.6
@@ -143,7 +151,7 @@ final class Score {
         case .oars: return 0.3
         case .clatter: return 2
         case .squeal: return 1.2
-        case .crackle: return 0.7
+        case .crackle: return 0.22
         case .engine: return 0.22
         case .propeller: return 0.3
         case .jet: return 4.5
@@ -162,7 +170,7 @@ final class Score {
         if cursor < now + Score.lead || cursor > now + Score.lead + 3 * window { cursor = now + Score.lead }
         cues.removeAll(keepingCapacity: true)
         for i in feeds.indices { feeds[i] = Feed() }
-        let sea = s.action == .sea
+        let sea = s.action == .sea, old = era < 3
         for i in all.indices { (all[i], sum[i]) = (0, 0); let most = singly(Din.Sound(rawValue: i)!); purse[i] = min(purse[i] + most / s.pace, max(most / 2, most < 1 ? 1 : 3)) }
         for n in din.noises {
             let g = hears(n.at, s).gain, single = within(n)
@@ -173,7 +181,9 @@ final class Score {
         /// A single sound at a random moment of this tick, or `after` seconds past one.
         func one(_ v: Voice, _ n: Din.Noise, gain: Float = 1, power: Float? = nil, after: Float = 0, spread: Float = 0.02) {
             let jitter = SIMD2(luck() - 0.5, luck() - 0.5) * spread, h = hears(n.at + jitter, s)
-            cues.append(Cue(when: cursor + Int(luck() * Float(window)) + h.delay + Int(after * Synth.rate), voice: v, seed: seed(), gain: loud(v) * gain * h.gain * (0.75 + 0.5 * luck()),
+            // What is said to be half as loud close by is so, whatever else its power makes of it.
+            let soft = 0.35 + 0.65 * min(n.power, 1)
+            cues.append(Cue(when: cursor + Int(luck() * Float(window)) + h.delay + Int(after * Synth.rate), voice: v, seed: seed(), gain: loud(v) * gain * soft * h.gain * (0.75 + 0.5 * luck()),
                             pan: h.pan, far: h.far, power: power ?? n.power, era: era, whose: Int8(truncatingIfNeeded: n.whose)))
         }
         /// Feeds the bed of `v` in the part of the field where `n` is.
@@ -208,16 +218,17 @@ final class Score {
             case .cough: one(.cough, n)
             case .clash: mass(n.power > 0.5 ? .clink : .knock, .melee, n)
             case .thud: mass(.thud, .falls, n)
-            case .horn: one(.horn, n)
-            case .trumpet: one(.trumpet, n)
+            case .horn: if called(n) { one(.horn, n) }
+            case .trumpet: if called(n) { one(.trumpet, n) }
             case .drum:
                 // Below half power, one stroke; else the house's own call.
                 if n.power < 0.5 { one(.drum, n, power: n.power * 2); break }
+                guard called(n) else { break }
                 let (beats, count) = Score.drumCall(n.whose), unit: Float = s.era == .bronze || s.era == .antiquity ? 0.3 : 0.15, h = hears(n.at, s), start = cursor + Int(luck() * Float(window)) + h.delay
                 for k in 0..<count {
                     cues.append(Cue(when: start + Int(beats[k] * unit * Synth.rate), voice: .drum, seed: seed(), gain: loud(.drum) * h.gain, pan: h.pan, far: h.far, power: k == 0 || k == count - 1 ? 1 : 0.6, era: era))
                 }
-            case .whistle: one(.whistle, n)
+            case .whistle: if called(n) { one(.whistle, n) }
             case .bell: one(.bell, n)
             case .flare: one(.flare, n)
             case .telephone:
@@ -241,7 +252,7 @@ final class Score {
                 feed(.patter, Din.Noise(sound: .arrows, at: n.at, power: 1, many: rate, whose: 2), many: rate)
             case .stone: mass(.pebble, .stones, n)
             case .catapult: mass(.catapult, nil, n)
-            case .crash: mass(.crash, .cannonade, n)
+            case .crash: mass(.crash, .falls, n)
             case .musket: mass(.musket, .musketry, n)
             case .rifle: mass(.rifle, .rifles, n)
             case .automatic:
@@ -311,7 +322,8 @@ final class Score {
                 feed(.crackle, n, many: n.many * 14)
             case .crickets: feed(.crickets, n, many: n.many)
             case .siren:
-                // It winds up and runs down, eight seconds each way.
+                // One of its own, as a dive bomber's, howls as it is told to. A town's winds up and runs down, eight seconds each way.
+                if n.whose > 0 { own(.siren, n, gain: 1); break }
                 wail += 1 / (s.pace * 8)
                 feed(.siren, n, many: n.many, power: n.power * (0.5 - 0.5 * cos(wail * .pi)))
             }
@@ -335,7 +347,11 @@ final class Score {
                 // Noise from many throats or engines grows as the root of their number; small sounds by the thousand grow of themselves as they come thicker.
                 let grains = v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue, steady = v == .crickets
                 var gain = bedLoud(v) * h.gain * (grains || steady ? 1 : f.many.squareRoot())
-                if v == .crowd { gain *= 0.04 + 0.96 * power * power }
+                if v == .crowd { gain *= (0.04 + 0.96 * power * power) * (old ? 1.3 : 1) }
+                // Before powder nothing drowned the blows.
+                if v == .melee, old { gain *= 1.6 }
+                // Whatever is said to be softer close by is softer: but a crowd's power is its fury, feet's their step and hooves' their gait.
+                if v != .crowd, v != .march, v != .hooves, v != .harness, v.rawValue < Voice.engine.rawValue || v == .crickets { gain *= 0.35 + 0.65 * min(power, 1) }
                 // Horses at a walk are hardly heard; at a gallop the ground shakes.
                 if v == .hooves { gain *= 0.2 + 0.8 * power * power }
                 // Several engines of an aircraft are not much louder than one; many aircraft are.
