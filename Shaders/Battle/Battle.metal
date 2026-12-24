@@ -6,6 +6,7 @@ using namespace metal;
 #include "../Common/Light.metal"
 #include "../Common/Random.metal"
 #include "Common.metal"
+#include "EveCamp.metal"
 #include "Ranks.metal"
 #include "Fight.metal"
 #include "Move.metal"
@@ -19,4 +20,5 @@ using namespace metal;
 #include "Plan.metal"
 #include "Veil.metal"
 #include "Board.metal"
+#include "Eve.metal"
 #include "../Passes/Capture.metal"

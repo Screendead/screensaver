@@ -3,7 +3,7 @@ import simd
 
 /// How much the generals think. None: every marshal goes where his own judgement sends him. Rash: a plan by temper alone, and no second thoughts. Quick: such a
 /// plan, but he watches what comes of it. Full: a council of war first, and then the same.
-package enum Wit { case none, rash, quick, full }
+package enum Wit: Int, Codable { case none, rash, quick, full }
 
 /// A general's second thoughts, worked out on another thread. They are heard at a set moment, however long they took, so that a battle is
 /// always the same battle.
@@ -39,17 +39,27 @@ extension Command {
 
     /// The generals make their plans, and each corps gets its orders.
     func plan(_ wits: [Wit], men: Int) {
-        guard let council else { return }
-        let all = parade(), tempers = houses.map(Temper.init)
+        guard let counsel = counsel(wits, men: men) else { return }
+        adopt(counsel(&dice), wits)
+    }
+    /// What each side's council of war comes to: a plan by temper alone, or the best of all that were tried on the table. It reads nothing that the battle
+    /// changes, so it may sit on another thread while the battle goes on.
+    func counsel(_ wits: [Wit], men: Int) -> ((inout Dice) -> [Choice])? {
+        guard let council else { return nil }
+        let all = parade(), tempers = houses.map(Temper.init), (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
         echelon(all)
-        var choices = council.whims(all, tempers, &dice)
-        if wits.contains(.full) {
-            let (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
-            let weighed = council.openings(all, tempers, &dice) { orders, luck in
-                Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: 60)
+        return { dice in
+            var choices = council.whims(all, tempers, &dice)
+            if wits.contains(.full) {
+                let weighed = council.openings(all, tempers, &dice) { orders, luck in
+                    Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: 60)
+                }
+                choices = zip(wits, zip(choices, weighed)).map { $0 == .full ? $1.1 : $1.0 }
             }
-            choices = zip(wits, zip(choices, weighed)).map { $0 == .full ? $1.1 : $1.0 }
+            return choices
         }
+    }
+    func adopt(_ choices: [Choice], _ wits: [Wit]) {
         for (s, choice) in zip(staffs, choices) where wits[s.side] != .none {
             take(s, choice)
             if wits[s.side] != .rash { s.ponders = 5 + 5 * Float(s.side) / Float(sides) }

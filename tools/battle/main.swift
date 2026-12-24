@@ -8,8 +8,8 @@ import StrataCore
 import simd
 
 let usage = """
-  still <out.png> --at 10,60       pictures after that many seconds of battle (one file per time)
-  clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
+  still <out.png> --at 10,60       pictures after that many seconds of the fight, the night before a battle among them (one file per time)
+  clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]   from that many seconds of the fight, for so many of the onlooker's
   map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
                                    --marks 1: and how many men are astray, or tremble
@@ -36,7 +36,8 @@ let usage = """
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
         --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
-        --curtain 1                as the saver shows it: the armies have marched up to each other before the light comes up (live, always)
+        --eve 0                    a battle begins at sunrise, every man in his place, and not in camp the night before
+        --curtain 1                as the saver shows it: whatever is fought out of sight is over before the light comes up (live, always)
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
 """
@@ -84,6 +85,7 @@ struct Arguments {
             case "--threads": threads = Int(next()) ?? 0
             case "--marks": marks = next() != "0"
             case "--curtain": curtain = next() != "0"
+            case "--eve": set["eve"] = Float(next()) ?? 1
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
             }
@@ -118,10 +120,10 @@ case "still":
 case "clip":
     let t = theatre(), out = target(a.size), film = Film(a.file, a.size, fps: a.fps)
     t.picture(at: a.from, into: out, fixed: fixed)
-    for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
-        t.picture(at: a.from + Double(f + 1) * a.speed * t.speed / Double(a.fps), into: out, lead: 0, fixed: fixed)
+    for _ in 0..<Int(a.secs * Double(a.fps)) {
+        t.picture(after: a.speed / Double(a.fps), into: out, fixed: fixed)
         film.add(pixels(out))
-    } }
+    }
     film.end()
     tell(t.fight)
 case "play":

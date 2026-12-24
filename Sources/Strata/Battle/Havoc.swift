@@ -59,7 +59,7 @@ final class Havoc {
     func tick(_ p: Pass, _ battle: Battle) {
         let r = battle.rules
         if atlas == nil { atlas = Atlas(battle.lab.gpu.device, battle.command) }
-        if let b = atlas.tick(battle.command, r.n, now: battle.seconds, pace: battle.pace) { p.run("ruin", SIMD2(Havoc.bursting, 1), buffers: [cinders, head], b, wind) }
+        if let b = atlas.tick(battle.command, r.n, now: battle.seconds, pace: battle.pace, seen: battle.seen) { p.run("ruin", SIMD2(Havoc.bursting, 1), buffers: [cinders, head], b, wind) }
         p.run("mourn", SIMD2(battle.count, 1), buffers: [battle.men, battle.latest, cinders, head], r)
         p.run("trail", SIMD2(Int(r.shots), 1), buffers: [battle.shots, cinders, head], r)
         p.run("shatter", SIMD2(Int(r.bursts), Havoc.bursting), buffers: [battle.bursts, cinders, head], r, wind)

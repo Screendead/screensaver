@@ -15,8 +15,12 @@ package final class Battle: Fight {
     package static let rate = 30
     /// Ticks in a second of whoever looks on. At eight, men go at the pace of men for the size they are drawn: foot jog and run, horse canter and gallop.
     /// All that is not a man, a flash, a flag, a falling shell, keeps the onlooker's time. What happens in a tick is seen between the last one and it.
+    /// A night goes by at `haste`, and from sunrise the pace falls to that of life as the lines close.
     package private(set) var pace: Float
     package private(set) var seconds: Float
+    private let life: Float, haste: Float
+    /// The onlooker's seconds at each whole second of the fight so far: when he saw what the battle's clock says was done.
+    private var clock: [Float] = []
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
     private static let late = 3
@@ -50,7 +54,8 @@ package final class Battle: Fight {
         self.lab = lab
         self.command = command
         self.engagement = engagement
-        pace = lab.number("pace", 8)
+        (life, haste) = (lab.number("pace", 8), lab.number("haste", 60))
+        pace = command.night > 0 ? haste : life
         seconds = -1 / pace
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
         count = command.soldiers
@@ -94,6 +99,7 @@ package final class Battle: Fight {
         musters = (0...Battle.late).map { _ in lab.buffer(units * 32, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
+        if command.night > 0 { layers += Night(self).parts }
 
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0]], rules) }
@@ -107,8 +113,10 @@ package final class Battle: Fight {
         for (i, u) in command.units.enumerated() {
             var p = command.posts[i]
             let old = was[i], r = reports[i], men = max(Float(p.men), 1), wheels = simd_dot(p.face, old.face) < 0.9998
-            let dress = n == 0 || p.shape != old.shape || abs(p.gap - old.gap) > 0.01 || (n + i * 7) % (wheels ? 8 : 32) == 0
-            if !dress { (p.files, p.gap) = (old.files, old.gap) }
+            // In camp every man keeps the fire he lies by; they are numbered afresh as they fall in.
+            let camped = p.flags & Post.camped != 0, falls = (p.flags ^ old.flags) & Post.camped != 0 && n > 0
+            let dress = !camped && (n == 0 || falls || p.shape != old.shape || abs(p.gap - old.gap) > 0.01 || (n + i * 7) % (wheels ? 8 : 32) == 0)
+            if !dress, !camped { (p.files, p.gap) = (old.files, old.gap) }
             let lost = UInt32(max(1 - (r.men + r.broken) / men, 0) * 127), runs = UInt32(min(r.broken / men, 1) * 127)
             p.orders = (dress ? 1 : 0) | lost << 1 | runs << 8 | UInt32((u.target ?? -1) + 1) << 15 | UInt32(min(r.engaged, 1) * 127) << 25
             p.flags |= also[i] ?? 0
@@ -120,7 +128,7 @@ package final class Battle: Fight {
         memset(musters[slot].contents(), 0, musters[slot].length)
     }
     /// Goes on from where another left off.
-    fileprivate func resume(_ was: Battle) { (n, seconds, also) = (was.n, was.seconds, was.also) }
+    fileprivate func resume(_ was: Battle) { (n, seconds, pace, clock, also) = (was.n, was.seconds, was.pace, was.clock, was.also) }
     /// The posts of the last tick, for drawing.
     var latest: MTLBuffer { posts[max(n - 1, 0) % posts.count] }
 
@@ -159,9 +167,12 @@ package final class Battle: Fight {
         command.advance(by: 1 / Float(Battle.rate), reports)
         let slot = n % posts.count
         tell(slot)
+        if n % Battle.rate == 0 { clock.append(seconds + 1 / pace) }
         n += 1
+        // The pace changes within about half a second of the onlooker's, never at once.
+        pace += (wanted - pace) * min(2 / pace, 1)
         seconds += 1 / pace
-        rules.n = UInt32(n)
+        (rules.n, rules.pace) = (UInt32(n), pace)
         let p = Pass(cb, lab.gpu), all = SIMD2(count, 1), cells = Int(rules.cells.x * rules.cells.y), lines = SIMD2(Int(rules.cells.y), 1), one = SIMD2(1, 1), was = posts[(slot + posts.count - 1) % posts.count]
         p.run("clearPlaces", all, buffers: [places])
         p.run("stand", all, buffers: [men, places, posts[slot], trails[slot]])
@@ -192,6 +203,22 @@ package final class Battle: Fight {
         flying[slot] = cb
     }
 
+    /// Ticks a second the onlooker ought to see just now.
+    private var wanted: Float {
+        let t = command.time, dawn: Float = 28
+        guard command.night > 0, t < 26 else { return life }
+        if t < 0 { let x = min(max(1 + t / 6, 0), 1); return haste + (dawn - haste) * x * x * (3 - 2 * x) }
+        let far = min(max((command.apart - 150) / 130, 0), 1), late = min(max((t - 12) / 14, 0), 1)
+        return life + (dawn - life) * far * far * (3 - 2 * far) * (1 - late * late * (3 - 2 * late))
+    }
+    /// The onlooker's seconds at a moment of the battle's clock, in seconds: one that is still to come is as far off as the pace of this moment makes it.
+    func seen(at time: Float) -> Float {
+        let x = max(time + command.night, 0), k = Int(x)
+        guard k + 1 < clock.count else { return seconds + 1 / pace + (time - command.time) * Float(Battle.rate) / pace }
+        return clock[k] + (clock[k + 1] - clock[k]) * (x - Float(k))
+    }
+    package var sun: Float { command.sun }
+
     /// A digest of every man and of the ground: two battles that agree in it are the same battle.
     package var likeness: UInt64 {
         let g = ground.relief.size, all = lab.buffer(men.length + g.x * g.y * 4, shared: true), cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
@@ -215,33 +242,19 @@ extension Battle {
         let sides = houses.count, field = Field(seed: lab.seed, size: lab.grid, landform: e.terrain, sides: sides, for: e)
         guard let put else {
             self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides))) / sides, seed: lab.seed,
-                                   wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)]), e)
+                                   wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)], eve: lab.number("eve", 1) > 0), e)
             return
         }
-        guard put.parts.count > 2, put.parts[1].count == 4, let command = Command(field: field, kept: put.parts[0]) else { return nil }
+        guard put.parts.count > 2, put.parts[1].count >= 8, put.parts[1].count % 4 == 0, let command = Command(field: field, kept: put.parts[0]) else { return nil }
         self.init(lab, command, e)
         guard lab.unpack(Array(put.parts.dropFirst(2)), into: living) else { return nil }
         n = put.n
-        seconds = put.parts[1].withUnsafeBytes { $0.loadUnaligned(as: Float.self) }
+        let clocks = put.parts[1].withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        (seconds, pace, clock) = (clocks[0], clocks[1], Array(clocks.dropFirst(2)))
     }
     package var kept: [Data]? {
         guard let command = command.kept, let parts = lab.pack(living) else { return nil }
-        return [command, withUnsafeBytes(of: seconds) { Data($0) }] + parts
-    }
-
-    /// Fights on out of sight until the lines are within musket shot, which at the pace of men takes a minute.
-    package func begin(gently: Bool) {
-        guard let queue = lab.gpu.device.makeCommandQueue() else { return }
-        var last: MTLCommandBuffer?
-        while command.time < 26, command.met < 0.1 { autoreleasepool {
-            let cb = queue.makeCommandBuffer()!
-            tick(cb)
-            cb.commit()
-            last = cb
-            if gently { usleep(1500) }
-        } }
-        last?.waitUntilCompleted()
-        havoc.atlas?.unveil(at: seconds + 1 / pace)
+        return [command, ([seconds, pace] + clock).withUnsafeBytes { Data($0) }] + parts
     }
 
     package var victor: Int? { command.victor }
