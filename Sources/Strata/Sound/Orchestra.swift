@@ -23,7 +23,10 @@ package final class Orchestra: Ears {
             synth.set(gain: volume)
         }
     }
-    deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
+    deinit {
+        if let watch { NotificationCenter.default.removeObserver(watch) }
+        engine?.stop()
+    }
 
     /// Whether the Mac has the piece of Core Audio an engine's output is made of. Where it has not, as inside a sandbox that is given no sound, or with nothing
     /// to play through, asking for an engine does not fail: it brings the whole app down.

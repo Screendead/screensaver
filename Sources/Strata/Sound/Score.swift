@@ -97,16 +97,16 @@ final class Score {
         case .squelch: return 0.35
         case .flare: return 0.6
         case .catapult: return 0.8
-        case .crash: return 0.6
+        case .crash: return 0.45
         case .musket, .rifle: return 0.5
         case .round: return 0.35
         case .suppressed: return 0.6
-        case .cannon: return 0.42
+        case .cannon: return 0.33
         case .gun: return 0.42
         case .mortar: return 1.1
         case .launch: return 0.36
         case .incoming: return 0.3
-        case .blast: return 0.38
+        case .blast: return 0.31
         case .bomb: return 0.66
         case .breach: return 0.5
         case .flashbang: return 0.55
@@ -127,7 +127,7 @@ final class Score {
     /// How loud a bed is: of noise, for each one of the many in it; of small sounds, when there are a hundred a second.
     private func bedLevel(_ v: Voice) -> Float {
         switch v {
-        case .crowd: return 0.008
+        case .crowd: return 0.0068
         case .cheer: return 0.008
         case .rout: return 0.0018
         case .wind: return 0.12
@@ -144,7 +144,7 @@ final class Score {
         case .stones: return 0.36
         case .falls: return 0.3
         case .cannonade: return 0.3
-        case .hooves: return 0.45
+        case .hooves: return 0.36
         case .harness: return 0.05
         case .march: return 0.035
         case .digging: return 0.6
@@ -208,9 +208,9 @@ final class Score {
         /// Of something there may be too much of to hear each: as many singly as its purse holds, the nearer and the more the likelier, and when that is
         /// not all of them, all into a bed, if it has one.
         func mass(_ single: Voice, _ bed: Voice?, _ n: Din.Noise, gain: Float = 1, power: Float? = nil, spread: Float = 0.05) {
-            let k = n.sound.rawValue, h = hears(n.at, s), dense = sum[k] > max(purse[k], 1)
-            let share = dense ? max(purse[k], 0) * n.many * h.gain * h.gain / max(all[k], 1e-6) : n.many
-            for _ in 0..<Int(share + luck()) { one(single, n, gain: gain * (dense ? 1 : 1), power: power, spread: spread); purse[k] -= 1 }
+            let k = n.sound.rawValue, h = hears(n.at, s), left = max(purse[k], 0), dense = sum[k] > left
+            let share = dense ? left * n.many * h.gain * h.gain / max(all[k], 1e-6) : n.many
+            for _ in 0..<Int(share + luck()) { one(single, n, gain: gain, power: power, spread: spread); purse[k] -= 1 }
             if dense, let bed { feed(bed, n, many: n.many * s.pace) }
         }
 
@@ -357,7 +357,7 @@ final class Score {
                 var gain = bedLoud(v) * h.gain * (grains || steady ? 1 : f.many.squareRoot())
                 if v == .crowd { gain *= (0.04 + 0.96 * power * power) * (old ? 1.3 : 1) }
                 // Before powder nothing drowned the blows.
-                if v == .melee, old { gain *= 1.6 }
+                if v == .melee, old { gain *= 1.3 }
                 // Whatever is said to be softer close by is softer: but a crowd's power is its fury, feet's their step and hooves' their gait.
                 if v != .crowd, v != .march, v != .hooves, v != .harness, v != .siren { gain *= 0.35 + 0.65 * min(power, 1) }
                 // Horses at a walk are hardly heard; at a gallop the ground shakes.
@@ -369,8 +369,8 @@ final class Score {
                 // Feet keep the drums' time, which comes as late as the drums do.
                 let shift = v == .march ? 1 - (Float(h.delay % Int(Synth.rate * 10)) * 1.9 / Synth.rate).truncatingRemainder(dividingBy: 1) : 0
                 cues.append(Cue(when: cursor + delay, voice: v, seed: seed(), gain: gain, pan: h.pan, far: h.far, power: power, many: f.many, key: Int32(v.rawValue) << 8 | Int32(zone), hold: hold, bend: v == .march ? shift : 1, era: era))
-                // Drums give marching men the step, from the age of powder until there were no more drums.
-                if v == .march, s.era == .powder, f.many > 400, power > 0.5 {
+                // Drums give marching men the step, in the age of powder, by day: nobody beats a drum on a night march.
+                if v == .march, s.era == .powder, s.sun > 0, f.many > 400, power > 0.5 {
                     let beat = Int(Synth.rate / 1.9)
                     var k = (cursor + beat - 1) / beat
                     while k * beat < cursor + window {
