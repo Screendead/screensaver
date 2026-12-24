@@ -33,7 +33,7 @@ package final class Command {
     package var ticks: Int { Int((time * 30).rounded()) }
     /// Ticks in a second of whoever looks on, just now: messages go at a pace he can follow.
     package var tempo: Float = 8
-    var heard = Heard()
+    var heard = Heard(), rides = Rides()
     /// What the places of the field are called, and which squares have a road.
     lazy var places = Gazetteer(field)
     lazy var roads = Command.roads(field)

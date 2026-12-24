@@ -13,6 +13,9 @@ struct Heard: Codable {
     var said: [Int: Float] = [:]
 }
 
+/// The last map that riders' ways were found on.
+struct Rides { var tick = -1, side = -1, hub = SIMD2<Float>(), far: [Float] = [] }
+
 /// Who tells whom what. An order counts when it comes; a report only tells whoever looks on what whoever sends it has seen.
 extension Command {
     /// How word goes from a general to his marshals, and from a marshal to his captains, in each age.
@@ -47,31 +50,39 @@ extension Command {
     }
     /// The same, found its way and its time by itself.
     @discardableResult func send(_ words: String = "", weight: Int = 1, side: Int, rank: Int, up: Bool = false, from: SIMD2<Float>, to: SIMD2<Float>, by manner: Dispatch.Manner? = nil) -> (id: Int, comes: Int) {
-        let small = rank == 1 && !up || rank == 2, manner = manner ?? Command.manner(era, small: small), way = small || mute || !(manner.ridden || manner == .wire) ? [] : ride(side, from, to)
+        let small = rank == 1 && !up || rank == 2, manner = manner ?? Command.manner(era, small: small), way = small || mute || !(manner.ridden || manner == .wire) ? [] : ride(side, from, to, up: up)
         // On the staff's table a road is somewhat longer than a bird's flight.
         let far = way.isEmpty ? simd_distance(from, to) * (small || !manner.ridden ? 1 : 1.25) : zip(way, way.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }, comes = ticks + ticks(manner.takes(far, small: small))
         return (send(Dispatch(from: from, to: to, side: side, rank: rank, up: up, sent: ticks, comes: comes, manner: manner, words: words, weight: weight, way: way)), comes)
     }
 
-    /// A rider's way: along the roads if there are any, and round whatever he has heard of the enemy.
-    private func ride(_ side: Int, _ from: SIMD2<Float>, _ to: SIMD2<Float>) -> [SIMD2<Float>] {
-        let ways = field.ways, n = ways.stand.count, chart = staff(side).chart
-        return withUnsafeTemporaryAllocation(of: Float.self, capacity: 2 * n) { all in
-            let far = all.baseAddress!, dread = far + n
-            for q in 0..<n { dread[q] = roads[q] ? 0 : 0.8 }
-            for q in 0..<n where ways.stand[q].x >= 0 { let foes = chart.read(ways.stand[q])[2]; if foes > 0.15 { dread[q] += min(foes, 2) * 6 } }
-            router.distances(to: to, into: far, dread: dread)
-            var s = ways.footing(from), way = [from]
-            while far[s] > 0, way.count < 300, case let q = ways.onward(s, far), q != s { s = q; way.append(ways.stand[s]) }
-            way.append(to)
-            guard way.count > 3 else { return [from, to] }
-            // A horse does not turn corners on the spot.
-            for _ in 0..<5 {
-                var last = way[0]
-                for i in 1..<(way.count - 1) { let here = way[i]; way[i] = 0.25 * last + 0.5 * here + 0.25 * way[i + 1]; last = here }
+    /// A rider's way: along the roads if there are any, and round whatever he has heard of the enemy. All ways of a side in one tick begin or end with its general, so
+    /// they are found on one map.
+    private func ride(_ side: Int, _ from: SIMD2<Float>, _ to: SIMD2<Float>, up: Bool) -> [SIMD2<Float>] {
+        let ways = field.ways, n = ways.stand.count, hub = up ? to : from
+        if rides.tick != ticks || rides.side != side || rides.hub != hub {
+            let chart = staff(side).chart
+            if rides.far.count != n { rides.far = Array(repeating: 0, count: n) }
+            withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { dread in
+                for q in 0..<n { dread[q] = roads[q] ? 0 : 0.8 }
+                for q in 0..<n where ways.stand[q].x >= 0 { let foes = chart.read(ways.stand[q])[2]; if foes > 0.15 { dread[q] += min(foes, 2) * 6 } }
+                rides.far.withUnsafeMutableBufferPointer { router.distances(to: hub, into: $0.baseAddress!, dread: dread.baseAddress!) }
             }
-            return way
+            (rides.tick, rides.side, rides.hub) = (ticks, side, hub)
         }
+        var way = [up ? from : to]
+        rides.far.withUnsafeBufferPointer { far in
+            var s = ways.footing(way[0])
+            while far[s] > 0, way.count < 300, case let q = ways.onward(s, far.baseAddress!), q != s { s = q; way.append(ways.stand[s]) }
+        }
+        way.append(hub)
+        guard way.count > 3 else { return [from, to] }
+        // A horse does not turn corners on the spot.
+        for _ in 0..<5 {
+            var last = way[0]
+            for i in 1..<(way.count - 1) { let here = way[i]; way[i] = 0.25 * last + 0.5 * here + 0.25 * way[i + 1]; last = here }
+        }
+        return up ? way : way.reversed()
     }
     /// Which squares of the staff's map have a road through them.
     static func roads(_ field: Field) -> [Bool] {
