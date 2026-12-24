@@ -19,6 +19,8 @@ package struct Setting {
     package var buildings: [Building] = [], first = 0, lines: [Line] = [], plots: [Plot] = [], cars: [Piece] = []
     /// Shell holes that were there before the battle: where, and how wide either side.
     package var craters: [SIMD3<Float>] = []
+    /// How torn up the ground is, 0 to 1, of every fourth cell across and down; and what is left of the trees there.
+    package var churn: [Float] = [], snags: [SIMD2<Float>] = []
     /// Of each side, its lines from the foremost back, each as places every few units along the front.
     package var trace: [[[SIMD2<Float>]]] = []
 

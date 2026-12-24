@@ -11,7 +11,7 @@ final class Fronts: Layer {
 
     let depth = Depth.ground
     private let field: Field, setting: Setting, gpu: GPU, city: Bool, wet: MTLTexture
-    private let plots: MTLBuffer?, lines: MTLBuffer?, holes: MTLBuffer?, cars: MTLBuffer?, trees: MTLBuffer?, plotCount: Int, lineCount: Int, runs: [Pieces.Run]
+    private let plots: MTLBuffer?, lines: MTLBuffer?, holes: MTLBuffer?, cars: MTLBuffer?, trees: MTLBuffer?, snags: MTLBuffer?, churn: MTLTexture?, plotCount: Int, lineCount: Int, runs: [Pieces.Run]
     /// Which of the works are dug, which are wire and which are houses.
     private let dug: [Int], wire: [Int], houses: [Int]
     private var spans: [Span], strung: [Span], roofs: [House], made: (dug: MTLBuffer?, wire: MTLBuffer?, roofs: MTLBuffer?)
@@ -42,6 +42,12 @@ final class Fronts: Layer {
         let parked = setting.cars.enumerated().map { i, c in var c = c; (c.side, c.flags) = (9, UInt32(i * 37 % 255 + 1)); return c }.sorted { $0.craft < $1.craft }
         cars = filled(parked)
         trees = filled(field.trees)
+        snags = filled(setting.snags)
+        if setting.churn.isEmpty { churn = nil } else {
+            let g = field.grid / 4, d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r32Float, width: g.x, height: g.y, mipmapped: false), t = lab.gpu.device.makeTexture(descriptor: d)!
+            setting.churn.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, g.x, g.y), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: g.x * 4) }
+            churn = t
+        }
         var runs: [Pieces.Run] = []
         for (i, c) in parked.enumerated() { if runs.last?.craft.rawValue == c.craft { runs[runs.count - 1].count += 1 } else { runs.append(Pieces.Run(Craft(rawValue: c.craft)!, i, 1)) } }
         self.runs = runs
@@ -98,6 +104,13 @@ final class Fronts: Layer {
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
         if plotCount > 0, look.optic != 0 { bind(e, "plotVertex", "plotFragment", plots, look, inks); e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: plotCount) }
+        if let churn, look.optic != 0 {
+            var size = SIMD2<Float>(field.size)
+            bind(e, "wholeVertex", "wasteFragment", nil, look, inks)
+            e.setFragmentBytes(&size, length: 8, index: 1)
+            e.setFragmentTexture(churn, index: 0)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
         bind(e, "holeVertex", "holeFragment", holes, look, inks)
         strips(e, setting.craters.count)
         func coat(_ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ n: Int, _ c: Coat) {
@@ -123,6 +136,7 @@ final class Fronts: Layer {
         }
         if let cars { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu, cars, runs, look, inks, shadows: false) } }
         if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
+        if let snags, look.optic != 0 { draw("snagVertex", shadow ? "snagShade" : "snagFragment", snags, setting.snags.count) }
         draw("houseVertex", shadow ? "houseShade" : "houseFragment", made.roofs, roofs.count)
     }
     func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink), shadow: true) }
@@ -166,6 +180,9 @@ final class Fronts: Layer {
 /// What hangs over the trenches by night: star shells, and on the map, where sappers are at work under them.
 final class Flares: Layer {
     struct Flare { var at: SIMD2<Float>, from: SIMD2<Float>, lit: Float, r: Float, side: UInt32, spare: UInt32 = 0 }
+    struct Gas { var at: SIMD2<Float>, wide: Float, thick: Float }
+    /// The gas there is, for the men and for the eye.
+    static func gas(_ c: Command) -> [Gas] { c.clouds.map { Gas(at: $0.at, wide: $0.wide, thick: $0.thick(at: c.time)) } }
     struct Gallery { var from: SIMD2<Float>, to: SIMD2<Float>, part: Float, side: UInt32 }
     let depth = Depth.air
     /// Seconds of battle that one burns, and that pass from one to the next.
@@ -199,6 +216,9 @@ final class Flares: Layer {
             e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: list.count)
         }
+        var wind = battle.command.field.wind
+        e.setFragmentBytes(&wind, length: 8, index: 1)
+        lay(Flares.gas(battle.command).map { var g = $0; g.at += wind * 17 * look.part / Float(Battle.rate); return g }, "gasVertex", "gasFragment", 0)
         lay(all, "flareVertex", "flareLight", 0, .veil)
         lay(all, "flareVertex", "flareStar", 1)
         lay(battle.command.galleries.map { Gallery(from: $0.from, to: $0.to, part: $0.part, side: UInt32($0.side)) }, "galleryVertex", "galleryFragment", 0)

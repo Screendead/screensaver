@@ -35,6 +35,8 @@ package final class Command {
     package internal(set) var relaid: [(SIMD2<Int>, SIMD2<Int>)] = []
     package var surveys = Surveys()
     package var era: Era { field.engagement.era }
+    /// Gas on the wind.
+    package internal(set) var clouds: [Cloud] = []
     /// Ticks since the battle began.
     package var ticks: Int { Int((time * 30).rounded()) }
     /// A message sets out. In a general's head nobody writes any.
@@ -140,7 +142,7 @@ package final class Command {
     /// All that its next tick depends on beside the field, to be put away and taken up again.
     struct Kept: Codable {
         var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
-        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], surveys: Surveys
+        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], surveys: Surveys, clouds: [Cloud]
     }
     package var kept: Data? {
         let e = PropertyListEncoder()
@@ -150,7 +152,7 @@ package final class Command {
     /// `thoughts`: with what the generals are thinking over, once they have done so.
     func snapshot(thoughts: Bool) -> Kept {
         Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
-             staffs: staffs.map { $0.kept(thoughts: thoughts) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: dispatches, surveys: surveys)
+             staffs: staffs.map { $0.kept(thoughts: thoughts) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: dispatches, surveys: surveys, clouds: clouds)
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.
@@ -174,7 +176,7 @@ package final class Command {
         council = atlas.map(Council.init)
         (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
         (will, bled, holders, schemes, seats, sway) = (k.will, k.bled, k.holders, k.schemes, k.seats, Sway(field.size))
-        (works, dispatches, surveys) = (k.works, k.dispatches, k.surveys)
+        (works, dispatches, surveys, clouds) = (k.works, k.dispatches, k.surveys, k.clouds)
         homes = (0..<k.houses.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
         units = .allocate(capacity: k.units.count)
         _ = units.initialize(from: k.units)
@@ -230,6 +232,7 @@ package final class Command {
             if units[i].report.men > 0 { march(i, dt) }
             post(i)
         }
+        if !clouds.isEmpty { drift(dt) }
         relay()
         guard !imagined else { return }
         if field.setting != nil { occupy() }

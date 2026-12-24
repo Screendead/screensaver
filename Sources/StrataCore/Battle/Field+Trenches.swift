@@ -67,6 +67,13 @@ extension Maker {
                 self.h[c] += x < 1 ? deep * (1.3 * x * x - 1) : deep * 0.3 * (1 - (x - 1) / 0.6)
             }
         }
+        // Woods that lay in it are stumps.
+        for _ in 0..<(grid.x * grid.y / 40) {
+            let p = SIMD2(dice.uniform(), dice.uniform()) * extent, c = index(p)
+            if dice.uniform() < cover[c], churned[c] > 0.35, works[c] == Work.none { setting!.snags.append(p) }
+        }
+        for c in 0..<cover.count where churned[c] > 0 && works[c] == Work.none { cover[c] *= 1 - 0.72 * swell(0.2, 0.5, churned[c]) }
+        setting!.churn = (0..<(grid.x / 4 * (grid.y / 4))).map { i in churned[(i / (grid.x / 4) * 4 + 2) * grid.x + i % (grid.x / 4) * 4 + 2] }
         for c in 0..<going.count where going[c] > 0 { going[c] *= 1 - 0.3 * churned[c]; if churned[c] > 0.3 { works[c] = max(works[c], Work.ruin) } }
 
         for t in [-0.3, 0, 0.3] as [Float] { for e: Float in [-1, 1] { places.append(Field.Place(at: place(e, depths[1], t * extent.y), kind: .pass, worth: 0.5)) } }

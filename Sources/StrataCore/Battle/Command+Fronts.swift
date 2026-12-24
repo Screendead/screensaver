@@ -231,6 +231,7 @@ extension Command {
         let hour = goals.map(\.wait).min()!, left = hour - time
         // The mine goes up as the whistles go.
         for k in s.mines.indices where !s.mines[k].spent && left <= 0.4 { s.mines[k].spent = true; strikes.append(Strike(from: s.mines[k].at, to: s.mines[k].at, delay: 0.1, size: 52, side: s.side, kind: .mine)) }
+        if era == .greatWar { gas(s, goals.min { $0.wait < $1.wait }!.at, left, dt) }
         // Shells a second from each gun.
         let rate: Float = left > 14 ? 0.05 : left > 0 ? 0.95 : 0.7
         var due = guns.reduce(Float(0)) { $0 + units[$1].report.men } * rate * dt
@@ -241,10 +242,31 @@ extension Command {
             let x = simd_dot(g - camp.at, right) + dice.uniform(-150, 150), deep = left > 0 ? (dice.uniform() < 0.2 ? 1 : 0) : 0
             let line = field.setting!.trace[foe][deep], p = line.min { abs(simd_dot($0 - camp.at, right) - x) < abs(simd_dot($1 - camp.at, right) - x) }!
             // Before the hour on the wire and the trench; after it, on and on into their lines, at the pace of the men.
-            let on = left > 14 ? dice.uniform(-60, 30) : left > 0 ? dice.normal() * 13 : -120 - left * 21 + dice.uniform(-16, 22)
+            let on = left > 14 ? dice.uniform(-60, 30) : left > 0 ? dice.normal() * 13 : -100 - left * 13 + dice.uniform(-16, 22)
             let to = simd_clamp(p + camp.face * on + right * dice.normal() * 5, SIMD2(6, 6), SIMD2<Float>(field.size) - 6), i = guns[dice.below(guns.count)], from = units[i].report.at + right * dice.uniform(-50, 50)
             strikes.append(Strike(from: from, to: to, delay: simd_distance(from, to) / 900, size: dice.uniform(5, 9), side: s.side, kind: .shell))
         }
+    }
+}
+
+/// Gas let out of cylinders: it goes with the wind, spreads and thins. It asks nobody whose he is.
+package struct Cloud: Codable { package var at: SIMD2<Float>, wide: Float, born: Float
+    /// How thick it still is, 0 to 1.
+    package func thick(at time: Float) -> Float { let x = (time - born) / Cloud.lasts; return max(min((time - born) / 1.5, 1) * (1 - x), 0) }
+    static let lasts: Float = 22
+}
+extension Command {
+    /// If the wind stands towards the enemy, gas goes over before the men do, from their own foremost trench where the blow is to fall.
+    private func gas(_ s: Staff, _ at: SIMD2<Float>, _ left: Float, _ dt: Float) {
+        let camp = field.camps[s.side]
+        guard left <= 11, left + dt > 11, simd_dot(field.wind, camp.face) > 0.35, s.moment != 1 else { return }
+        s.moment = 1
+        let x = simd_dot(at - camp.at, camp.along)
+        for p in field.setting!.trace[s.side][0] where abs(simd_dot(p - camp.at, camp.along) - x) < 150 && Int(p.y / 8) % 4 == 0 { clouds.append(Cloud(at: p + camp.face * 14, wide: 20, born: time)) }
+    }
+    func drift(_ dt: Float) {
+        for i in clouds.indices { clouds[i].at += field.wind * 17 * dt; clouds[i].wide += 1.5 * dt }
+        clouds.removeAll { time - $0.born > Cloud.lasts }
     }
 }
 
@@ -299,6 +321,8 @@ extension Command {
             guard !sees, pouring || !there, close > 330 || beside < 130 * 130 else { units[i].way = []; return }
             guard let ways = atlas?.streets, let far = atlas?.byStreet[spot], pouring || simd_distance(u.at, u.station) > 60 else { units[i].way = []; return }
             units[i].way = ways.down(from: u.at, far, reach: 190)
+            // Nose to tail: whoever comes up behind others of his own waits for them.
+            if let next = units[i].way.first, s.own.contains(where: { f in f.unit != i && units[f.unit].arm == .horse && simd_distance_squared(f.at, here) < 62 * 62 && simd_dot(f.at - here, next - here) > 0.5 * simd_distance(f.at, here) * simd_distance(next, here) && far[ways.footing(f.at)] < far[ways.footing(here)] - 8 }) { units[i].way = [] }
             if let next = units[i].way.first { units[i].look = close < 500 ? to : simd_normalize(next - u.at + 0.01) }
             return
         }
