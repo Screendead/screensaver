@@ -13,6 +13,8 @@ final class Track: Ears {
     var speed = 1.0
     private(set) var samples: [Float] = [], spent = 0.0
     private var owed = 0.0
+    /// The synth's clock at the first sample that was kept.
+    private var origin: Int?
     /// What listening to the fight's ticks cost the thread that draws it: in all, and the worst of them.
     private var heard = 0.0, slowest = 0.0
     /// How much of each sound the fight said, over the ticks that were kept.
@@ -29,12 +31,14 @@ final class Track: Ears {
         orchestra.begin(seed: seed, trims: a.set)
         orchestra.fade(to: 1 / a.headroom)
         orchestra.audit = true
+        orchestra.journal = []
     }
     /// As much sound as a tick at `pace` lasts, kept or thrown away.
     func play(_ pace: Double, keep: Bool = true) {
         owed += 48000 / pace
         let frames = Int(owed), start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         owed -= Double(frames)
+        if keep, origin == nil { origin = orchestra.clock }
         let s = orchestra.render(frames)
         spent += Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
         if keep { samples += s }
@@ -103,6 +107,11 @@ final class Track: Ears {
     }
     /// Puts it into a film that was written without sound.
     func join(_ film: String, into file: String) {
+        // Beside the film, when each gun and burst in it is heard and where on the field it is, for tools/sound/sync.py to hold against the frames.
+        if let journal = orchestra.journal, let origin {
+            let lines = journal.map { String(format: "%.4f %.4f %.4f %@", Double($0.when - origin) / 48000, $0.at.x, $0.at.y, $0.voice) }
+            try? (lines.joined(separator: "\n") + "\n").write(toFile: file + ".heard.txt", atomically: true, encoding: .utf8)
+        }
         let wav = file + ".wav"
         write(wav, rise: 0.4)
         let ff = Process()

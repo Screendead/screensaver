@@ -141,6 +141,13 @@ package final class Orchestra: Ears {
         return out
     }
     /// From here on it is as loud as this, whatever is on and however light it is.
+    /// The synth's clock, in samples; and, once `journal` has been asked for, every big thing given a sound since: the sample it begins at, what it is and
+    /// where on the field, for the workbench to hold against the picture.
+    package var clock: Int { synth.now }
+    package var journal: [(when: Int, voice: String, at: SIMD2<Float>)]? {
+        get { score.journal?.map { ($0.when, "\($0.voice)", $0.at) } }
+        set { score.journal = newValue.map { _ in [] } }
+    }
     package func fade(to gain: Float, quick: Bool = false) { held = gain; synth.set(gain: gain, quick: quick) }
     private var held: Float?
     /// The synth's clock when each of the last ticks of a battle was made.

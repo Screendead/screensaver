@@ -61,6 +61,10 @@ final class Score {
     private var mix = Mix(1), synthetic = false
     /// On battery: only what is plainly heard is made.
     var thrifty = false
+    /// For the workbench, if it asks: every big thing that was given a sound, with the sample it begins at and where on the field it is, to hold against the
+    /// frame it is first seen in.
+    var journal: [(when: Int, voice: Voice, at: SIMD2<Float>)]?
+    private var places: [UInt32: SIMD2<Float>] = [:]
 
     init(_ synth: Synth) { (self.synth, bank) = (synth, synth.bank) }
     /// A new fight: its first tick begins at once.
@@ -237,6 +241,7 @@ final class Score {
             let soft = 0.35 + 0.65 * min(n.power, 1), when = cursor + Int((n.moment >= 0 ? n.moment : luck()) * Float(window)) + Int(after * Synth.rate)
             cues.append(Cue(when: max(when, now + Score.lead), voice: v, seed: seed(), gain: gain * soft * h.gain * (0.8 + 0.4 * luck()), pan: h.pan, far: h.far, power: power ?? n.power,
                             era: era, whose: Int8(truncatingIfNeeded: n.whose)))
+            if journal != nil, n.moment >= 0 { places[cues[cues.count - 1].seed] = n.at }
         }
         /// Feeds the bed of `v`: one of its two halves of the field, or the place of its own that is given.
         func feed(_ v: Voice, _ n: Din.Noise, many: Float, power: Float? = nil, place: Int? = nil) {
@@ -426,10 +431,12 @@ final class Score {
             } else { continue }
             // What would be lost under the rest is not made at all.
             if !single, c.gain * (v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue ? (c.many / Reel.reference(v)).squareRoot() : 1) < (thrifty ? 0.004 : 0.0015) { continue }
+            if let at = places[c.seed] { journal?.append((c.when, v, at)) }
             cues[kept] = c
             kept += 1
         }
         cues.removeLast(cues.count - kept)
+        places.removeAll(keepingCapacity: true)
         synth.send(cues)
     }
 }
