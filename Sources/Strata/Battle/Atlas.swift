@@ -6,8 +6,10 @@ import StrataCore
 /// arrow, those just given up as well, and who holds the ground.
 final class Atlas {
     struct Point { var at: SIMD2<Float>, side: SIMD2<Float>, along: Float, spare: Float = 0 }
-    struct Sweep { var kind: UInt32, side: UInt32, long: Float, wide: Float, made: Float, sets: Float, ends: Float = 0, done: Float, peak: Float, seed: Float }
-    struct Arrow { let points: MTLBuffer, count: Int, move: Int; var sweep: Sweep }
+    struct Sweep { var kind: UInt32, side: UInt32, long: Float, wide: Float, made: Float, sets: Float, ends: Float = 0, done: Float, seed: Float }
+    struct Arrow { let points: MTLBuffer, count: Int, body: Body; var sweep: Sweep }
+    /// Corps that go the same way to do the same thing: one arrow, along the road of the hindmost. share: of the arrow's weight and of its road, each corps's.
+    struct Body { var lead: Scheme.Move, corps: [(move: Int, share: Float, road: Float)] }
 
     struct Citadel { var at: SIMD2<Float>, beat: Float = 0, threat: Float = 0, fell: Float = 0, side: UInt32 }
     /// As the soldiers' bursts are, but for the eye alone.
@@ -54,15 +56,16 @@ final class Atlas {
             if over || made[s] != c.schemes[s].made {
                 for i in arrows.indices where arrows[i].sweep.side == s && arrows[i].sweep.ends == 0 { arrows[i].sweep.ends = now }
                 if !over {
-                    let moves = c.schemes[s].moves, lanes = Atlas.lanes(moves)
-                    arrows += moves.indices.compactMap { arrow(s, $0, moves[$0], lanes[$0], c.schemes[s].made) }
+                    let bodies = Atlas.bodies(c.schemes[s].moves), lanes = Atlas.lanes(bodies.map(\.lead))
+                    arrows += bodies.indices.compactMap { arrow(s, $0, bodies[$0], lanes[$0], c.schemes[s].made) }
                 }
                 made[s] = c.schemes[s].made
             }
         }
         for i in arrows.indices where arrows[i].sweep.ends == 0 {
             let moves = c.schemes[Int(arrows[i].sweep.side)].moves
-            if moves.indices.contains(arrows[i].move) { arrows[i].sweep.done += (moves[arrows[i].move].done - arrows[i].sweep.done) * 0.06 }
+            let done = arrows[i].body.corps.reduce(Float(0)) { $0 + (moves.indices.contains($1.move) ? $1.share * (1 - (1 - moves[$1.move].done) * $1.road) : 0) }
+            arrows[i].sweep.done += (done - arrows[i].sweep.done) * 0.06
         }
         for (i, u) in c.units.enumerated() {
             let busy: Float = u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : 0
@@ -82,7 +85,25 @@ final class Atlas {
         return fall
     }
 
-    /// Corps on one road are drawn side by side, in the order they set out from: how far to the side of it each goes, in units.
+    private static func bodies(_ moves: [Scheme.Move]) -> [Body] {
+        func long(_ m: Scheme.Move) -> Float { zip(m.way, m.way.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } }
+        var bodies: [Body] = []
+        for i in moves.indices.sorted(by: { long(moves[$0]) > long(moves[$1]) }) where moves[i].way.count > 1 {
+            let m = moves[i]
+            // Most of the shorter road lies along the longer one, and both come to much the same place.
+            let k = bodies.firstIndex { b in
+                b.lead.kind == m.kind && simd_distance(b.lead.way.last!, m.way.last!) < 110
+                    && m.way.filter { p in b.lead.way.contains { simd_distance_squared($0, p) < 45 * 45 } }.count * 2 > m.way.count
+            }
+            guard let k else { bodies.append(Body(lead: m, corps: [(i, m.weight, 1)])); continue }
+            bodies[k].corps.append((i, m.weight, min(long(m) / max(long(bodies[k].lead), 1), 1)))
+            bodies[k].lead.weight += m.weight
+            bodies[k].lead.sets = min(bodies[k].lead.sets, m.sets)
+        }
+        for k in bodies.indices { for j in bodies[k].corps.indices { bodies[k].corps[j].share /= max(bodies[k].lead.weight, 1e-3) } }
+        return bodies
+    }
+    /// Arrows on one road are drawn side by side, in the order they set out from: how far to the side of it each goes, in units.
     private static func lanes(_ moves: [Scheme.Move]) -> [Float] {
         let go = moves.indices.filter { moves[$0].way.count > 1 && ![.hold, .reserve].contains(moves[$0].kind) }
         guard go.count > 1 else { return moves.map { _ in 0 } }
@@ -92,8 +113,11 @@ final class Atlas {
         return lanes
     }
 
-    private func arrow(_ side: Int, _ move: Int, _ m: Scheme.Move, _ lane: Float, _ made: Float) -> Arrow? {
+    private func arrow(_ side: Int, _ i: Int, _ body: Body, _ lane: Float, _ made: Float) -> Arrow? {
+        let m = body.lead
         guard var road = Atlas.smooth(m.way, lane) else { return nil }
+        // It points at a seat, and does not lie on it.
+        if m.kind != .hold, m.kind != .reserve { while road.count > 8, citadels.contains(where: { simd_distance($0.at, road.last!) < 30 }) { road.removeLast() } }
         let strong = max(m.weight, 0.5).squareRoot(), end = road.last!, ahead = simd_normalize(end - road[max(road.count - 8, 0)])
         var wide = 3.4 * strong
         switch m.kind {
@@ -110,7 +134,7 @@ final class Atlas {
             road = (1...14).reversed().map { let a = Float($0) / 14 * .pi * 1.05; return road[0] + left * r * (1 - cos(a)) - to * r * sin(a) } + road
         default: break
         }
-        wide = min(wide, 20)
+        wide = min(wide, 26)
         var points: [Point] = [], along: Float = 0
         for i in road.indices {
             if i > 0 { along += simd_distance(road[i - 1], road[i]) }
@@ -120,9 +144,8 @@ final class Atlas {
             points.append(Point(at: road[i], side: SIMD2(-t.y, t.x), along: along))
         }
         guard along > 20, let b = points.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return nil }
-        let first = made < 1
-        return Arrow(points: b, count: points.count, move: move, sweep: Sweep(kind: m.kind.rawValue, side: UInt32(side), long: along, wide: wide, made: max(made, 0.5) + 0.12 * Float(move % 8),
-                                                                               sets: m.sets, done: m.done, peak: first ? 3.2 : 2.2, seed: Float(side * 64 + move)))
+        return Arrow(points: b, count: points.count, body: body, sweep: Sweep(kind: m.kind.rawValue, side: UInt32(side), long: along, wide: wide, made: max(made, 0.5) + 0.12 * Float(i % 8),
+                                                                               sets: m.sets, done: 0, seed: Float(side * 64 + i)))
     }
     /// The road in even steps of 6 units, its ends where they were and every corner drawn out into a curve.
     private static func smooth(_ way: [SIMD2<Float>], _ lane: Float) -> [SIMD2<Float>]? {
