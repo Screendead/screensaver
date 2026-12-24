@@ -1,0 +1,70 @@
+import Foundation
+import Strata
+import StrataCore
+import simd
+
+// Trials of what men build: the same fight with a work and without it, side by side, to see what the work is worth to the soldiers (duel --scene name).
+
+extension Stage {
+    mutating func build(_ works: [Work]) { field.works += works; field.lay(field.works) }
+}
+/// A wall from north to south in pieces 32 units long, its face to the west.
+private func wall(_ x: Float, _ from: Float, _ to: Float, side: Int) -> [Work] {
+    stride(from: from, to: to, by: 32).map { Work(.wall, from: SIMD2(x, $0), to: SIMD2(x, min($0 + 32, to)), width: 10, side: side) }
+}
+
+let worksScenes: [String: () -> Stage] = [
+    // Above, rifles behind a bank of earth against rifles in the open; below, the same without it.
+    "parapet": {
+        var s = Stage(SIMD2(800, 480))
+        for (k, y) in ([120, 360] as [Float]).enumerated() {
+            s.add(0, .rifles, .line, SIMD2(330, y), east); s.add(1, .rifles, .line, SIMD2(430, y), west)
+            if k == 0 { s.build([Work(.parapet, from: SIMD2(339, y - 110), to: SIMD2(339, y + 110), width: 3, side: 0)]) }
+        }
+        s.script = { c, _ in for i in 0..<4 { engage(c, i, i ^ 1) } }
+        return s
+    },
+    // Horse on foot behind stakes, and on foot without; and foot crossing wire under fire, and open ground.
+    "stakes": {
+        var s = Stage(SIMD2(800, 720))
+        for (k, y) in ([90, 270, 450, 630] as [Float]).enumerated() {
+            s.add(0, k < 2 ? .foot : .rifles, .line, SIMD2(300, y), east); s.add(1, k < 2 ? .horse : .foot, k < 2 ? .wedge : .line, SIMD2(k < 2 ? 560 : 470, y), west)
+            if k == 0 { s.build([Work(.stakes, from: SIMD2(322, y - 120), to: SIMD2(322, y + 120), width: 4, side: 0)]) }
+            if k == 2 { s.build([Work(.wire, from: SIMD2(350, y - 130), to: SIMD2(350, y + 130), width: 8, side: 0)]) }
+        }
+        s.script = { c, _ in for i in 0..<8 { engage(c, i, i ^ 1) } }
+        return s
+    },
+    // Rifles on a wall against rifles below it; guns that batter the wall until a piece of it is down; and foot that waits for that, and goes in.
+    "breach": {
+        var s = Stage(SIMD2(900, 480))
+        s.build(wall(500, 40, 440, side: 0) + [Work(.trench, from: SIMD2(300, 60), to: SIMD2(300, 180), width: 5, side: 1)])
+        let held = s.add(0, .rifles, .line, SIMD2(508.5, 160), west), shot = s.add(1, .rifles, .line, SIMD2(400, 160), east), guns = [s.add(1, .guns, .line, SIMD2(240, 330), east), s.add(1, .guns, .line, SIMD2(240, 420), east)]
+        let storm = s.add(1, .foot, .column, SIMD2(330, 376), east), behind = s.add(0, .foot, .line, SIMD2(640, 300), west), mark = s.add(0, .foot, .block, SIMD2(514, 376), west, men: 40)
+        nonisolated(unsafe) var fell: Float?
+        s.script = { c, t in
+            engage(c, held, shot); engage(c, shot, held)
+            for g in guns { c.units[g].target = c.works.contains { $0.fallen } ? nil : mark }
+            if Int(t * 30) % 300 == 0 { print(String(format: "   %.0f s: the wall stands %@", t, c.works.filter { $0.kind == .wall }.map { String(format: "%.2f", $0.stands) }.joined(separator: " "))) }
+            if fell == nil, let k = c.works.firstIndex(where: { $0.fallen }) { fell = t; print(String(format: "   a piece of the wall is down at %.1f s, at %.0f", t, c.works[k].a.y + 16)) }
+            guard let fell, let gap = c.works.first(where: { $0.fallen }), t > fell + 2 else { return }
+            if c.units[storm].way.isEmpty, c.units[storm].report.at.x < 470 { c.units[storm].way = [SIMD2(470, gap.a.y + 16), SIMD2(540, gap.a.y + 16)] }
+            if c.units[storm].report.at.x > 500 { assault(c, storm, behind) }
+            assault(c, behind, storm, within: 60)
+        }
+        return s
+    },
+]
+
+/// The same scenes on the staff's table, to set beside what the soldiers did (no GPU): the men each unit has in hand, every --every seconds.
+func worksReckoned() {
+    guard let make = worksScenes[a.scene] else { print("scenes: " + worksScenes.keys.sorted().joined(separator: ", ")); exit(2) }
+    let stage = make(), c = Command(field: stage.field, houses: [League().houses[0], League().houses[5]], men: 0, seed: a.seed, units: stage.units), r = Reckoning(c)
+    c.staffed = false
+    var next = 0.0
+    while Double(c.time) <= a.secs {
+        if Double(c.time) >= next { print(String(format: "%5.0f s  ", c.time) + r.reports.map { String(format: "%4.0f", $0.men) }.joined(separator: " ")); next += a.every }
+        stage.script(c, c.time)
+        r.tick()
+    }
+}
