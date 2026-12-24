@@ -18,7 +18,7 @@ raw = subprocess.run([FFMPEG, "-v", "error", "-i", clip, "-f", "rawvideo", "-pix
 frames = np.frombuffer(raw, np.uint8).reshape(-1, h, w)
 heard = [l.split() for l in open(clip + ".heard.txt") if l.strip()]
 late, done = [], 0
-for t, x, y, voice in heard:
+for t, x, y, voice, *_ in heard:
     if voice not in ("blast", "bomb", "magazine", "crash") or done >= count:
         continue
     t, x, y = float(t), float(x), float(y)

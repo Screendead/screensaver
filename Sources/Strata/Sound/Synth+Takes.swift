@@ -6,6 +6,8 @@ struct Clip {
     var on = false
     /// Where it has come to among the bank's samples, and where it ends; how far it goes on a sample; what its samples are multiplied by.
     var at = 0, part: Float = 0, end = 0, step: Float = 1, scale: Float = 0
+    /// A sound belongs to what is seen, and is gone with it: after `hold` samples it falls away, by `fall` a sample. With no fall it is played to its end.
+    var loud: Float = 1, hold = 0, fall: Float = 0
     var place: Place
 
     mutating func render(_ out: UnsafeMutablePointer<Float>, _ n: Int, _ samples: UnsafePointer<Int16>) {
@@ -14,7 +16,8 @@ struct Clip {
             let left = end - at
             if left < 2 { out[i] = 0; on = false; continue }
             let a = Float(samples[at]), s = (a + (Float(samples[at + 1]) - a) * part) * scale
-            out[i] = left < 200 ? s * Float(left) / 200 : s
+            out[i] = (left < 200 ? s * Float(left) / 200 : s) * loud
+            if hold > 0 { hold -= 1 } else if fall > 0 { loud -= fall; if loud <= 0 { on = false } }
             part += step
             let whole = Int(part)
             at += whole
