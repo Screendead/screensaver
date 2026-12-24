@@ -262,8 +262,8 @@ extension Command {
             // What he was told weighs with what he sees. Out of place he only goes where he belongs, and keeps clear of the others as he does; and in an
             // assault he pushes on wherever there is a gap.
             let score = strays ? 3 * x.0 - 1.6 * x.16 : pours ? 1.4 * x.0 + 1.4 * simd_dot(p - here, axis) / 110 - 1.5 * x.16 + 0.35 * net.finish(w, sum)[0] : net.finish(w, sum)[0] + zeal * x.0
-            // Where something is built he likes to have it between him and them.
-            let liked = field.built.isEmpty || foe < 0 ? score : score + (pours ? 0.15 : 0.6) * field.sheltered(p, from: enemy.at)
+            // Where something is built he likes to have it between him and them; and who has been struck from above keeps under the trees where he can.
+            let safe = field.built.isEmpty || foe < 0 ? score : score + (pours ? 0.15 : 0.6) * field.sheltered(p, from: enemy.at), liked = u.wary > 0 && !assault && close > 150 ? safe + 1.5 * u.wary * lie.cover[q] : safe
             if liked > best { best = liked; chosen = n; place = p }
         }
         // Foot and horse sent to break through each go for an enemy of their own, so that they lap round his flanks and nobody waits his turn.
