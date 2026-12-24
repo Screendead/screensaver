@@ -44,6 +44,9 @@ package final class Command {
     package var ticks: Int { Int(((time + night) * 30).rounded()) }
     /// Ticks in a second of whoever looks on, just now: messages go at a pace he can follow.
     package var tempo: Float = 8
+    /// The onlooker's seconds, and what he is told.
+    package var clock: Float = 0
+    package internal(set) var telling = Telling()
     var heard = Heard(), rides = Rides()
     /// What the places of the field are called, and which squares have a road.
     lazy var places = Gazetteer(field)
@@ -88,7 +91,7 @@ package final class Command {
         self.atlas = orders == nil && wits.allSatisfy { $0 == .none } || given != nil ? nil : atlas ?? Atlas(field, sides: minds.count, router: router)
         council = self.atlas.map(Council.init)
         imagined = orders != nil
-        night = eve && given == nil && orders == nil ? Eve.night : 0
+        night = eve && given == nil && orders == nil ? Eve.Hours(sides).night : 0
         time = 0 - night
         dice = Dice(seed, 7)
         beaten = Array(repeating: false, count: sides)
@@ -162,7 +165,7 @@ package final class Command {
     /// All that its next tick depends on beside the field, to be put away and taken up again.
     struct Kept: Codable {
         var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
-        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], heard: Heard, tempo: Float, night: Float, eve: Eve?, surveys: Surveys
+        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], heard: Heard, tempo: Float, night: Float, eve: Eve?, surveys: Surveys, clock: Float, telling: Telling
     }
     package var kept: Data? {
         let e = PropertyListEncoder()
@@ -173,7 +176,7 @@ package final class Command {
     func snapshot(thoughts: Bool) -> Kept {
         Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
              staffs: staffs.map { $0.kept(thoughts: thoughts) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: thoughts ? dispatches : [], heard: heard, tempo: tempo,
-             night: night, eve: eve, surveys: surveys)
+             night: night, eve: eve, surveys: surveys, clock: clock, telling: telling)
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.
@@ -199,11 +202,11 @@ package final class Command {
         (self.field, houses, seed, dice) = (field, k.houses, k.seed, k.dice)
         (self.lie, router, sides, self.imagined) = (lie ?? Lie(field), Router(field.ways), k.houses.count, imagined)
         // Generals who have plans, or whose council is still to be heard, have a map.
-        atlas = map ?? (k.staffs.contains { $0.corps.contains { !$0.legs.isEmpty } } || k.eve.map { !$0.heard && $0.wits.contains { $0 != .none } } ?? false ? Atlas(field, sides: k.houses.count, router: router) : nil)
+        atlas = map ?? (k.staffs.contains { $0.corps.contains { !$0.legs.isEmpty } } || k.eve.map { $0.spoken < k.houses.count && $0.wits.contains { $0 != .none } } ?? false ? Atlas(field, sides: k.houses.count, router: router) : nil)
         council = atlas.map(Council.init)
         (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
         (will, bled, holders, schemes, seats, sway) = (k.will, k.bled, k.holders, k.schemes, k.seats, Sway(field.size))
-        (works, dispatches, heard, tempo, night, eve, surveys) = (k.works, k.dispatches, k.heard, k.tempo, k.night, imagined ? nil : k.eve, k.surveys)
+        (works, dispatches, heard, tempo, night, eve, surveys, clock, telling) = (k.works, k.dispatches, k.heard, k.tempo, k.night, imagined ? nil : k.eve, k.surveys, k.clock, k.telling)
         homes = (0..<k.houses.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
         units = .allocate(capacity: k.units.count)
         _ = units.initialize(from: k.units)
@@ -220,7 +223,7 @@ package final class Command {
         for i in units.indices { post(i) }
         sway.count(units)
         sway.shift(1)
-        if eve?.heard == false { convene() }
+        if let eve, eve.spoken == 0 { convene() }
     }
 
     /// `dt` seconds of command, on what the units last reported.
@@ -267,7 +270,7 @@ package final class Command {
         guard !imagined else { return }
         if due(0.5, 5) { sway.count(units) }
         sway.shift(min(dt * 1.2, 1))
-        if victor == nil, staffed, due(0.5, 9), time >= 0 || eve?.heard == true { sketch() }
+        if victor == nil, staffed, due(0.5, 9), time >= 0 || eve!.spoken > 0 { sketch() }
     }
 
     /// Who holds what, what that and the losses have cost each side's will, and who is beaten.

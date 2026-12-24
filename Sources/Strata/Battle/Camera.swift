@@ -92,13 +92,7 @@ final class Camera {
 
         inks.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         whole(e, "frontFragment", [sway])
-        for a in atlas.arrows {
-            var sweep = a.sweep
-            bind(e, "planVertex", "planFragment", [a.points])
-            e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
-            e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
-            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: a.count * 2)
-        }
+        atlas.draw(e, gpu, look, inks: inks)
         list(e, "citadelVertex", "citadelFragment", seats)
         list(e, "knellVertex", "knellFragment", [tale], each: 4)
         list(e, "bannerVertex", "bannerFragment", havoc.officers(part))

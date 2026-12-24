@@ -71,7 +71,11 @@ extension Command {
     /// Draws every side's plan again from where its troops are now.
     func sketch() {
         // While a side's orders are still on their way half of it does one thing and half another, and that is nobody's plan.
-        for s in staffs where !beaten[s.side] && !s.corps.contains(where: { $0.mail.contains { $0.legs != nil && !$0.lost && ticks < $0.comes } }) { schemes[s.side].bodies = bodies(s, schemes[s.side]) }
+        for s in staffs where !beaten[s.side] && (time >= 0 || eve?.ordered(s.side) ?? true) && !s.corps.contains(where: { $0.mail.contains { $0.legs != nil && !$0.lost && ticks < $0.comes } }) {
+            let was = schemes[s.side].bodies.filter(\.great).map(\.key), new = bodies(s, schemes[s.side])
+            // While an army draws up it means what it meant when the plan was made, whatever way its corps happen to go.
+            schemes[s.side].bodies = time < 0 && !was.isEmpty ? new.filter { !$0.great || was.contains($0.key) } : new
+        }
         // Arrows that go the same way along the same road lie side by side.
         var laid: [Scheme.Body] = []
         for s in schemes.indices { for b in schemes[s].bodies.indices where schemes[s].bodies[b].great {

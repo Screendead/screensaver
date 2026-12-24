@@ -117,6 +117,13 @@ struct Arguments {
 let a = Arguments(CommandLine.arguments)
 setvbuf(stdout, nil, _IOLBF, 0)
 
+/// What whoever looks on has been told, once each, by his own seconds.
+nonisolated(unsafe) var read = Set<String>()
+func words(_ c: Command) {
+    for l in c.telling.lines.sorted(by: { $0.born < $1.born }) where l.born < c.clock && read.insert("\(l.side) \(l.words) \(l.born)").inserted {
+        print(String(format: "  %6.1f - %5.1f  %@  %@%@", l.born, l.gone, c.houses[l.side].name.padding(toLength: 9, withPad: " ", startingAt: 0), l.words, l.struck == nil ? "" : "  (struck out)"))
+    }
+}
 /// What each general means to do, whenever one has changed his mind.
 nonisolated(unsafe) var told: [Float] = []
 func plans(_ c: Command) {
@@ -141,6 +148,7 @@ case "clip":
     (t.ears, track.speed) = (track, a.speed)
     for _ in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         t.picture(after: a.speed / Double(a.fps), into: out, fixed: fixed)
+        if let b = t.fight as? Battle { words(b.command) }
         film.add(pixels(out))
     } }
     film.end()

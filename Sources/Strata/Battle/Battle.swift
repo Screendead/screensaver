@@ -112,9 +112,9 @@ package final class Battle: Fight {
         heard = (0...Battle.late).map { _ in lab.buffer(Battle.heardWords * 4, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
-        let mail = Mail(self)
-        layers = [works, mail]
-        if command.night > 0 { layers += Night(self, among: mail.couriers).parts }
+        let told = Told(self)
+        layers = [works, told]
+        if command.night > 0 { layers.insert(contentsOf: Night(self, with: told.teller).parts, at: 1) }
 
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0]], rules) }
@@ -187,7 +187,7 @@ package final class Battle: Fight {
     /// A tick of battle. Each needs a command buffer that is committed before the next `late` are asked for.
     package func tick(_ cb: MTLCommandBuffer) {
         hear()
-        command.tempo = pace
+        (command.tempo, command.clock) = (pace, seconds)
         command.advance(by: 1 / Float(Battle.rate), reports)
         let slot = n % posts.count
         tell(slot)
@@ -243,6 +243,7 @@ package final class Battle: Fight {
     }
     /// The onlooker's seconds at a moment of the battle's clock, in seconds: one that is still to come is as far off as the pace of this moment makes it.
     func seen(at time: Float) -> Float {
+        guard time < 1e6 else { return time }
         let x = max(time + command.night, 0), k = Int(x)
         guard k + 1 < clock.count else { return seconds + 1 / pace + (time - command.time) * Float(Battle.rate) / pace }
         return clock[k] + (clock[k + 1] - clock[k]) * (x - Float(k))

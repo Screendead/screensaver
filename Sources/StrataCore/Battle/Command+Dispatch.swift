@@ -189,19 +189,19 @@ extension Command {
         if let p = places.near(atlas.spots[spot], 95) { return p }
         let ways = atlas.approaches(of: s.side, to: foe)
         if let k = ways.firstIndex(where: { [$0.near, $0.gate, $0.beyond].contains(spot) }) {
-            return ways.count == 1 ? Spot("THE MIDDLE", "IN", loose: true) : k == 0 ? Spot("THE LEFT", "ON", loose: true) : k == ways.count - 1 ? Spot("THE RIGHT", "ON", loose: true) : Spot("THE CENTRE", "IN", loose: true)
+            return ways.count == 1 ? Spot("the middle", "in", loose: true) : k == 0 ? Spot("the left", "on", loose: true) : k == ways.count - 1 ? Spot("the right", "on", loose: true) : Spot("the centre", "in", loose: true)
         }
         return whereabouts(s, atlas.spots[spot], own: true)
     }
     /// Where something is, as one of `s`'s would say it who wants to be understood: his own, or the enemy.
     func whereabouts(_ s: Staff, _ p: SIMD2<Float>, own: Bool = false) -> Spot {
         if let near = places.near(p, 110) { return near }
-        for o in 0..<sides where simd_distance(p, seats[o].at) < 150 { return o == s.side ? Spot("OUR CAMP", "BY", loose: true) : Spot("THEIR CAMP", "BY", loose: true) }
-        if field.cover[field.index(simd_clamp(p, .zero, SIMD2<Float>(field.size) - 1))] > 0.4 { return Spot("THE WOOD", "IN") }
+        for o in 0..<sides where simd_distance(p, seats[o].at) < 150 { return o == s.side ? Spot("our camp", "by", loose: true) : Spot("their camp", "by", loose: true) }
+        if field.cover[field.index(simd_clamp(p, .zero, SIMD2<Float>(field.size) - 1))] > 0.4 { return Spot("the wood", "in") }
         let camp = field.camps[s.side], x = simd_dot(p - s.at, SIMD2(-camp.face.y, camp.face.x))
-        if lie.prominence[lie.square(p)] > 7 { return Spot("THE HEIGHTS", "ON") }
-        let which = x < -170 ? "LEFT" : x > 170 ? "RIGHT" : "CENTRE"
-        return Spot((own ? "THE " : "OUR ") + which, which != "CENTRE" ? "ON" : own ? "IN" : "BEFORE", loose: true)
+        if lie.prominence[lie.square(p)] > 7 { return Spot("the heights", "on") }
+        let which = x < -170 ? "left" : x > 170 ? "right" : "centre"
+        return Spot((own ? "the " : "our ") + which, which != "centre" ? "on" : own ? "in" : "before", loose: true)
     }
     /// What a corps is told, in words: from the orders themselves, so that it is what will be done. `idea`: if this is the corps the general's whole plan turns on.
     func word(_ s: Staff, _ c: Int, _ legs: [Leg], idea: Idea? = nil) -> Word? {

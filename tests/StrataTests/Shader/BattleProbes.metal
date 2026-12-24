@@ -15,7 +15,6 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(Shot), AT(Shot, to), AT(Shot, born), AT(Shot, lands), AT(Shot, side), AT(Shot, burst),
         SIZE(Tree), AT(Tree, size), AT(Tree, shade),
         SIZE(Letter), AT(Letter, from), AT(Letter, ink),
-        SIZE(Trace), AT(Trace, ink), AT(Trace, wide), AT(Trace, kind),
         SIZE(Piece), AT(Piece, head), AT(Piece, aim), AT(Piece, lift), AT(Piece, harm), AT(Piece, craft), AT(Piece, flags),
         SIZE(FleetWater), AT(FleetWater, clock), AT(FleetWater, cells), AT(FleetWater, metre), SIZE(FleetStern), AT(FleetStern, born), AT(FleetStern, mark), AT(FleetStern, seen), SIZE(FleetWash), AT(FleetWash, force),
         SIZE(FleetDart), AT(FleetDart, born), AT(FleetDart, kind), SIZE(FleetCall), AT(FleetCall, sent), AT(FleetCall, manner), SIZE(FleetPuff), AT(FleetPuff, born), AT(FleetPuff, kind),

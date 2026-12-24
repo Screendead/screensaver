@@ -58,8 +58,8 @@ extension Command {
             return (zip(wits, zip(whims, taken)).map { $0 == .full ? $1.1 : $1.0 }, weighed.enumerated().map { wits[$0] == .full ? $1 : [] })
         }
     }
-    func adopt(_ choices: [Choice], _ wits: [Wit]) {
-        for (s, choice) in zip(staffs, choices) where wits[s.side] != .none {
+    func adopt(_ choices: [Choice], _ wits: [Wit], _ whose: [Staff]? = nil) {
+        for (s, choice) in zip(whose ?? staffs, choices) where wits[s.side] != .none {
             take(s, choice)
             if wits[s.side] != .rash { s.ponders = 5 + 5 * Float(s.side) / Float(sides) }
         }

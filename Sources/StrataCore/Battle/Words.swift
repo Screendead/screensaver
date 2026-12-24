@@ -1,17 +1,38 @@
 import Foundation
 import simd
 
-/// Somewhere on a field, as those who fight there call it: THE NORTH FORD, and AT, IN or ON it.
+/// Somewhere on a field, as those who fight there call it: the north ford, and at, in or on it.
 package struct Spot {
     package var name: String, how: String
     /// Only a part of the front, which nobody can carry or lose as he can a hill.
     package var loose: Bool
     package init(_ name: String, _ how: String, loose: Bool = false) { (self.name, self.how, self.loose) = (name, how, loose) }
     package var at: String { how + " " + name }
+    /// Nothing one could point at.
+    var dull: Bool { loose || name.hasSuffix("plain") || name.hasSuffix("road") }
+    /// At the beginning of a sentence.
+    package var start: String { name.prefix(1).uppercased() + name.dropFirst() }
+}
+
+extension Era {
+    /// What those who fight in it call an arm of theirs.
+    func calls(_ arm: Arm) -> String {
+        switch arm {
+        case .horse: return self == .bronze ? "chariots" : self == .medieval ? "knights" : [.antiquity, .powder, .greatWar].contains(self) ? "horse" : "armour"
+        case .guns: return self == .bronze || self == .antiquity ? "engines" : "guns"
+        case .rangers, .raiders: return "scouts"
+        case .foot, .rifles: return "men"
+        }
+    }
 }
 
 /// Something that is so, to be told in few words: what a commander has decided, what somebody has seen, what has just happened. Whoever sends one sees to it that it is true.
 package enum Word {
+    // By night. What a general means to do, `end`: the end of their line that he goes round, `show`: where he makes his show, `foe`: whom it is against, if there are several; and how often that wins, in ten.
+    case plan(Idea.Kind, Spot, end: Spot, show: Spot, foe: String?), odds(Int)
+    // What his scouts have found: nobody at one end of their line, or at either; few of them, or most, in one place; more of an arm than he has; more of them, or fewer; a place that
+    // nobody holds; what lies between them; that they are awake. And why he does not take the best plan there is.
+    case open(Spot), ends, thin(Spot), strong(Spot), more(Arm), outnumbered, few, free(Spot), between(String), awake, expected, unlike
     // Orders by night.
     case scout(Spot), camp(Spot), dig(Spot), march, hide(Spot), bridge(Spot), mine(Spot), ready, advance
     // Orders for the day. `left`: round the enemy's left, as he stands. `last`: whatever it costs.
@@ -37,6 +58,31 @@ package enum Word {
         // What an army fights to keep.
         let keep = say("CAMP", "HEADQUARTERS", "H.Q.", "COMMAND POST")
         switch self {
+        case .plan(let kind, let main, let end, let show, let foe):
+            let at = main.at, them = foe ?? "them"
+            switch kind {
+            case .through: return foe == nil ? say("Break through \(at).", "Break through \(at).", "Break through \(at).", "Punch through \(at).") : "Break through \(them)."
+            case .hook: return say("Ride round \(them) by \(end.name).", "Go round \(them) by \(end.name).", "Go round \(them) by \(end.name).", "Swing round \(them) by \(end.name).")
+            case .pincers: return foe == nil ? say("Ride round both ends. Close the ring.", "Round both ends, and close the ring.", "Round both ends. Close the ring.", "Round both ends. Close the ring.") : "Close a ring round \(them)."
+            case .oblique: return foe == nil ? say("Crush \(main.name). Then roll them up.", "Crush \(main.name), then roll them up.", "Crush \(main.name). Then roll them up.", "Crush \(main.name). Then roll them up.") : "Crush one wing of \(them)."
+            case .feint: return foe != nil || show.name == main.name ? say("Make a show. Then strike \(foe ?? at).", "Make a show, then strike \(foe ?? at).", "Make a show. Then strike \(foe ?? at).", "Fake it. Then hit \(foe ?? main.name).")
+                                                                    : say("A show \(show.at). Strike \(at).", "A show \(show.at). Strike \(at).", "A show \(show.at). Strike \(at).", "Fake \(show.name). Hit \(main.name).")
+            case .counter: return say("Let \(them) come. Then strike back.", "Let \(them) come. Then strike back.", "Let \(them) come. Then hit back.", "Let \(them) come. Then hit back.")
+            case .storm: return foe.map { "All of us, at \($0)." } ?? say("All of us, forward.", "The whole line, forward.", "Over the top, all of us.", "Everybody goes at once.")
+            }
+        case .odds(let n): return n <= 0 ? "never wins" : "wins \(n) in 10"
+        case .open(let p): return say("Nobody guards \(p.name).", "Nobody is watching \(p.name).", "\(p.start) is not held.", "\(p.start) is wide open.")
+        case .ends: return say("Nobody guards the ends of their line.", "Both ends of their line hang loose.", "Neither flank is covered.", "Both flanks are wide open.")
+        case .thin(let p): return say("They are few \(p.at).", "They are thin \(p.at).", "They are thin \(p.at).", "They're thin \(p.at).")
+        case .strong(let p): return say("Most of them lie \(p.at).", "Most of them are \(p.at).", "Most of them are \(p.at).", "Most of them are \(p.at).")
+        case .more(let arm): return say("They have more \(era.calls(arm)) than we.", "They have more \(era.calls(arm)) than we have.", "They have more \(era.calls(arm)) than us.", "They have more \(era.calls(arm)) than us.")
+        case .outnumbered: return say("They are more than we are.", "There are more of them than of us.", "They outnumber us.", "They outnumber us.")
+        case .few: return say("They are fewer than we are.", "There are fewer of them than of us.", "We outnumber them.", "We outnumber them.")
+        case .free(let p): return say("Nobody holds \(p.name).", "Nobody holds \(p.name).", "Nobody holds \(p.name).", "Nobody's holding \(p.name).")
+        case .unlike: return say("That is not our way.", "That is not our way.", "That is not our way.", "That's not how we fight.")
+        case .between(let what): return say("Between us lies only \(what).", "There is only \(what) between us.", "There is only \(what) between us.", "There's only \(what) between us.")
+        case .awake: return say("They are awake, and waiting.", "They are awake, and waiting for us.", "They know we are here.", "They know we're here.")
+        case .expected: return say("That is what they expect.", "That is what they expect of us.", "That is what they expect.", "That's what they expect.")
         case .scout(let p): return say("RIDE OUT. SEE WHAT LIES \(p.at)", "RECONNOITRE \(p.name)", "PATROL TO \(p.name)", "RECON \(p.name)")
         case .camp(let p): return say("THEIR FIRES BURN \(p.at)", "THEY ARE ENCAMPED \(p.at)", "ENEMY BIVOUAC \(p.at)", "ENEMY LAAGER \(p.at)")
         case .dig(let p): return say("PLANT STAKES \(p.at)", "THROW UP WORKS \(p.at)", "DIG IN \(p.at)", "DIG IN \(p.at)")
@@ -101,9 +147,9 @@ struct Gazetteer {
         let plain = field.places.map { p -> Spot in
             let near = field.strokes.filter { s in ([.bridge, .ford] as [Field.Stroke.Kind]).contains(s.kind) && simd_distance((s.a + s.b) / 2, p.at) < 40 + simd_distance(s.a, s.b) / 2 }
             switch p.kind {
-            case .crossing: return Spot(near.contains { $0.kind == .bridge } ? "BRIDGE" : near.contains { $0.kind == .ford } ? "FORD" : field.landform == .volcano ? "CAUSEWAY" : "CROSSING", "AT")
+            case .crossing: return Spot(near.contains { $0.kind == .bridge } ? "bridge" : near.contains { $0.kind == .ford } ? "ford" : field.landform == .volcano ? "causeway" : "crossing", "at")
             case .height: return Gazetteer.height(field, p.at)
-            case .town: return field.landform == .fortress ? Spot("FORT", "AT") : field.landform == .city ? Spot("SQUARE", "ON") : Spot("TOWN", "IN")
+            case .town: return field.landform == .fortress ? Spot("fort", "at") : field.landform == .city ? Spot("square", "on") : Spot("town", "in")
             case .pass: return Gazetteer.pass(field, p.at)
             }
         }
@@ -116,14 +162,14 @@ struct Gazetteer {
                 let low = same.reduce(SIMD2(repeating: Float.infinity)) { simd_min($0, at[$1]) }, high = same.reduce(SIMD2(repeating: -Float.infinity)) { simd_max($0, at[$1]) }, wide = high - low
                 if same.count <= 3 {
                     let axis = wide.x > wide.y ? 0 : 1, rank = same.sorted { at[$0][axis] < at[$1][axis] }.firstIndex(of: i)!
-                    which = same.count == 3 && rank == 1 ? "MIDDLE" : axis == 0 ? (rank == 0 ? "WEST" : "EAST") : (rank == 0 ? "NORTH" : "SOUTH")
+                    which = same.count == 3 && rank == 1 ? "middle" : axis == 0 ? (rank == 0 ? "west" : "east") : (rank == 0 ? "north" : "south")
                 } else {
-                    let x = (at[i] - low) / simd_max(wide, SIMD2(1, 1)), across = x.x < 0.36 ? "WEST" : x.x > 0.64 ? "EAST" : "", down = x.y < 0.36 ? "NORTH" : x.y > 0.64 ? "SOUTH" : ""
+                    let x = (at[i] - low) / simd_max(wide, SIMD2(1, 1)), across = x.x < 0.36 ? "west" : x.x > 0.64 ? "east" : "", down = x.y < 0.36 ? "north" : x.y > 0.64 ? "south" : ""
                     which = down + across
-                    if which.isEmpty { which = "MIDDLE" }
+                    if which.isEmpty { which = "middle" }
                 }
             }
-            return Spot("THE " + (which.isEmpty ? "" : which + " ") + plain[i].name, plain[i].how)
+            return Spot("the " + (which.isEmpty ? "" : which + " ") + plain[i].name, plain[i].how)
         }
     }
     /// The narrowest place on a way: between rocks, between waters, between houses; or there is room enough, and it is only a road.
@@ -135,9 +181,9 @@ struct Gazetteer {
             shut += 1
             if field.water[c] > 0 { wet += 1 }
         }
-        if shut > 9 { return wet * 2 > shut ? Spot("NARROWS", "AT") : field.landform == .city ? Spot("STREET", "IN") : Spot("PASS", "IN") }
+        if shut > 9 { return wet * 2 > shut ? Spot("narrows", "at") : field.landform == .city ? Spot("street", "in") : Spot("pass", "in") }
         let road = field.strokes.contains { $0.kind == .road && simd_distance(($0.a + $0.b) / 2, p) < 30 + simd_distance($0.a, $0.b) / 2 }
-        return field.landform == .city ? Spot("CROSSROADS", "AT") : road ? Spot("ROAD", "ON") : Spot("PLAIN", "ON")
+        return field.landform == .city ? Spot("crossroads", "at") : road ? Spot("road", "on") : Spot("plain", "on")
     }
     /// A height is a hill, or a ridge if it is longer than wide.
     private static func height(_ field: Field, _ p: SIMD2<Float>) -> Spot {
@@ -148,10 +194,10 @@ struct Gazetteer {
             guard all(q .> 4), all(q .< SIMD2<Float>(field.size) - 4), field.height(at: q) > top - 9 else { continue }
             (sum, xx, yy, xy, n) = (sum + SIMD2(x, y), xx + x * x, yy + y * y, xy + x * y, n + 1)
         } }
-        guard n > 6 else { return Spot("HILL", "ON") }
+        guard n > 6 else { return Spot("hill", "on") }
         let m = sum / n, a = xx / n - m.x * m.x, b = yy / n - m.y * m.y, c = xy / n - m.x * m.y, mid = (a + b) / 2, off = ((a - b) * (a - b) / 4 + c * c).squareRoot(), long = (mid + off).squareRoot(), wide = max(mid - off, 1).squareRoot()
-        if field.landform == .dunes { return Spot("GREAT DUNE", "ON") }
-        return long > 2 * wide ? Spot(long > 80 ? "LONG RIDGE" : "RIDGE", "ON") : Spot(n > 420 ? "HIGH GROUND" : "HILL", "ON")
+        if field.landform == .dunes { return Spot("great dune", "on") }
+        return long > 2 * wide ? Spot(long > 80 ? "long ridge" : "ridge", "on") : Spot(n > 420 ? "high ground" : "hill", "on")
     }
     func name(_ place: Int) -> Spot { names[place] }
     /// The place near by, if there is one.

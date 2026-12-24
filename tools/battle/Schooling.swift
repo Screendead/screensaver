@@ -81,7 +81,7 @@ func market() {
 
 /// What each side's council made of its options before a battle, best first.
 func council() {
-    Council.minutes = { side, idea, worth, tried in print(String(format: "side %d  %+.2f in %2d trials  %@", side, worth, tried, idea)) }
+    Council.minutes = { side, idea, worth, tried, won in print(String(format: "side %d  %+.2f, won %2.0f%% of %2d trials  %@", side, worth, won * 100, tried, idea)) }
     let c = Table(a.seed, size: SIMD2(1728, 1120)).command([Minds(League().houses[1].genome), Minds(League().houses[1].genome)], men: 50000, seed: a.seed, wits: [.full, .full])
     for s in 0..<2 { print("side \(s) settles on: \(c.intent(s))") }
 }
