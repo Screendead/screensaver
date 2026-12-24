@@ -321,7 +321,7 @@ package final class Council {
         func push(_ k: Int) -> (Counter) -> [Leg] { { [self] c in atlas.far[ways[k].beyond][c.square] < 150 ? [leg(foe, .strike)] : [leg(ways[k].gate, .strike), leg(ways[k].beyond, .strike), leg(foe, .strike)] } }
         send(ways[worst].gate, push(worst))
         if best != worst { send(ways[best].gate, push(best)); if ways.count > 1 { let next = best == 0 ? 1 : best - 1; send(ways[best].beyond, { _ in [leg(ways[next].beyond, .strike), leg(foe, .strike)] }) } }
-        for left in [true, false] { if let w = atlas.round(left, of: side, to: foe) { send(w.near, { _ in [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank), leg(ways[ways.count / 2].beyond, .strike), leg(foe, .strike)] }, horse: true) } }
+        for left in [true, false] where !atlas.dugIn { if let w = atlas.round(left, of: side, to: foe) { send(w.near, { _ in [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank), leg(ways[ways.count / 2].beyond, .strike), leg(foe, .strike)] }, horse: true) } }
         send(foe, { _ in [leg(foe, .strike)] }, horse: true)
         // Whoever of them has come nearer to his seat than his own line is.
         let line = free.map { atlas.far[side][$0.square] }.reduce(0, +) / Float(free.count)

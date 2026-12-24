@@ -76,9 +76,9 @@ extension Maker {
         setting!.churn = (0..<(grid.x / 4 * (grid.y / 4))).map { i in churned[(i / (grid.x / 4) * 4 + 2) * grid.x + i % (grid.x / 4) * 4 + 2] }
         for c in 0..<going.count where going[c] > 0 { going[c] *= 1 - 0.3 * churned[c]; if churned[c] > 0.3 { works[c] = max(works[c], Work.ruin) } }
 
-        for t in [-0.3, 0, 0.3] as [Float] { for e: Float in [-1, 1] { places.append(Field.Place(at: place(e, depths[1], t * extent.y), kind: .pass, worth: 0.5)) } }
-        places.append(Field.Place(at: town, kind: .town, worth: 0.8))
-        places.append(Field.Place(at: wood, kind: .height, worth: 0.6))
+        for t in [-0.3, 0, 0.3] as [Float] { for e: Float in [-1, 1] { places.append(Field.Place(at: place(e, depths[1], t * extent.y), kind: .pass, worth: 0.5, name: ("REDOUBT", "AT"))) } }
+        places.append(Field.Place(at: town, kind: .town, worth: 0.8, name: ("VILLAGE", "IN")))
+        places.append(Field.Place(at: wood, kind: .height, worth: 0.6, name: ("WOOD", "IN")))
         ways = Ways(size: size, grid: grid, going: going.list)
     }
 

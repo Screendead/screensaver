@@ -159,7 +159,8 @@ extension Command {
         units[i].charges = false
         let at = foe >= 0 ? s.sightings[foe].at : .zero
         func away(_ p: SIMD2<Float>) { units[i].way = simd_distance(p, here) < 5 ? [] : [p] }
-        if u.arm == .guns { units[i].look = u.facing; return }
+        // By night the guns are silent, but for those that find the range.
+        if u.arm == .guns { (units[i].look, units[i].holdsFire) = (u.facing, seeing < 0.7); return }
         if u.arm == .raiders || u.arm == .rangers, let hour = hour(s), time < hour - 5 { return patrol(s, c, i, until: hour) }
         guard u.arm != .raiders, pours(k) else {
             // In the line. An enemy who has come into it, or up to it, is met there.

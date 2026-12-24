@@ -45,8 +45,8 @@ extension Command {
         var choices = council.whims(all, tempers, &dice)
         if wits.contains(.full) {
             let (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
-            let weighed = council.openings(all, tempers, &dice) { orders, luck in
-                Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: atlas?.dugIn == true ? 90 : 60)
+            let weighed = council.openings(all, tempers, rounds: atlas?.dugIn == true ? [2, 2, 1] : [3, 2, 2], &dice) { orders, luck in
+                Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: atlas?.dugIn == true ? 80 : 60)
             }
             choices = zip(wits, zip(choices, weighed)).map { $0 == .full ? $1.1 : $1.0 }
         }

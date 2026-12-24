@@ -43,6 +43,8 @@ package struct Field {
         package var at: SIMD2<Float>, kind: Kind
         /// 0 to 1: how much it commands.
         package var worth: Float
+        /// What it is called, if its kind does not say it, and how one is there.
+        package var name: (String, String)?
     }
     package struct Camp {
         package var at: SIMD2<Float>, face: SIMD2<Float>
