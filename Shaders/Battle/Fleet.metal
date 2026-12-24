@@ -50,7 +50,7 @@ fragment float4 fleetWakeFragment(FleetWake in [[stage_in]], constant Look& v [[
     // Feathers off the bow, and the crossing crests between them.
     const float crest = smoothstep(0.30, 0.0, abs(y - arm) / (in.wide * (0.35 + 0.8 * near))) * saturate(1 - near) * smoothstep(0.32, 0.55, lace) * force;
     const float foam = saturate(max(max(white, rim), crest * 0.6)), road = body * old * force * 0.30 * saturate(in.age);
-    const float3 light = daylight(v, saturate(v.sun));
+    const float3 light = daylight(v, flatOf(v));
     const float a = foam * 0.92 + (1 - foam) * road;
     return float4(float3(0.88, 0.92, 0.94) * light * foam * 0.92 + float3(0.035, 0.105, 0.125) * light * (1 - foam) * road, a);
 }
@@ -70,7 +70,7 @@ vertex Stroke fleetDartVertex(const device FleetDart* darts [[buffer(0)]], const
         case DART_ARROWS: tail = 5.5 / far; wide = 0.42; ink = own * 1.7; skin = float3(0.10, 0.08, 0.06); warmth = 0.12; break;
         case DART_BALL: tail = 6.0 / far; wide = 0.8; ink = own * 3.6; skin = float3(0.02); warmth = 1.0; break;
         case DART_SHELL: tail = 11 / far; wide = 0.9 + 0.7 * up; ink = own * 3.8; skin = float3(0.03); warmth = 1.1; break;
-        case DART_TRACER: tail = 9 / far; wide = 0.6; ink = mix(own, float3(1, 0.7, 0.25), 0.5) * 3.6; skin = float3(1.6, 0.9, 0.35); warmth = 1.8; break;
+        case DART_TRACER: tail = 9 / far; wide = 0.6; ink = mix(own, float3(1, 0.7, 0.25), 0.5) * 3.6; skin = float3(2.4, 1.4, 0.5) / exposureOf(v); warmth = 1.8; break;
         default: tail = 7 / far; wide = 0.62; ink = own * 3.4; skin = float3(0.03); warmth = 1.0;
     }
     return strokeAt(mix(d.from, d.to, max(t - tail, 0.0)), mix(d.from, d.to, t), v.line * wide, v.line * wide * 0.3, seen(v, min(ink, BRIGHTEST), skin * (d.kind == DART_TRACER ? 1.0 : 1.0), warmth), corner, v);
@@ -82,7 +82,7 @@ vertex Stroke fleetTrackVertex(const device FleetDart* tracks [[buffer(0)]], con
     if (far < 0.5) return noStroke();
     const float2 back = (d.from - d.to) / far * run, a = d.to + back * ((k + 1) / 10), b = d.to + back * (k / 10);
     const float x = 1 - k / 10;
-    const float3 ink = inkOf(d.side, inks) * (k == 0 ? 3.6 : 1.5 * x * x), skin = float3(0.62, 0.70, 0.72) * daylight(v, saturate(v.sun));
+    const float3 ink = inkOf(d.side, inks) * (k == 0 ? 3.6 : 1.5 * x * x), skin = float3(0.62, 0.70, 0.72) * daylight(v, flatOf(v));
     Stroke s = strokeAt(a, b, v.line * (k == 0 ? 0.9 : 0.5) + (v.optic == STRATEGIC ? 0.0 : (1 - x) * 1.6 * pixelsPerUnit(v)), v.line * 0.5 + (v.optic == STRATEGIC ? 0.0 : (1 - x + 0.1) * 1.6 * pixelsPerUnit(v)), seen(v, ink, skin, 0.24), corner, v);
     if (v.optic != STRATEGIC) s.ink.a *= x * 0.75;
     return s;
@@ -94,7 +94,7 @@ constant uint PUFF_POWDER = 0, PUFF_COAL = 1, PUFF_FIRE = 2, PUFF_STEAM = 3, PUF
 // Thrown out, it stops in a second or so, and from then on the wind has it.
 static inline float2 fleetDrift(FleetPuff p, float age, constant FleetWater& w) { return p.at + p.drift * (1 - exp(-1.5 * age)) / 1.5 + w.wind * 0.62 * (age - (1 - exp(-0.7 * age)) / 0.7); }
 // The colour of each kind, and how much it hides.
-constant float4 FLEET_SMOKE[7] = { float4(0.86, 0.85, 0.82, 0.80), float4(0.075, 0.068, 0.062, 0.36), float4(0.035, 0.032, 0.032, 0.85), float4(0.92, 0.93, 0.95, 0.75), float4(0.60, 0.61, 0.62, 0.72), float4(0.36, 0.29, 0.20, 0.72), float4(0.20, 0.19, 0.18, 0.35) };
+constant float4 FLEET_SMOKE[7] = { float4(0.56, 0.555, 0.54, 0.80), float4(0.075, 0.068, 0.062, 0.36), float4(0.035, 0.032, 0.032, 0.85), float4(0.62, 0.63, 0.65, 0.75), float4(0.42, 0.43, 0.44, 0.72), float4(0.27, 0.22, 0.155, 0.72), float4(0.20, 0.19, 0.18, 0.35) };
 
 struct FleetHaze { float4 at [[position]]; float2 p; float x [[flat]]; float age [[flat]]; float2 seed [[flat]]; uint kind [[flat]]; };
 vertex FleetHaze fleetPuffVertex(const device FleetPuff* puffs [[buffer(0)]], constant Look& v [[buffer(1)]], constant FleetWater& w [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
@@ -117,11 +117,11 @@ fragment float4 fleetPuffFragment(FleetHaze in [[stage_in]], constant Look& v [[
         const float b = a * saturate(0.08 + hot) * 0.75;
         return float4(heatOf(0.12 + hot) * b, b);
     }
-    const float light = 0.70 + 0.42 * dot(in.p, -SUNWARD) + 0.45 * (n - 0.5);
+    const float light = 0.66 + 0.55 * dot(in.p, -SUNWARD) + 0.75 * (n - 0.5);
     // Funnel smoke thickens as it leaves the ship, which it would hide.
     const float b = a * stuff.a * (in.kind == PUFF_COAL || in.kind == PUFF_EXHAUST ? 0.25 + 0.75 * smoothstep(0.3, 1.8, in.age) : 1.0);
     // Fire lights its own smoke from below while it is young.
-    const float3 c = stuff.rgb * daylight(v, saturate(v.sun) * light * 1.15) + (in.kind == PUFF_FIRE ? float3(1.0, 0.28, 0.04) * exp(-in.age * 2.4) * 0.9 : float3(0));
+    const float3 c = stuff.rgb * daylight(v, flatOf(v) * light * 1.15) + (in.kind == PUFF_FIRE ? float3(1.9, 0.55, 0.08) * exp(-in.age * 2.0) / exposureOf(v) : float3(0));
     return float4(c * b, b);
 }
 // All smoke at once, with its shadow on the water.
@@ -163,21 +163,21 @@ vertex FleetFlash fleetBangVertex(const device FleetBang* bangs [[buffer(0)]], c
 fragment float4 fleetBangFragment(FleetFlash in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float px = pixelsPerUnit(v), far = length(in.p), turn = atan2(in.p.y, in.p.x);
     const float2 q = float2(dot(in.p, in.way), dot(in.p, float2(-in.way.y, in.way.x)));
-    const float3 light = daylight(v, saturate(v.sun)), fire = float3(4.0, 2.4, 0.7);
+    const float3 light = daylight(v, flatOf(v)), fire = float3(4.0, 2.4, 0.7);
     const float ragged = lattice(in.p / max(far, 1e-3) * 3.2 + in.seed, 431), fine = lattice(in.p / max(far, 1e-3) * 8.5 + in.seed, 432);
     switch (in.kind) {
         case BANG_MUZZLE: {
             // A tongue of fire out of the barrel.
             const float reach = in.size * (0.7 + 0.5 * ragged) * (1 - in.x * 0.5), wide = in.size * 0.30 * (1 - q.x / reach) * smoothstep(-0.05, 0.25, q.x / reach);
             const float a = saturate((wide - abs(q.y)) * px + 0.5) * step(0.0, q.x) * step(q.x, reach) * (1 - in.x);
-            return float4(seen(v, fire, float3(2.6, 1.7, 0.7), 3.0) * a, a);
+            return float4(seen(v, fire, float3(3.4, 2.3, 0.9) / exposureOf(v), 3.0) * a, a);
         }
         case BANG_HIT: case BANG_RAM: {
             // Splinters, flung on along the way it came.
             const float n = in.kind == BANG_RAM ? 15 : 9, ray = abs(fract(turn / 6.2831853 * n + in.seed) - 0.5) * 2 * far * 3.1416 / n, out_ = in.size * 1.5 * (1 - exp(-in.age * 9)) * (0.4 + fine), in_ = in.size * 1.6 * smoothstep(0.1, 1.0, in.x);
             float a = saturate((0.45 * v.line / px * (1 - in.x) - ray) * px + 0.5) * step(in_, far) * step(far, out_);
             const float flash = saturate((in.size * 0.35 * (0.6 + 0.8 * ragged) - far) * px + 0.5) * step(in.age, 0.07);
-            const float3 ink = flash > 0 ? fire : mix(in.ink * 3.4, float3(0.9, 0.35, 0.1), in.x), skin = flash > 0 && in.kind == BANG_HIT ? float3(2.2, 1.3, 0.5) : mix(float3(0.42, 0.33, 0.22), float3(0.8), 0.25) * light;
+            const float3 ink = flash > 0 ? fire : mix(in.ink * 3.4, float3(0.9, 0.35, 0.1), in.x), skin = flash > 0 && in.kind == BANG_HIT ? float3(3.0, 1.8, 0.7) / exposureOf(v) : mix(float3(0.42, 0.33, 0.22), float3(0.8), 0.25) * light;
             a = max(a, flash);
             return float4(seen(v, ink, skin, flash > 0 ? 2.4 : 0.5 * (1 - in.x)) * a, a);
         }
@@ -187,12 +187,12 @@ fragment float4 fleetBangFragment(FleetFlash in [[stage_in]], constant Look& v [
         }
         case BANG_LAUNCH: {
             const float a = saturate((in.size * (0.2 + 0.9 * sqrt(in.x)) * (0.55 + 0.6 * ragged) - far) * px + 0.5) * (1 - in.x);
-            return float4(seen(v, mix(fire, float3(1.4, 0.3, 0.03), in.x), mix(float3(2.4, 1.6, 0.8), float3(0.8) * light, smoothstep(0.0, 0.35, in.x)), 3.0 * (1 - in.x)) * a, a);
+            return float4(seen(v, mix(fire, float3(1.4, 0.3, 0.03), in.x), mix(float3(3.0, 2.0, 1.0) / exposureOf(v), float3(0.8) * light, smoothstep(0.0, 0.35, in.x)), 3.0 * (1 - in.x)) * a, a);
         }
         case BANG_FLAK: {
             const float r = in.size * (0.35 + 0.5 * sqrt(in.x)) * (0.6 + 0.6 * ragged), flash = step(in.age, 0.06), a = saturate((r - far) * px + 0.5) * (1 - smoothstep(0.35, 1.0, in.x)), ring = inked((far - r) * px, 0.22 * v.line) * (1 - in.x);
             if (v.optic == STRATEGIC) { const float b = max(ring, flash * saturate((in.size * 0.45 - far) * px + 0.5)); return float4(mix(in.ink * 1.1, fire, flash) * b, b); }
-            return float4(seen(v, 0, mix(float3(0.07, 0.065, 0.06) * (0.6 + light), float3(2.4, 1.6, 0.8), flash), flash * 2.5 + 0.35 * exp(-in.age * 3)) * a * 0.8, a * 0.8);
+            return float4(seen(v, 0, mix(float3(0.07, 0.065, 0.06) * (0.6 + light), float3(3.0, 2.0, 1.0) / exposureOf(v), flash), flash * 2.5 + 0.35 * exp(-in.age * 3)) * a * 0.8, a * 0.8);
         }
         default: break;
     }
@@ -273,5 +273,5 @@ fragment float4 fleetCallFragment(FleetWord in [[stage_in]], constant Look& v [[
         }
         if (!in.radio) a *= 0.55;
     }
-    return float4(seen(v, min(in.ink * light, BRIGHTEST), mix(in.ink, float3(1), 0.35), 1.0) * a, a);
+    return float4(marked(v, min(in.ink * light, BRIGHTEST)) * a, a);
 }

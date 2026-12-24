@@ -237,7 +237,7 @@ extension Armada {
                 sketches[k].way = [q.at, mid, clock - ships[e.lead].heard < 30 ? e.at : sketches[k].way.last!]
                 continue
             }
-            var way = [q.at] + q.order.route.dropFirst(q.leg)
+            var way = [q.at] + (q.loose ? [] : Array(q.order.route.dropFirst(q.leg)))
             switch q.order.act {
             case .stand, .lurk, .land: break
             case .course: way = [q.at, q.at + heading(q.face) * 170]

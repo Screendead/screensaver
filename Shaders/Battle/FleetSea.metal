@@ -85,9 +85,9 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     }
 
     const float2 uv = (at - w.size / 2) / w.size.x;
-    const float el = max(v.sun, 0.03);
+    const float el = heightOf(v);
     const float3 sunFrom = normalize(float3(-SUNWARD * sqrt(1 - min(el * el, 0.98)), el));
-    const float3 light = daylight(v, saturate(v.sun));
+    const float3 light = daylight(v, flatOf(v));
     // Land.
     const float high = -deep;
     const float grit = deep < 0.4 ? fleetNoise(at / 5.5, 311, 3) : 0.5;
@@ -98,20 +98,32 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
         const float2 lean = -bed.yz * 26 + (float2(fleetNoise(at / 13 + float2(0.35, 0), 321, 3), fleetNoise(at / 13 + float2(0, 0.35), 321, 3)) - fleetNoise(at / 13, 321, 3)) * 3.4 * smoothstep(0.03, 0.2, high);
         const float3 n = normalize(float3(-lean, 1));
         const float scrub = smoothstep(0.40, 0.56, fleetNoise(at / 21, 331, 4) - 0.25 * smoothstep(0.5, 1.4, high));
-        const float3 sand = mix(float3(0.42, 0.34, 0.22), float3(0.52, 0.44, 0.31), grit), earth = mix(float3(0.21, 0.165, 0.10), float3(0.30, 0.25, 0.165), rough), green = mix(float3(0.045, 0.065, 0.025), float3(0.10, 0.115, 0.045), grit);
-        const float3 rock = mix(float3(0.24, 0.22, 0.20), float3(0.36, 0.34, 0.31), grit);
+        const float3 sand = mix(float3(0.30, 0.245, 0.165), float3(0.37, 0.31, 0.22), grit), earth = mix(float3(0.145, 0.120, 0.074), float3(0.205, 0.172, 0.112), rough), green = mix(float3(0.075, 0.084, 0.036), float3(0.108, 0.108, 0.050), grit);
+        const float3 rock = mix(float3(0.14, 0.13, 0.12), float3(0.21, 0.20, 0.18), grit);
         land = mix(sand, mix(earth, green, scrub), smoothstep(0.03, 0.10, high + 0.05 * (rough - 0.5)));
         land = mix(land, rock, smoothstep(0.8, 1.5, length(lean)) * smoothstep(0.05, 0.15, high) * 0.7);
-        // Crowns of single trees, each with its shadow.
-        const float2 cell = float2(5.2), id = floor(at / cell);
-        const float3 u = rand3(uint3(uint2(int2(id) + 700), 63));
-        const float2 tree = (id + 0.25 + 0.5 * u.xy) * cell;
-        const float r = (0.9 + 1.3 * u.z) * step(0.35, u.z) * smoothstep(0.10, 0.17, high) * step(u.x, scrub * 0.9 + 0.1);
-        const float shade = saturate((r - distance(at, tree + shadowOf(v) * r * 0.8)) * px + 0.5);
-        land *= 1 - 0.55 * shade;
-        land = mix(land, float3(0.035, 0.055, 0.02) * (0.7 + 0.9 * saturate(dot(at - tree, -SUNWARD) / max(r, 0.1) * 0.5 + 0.5)), saturate((r - distance(at, tree)) * px + 0.5));
-        land *= daylight(v, saturate(dot(n, sunFrom))) * 1.05;
-        warm = 0.25 + 0.05 * scrub + 0.05 * grit + 0.12 * saturate(dot(n, sunFrom)) - 0.04 * saturate((r - distance(at, tree)) * px + 0.5);
+        // Woods and single trees: crowns of three sizes that crowd where it is green, each lit from the sun's side and with its shadow on whatever lies behind it.
+        const float wood = smoothstep(0.42, 0.60, fleetNoise(at / 74, 336, 3) + 0.10 * scrub) * smoothstep(0.08, 0.17, high);
+        float shade = 0, crown = 0, facing = 0, tone = 0.5;
+        for (int k = 0; k < 2; k++) {
+            const float size = k == 0 ? 5.4 : 8.2;
+            const int2 home = int2(floor(at / size));
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                const int2 id = home + int2(x, y);
+                const float3 u = rand3(uint3(uint2(id + 4096), 63 + k));
+                if (u.z > mix(0.045, 0.94, wood)) continue;
+                const float2 tree = (float2(id) + 0.18 + 0.64 * u.xy) * size, o = at - tree, q = o - shadowOf(v) * size * 0.34;
+                const float r = size * (0.30 + 0.26 * fract(u.z * 37)), lobes = 0.80 + 0.36 * lattice(normalize(o + 1e-3) * 2.3 + u.xy * 40, 64);
+                shade = max(shade, saturate((r - length(q)) * px + 0.5));
+                const float in_ = saturate((r * lobes - length(o)) * px + 0.5);
+                if (in_ > crown || (in_ > 0.5 && k == 1)) { crown = max(crown, in_); facing = dot(o, -SUNWARD) / r; tone = fract(u.x * 91); }
+            }
+        }
+        const float tufts = lattice(at / 1.1, 66);
+        land *= daylight(v, saturate(dot(n, sunFrom)) * (1 - 0.92 * shade));
+        const float3 leaves = mix(float3(0.030, 0.046, 0.016), float3(0.062, 0.076, 0.026), tone) * (0.7 + 0.6 * tufts) * daylight(v, flatOf(v) * saturate(0.72 + 0.62 * facing));
+        land = mix(land, leaves, crown);
+        warm = 0.25 + 0.05 * scrub + 0.05 * grit + 0.12 * saturate(dot(n, sunFrom)) - 0.05 * crown;
     }
     if (deep <= 0) return float4(seen(v, 0, land * mix(0.62, 1.0, smoothstep(0.0, 0.02, high)), warm), 1);
 
@@ -131,7 +143,7 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     const float3 lost = exp(-fathoms * float3(2.3, 0.52, 0.46));
     const float weed = deep < 0.7 ? smoothstep(0.42, 0.62, fleetNoise(at / 30, 351, 4)) : 0;
     const float3 floor_ = mix(float3(0.46, 0.42, 0.30), float3(0.10, 0.12, 0.07), weed * smoothstep(0.02, 0.10, deep) * 0.75) * (0.85 + 0.3 * grit);
-    float3 c = floor_ * lost * 0.72 + float3(0.006, 0.034, 0.058) * (1 - lost) * (1.0 + 0.25 * (lattice(at / 170, 361) - 0.5));
+    float3 c = floor_ * lost * 0.72 + float3(0.005, 0.027, 0.047) * (1 - lost) * (1.0 + 0.25 * (lattice(at / 170, 361) - 0.5));
     // Ripples focus the sun on a shallow floor.
     c *= 1 + 0.9 * (sea.w / 0.35) * smoothstep(0.25, 0.03, deep) * 0.35;
     const float3 toSun = sunFrom;
@@ -145,10 +157,10 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     const float2 want = -halfway.xy / halfway.z, ripple = fine.sample(fleetNet, at / (w.long_ * 0.61)).xy, off = want + slope * 1.1 + ripple * 1.3;
     const float spread = mix(0.010, 0.020, gust), glint = exp(-dot(off, off) / spread) / spread;
     // The small waves nobody can see one by one lie as a sheen over the half of it that is nearer the sun.
-    c += mix(float3(1.0, 0.55, 0.28), float3(0.75, 0.88, 1.0), smoothstep(0.1, 0.5, v.sun)) * smoothstep(-0.01, 0.2, v.sun) * exp(-dot(want, want) / 0.11) * (0.55 + 0.75 * gust) * (1 + 2.2 * dot(slope, float2(-0.6, -0.8))) * 0.34 * open;
+    c += mix(float3(1.0, 0.55, 0.28), float3(0.75, 0.88, 1.0), smoothstep(0.1, 0.5, v.sun)) * smoothstep(-0.01, 0.2, v.sun) * exp(-dot(want, want) / 0.11) * (0.55 + 0.75 * gust) * (1 + 2.2 * dot(slope, float2(-0.6, -0.8))) * 0.22 * open;
     c += mix(float3(1.0, 0.55, 0.28), float3(0.92, 0.97, 1.0), smoothstep(0.1, 0.5, v.sun)) * smoothstep(-0.01, 0.2, v.sun) * min(glint, 40.0) * 0.0045;
     // Crests that break where the wind is strong, and the surf.
-    float foam = smoothstep(1.15, 1.7, sea.w / 0.34 * (0.25 + 0.95 * gust)) * open * 0.75;
+    float foam = smoothstep(1.25, 2.0, sea.w / 0.34 * (0.25 + 0.95 * gust)) * open * 0.75;
     if (foam > 0) foam *= smoothstep(0.40, 0.60, fleetNoise(at / max(w.long_ * 0.075, 0.8), 371, 3));
     if (deep < 0.085) {
         const float run = deep * 46 + 0.8 * fleetNoise(at / 26, 381, 3), beat = fract(run + v.time * 0.09), wash = smoothstep(0.75, 1.0, beat) * smoothstep(0.085, 0.012, deep) + smoothstep(0.012, 0.0, deep) * 0.9;

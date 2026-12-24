@@ -190,6 +190,13 @@ extension Armada {
                 }
                 for _ in 0..<3 where sea.depth(at: spot) < sea.draught * 1.5 && sea.inside(spot, -200) { spot += sea.seaward(spot) * 24 }
                 let off = spot - ships[i].at, far = simd_length(off), lag = simd_dot(off, to), mine = rigs[Int(ships[i].rig)]
+                if s.order.act == .stand, far < rig.long * 3 {
+                    // A rank that lies still is dressed by its oars: a little ahead, astern, to either side.
+                    ships[i].course = enemy.map { bearing(squads[$0].at - me) } ?? s.face
+                    ships[i].pace = min(max(lag / 60, -0.12), 0.25)
+                    if far > 3 { ships[i].at += (off - to * lag) / far * 1.6 * dt }
+                    continue
+                }
                 if waits || pace == 0 && ward == nil && far < rig.long * 0.7 { ships[i].pace = min(far / (rig.long * 2), 0.4) * (lag > 0 ? 1 : 0); ships[i].course = far > rig.long * 0.7 ? bearing(off) : enemy.map { s.order.act == .stand ? bearing(squads[$0].at - ships[i].at) : s.face } ?? s.face }
                 else {
                     ships[i].course = bearing(to * max(mine.long * 1.6, 40) + off * (far > mine.long * 3 ? 3 : 1))
@@ -278,7 +285,8 @@ extension Armada {
             if s.order.act == .cross, s.done == nil {
                 // Across the head of their line, and then along it.
                 let at = ships[t.lead].at, way = heading(t.face), left = leftOf(way), side: Float = s.order.hand != 0 ? s.order.hand : simd_dot(me - at, left) > 0 ? 1 : -1
-                let point = at + way * range, over = left * -side, x = simd_dot(me - point, over)
+                // They come on while it gets there.
+                let over = left * -side, x = simd_dot(me - at, over), point = at + way * (range + max(120 - x, 0) * 0.8)
                 if x < 150, simd_dot(me - at, way) > 60 { return (point + over * min(max(x + 170, -200), 330), 1) }
                 squads[q].done = clock
             }

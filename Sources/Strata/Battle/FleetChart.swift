@@ -140,7 +140,7 @@ final class FleetChart: Easel {
         list(e, "fleetDartVertex", "strokeFragment", a.shots.filter { $0.born <= clock && clock < $0.lands }.map { s in
             Dart(from: s.from, to: s.to, born: s.born, lands: s.lands, side: UInt32(s.side), kind: UInt32(s.kind.rawValue))
         })
-        list(e, "blastVertex", "blastFragment", bangs.enumerated().compactMap { k, b -> Atlas.Burst? in
+        list(e, "blastVertex", optic == .strategic ? "blastFragment" : "craterFragment", bangs.enumerated().compactMap { k, b -> Atlas.Burst? in
             let kind: UInt32
             switch Armada.Bang.Kind(rawValue: b.kind) { case .burst: kind = 0; case .magazine: kind = 2; default: return nil }
             return Atlas.Burst(at: b.at, size: b.size, born: UInt32(max(b.born * 30, 0)), side: b.side, seed: UInt32(truncatingIfNeeded: Int(b.at.x * 16) &* 31 &+ Int(b.at.y * 16)) & 0xFFFF, kind: kind)
@@ -150,12 +150,12 @@ final class FleetChart: Easel {
         list(e, "fleetCallVertex", "fleetCallFragment", a.dispatches.map { d in Call(from: d.from, to: d.to, sent: Float(d.sent) / 30, comes: Float(d.comes) / 30, side: UInt32(d.side), manner: d.manner.rawValue) }, each: 2)
         captions(a, now, look, inks)
         lettering.draw(e, gpu, look)
-        if dawn < 1 || dusk > 0 { whole(e, "fleetVeilFragment", [], .veil) }
+        if optic == .strategic, dawn < 1 || dusk > 0 { whole(e, "fleetVeilFragment", [], .veil) }
         e.endEncoding()
 
         let last = cb.makeComputeCommandEncoder()!
-        last.setComputePipelineState(gpu.pipeline("present")!)
-        last.setTextures([picture, out, still], range: 0..<3)
+        last.setComputePipelineState(gpu.pipeline(optic == .strategic ? "present" : "expose")!)
+        last.setTextures(optic == .strategic ? [picture, out, still] : [picture, out], range: 0..<(optic == .strategic ? 3 : 2))
         withUnsafeBytes(of: look) { last.setBytes($0.baseAddress!, length: $0.count, index: 0) }
         last.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         last.endEncoding()
@@ -192,7 +192,9 @@ final class FleetChart: Easel {
                 shown += 1
                 guard shown <= 2 else { break }
                 let much = age < 0.7 ? age / 0.7 : age > stays ? 1 + (age - stays) / 0.6 : 1
-                lettering.write(d.words, at: d.from + SIMD2(0, shown == 1 ? -34 : -50), ink: inks[s], size: 10.5, much: min(much, 1.999), light: 2.4)
+                // No word runs off the edge of the sea.
+                let half = lettering.room(d.words, size: 10.5) / 2 + 12, line = SIMD2<Float>(0, shown == 1 ? -34 : -50)
+                lettering.write(d.words, at: simd_clamp(d.from + line, simd_min(half, fleet.sea.size / 2), simd_max(fleet.sea.size - half, fleet.sea.size / 2)), ink: inks[s], size: 10.5, much: min(much, 1.999), light: 2.4)
             }
         }
     }

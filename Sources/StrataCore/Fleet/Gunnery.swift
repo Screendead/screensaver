@@ -93,7 +93,7 @@ extension Armada {
                     let d = simd_distance(ships[j].at, ships[i].at)
                     guard d < g.range else { continue }
                     // Great guns are for great ships; and a line shares its enemies out.
-                    let score = d * (g.kind == .turret && rigs[Int(ships[j].rig)].worth < 0.3 ? 2.2 : 1) + (t == j ? -90 : 0) + 34 * abs(Float(ships[j].berth) - Float(ships[i].berth))
+                    let score = d * (g.kind == .turret && rigs[Int(ships[j].rig)].worth < 0.5 ? 2.4 : 1) + (t == j ? -90 : 0) + 34 * abs(Float(ships[j].berth) - Float(ships[i].berth))
                     if score < best, !sea.hides(ships[i].at, ships[j].at) { (best, found) = (score, j) }
                 }
                 if found != t { ships[i].found = 0 }
@@ -412,13 +412,21 @@ extension Armada {
         let now = time, hour = clock
         screens.removeAll { hour - $0.born > 34 }
         bangs.removeAll { now - $0.born > 9 }
-        if n % 15 == 0 {
-            for s in squads where s.left > 0 {
-                let fast = ships[s.lead].speed / rigs[Int(ships[s.lead].rig)].speed
-                hear(rigs[Int(ships[s.lead].rig)].drive == .oars ? .oars : rigs[Int(ships[s.lead].rig)].drive == .sail ? .wind : .engine, s.at, sea, 0.15 + 0.35 * fast, Float(s.left))
-            }
-            hear(.sea, sea.size / 2, sea, 0.35)
+        // What goes on and on is said anew in every tick.
+        for s in squads where s.left > 0 {
+            let rig = rigs[Int(ships[s.lead].rig)], fast = ships[s.lead].speed / rig.speed
+            hear(rig.drive == .oars ? .oars : rig.drive == .sail ? .timber : .engine, s.at, sea, 0.15 + 0.35 * fast, Float(s.left))
         }
-        for i in ships.indices where ships[i].fire > 0.3 && (n + i) % 10 == 0 && ships[i].state != .gone { hear(.fire, ships[i].at, sea, ships[i].fire * 0.5) }
+        hear(.sea, sea.size / 2, sea, 0.35)
+        if rigs[0].drive == .sail { hear(.wind, sea.size / 2, sea, 0.3) }
+        var fast = 0, worst: Float = 0, blaze = SIMD2<Float>()
+        for s in ships { if s.held >= 0 { fast += 1 }; if s.fire > worst, s.state != .gone { (worst, blaze) = (s.fire, s.at) } }
+        if worst > 0.3 { hear(.fire, blaze, sea, worst * 0.6) }
+        if fast > 1, let i = ships.firstIndex(where: { $0.held >= 0 }) { hear(.crowd, ships[i].at, sea, min(0.2 + Float(fast) * 0.03, 0.8), Float(fast) * 40) }
+        for k in sorties.indices.suffix(40) {
+            guard let r = runners.first(where: { $0.kind.rawValue >= Runner.Kind.fighter.rawValue && Int($0.group) == k % 256 && $0.born <= clock }) else { continue }
+            let kind: Din.Sound = r.kind == .helicopter ? .rotor : era == .jets ? .jet : era == .drones ? .drone : .propeller
+            if !dream { din.add(kind, at: simd_clamp(r.at / sea.size, .zero, SIMD2(1, 1)), power: 0.4, many: Float(min(sorties[k].sent, 12)), whose: k + 1) }
+        }
     }
 }
