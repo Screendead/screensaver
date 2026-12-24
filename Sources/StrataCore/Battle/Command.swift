@@ -296,7 +296,7 @@ package final class Command {
             if staffed { bled[s] += dt * ((streets ? 0.0036 : 0.0012) * (most - held[s]) + late) }
             // They fight for all they have: to the last tenth of them, or until their seat is taken. In trenches three in ten who are left hold nothing any more, and in streets half of them,
             // and whose the square, the station and the bridges are weighs more.
-            will[s] = max(1 - (field.setting == nil ? 1.08 : dugIn ? 1.45 : era == .worldWar ? 1.75 : 1.35) * (1 - part) - bled[s], 0)
+            will[s] = max(1 - (field.setting == nil ? 1.08 : dugIn ? 1.45 : era == .worldWar ? 2.05 : 1.35) * (1 - part) - bled[s], 0)
             if will[s] <= 0 { rout(s) }
         }
         let standing = (0..<sides).filter { !beaten[$0] }
