@@ -24,7 +24,7 @@ package struct Siege: Codable {
     package struct Stand: Codable, Equatable { package var behind: Int, sally: Int, yield: Float }
 
     /// Seconds of battle in a day, and days before the storm.
-    static let day: Float = 36, days: Float = 3
+    package static let day: Float = 36, days: Float = 3
     package static let dawn = day * days
     /// A piece of digging: the work, and from when to when men are at it.
     struct Dig: Codable { var work: Int, from: Float, to: Float }

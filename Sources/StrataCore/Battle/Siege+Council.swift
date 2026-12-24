@@ -86,6 +86,8 @@ extension Command {
         emplace()
         settle()
         for s in schemes.indices { schemes[s].made = time }
+        bid(0, words(besieging!.storm).capitalizedFirst + ".")
+        bid(1, words(besieging!.stand).capitalizedFirst + ".")
         outline()
     }
 
@@ -109,4 +111,8 @@ extension Command {
     func words(_ p: Siege.Stand) -> String {
         "the reserve behind the \(compass(p.behind)) wall, " + ["no sally", "a sally by night", "a sally into the storm"][p.sally] + (p.yield > 0.4 ? ", the outer wall given up early" : ", the outer wall held to the last")
     }
+}
+
+private extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

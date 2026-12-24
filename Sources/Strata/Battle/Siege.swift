@@ -30,3 +30,17 @@ final class Leaguer: Layer {
         Pieces.draw(e, gpu, pieces, look, c.houses.map(\.ink))
     }
 }
+
+extension Battle {
+    /// What a display looks at, where that is not the whole field: a siege is seen whole while the lines are dug, and from nearer and nearer as the storm comes on.
+    func framed(_ part: Float, shape: Double) -> (SIMD2<Double>, Double)? {
+        guard let hold = command.field.stronghold else { return nil }
+        let field = SIMD2<Double>(command.field.size), whole = min(field.x, field.y * shape) * 0.985, reach = Double(hold.reach)
+        let near = min(max(2 * (reach + 110) * shape, 2 * reach + 620), whole), t = Double(command.time) + (Double(part) - 1) / Double(Battle.rate)
+        let x = min(max((t - 0.3 * Double(Siege.day)) / Double(Siege.dawn - 4 - 0.3 * Siege.day), 0), 1), close = x * x * (3 - 2 * x), across = whole + (near - whole) * close
+        // The place and whoever lies before it, as far as the field goes.
+        let middle = SIMD2<Double>(hold.at + hold.out * 150), half = SIMD2(across, across / shape) / 2
+        let at = simd_clamp(field / 2 + (middle - field / 2) * close, half, simd_max(field - half, half))
+        return (at, across)
+    }
+}

@@ -134,8 +134,7 @@ package final class Command {
         for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty && besieging == nil { general(s, c); if s.corps[c].legs.isEmpty { marshal(s, c) } else { direct(s, c) } } }
         schemes = minds.map { _ in Scheme() }
         settle()
-        sway.count(units)
-        sway.shift(1)
+        if besieging == nil { sway.count(units); sway.shift(1) }
         if given == nil, !imagined { if besieging != nil { resolve(wits) } else { sketch() } }
     }
     deinit { units.deallocate(); sway.free() }
@@ -207,8 +206,7 @@ package final class Command {
         if imagined { laid = works.map(\.told) } else { relay() }
         for s in staffs { for c in s.corps.indices where !s.corps[c].wary { router.distances(to: s.corps[c].objective, into: s.far[c]) } }
         for i in units.indices { post(i) }
-        sway.count(units)
-        sway.shift(1)
+        if besieging == nil { sway.count(units); sway.shift(1) }
     }
 
     /// `dt` seconds of command, on what the units last reported.
@@ -254,7 +252,8 @@ package final class Command {
         }
         relay()
         guard !imagined else { return }
-        if due(0.5, 5) { sway.count(units) }
+        // In a siege the walls say whose the ground is.
+        if due(0.5, 5), besieging == nil { sway.count(units) }
         sway.shift(min(dt * 1.2, 1))
         if victor == nil, staffed, due(0.5, 9) { if besieging != nil { outline() } else { sketch() } }
     }

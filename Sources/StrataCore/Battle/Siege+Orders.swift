@@ -55,13 +55,18 @@ extension Command {
         (units[i].look, units[i].charges, units[i].shape) = (simd_normalize(foe.at - units[i].report.at + SIMD2(1e-3, 0)), far < 110, units[i].arm == .horse ? .wedge : .block)
     }
 
+    /// A word from whoever commands a side to each of his marshals.
+    func bid(_ side: Int, _ words: String) {
+        guard !imagined, let chief = officers.first(where: { $0.side == side && $0.rank == 0 && $0.alive }) else { return }
+        for o in officers where o.side == side && o.rank == 1 && o.alive { send(words, weight: 2, side: side, rank: 0, from: chief.at, to: o.at) }
+    }
     /// What goes on by itself: the digging, the engines, the mine, the gates, and how it ends.
     func leaguer(_ dt: Float) {
         guard var siege = besieging, victor == nil else { return }
         let was = time - dt, whole = Int(time) != Int(was)
         // Men dig by day and by night, as long as nobody is at their throats.
         if time < Siege.dawn + 2 { for d in siege.digs where time > d.from && works[d.work].stands < 1 { works[d.work].stands = max(works[d.work].stands, min((time - d.from) / (d.to - d.from), 1)) } }
-        if siege.began == nil, time >= Siege.dawn { siege.began = time }
+        if siege.began == nil, time >= Siege.dawn { siege.began = time; bid(0, "It is dawn. Go in."); bid(1, "They come. Every man to the walls.") }
 
         // The engines: the heavy ones batter where he means to get in, but leave the last of it for the morning of the storm; the light ones go for whoever shows himself.
         let site = hold.stretches[siege.storm.site], gate = siege.storm.way == .ram ? site.gate : nil
@@ -134,7 +139,7 @@ extension Command {
                     if u.side == 0, u.fights, inside(u.report.at) { over += u.strength }
                     if u.side == 1, u.fights, !within(u.report.at, hold.inner) { own += u.strength }
                 }
-                if left < siege.stand.yield * all || over > 1.4 * own + 1 { siege.yielded = true }
+                if left < siege.stand.yield * all || over > 1.4 * own + 1 { siege.yielded = true; bid(1, "The wall is lost. Back to the keep.") }
             }
             // The keep is taken from within its own ward, not from before it.
             if !units.contains(where: { $0.side == 0 && $0.fights && within($0.report.at, hold.inner) }) { seats[1].threat = 0 }
@@ -256,6 +261,7 @@ extension Command {
                 case 0:
                     guard goes, !works[g].fallen else { break }
                     (t.step, t.since, works[g].open, siege.out) = (1, time, true, time)
+                    bid(1, "Open the gate. Sally, and burn their engines.")
                     if let b = hold.bridge, hold.stretches.contains(where: { $0.gate == g && $0.works.contains(g) }), simd_distance(works[b].a, foot(g, 0)) < 40 { (works[b].stands, works[b].open) = (1, true) }
                 case 1:
                     if let foe = nearest(s, here, within: 240, where: { [self] in !inside($0.at) }) { fall(on: i, foe) }
@@ -272,6 +278,7 @@ extension Command {
         // He comes again elsewhere, once, when nothing has come of the first.
         if s.side == 0, let again = plan.again, siege.tries == 0, since > 45, entry == nil || !units.contains(where: { $0.side == 0 && $0.fights && inside($0.report.at) }) {
             siege.tries = 1
+            bid(0, "Thrown back. Again, with ladders, on the other wall.")
             siege.storm = Siege.Storm(site: again, way: .escalade, show: nil, again: nil)
             for i in units.indices where units[i].side == 0 && (siege.tasks[i].role == .ladder && siege.tasks[i].step < 2 || siege.tasks[i].role == .storm && siege.tasks[i].step != 9) { (siege.tasks[i].mark, siege.tasks[i].step) = (-1, 0) }
         }
