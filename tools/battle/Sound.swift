@@ -84,6 +84,7 @@ final class Track {
     func report(_ what: String) {
         let secs = Double(samples.count) / 96000, l = levels, load = orchestra.load
         print("heard, in dB: " + orchestra.account(over: secs))
+        print("the work, in ms: " + orchestra.shares)
         let held = orchestra.limited(over: secs)
         print(String(format: "the limiter held it down by more than 1 dB for %.1f%% of the time, by %.1f dB at most", 100 * held.share, held.most))
         print(String(format: "%@: %.1f s, peak %.1f dB, loudest half second %.1f dB; rendered in %.2f s, %.1f%% of one core; %d sounding at most, %d cues lost%@",

@@ -10,7 +10,7 @@ package final class Orchestra: Ears {
     /// 0 to 1.
     package var volume: Float = 0.7 { didSet { synth.set(gain: playing ? volume * light : 0) } }
     /// On battery: half the voices at once.
-    package var thrifty = false { didSet { synth.thrifty = thrifty } }
+    package var thrifty = false { didSet { (synth.thrifty, score.thrifty) = (thrifty, thrifty) } }
 
     /// `rehearsed`: it plays nowhere, and `render` pulls it through the same engine it would play through.
     package init(rehearsed: Bool = false) {
@@ -127,6 +127,12 @@ package final class Orchestra: Ears {
     package func account(over seconds: Double) -> String {
         Voice.allCases.map { ($0, synth.energy[Int($0.rawValue)] / (seconds * Double(Synth.rate))) }.filter { $0.1 > 1e-9 }.sorted { $0.1 > $1.1 }
             .map { String(format: "\($0.0) %.0f", 10 * log10($0.1)) }.joined(separator: ", ")
+    }
+    /// What each part of the synth's work took, in thousandths of a second: said only if `audit` was set before.
+    package var shares: String {
+        var base = mach_timebase_info_data_t()
+        mach_timebase_info(&base)
+        return zip(["blows", "tones", "throats", "washes", "grains", "motors", "crickets", "ground", "master"], 0..<9).map { String(format: "\($0.0) %.0f", Double(synth.spent[$0.1]) * Double(base.numer) / Double(base.denom) / 1e6) }.joined(separator: ", ")
     }
     package var load: (most: Int, dropped: Int, faults: Int, faulty: Int) { (synth.most, synth.dropped, synth.faults, synth.faulty) }
     /// How much of the time the limiter held the sound down by more than a decibel, and by how many decibels at most.

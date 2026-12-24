@@ -23,7 +23,7 @@ final class Score {
     private var cursor = 0, ticks = 0
     private var dice: UInt32 = 0x9E37_79B9
     private var cues: [Cue] = []
-    /// What feeds each bed this tick: for each voice, eight parts of the field.
+    /// What feeds each bed this tick: for each voice, the parts of the field.
     private struct Feed { var many: Float = 0, power: Float = 0, at = SIMD2<Float>(), weight: Float = 0 }
     private var feeds = [Feed](repeating: Feed(), count: Voice.allCases.count * 8)
     /// When the machine guns of each part of the field fire their next round; how far off whatever has a voice of its own was a tick ago; and the siren's wail.
@@ -34,8 +34,8 @@ final class Score {
     private var purse = [Float](repeating: 2, count: Din.Sound.allCases.count)
     private func singly(_ s: Din.Sound) -> Float {
         switch s {
-        case .clash: return 9
-        case .musket, .rifle: return 8
+        case .clash: return 7
+        case .musket, .rifle: return 6
         case .launch: return 6
         case .stone: return 5
         case .arrows, .cannon, .gun, .mortar, .blast, .splash: return 4
@@ -82,6 +82,8 @@ final class Score {
 
     /// For the workbench: how much louder or softer a voice is to be than its own level, by name, to try a balance without building it.
     var trims: [String: Float] = [:]
+    /// On battery: only what is plainly heard is made.
+    var thrifty = false
     private func loud(_ v: Voice) -> Float { level(v) * (trims.isEmpty ? 1 : trims["\(v)"] ?? 1) }
     private func bedLoud(_ v: Voice) -> Float { bedLevel(v) * (trims.isEmpty ? 1 : trims["\(v)"] ?? 1) }
     /// How loud each sound is beside the others, close by.
@@ -188,7 +190,8 @@ final class Score {
         }
         /// Feeds the bed of `v` in the part of the field where `n` is.
         func feed(_ v: Voice, _ n: Din.Noise, many: Float, power: Float? = nil) {
-            let zone = min(Int(n.at.x * 4), 3) + (n.at.y < 0.5 ? 0 : 4), h = hears(n.at, s), w = many * h.gain * h.gain
+            // Four parts across: what is near in each counts for most of where its bed is heard from.
+            let zone = min(Int(n.at.x * 4), 3), h = hears(n.at, s), w = many * h.gain * h.gain
             feeds[Int(v.rawValue) * 8 + zone].many += many
             feeds[Int(v.rawValue) * 8 + zone].power += (power ?? n.power) * w
             feeds[Int(v.rawValue) * 8 + zone].at += n.at * w
@@ -301,7 +304,8 @@ final class Score {
             case .digging: feed(.digging, n, many: n.many * 0.45)
             case .hooves:
                 feed(.hooves, n, many: n.many * 4 * (1.5 + n.power))
-                feed(.harness, n, many: n.many * 0.7)
+                // Harness is heard on a troop, not under the hooves of a brigade.
+                if n.many < 150 { feed(.harness, n, many: n.many * 0.7) }
                 mass(.neigh, nil, within(n)!, gain: 0.7, spread: 0.06)
             case .wheels: feed(.wheels, n, many: n.many * 7)
             case .windlass: feed(.windlass, n, many: n.many * 3.1)
@@ -344,7 +348,7 @@ final class Score {
 
         // The beds, each where the middle of what feeds it is.
         for v in Voice.allCases where v.rawValue >= Voice.crowd.rawValue {
-            for zone in 0..<8 {
+            for zone in 0..<4 {
                 let f = feeds[Int(v.rawValue) * 8 + zone]
                 guard f.weight > 0 else { continue }
                 let at = f.at / f.weight, h = hears(at, s), power = f.power / f.weight
@@ -359,7 +363,7 @@ final class Score {
                 // Horses at a walk are hardly heard; at a gallop the ground shakes.
                 if v == .hooves { gain *= 0.08 + 0.92 * power * power * power }
                 // What would be lost under the rest is not made at all.
-                if gain * (grains ? (f.many / 100).squareRoot() : 1) < 0.003 { continue }
+                if gain * (grains ? (f.many / 100).squareRoot() : 1) < (thrifty ? 0.016 : 0.008) { continue }
                 // Arrows are heard overhead after the strings, and come down a second and a half after that.
                 let after = v == .hiss ? 0.25 : v == .patter ? 1.7 : 0, delay = h.delay + Int(Float(after) * Synth.rate)
                 // Feet keep the drums' time, which comes as late as the drums do.

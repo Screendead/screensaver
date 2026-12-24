@@ -148,7 +148,7 @@ struct Grains {
                 }
             }
             if under > 0 {
-                u1 += underCut * (noise(&rng) - u1)
+                u1 += underCut * (w - u1)
                 u2 += underCut * (u1 - u2)
                 s += u2 * rumble
             }

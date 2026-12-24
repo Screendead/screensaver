@@ -163,17 +163,27 @@ final class Synth {
             mainL.update(repeating: 0, count: n); mainR.update(repeating: 0, count: n); overL.update(repeating: 0, count: n); overR.update(repeating: 0, count: n)
             sendBus.update(repeating: 0, count: n); slapBus.update(repeating: 0, count: n)
             var sounding = 0
+            var mark = audit ? mach_absolute_time() : 0
             // A voice whose arithmetic has gone wrong is dropped, not heard: one number that is none would silence everything after it.
             for i in 0..<Synth.hitCount where hits[i].on { hits[i].render(mono, n); if sound(1) { lay(&hits[i].place) } else { hits[i].on = false }; sounding += 1 }
+            if audit { let now = mach_absolute_time(); spent[0] += now - mark; mark = now }
             for i in 0..<Synth.toneCount where tones[i].on { tones[i].render(mono, n); if sound(2) { lay(&tones[i].place) } else { tones[i].on = false }; sounding += 1 }
+            if audit { let now = mach_absolute_time(); spent[1] += now - mark; mark = now }
             for i in 0..<Synth.voxCount where voxes[i].on { voxes[i].render(mono, n); if sound(3) { lay(&voxes[i].place) } else { voxes[i].on = false }; sounding += 1 }
+            if audit { let now = mach_absolute_time(); spent[2] += now - mark; mark = now }
             for i in 0..<Synth.washCount where washes[i].bed.on { washes[i].bed.follow(clock); washes[i].render(mono, n); if sound(4) { lay(&washes[i].bed.place) } else { washes[i].bed.on = false }; sounding += 1 }
+            if audit { let now = mach_absolute_time(); spent[3] += now - mark; mark = now }
             for i in 0..<Synth.grainCount where grains[i].bed.on { grains[i].bed.follow(clock); grains[i].render(mono, n, clock); if sound(5) { lay(&grains[i].bed.place) } else { grains[i].bed.on = false }; sounding += 1 }
+            if audit { let now = mach_absolute_time(); spent[4] += now - mark; mark = now }
             for i in 0..<Synth.motorCount where motors[i].bed.on { motors[i].bed.follow(clock); motors[i].render(mono, n); if sound(6) { lay(&motors[i].bed.place) } else { motors[i].bed.on = false }; sounding += 1 }
+            if audit { let now = mach_absolute_time(); spent[5] += now - mark; mark = now }
             for i in 0..<Synth.chirpCount where chirps[i].bed.on { chirps[i].bed.follow(clock); chirps[i].render(mono, n); if sound(7) { lay(&chirps[i].bed.place) } else { chirps[i].bed.on = false }; sounding += 1 }
+            if audit { let now = mach_absolute_time(); spent[6] += now - mark; mark = now }
             (busy, most) = (sounding, max(most, sounding))
             space.answer(sendBus, slapBus, mainL, mainR, n)
+            if audit { let now = mach_absolute_time(); spent[7] += now - mark; mark = now }
             master.finish(mainL, mainR, overL, overR, left + done, right + done, n)
+            if audit { spent[8] += mach_absolute_time() - mark }
             clock += n
             done += n
         }
@@ -202,6 +212,8 @@ final class Synth {
     private(set) var faults = 0, faulty = 0
     /// For the workbench: how much of all that was heard each voice made, when it asks.
     var audit = false
+    /// And what each part of the work took, in the clock's own ticks: blows, tones, throats, washes, grains, motors, crickets, the ground's answer, the master.
+    let spent: UnsafeMutablePointer<UInt64> = { let p = UnsafeMutablePointer<UInt64>.allocate(capacity: 9); p.initialize(repeating: 0, count: 9); return p }()
     let energy: UnsafeMutablePointer<Double> = { let p = UnsafeMutablePointer<Double>.allocate(capacity: Voice.allCases.count); p.initialize(repeating: 0, count: Voice.allCases.count); return p }()
 
     /// A voice's block into both ears, dulled by the air, the farther ear a little late; and its share to the ground.
@@ -273,11 +285,11 @@ struct Bed {
 
 /// What the ground gives back: a few single echoes off woods, slopes and walls, and a wash of them that dies away, longer among hills than on a plain.
 struct Space {
-    private static let lines = 8, most = 8192, long = 65536
+    private static let lines = 8, most = 8192, long = 65536, echoes = 18
     private let ring: UnsafeMutablePointer<Float> = { let p = UnsafeMutablePointer<Float>.allocate(capacity: lines * most); p.initialize(repeating: 0, count: lines * most); return p }()
     private let slap: UnsafeMutablePointer<Float> = { let p = UnsafeMutablePointer<Float>.allocate(capacity: long); p.initialize(repeating: 0, count: long); return p }()
     private var at = 0, far = 0
-    /// The numbers of a kind of ground: how long each line of its wash is and how much comes back round it, how dull and how loud it is; and its echoes, thirty-two
+    /// The numbers of a kind of ground: how long each line of its wash is and how much comes back round it, how dull and how loud it is; and its echoes, eighteen
     /// of them, off whatever stands about: how late each, how loud in each ear, how dull.
     struct Suit {
         var length = SIMD8<Int32>(), back = SIMD8<Float>(), damp: Float = 0.8, wet: Float = 0.2
@@ -302,8 +314,8 @@ struct Space {
             }
             // The echoes come thicker and fainter as they come later, each from somewhere of its own: never two grounds alike, always the same for one kind.
             var dice = UInt32(g.rawValue) &* 2_654_435_761 | 1
-            for i in 0..<32 {
-                let when = first * pow(last / first, (Float(i) + chance(&dice)) / 32), side = chance(&dice), fade = loud * pow(first / when, 0.9) * (0.35 + 0.65 * chance(&dice)) * (chance(&dice) < 0.5 ? -1 : 1)
+            for i in 0..<Space.echoes {
+                let when = first * pow(last / first, (Float(i) + chance(&dice)) / Float(Space.echoes)), side = chance(&dice), fade = loud * 1.3 * pow(first / when, 0.9) * (0.35 + 0.65 * chance(&dice)) * (chance(&dice) < 0.5 ? -1 : 1)
                 (late[i], echoL[i], echoR[i]) = (Int32(when * Synth.rate / 1000), fade * (1 - side) * 2, fade * side * 2)
             }
             (damp, wet, echoDull, pre) = (dark, level, dim, Int(0.012 * size * Synth.rate))
@@ -320,7 +332,7 @@ struct Space {
         for i in 0..<n {
             slap[far & wide] = echo[i] + send[i] * 0.5
             var a: Float = 0, b: Float = 0
-            for k in 0..<32 { let s = slap[(far - Int(late[k])) & wide]; a += s * echoL[k]; b += s * echoR[k] }
+            for k in 0..<Space.echoes { let s = slap[(far - Int(late[k])) & wide]; a += s * echoL[k]; b += s * echoR[k] }
             dullL += echoDull * (a - dullL)
             dullR += echoDull * (b - dullR)
             // The wash begins a moment after the sound, as from somewhere.
