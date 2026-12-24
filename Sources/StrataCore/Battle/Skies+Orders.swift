@@ -200,10 +200,14 @@ extension Skies {
     func embark(_ c: Command) {
         guard Skies.book(c.era)[.drop] != nil || Skies.book(c.era)[.lift] != nil else { return }
         for k in 0..<c.sides { for i in c.units.indices.filter({ c.units[$0].side == k && c.units[$0].arm == .raiders }).prefix(2) {
-            (c.units[i].aboard, c.units[i].way) = (true, [])
-            c.units[i].at = inside(c, base(c, k), 12)
-            c.units[i].report.at = c.units[i].at
+            c.units[i].aboard = true
         } }
+        wait(c)
+        for i in c.units.indices where c.units[i].aboard { c.units[i].report.at = c.units[i].at }
+    }
+    /// Whoever is aboard and not yet let out stays there, whatever others are told.
+    private func wait(_ c: Command) {
+        for i in c.units.indices where c.units[i].aboard && !s.landings.contains(where: { $0.unit == i }) { (c.units[i].at, c.units[i].way) = (inside(c, base(c, c.units[i].side), 12), []) }
     }
     /// Firm ground behind the enemy's line, or round his flank, with nobody near who is known of.
     private func landing(_ c: Command, _ st: Staff, _ flank: Bool) -> SIMD2<Float>? {
@@ -250,6 +254,7 @@ extension Skies {
         let now = s.ticks
         for l in s.landings where l.tick <= now { c.units[l.unit].aboard = false }
         s.landings.removeAll { $0.tick <= now }
+        wait(c)
     }
 }
 
