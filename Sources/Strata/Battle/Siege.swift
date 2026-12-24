@@ -39,7 +39,9 @@ extension Battle {
         let near = min(max(2 * (reach + 110) * shape, 2 * reach + 620), whole), t = Double(command.time) + (Double(part) - 1) / Double(Battle.rate)
         let x = min(max((t - 0.3 * Double(Siege.day)) / Double(Siege.dawn - 4 - 0.3 * Siege.day), 0), 1), close = x * x * (3 - 2 * x), across = whole + (near - whole) * close
         // The place and whoever lies before it, as far as the field goes.
-        let middle = SIMD2<Double>(hold.at + hold.out * 150), half = SIMD2(across, across / shape) / 2
+        // As far towards him as leaves all of the place in the picture.
+        let half = SIMD2(across, across / shape) / 2, way = SIMD2<Double>(hold.out), room = (half - reach - 50) / simd_max(simd_abs(way), SIMD2(repeating: 1e-3))
+        let middle = SIMD2<Double>(hold.at) + way * min(max(room.min(), 0), 150)
         let at = simd_clamp(field / 2 + (middle - field / 2) * close, half, simd_max(field - half, half))
         return (at, across)
     }

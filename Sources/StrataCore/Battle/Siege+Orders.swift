@@ -74,7 +74,7 @@ extension Command {
             var g = siege.engines[e]
             let crew = units[g.crew]
             g.next = time + g.every * (0.8 + 0.4 * dice.uniform())
-            guard crew.report.men >= 0.3 * Float(crew.men), time > 1.2 * Siege.day, sun(siege) > 0 else { siege.engines[e] = g; continue }
+            guard crew.report.men >= 0.3 * Float(crew.men), time > 0.6 * Siege.day, sun(siege) > 0 else { siege.engines[e] = g; continue }
             var to: SIMD2<Float>?
             if g.weight > 1.5, siege.storm.way == .breach || siege.storm.way == .ram {
                 let pieces = gate.map { [$0] } ?? [middle(site), middle(site) + 1, middle(site) - 1].filter(site.works.contains)
@@ -187,8 +187,8 @@ extension Command {
             // Without.
             case .shot:
                 // From the camp to the first parallel when it is dug, and to the second under the walls.
-                let n = shot - 1, x = Float((n + 1) / 2) * (n % 2 == 0 ? 1 : -1), far = time > 2.75 * Siege.day ? reach + 64 : reach + 150
-                if time > 1.5 * Siege.day { send(i, before(far + 4, about + x * (far > reach + 100 ? 62 : 58) / far), look: -turned(hold.out, about + x * 60 / far)) }
+                let n = shot - 1, x = Float((n + 1) / 2) * (n % 2 == 0 ? 1 : -1), far = time > 2.55 * Siege.day ? reach + 64 : reach + 150
+                if time > 0.95 * Siege.day { send(i, before(far + 4, about + x * (far > reach + 100 ? 62 : 58) / far), look: -turned(hold.out, about + x * 60 / far)) }
             case .storm:
                 let n = column[t.site] - 1, x = Float((n + 1) / 2) * (n % 2 == 0 ? 1 : -1)
                 if u.report.men < 0.5 * Float(u.men) || t.step == 9 { t.step = 9; send(i, before(reach + 270, about + x * 0.1)); break }

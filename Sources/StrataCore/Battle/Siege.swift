@@ -169,7 +169,7 @@ extension Command {
             siege.digs.append(Siege.Dig(work: raise(Work(kind, from: a, to: b, width: width, side: 0, stands: 0)), from: from * Siege.day, to: to * Siege.day))
         }
         let step = 30 / far
-        for k in stride(from: Float(-1.15), to: 1.15, by: step) { dig(.parapet, before(far, k), before(far, k + step), 3, 0.03 + 0.3 * abs(k), 0.3 + 0.4 * abs(k)) }
+        for k in stride(from: Float(-1.15), to: 1.15, by: step) { dig(.parapet, before(far, k), before(far, k + step), 3, 0.02 + 0.15 * abs(k), 0.15 + 0.25 * abs(k)) }
         besieging = siege
     }
     /// Stands the engines in their pits, turned to what they batter.
@@ -196,24 +196,24 @@ extension Command {
             siege.digs.append(Siege.Dig(work: raise(Work(kind, from: a, to: b, width: width, side: 0, stands: 0)), from: from * Siege.day, to: to * Siege.day))
         }
         let first = reach + 150, second = reach + 64
-        for k in stride(from: Float(-0.52), to: 0.52, by: 28 / first) { dig(.trench, before(first, about + k), before(first, about + k + 28 / first), 5, 0.7 + 0.5 * abs(k), 1.2 + 0.6 * abs(k)) }
+        for k in stride(from: Float(-0.52), to: 0.52, by: 28 / first) { dig(.trench, before(first, about + k), before(first, about + k + 28 / first), 5, 0.4 + 0.4 * abs(k), 0.7 + 0.5 * abs(k)) }
         // Two saps, each in zigzags so that nobody on the wall can shoot along it.
         for e in [Float(-1), 1] {
             var p = before(first, about + e * 0.09), far = first, zig: Float = 1, n: Float = 0
             while far > second + 4 {
                 far = max(far - 17, second)
                 let q = before(far, about + e * 0.09 + zig * 0.07)
-                dig(.trench, p, q, 4, 1.25 + n * 0.16, 1.45 + n * 0.16)
+                dig(.trench, p, q, 4, 1 + n * 0.15, 1.2 + n * 0.15)
                 (p, zig, n) = (q, -zig, n + 1)
             }
         }
-        for k in stride(from: Float(-0.34), to: 0.34, by: 24 / second) { dig(.trench, before(second, about + k), before(second, about + k + 24 / second), 5, 2.1 + 0.6 * abs(k), 2.45 + 0.7 * abs(k)) }
-        for e in siege.engines where e.craft != .ballista { let p = e.at - e.head * 3, across = SIMD2(-e.head.y, e.head.x) * 5; dig(.pit, p - across, p + across, 9, 0.2, 0.55) }
+        for k in stride(from: Float(-0.34), to: 0.34, by: 24 / second) { dig(.trench, before(second, about + k), before(second, about + k + 24 / second), 5, 1.9 + 0.6 * abs(k), 2.25 + 0.7 * abs(k)) }
+        for e in siege.engines where e.craft != .ballista { let p = e.at - e.head * 3, across = SIMD2(-e.head.y, e.head.x) * 5; dig(.pit, p - across, p + across, 9, 0.1, 0.4) }
         if plan.way == .mine, let tower = hold.towers[plan.site] ?? hold.towers[(plan.site + 1) % hold.towers.count] {
             // The gallery goes from the second parallel to under the corner tower, and nobody on the wall sees it.
             let to = works[tower].a, from = before(second, round(to))
             siege.gallery = raise(Work(.trench, from: from, to: to + simd_normalize(from - to) * 9, width: 1.6, side: 0, stands: 0))
-            siege.digs.append(Siege.Dig(work: siege.gallery!, from: 1.5 * Siege.day, to: 2.9 * Siege.day))
+            siege.digs.append(Siege.Dig(work: siege.gallery!, from: 1.2 * Siege.day, to: 2.9 * Siege.day))
         }
         // Each party that brings a ladder or a belfry has its piece of wall: where the show is made, beside the breach, or all round. Over a moat they keep to
         // the stretch the plan names, where fascines are laid for them in the last night.
