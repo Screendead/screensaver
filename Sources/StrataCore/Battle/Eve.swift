@@ -144,15 +144,16 @@ extension Command {
         sitting = Sitting { counsel(&dice) }
     }
 
-    /// What a unit's camp takes: fires, or horses or guns, in a row, how far apart, its fires in all, and the ground, across and back.
-    private func lodging(_ u: Unit) -> (row: Int, pitch: Float, fires: Int, ground: SIMD2<Float>) {
+    /// What a unit's camp takes: fires, or horses or guns, in a row, how far apart, its fires in all, and the ground, across and back. `wide`: how many times
+    /// as wide as it likes to lie.
+    private func lodging(_ u: Unit, wide: Float = 1) -> (row: Int, pitch: Float, fires: Int, ground: SIMD2<Float>) {
         switch u.arm {
         case .horse:
-            let lines = (u.men + Eve.line - 1) / Eve.line
-            return (Eve.line, Eve.tether, lines, SIMD2(Float(Eve.line) * Eve.tether + 12, Float(lines) * Eve.picket + 4))
+            let row = Int(Float(Eve.line) * wide), lines = (u.men + row - 1) / row
+            return (row, Eve.tether, lines, SIMD2(Float(row) * Eve.tether + 12, Float(lines) * Eve.picket + 4))
         case .guns: return (u.men, Eve.park, 1, SIMD2(Float(u.men) * Eve.park + 4, 14))
         default:
-            let fires = (u.men + Eve.hearth - 1) / Eve.hearth, row = Int((Float(fires) * 1.5).squareRoot().rounded(.up))
+            let fires = (u.men + Eve.hearth - 1) / Eve.hearth, row = max(Int((Float(fires) * 1.5).squareRoot().rounded(.up) * wide), 1)
             return (row, Eve.pitch, fires, SIMD2(Float(row), Float((fires + row - 1) / row)) * Eve.pitch)
         }
     }
@@ -162,10 +163,11 @@ extension Command {
         let camp = field.camps[s.side], face = camp.face, right = camp.along, seat = seats[s.side].at, whole = SIMD2<Float>(field.size), wide = field.size.x / 8
         let rear = camp.at - face * camp.depth / 2, mine = units.indices.filter { units[$0].side == s.side }
         func square(_ p: SIMD2<Float>) -> Int { min(Int(p.y / 8), field.size.y / 8 - 1) * wide + min(Int(p.x / 8), wide - 1) }
+        func middle(_ q: Int) -> SIMD2<Float> { (SIMD2(Float(q % wide), Float(q / wide)) + 0.5) * 8 }
         // Ground an army may lie on: firm, behind where it is to draw up, clear of its seat, and nearer to that than to anybody else's.
         let free = taken.indices.map { q -> Bool in
-            let p = (SIMD2(Float(q % wide), Float(q / wide)) + 0.5) * 8
-            guard all(p .> 12), all(p .< whole - 12), simd_dot(p - camp.at, face) < 0.05 * camp.depth, simd_distance(p, seat) > 36 else { return false }
+            let p = middle(q)
+            guard all(p .> 12), all(p .< whole - 12), simd_dot(p - camp.at, face) < 0.5 * camp.depth, simd_distance(p, seat) > 36 else { return false }
             guard [SIMD2<Float>(0, 0), SIMD2(3, 3), SIMD2(-3, 3), SIMD2(3, -3), SIMD2(-3, -3)].allSatisfy({ field.going[field.index(p + $0)] > 0.3 }) else { return false }
             return (0..<sides).allSatisfy { $0 == s.side || field.camps[$0].off(p) > 30 && simd_distance(p, seats[$0].at) > simd_distance(p, seat) }
         }
@@ -175,24 +177,38 @@ extension Command {
             let k = c < s.corps.count ? s.corps[c] : nil
             let across: Float = k.map { $0.phantom ? 0 : $0.horse ? (wings.count < 2 ? 0 : wings.first == c ? -0.56 : 0.56) : (Float(foot.firstIndex(of: c)!) + 0.5) / Float(foot.count) - 0.5 } ?? 0
             let back: Float = k.map { $0.phantom ? 0.8 : $0.horse ? 0.55 : 0.45 } ?? 0.92
-            let middle = rear + (seat - rear) * back + right * across * camp.width * 0.85
-            let near = free.indices.filter { free[$0] }.sorted { a, b in
-                let d = (simd_distance_squared((SIMD2(Float(a % wide), Float(a / wide)) + 0.5) * 8, middle), simd_distance_squared((SIMD2(Float(b % wide), Float(b / wide)) + 0.5) * 8, middle))
-                return d.0 < d.1 || d.0 == d.1 && a < b
-            }
+            let heart = rear + (seat - rear) * back + right * across * camp.width * 0.85
+            // From the middle of its corps outwards; the ground it is to draw up on itself comes last.
+            let near = free.indices.filter { free[$0] }.map { q -> (q: Int, far: Float) in
+                let p = middle(q)
+                return (q, simd_distance(p, heart) + (simd_dot(p - camp.at, face) < 0.05 * camp.depth ? 0 : 2000))
+            }.sorted { ($0.far, $0.q) < ($1.far, $1.q) }.map(\.q)
             for i in mine where units[i].corps == c {
-                let need = lodging(units[i])
-                func covers(_ p: SIMD2<Float>, by margin: Float, _ each: (Int) -> Bool) -> Bool {
+                var need = lodging(units[i])
+                func covers(_ p: SIMD2<Float>, by margin: Float, _ each: (SIMD2<Float>) -> Bool) -> Bool {
                     for v in stride(from: -need.ground.y / 2 - margin, through: need.ground.y / 2 + margin, by: 5) { for u in stride(from: -need.ground.x / 2 - margin, through: need.ground.x / 2 + margin, by: 5) {
-                        let at = p + right * u + face * v
-                        guard all(at .> 0), all(at .< whole), each(square(at)) else { return false }
+                        guard each(p + right * u + face * v) else { return false }
                     } }
                     return true
                 }
-                // Where there is no room for all of it, it lies wherever its middle may.
-                let q = near.first { q in !taken[q] && covers((SIMD2(Float(q % wide), Float(q / wide)) + 0.5) * 8, by: -2) { free[$0] && !taken[$0] } } ?? near.first { !taken[$0] }
-                let at = q.map { (SIMD2(Float($0 % wide), Float($0 / wide)) + 0.5) * 8 } ?? firm(middle)
-                _ = covers(at, by: 3) { taken[$0] = true; return true }
+                func open(_ p: SIMD2<Float>) -> Bool { all(p .> 0) && all(p .< whole) && free[square(p)] && !taken[square(p)] }
+                // Where there is no room for a camp as it should be it lies longer or deeper, and where there is none for that, on as few others as can be.
+                var q: Int?
+                for shape in [1, 1.5, 0.6, 2.2] as [Float] where q == nil {
+                    need = lodging(units[i], wide: shape)
+                    q = near.first { !taken[$0] && covers(middle($0), by: -2, open) }
+                }
+                if q == nil {
+                    need = lodging(units[i])
+                    var fewest = Int.max
+                    for (k, n) in near.enumerated() where k % 3 == 0 {
+                        var lain = 0
+                        _ = covers(middle(n), by: -2) { if !open($0) { lain += 1 }; return lain < fewest }
+                        if lain < fewest { (fewest, q) = (lain, n) }
+                    }
+                }
+                let at = q.map(middle) ?? firm(heart)
+                _ = covers(at, by: 3) { if all($0 .> 0), all($0 .< whole) { taken[square($0)] = true }; return true }
                 // No two camps look quite the same way.
                 let turn = (Float(i &* 37 % 16) / 15 - 0.5) * 0.3, looks = SIMD2(face.x * cos(turn) - face.y * sin(turn), face.x * sin(turn) + face.y * cos(turn)), front = at + looks * need.ground.y / 2
                 e.bivouacs[i] = Eve.Bivouac(at: front, face: looks, row: need.row, pitch: need.pitch, fires: need.fires)
@@ -279,7 +295,7 @@ extension Command {
             for j in foe.corps[f.corps].units { s.sightings[j] = Sighting(at: units[j].report.at, face: units[j].face, strength: units[j].phantom ? Float(units[j].men) / 500 : units[j].strength, time: time) }
         }
         // The plans are laid on the map from a set moment on, or as soon after it as the council has done: nobody waits for that but whoever is to hear it.
-        if time >= Eve.weighs, let sitting, sitting.ready || time > Eve.heard - 0.05 {
+        if time >= Eve.weighs, let sitting, sitting.ready || patient || time > Eve.heard - 0.05 {
             let verdict = sitting.verdict
             eve!.choices = verdict.choices
             self.sitting = nil

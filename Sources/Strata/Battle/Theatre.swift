@@ -131,6 +131,7 @@ package final class Theatre {
     private func tick(waiting: Bool = false) {
         if let won = bout.won, Float(bout.fight.n - won.n) >= (Theatre.aftermath + Theatre.dark) * bout.fight.pace { change(waiting: waiting) }
         let cb = queue.makeCommandBuffer()!
+        bout.fight.patient = waiting
         bout.fight.tick(cb)
         cb.commit()
         age += 1

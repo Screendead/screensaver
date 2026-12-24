@@ -184,15 +184,28 @@ func groundBench() {
     }
 }
 
-/// Each camp's size, and how far it is from the middle of its front to the edge of the field behind it.
+/// How many units lie on another's ground the night before, with less than half their own room between their middles.
+private func huddled(_ f: Field, sides: Int, seed: UInt32) -> (huddled: Int, units: Int) {
+    let c = Command(field: f, houses: League().contenders(seed, sides: sides).map { League().houses[$0] }, men: Command.men(sides), seed: seed, wit: .none, eve: true)
+    let lie = zip(c.units, c.eve!.bivouacs).map { u, b -> (at: SIMD2<Float>, half: Float) in
+        let deep = u.arm == .horse ? Float(b.fires) * Eve.picket : u.arm == .guns ? 14 : Float((b.fires + b.row - 1) / b.row) * b.pitch
+        return (b.at - b.face * deep / 2, min(Float(b.row) * b.pitch, deep) / 2)
+    }
+    return (lie.indices.filter { i in lie.indices.contains { $0 != i && simd_distance(lie[$0].at, lie[i].at) < (lie[i].half + lie[$0].half) / 2 } }.count, lie.count)
+}
+
+/// Each camp's size, and how far it is from the middle of its front to the edge of the field behind it; and whether there is room for everybody the night before.
 func camps() {
+    var all = (huddled: 0, units: 0)
+    defer { print("\(all.huddled) of \(all.units) units lie on others") }
     for seed in 1...UInt32(a.count) {
-        let f = Field(seed: seed, size: SIMD2(1728, 1120), landform: a.landform, sides: a.armies ?? 2), all = SIMD2<Float>(f.size)
+        let f = Field(seed: seed, size: SIMD2(1728, 1120), landform: a.landform, sides: a.armies ?? 2), size = SIMD2<Float>(f.size), h = huddled(f, sides: a.armies ?? 2, seed: seed)
+        all = (all.huddled + h.huddled, all.units + h.units)
         let line = f.camps.prefix(a.armies ?? 2).map { c -> String in
             var behind: Float = 0
-            while case let p = c.at + c.face * (c.depth * 0.42 - behind), p.x > 0, p.y > 0, p.x < all.x, p.y < all.y { behind += 4 }
+            while case let p = c.at + c.face * (c.depth * 0.42 - behind), p.x > 0, p.y > 0, p.x < size.x, p.y < size.y { behind += 4 }
             return String(format: "%4.0f x %3.0f, %3.0f behind", c.width, c.depth, behind)
         }.joined(separator: "  |  ")
-        print("\(seed) \(f.landform.rawValue.padding(toLength: 9, withPad: " ", startingAt: 0)) \(line)")
+        print("\(seed) \(f.landform.rawValue.padding(toLength: 9, withPad: " ", startingAt: 0)) \(line); \(h.huddled) of \(h.units) lie on others")
     }
 }
