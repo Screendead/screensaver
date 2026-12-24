@@ -76,7 +76,7 @@ func market() {
         more.replaceSubrange(Minds.arms, with: [0, 0, 0, 0, 0])
         var less = more
         (more[Minds.arms.lowerBound + k], less[Minds.arms.lowerBound + k]) = (1.4, -1.4)
-        let t = School.trial(more, less, battles: n, seed: a.seed &* 31_337, threads: a.threads, era: a.era ?? .powder)
+        let t = School.trial(more, less, battles: n, seed: a.seed &* 31_337, threads: a.threads, era: a.era ?? .powder, whole: a.set["whole"] == 1)
         print(String(format: "more %@ beat less %.0f%% of the time, margin %+.2f", arm, 100 * Double(t.won) / Double(n), t.margin))
     }
 }

@@ -30,10 +30,10 @@ extension Age {
     static let worldWar = Age(.worldWar, [
         Sort("Platoon", Drill(pace: 21, rush: 36, reach: 6, blow: 0.3, beat: 24, range: 330, shot: 0.46, load: 16, flight: 2600, stray: 0.04, health: 0.9, gap: 7.5, men: 30, sight: 430, hides: 70,
                               bars: (1.1, 0.5, 0, 0), deep: 2, worth: 13, heads: 15, pierce: 0.2, low: 0.24, arm: .foot, knows: open, missile: bullet, dress: Dress.rifle.rawValue)),
-        Sort("Machine Guns", Drill(pace: 18, rush: 26, reach: 3, blow: 0.1, beat: 20, range: 560, shot: 0.51, load: 30, flight: 2600, stray: 0.02, gap: 18, men: 6, sight: 470, hides: 50,
+        Sort("Machine Guns", Drill(pace: 18, rush: 26, reach: 3, blow: 0.1, beat: 20, range: 560, shot: 0.51, load: 30, flight: 2600, stray: 0.015, gap: 18, men: 6, sight: 470, hides: 50,
                                    bars: (1.5, 0.42, 0.5, 1.0), deep: 1, worth: 58, heads: 12, armour: 0.3, pierce: 0.4, low: 0.3, rounds: 12, arm: .rifles, knows: shapes(.line, .loose), missile: bullet, dress: Dress.machineGun.rawValue), part: 0.55),
         Sort("Anti-Tank Guns", Drill(pace: 14, rush: 14, reach: 3, blow: 0.1, beat: 20, range: 700, shot: 2.8, load: 62, flight: 4200, stray: 0.011, burst: 2, health: 9, weight: 10, gap: 26, men: 3, sight: 520,
-                                     hides: 55, wide: 2.5, limber: 26, bars: (2, 1, 0, 0), deep: 1, worth: 190, heads: 16, long: 5.6, turn: 1.6, armour: 1.2, pierce: 3.3, low: 0.5,
+                                     hides: 55, wide: 2.5, limber: 26, bars: (2, 1, 0, 0), deep: 1, worth: 140, heads: 16, long: 5.6, turn: 1.6, armour: 1.2, pierce: 3.3, low: 0.5,
                                      arm: .rifles, knows: row, craft: Craft.fieldGun.rawValue, missile: gun), part: 0.45),
         Sort("Medium Tanks", Drill(pace: 58, rush: 76, reach: 9, blow: 0.35, beat: 9, range: 540, shot: 2.2, load: 66, flight: 4200, stray: 0.014, burst: 4, health: 8, weight: 60, gap: 24, men: 5, sight: 400,
                                    hides: 140, wide: 3.6, limber: 34, bars: (2, 1, 0, 0), deep: 1, worth: 260, heads: 50, long: 7.9, turn: 1.7, swing: 1.6, armour: 2.6, pierce: 2.6,
@@ -45,17 +45,17 @@ extension Age {
                                  hides: 130, wide: 2.75, limber: 40, bars: (2, 1, 0, 0), deep: 1, worth: 160, heads: 36, long: 7.7, turn: 1.3, swing: 2.2, armour: 1.7, pierce: 0.5, rounds: 8,
                                  arm: .horse, knows: tracks, craft: Craft.halftrack.rawValue, missile: bullet), part: 0.25),
         Sort("Howitzers", Drill(pace: 14, rush: 14, reach: 3, blow: 0.1, beat: 12, range: 1500, shot: 1.4, load: 96, flight: 1100, stray: 0.022, burst: 10, health: 8, weight: 16, gap: 26, men: 4, sight: 260,
-                                hides: 70, wide: 3.1, limber: 20, bars: (2, 1, 0, 0), deep: 1, worth: 190, heads: 16, long: 9.4, turn: 1.2, armour: 0.9, pierce: 1.6,
+                                hides: 70, wide: 3.1, limber: 20, bars: (2, 1, 0, 0), deep: 1, worth: 150, heads: 16, long: 9.4, turn: 1.2, armour: 0.9, pierce: 1.6,
                                 arm: .guns, knows: row, craft: Craft.howitzer.rawValue, missile: shell), part: 0.7),
         Sort("Rocket Trucks", Drill(pace: 40, rush: 40, reach: 3, blow: 0.1, beat: 12, range: 1300, shot: 0.42, load: 700, flight: 900, stray: 0.055, burst: 9, health: 5, weight: 30, gap: 26, men: 3, sight: 260,
-                                    hides: 90, wide: 3.2, limber: 40, bars: (2, 1, 0, 0), deep: 1, worth: 230, heads: 20, long: 10, turn: 1.0, armour: 0.9, pierce: 1.4, rounds: 16,
+                                    hides: 90, wide: 3.2, limber: 40, bars: (2, 1, 0, 0), deep: 1, worth: 180, heads: 20, long: 10, turn: 1.0, armour: 0.9, pierce: 1.4, rounds: 16,
                                     arm: .guns, knows: row, craft: Craft.rocketTruck.rawValue, missile: Missile.rocket.rawValue), part: 0.3),
         Sort("Scouts", Drill(pace: 30, rush: 42, reach: 5, blow: 0.25, beat: 20, range: 300, shot: 0.51, load: 22, flight: 2600, stray: 0.025, gap: 11, men: 10, sight: 620, hides: 34, limber: 140,
-                             bars: (1.1, 0.5, 0, 0), worth: 24, heads: 16, low: 0.28, arm: .rangers, knows: open, missile: bullet, dress: Dress.rifle.rawValue)),
+                             bars: (1.1, 0.5, 0, 0), worth: 19, heads: 16, low: 0.28, arm: .rangers, knows: open, missile: bullet, dress: Dress.rifle.rawValue)),
         Sort("Paratroops", Drill(pace: 30, rush: 42, reach: 5, blow: 0.5, beat: 14, health: 2.4, gap: 6, men: 12, sight: 300, hides: 18, limber: 140,
                                  bars: (0.78, 0.24, 0.24, 0.78), worth: 20, heads: 10, pierce: 1, low: 0.3, arm: .raiders, knows: open, dress: Dress.rifle.rawValue)),
     ], beats: [(0, 3, 1.2), (0, 4, 0.9), (0, 5, 1.2), (8, 3, 1), (9, 3, 1.5), (9, 4, 1.5), (9, 6, 3), (9, 7, 3)],
-       usual: [(.foot, 0.38, 1.08), (.rifles, 0.17, 0.98), (.horse, 0.27, 1.14), (.guns, 0.13, 1.02), (.rangers, 0.05, 1.45)], phantoms: 3, raiders: 4)
+       usual: [(.foot, 0.38, 1.17), (.rifles, 0.17, 0.79), (.horse, 0.27, 1), (.guns, 0.13, 0.7), (.rangers, 0.05, 1.38)], phantoms: 3, raiders: 4)
 
     /// Missile teams that see first beat tanks, tanks and carriers beat foot in the open, guns and rockets beat whoever stays where he is.
     static let jets = Age(.jets, [
@@ -83,7 +83,7 @@ extension Age {
         Sort("Commandos", Drill(pace: 32, rush: 46, reach: 5, blow: 0.6, beat: 12, health: 2.6, gap: 6, men: 8, sight: 340, hides: 16, limber: 140,
                                 bars: (0.78, 0.24, 0.24, 0.78), worth: 34, heads: 16, pierce: 1.5, low: 0.28, arm: .raiders, knows: open, dress: Dress.squad.rawValue)),
     ], beats: [(0, 2, 1), (0, 3, 1.2), (0, 4, 1.3), (8, 2, 2), (8, 5, 3), (8, 6, 3)],
-       usual: [(.foot, 0.32, 1.1), (.rifles, 0.14, 1.34), (.horse, 0.36, 1.12), (.guns, 0.13, 1.05), (.rangers, 0.05, 1.32)], phantoms: 3, raiders: 4)
+       usual: [(.foot, 0.32, 1.4), (.rifles, 0.14, 1.64), (.horse, 0.36, 0.93), (.guns, 0.13, 0.95), (.rangers, 0.05, 1.28)], phantoms: 3, raiders: 4)
 
     /// Whoever is seen is hit: few men, far apart, and little four-winged things that look for whatever moves.
     static let drones = Age(.drones, [
@@ -105,5 +105,5 @@ extension Age {
         Sort("Ground Robots", Drill(pace: 36, rush: 52, reach: 6, blow: 1.2, beat: 14, health: 1.6, weight: 5, gap: 8, men: 5, sight: 300, hides: 14, wide: 1.5, limber: 60,
                                     bars: (1, 0.5, 0, 0), worth: 50, heads: 20, long: 2.25, turn: 2, armour: 0.9, pierce: 3, arm: .raiders, knows: open, craft: Craft.robot.rawValue)),
     ], beats: [(0, 2, 1), (0, 3, 1.2), (6, 2, 3), (6, 3, 3), (6, 4, 3)],
-       usual: [(.foot, 0.37, 1.15), (.rifles, 0.2, 1.15), (.horse, 0.27, 0.82), (.guns, 0.11, 0.8), (.rangers, 0.05, 1.3)], phantoms: 0, raiders: 4)
+       usual: [(.foot, 0.37, 1.62), (.rifles, 0.2, 1.02), (.horse, 0.27, 0.92), (.guns, 0.11, 0.63), (.rangers, 0.05, 1.27)], phantoms: 0, raiders: 4)
 }
