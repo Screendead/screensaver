@@ -17,9 +17,12 @@ package struct Idea: Codable, Equatable {
     var hour: Float = 0
     /// Where the phantoms make their show.
     var feint: Int
+    /// What whatever flies for him is to do first; nil where nothing does.
+    var air: Skies.Want?
 
     /// In words, of `ways` sectors.
-    func words(_ ways: Int) -> String {
+    func words(_ ways: Int) -> String { said(ways) + (air.map { ", " + $0.words } ?? "") }
+    private func said(_ ways: Int) -> String {
         func way(_ k: Int) -> String { ways == 1 ? "the front" : k == 0 ? "the left" : k == ways - 1 ? "the right" : 2 * k == ways - 1 ? "the centre" : 2 * k < ways - 1 ? "the centre left" : "the centre right" }
         let when = hour > 0 ? " at \(Int(hour)) s" : ""
         switch kind {
@@ -130,6 +133,7 @@ package final class Council {
         }
         let show = ways[min(idea.feint, k - 1)]
         for c in mine where c.show { give(c, [leg(show.gate, .feint), leg(show.near, .feint)]) }
+        if let air = idea.air { legs += [[Leg]](repeating: [], count: Skies.row - legs.count) + [[leg(ways[main].gate, air.kind, hour)]] }
         return legs
     }
 
@@ -166,6 +170,7 @@ package final class Council {
             out.append(Idea(kind: .storm, foe: foe, main: dice.below(k), feint: 0))
         }
         for i in stride(from: out.count - 1, to: 0, by: -1) { out.swapAt(i, dice.below(i + 1)) }
+        if atlas.airy { for i in out.indices { out[i].air = Skies.Want.allCases[dice.below(3)] } }
         return out
     }
     private func draw(_ w: [Float], _ dice: inout Dice) -> Int {
@@ -321,9 +326,13 @@ package final class Council {
         if best != worst { send(ways[best].gate, push(best)); if ways.count > 1 { let next = best == 0 ? 1 : best - 1; send(ways[best].beyond, { _ in [leg(ways[next].beyond, .strike), leg(foe, .strike)] }) } }
         for left in [true, false] { if let w = atlas.round(left, of: side, to: foe) { send(w.near, { _ in [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank), leg(ways[ways.count / 2].beyond, .strike), leg(foe, .strike)] }, horse: true) } }
         send(foe, { _ in [leg(foe, .strike)] }, horse: true)
+        // What flies can be sent elsewhere sooner than any of them.
+        if atlas.airy, now.count > Skies.row {
+            for (k, want) in [(worst, Skies.Want.calls), (best, .breach), (best, .guns)] where now[Skies.row].first.map({ $0.spot != ways[k].gate || $0.kind != want.kind }) ?? true { out.append((Skies.row, [leg(ways[k].gate, want.kind)])) }
+        }
         // Whoever of them has come nearer to his seat than his own line is.
         let line = free.map { atlas.far[side][$0.square] }.reduce(0, +) / Float(free.count)
         if all.contains(where: { $0.side != side && $0.strength > 2 && atlas.far[side][$0.square] < 0.8 * line }) { for h in [true, false] { send(side, { _ in [leg(side, .strike)] }, horse: h) } }
-        return Array(out.prefix(7))
+        return Array(out.prefix(atlas.airy ? 10 : 7))
     }
 }

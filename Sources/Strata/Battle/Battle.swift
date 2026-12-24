@@ -94,6 +94,7 @@ package final class Battle: Fight {
         musters = (0...Battle.late).map { _ in lab.buffer(units * 32, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
+        if command.skies != nil { layers += [ShieldLayer(), SkiesLayer(lab)] as [any Layer] }
 
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0]], rules) }

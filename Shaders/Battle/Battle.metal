@@ -19,5 +19,6 @@ using namespace metal;
 #include "Plan.metal"
 #include "Veil.metal"
 #include "Craft.metal"
+#include "Skies.metal"
 #include "Board.metal"
 #include "../Passes/Capture.metal"

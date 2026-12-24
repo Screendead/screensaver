@@ -57,6 +57,7 @@ extension Command {
     }
     private func take(_ s: Staff, _ choice: Choice) {
         s.idea = choice.idea
+        skies?.heed(s.side, choice.legs)
         for c in s.corps.indices { s.corps[c].legs = c < choice.legs.count ? choice.legs[c] : [] }
     }
     private func echelon(_ all: [Counter]) { for s in staffs { let front = council!.front(s.side, all); for c in s.corps.indices { s.corps[c].deep = !front.contains(c) } } }
@@ -219,6 +220,7 @@ extension Command {
             if let new = t.choice {
                 if zip(new.legs, s.corps).filter({ !$0.isEmpty && $0 != $1.ahead }).count > 1 { s.turned = time }
                 s.idea = new.idea
+                skies?.heed(s.side, new.legs)
                 // Whoever is told nothing new goes on as he was.
                 for c in s.corps.indices where c < new.legs.count && !new.legs[c].isEmpty && new.legs[c] != s.corps[c].ahead { (s.corps[c].legs, s.corps[c].leg, s.corps[c].sent) = (new.legs[c], 0, false) }
                 if let g = officers.first(where: { $0.side == s.side && $0.rank == 0 }) {
@@ -229,7 +231,7 @@ extension Command {
             }
         }
         guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
-        let (all, now) = belief(s), going = s.corps.map(\.ahead), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
+        let (all, now) = belief(s), going = s.corps.map(\.ahead) + (skies.map { [[Leg]](repeating: [], count: Skies.row - s.corps.count) + [$0.s.orders[s.side]] } ?? []), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
         let done = idea.map { beaten[$0.foe] } ?? true
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
         let turning = at > s.turned + 25

@@ -130,6 +130,7 @@ case "play":
     while s < a.secs {
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
+        if let sky = (t.fight as? Battle)?.command.skies { print("         " + sky.story) }
         tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) } : nil)
         s += a.every
     }

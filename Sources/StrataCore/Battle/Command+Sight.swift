@@ -23,9 +23,10 @@ extension Command {
             let at = units[i].report.at, high = min(max(lie.prominence[lie.square(at)], 0), 25)
             s.own.append(Own(at: at, half: units[i].extent.y, sight: units[i].drill.sight * (1 + 0.02 * high), unit: i))
         }
+        let eyes = skies?.eyes(s.side) ?? []
         for j in units.indices where units[j].side != s.side {
             units[j].seenBy &= ~bit
-            guard units[j].report.men >= 1, !beaten[units[j].side] else { s.sightings[j].strength = 0; continue }
+            guard units[j].report.men >= 1, !beaten[units[j].side], !units[j].aboard else { s.sightings[j].strength = 0; continue }
             let e = units[j], there = e.report.at, secret = e.colours != e.side, hidden = hides(e), close = e.drill.hides
             var seen = false, near = Float.infinity
             for o in s.own {
@@ -36,6 +37,8 @@ extension Command {
                 let sight = hidden ? (o.sight > 300 ? close * 1.6 : close) : o.sight
                 if far < sight * sight, far < 2500 || view(o.at, there) { seen = true }
             }
+            // From above no hill is in the way, only leaves.
+            if !seen, !secret { for o in eyes { let sight = hidden ? o.close : o.sight; if simd_distance_squared(o.at, there) < sight * sight { seen = true; break } } }
             // A stranger in the right colours is found out only by those he brushes past.
             if secret, near < 26 * 26, dice.uniform() < 0.06 { units[j].colours = e.side; seen = true }
             if e.phantom, near < 48 * 48 { s.sightings[j].empty = true }

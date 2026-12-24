@@ -28,6 +28,8 @@ package final class Command {
     package let houses: [House]
     /// What men have made on the field, and the messages on their way or come so lately that they are still to be read.
     package internal(set) var works: [Work] = [], dispatches: [Dispatch] = []
+    /// What flies over it; nil in the ages before anything did, and in trials.
+    package private(set) var skies: Skies?
     package var era: Era { field.engagement.era }
     /// Ticks since the battle began.
     package var ticks: Int { Int((time * 30).rounded()) }
@@ -107,8 +109,10 @@ package final class Command {
         posts = Array(repeating: Post(), count: all.count)
         trails = Array(repeating: .zero, count: all.count * Command.trail)
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.arm.worth }
+        if given == nil, Skies.over(field.engagement.era) { skies = Skies(sides: sides, seed: seed, era: field.engagement.era) }
         if let orders { obey(orders) } else { plan(wits, men: men) }
         for s in staffs { deploy(s) }
+        skies?.embark(self)
         // General and marshals make up their minds before the battle begins, while nobody is waiting for a frame.
         for s in staffs { look(s); gather(s); chart(s) }
         for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); if s.corps[c].legs.isEmpty { marshal(s, c) } else { direct(s, c) } } }
@@ -133,7 +137,7 @@ package final class Command {
     /// All that its next tick depends on beside the field, to be put away and taken up again.
     struct Kept: Codable {
         var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
-        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch]
+        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], skies: Skies.State?
     }
     package var kept: Data? {
         let e = PropertyListEncoder()
@@ -143,7 +147,7 @@ package final class Command {
     /// `thoughts`: with what the generals are thinking over, once they have done so.
     func snapshot(thoughts: Bool) -> Kept {
         Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
-             staffs: staffs.map { $0.kept(thoughts: thoughts) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: dispatches)
+             staffs: staffs.map { $0.kept(thoughts: thoughts) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: dispatches, skies: skies?.s)
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.
@@ -156,6 +160,7 @@ package final class Command {
         self.init(field: field, kept: k, minds: minds, lie: lie, atlas: atlas, imagined: true)
         dice = Dice(luck, 7)
         for (s, legs) in zip(staffs, orders) {
+            skies?.heed(s.side, legs)
             (s.thought, s.ponders) = (nil, .infinity)
             for c in s.corps.indices where c < legs.count && !legs[c].isEmpty { (s.corps[c].legs, s.corps[c].leg, s.corps[c].sent) = (legs[c], 0, false) }
         }
@@ -167,7 +172,7 @@ package final class Command {
         council = atlas.map(Council.init)
         (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
         (will, bled, holders, schemes, seats, sway) = (k.will, k.bled, k.holders, k.schemes, k.seats, Sway(field.size))
-        (works, dispatches) = (k.works, k.dispatches)
+        (works, dispatches, skies) = (k.works, k.dispatches, k.skies.map(Skies.init))
         homes = (0..<k.houses.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
         units = .allocate(capacity: k.units.count)
         _ = units.initialize(from: k.units)
@@ -215,7 +220,10 @@ package final class Command {
                 ponder(s)
             }
         }
+        // Whoever reckons in long steps has no use for wings.
+        if let skies { if dt < 0.1 { skies.tick(self) } else { skies.reckon(self, dt) } }
         for i in units.indices {
+            if units[i].scared > 0 { units[i].scared = max(units[i].scared - dt, 0) }
             if units[i].report.men > 0 { march(i, dt) }
             post(i)
         }
@@ -395,7 +403,7 @@ package final class Command {
         if let t = u.target { (p.aim, p.around) = (units[t].report.at, units[t].report.spread) }
         (p.side, p.arm, p.shape, p.men, p.first, p.colours) = (UInt32(u.side), u.arm.rawValue, u.shape.rawValue, UInt32(u.men), UInt32(u.first), UInt32(u.colours))
         p.flags = (u.charges ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0) | (u.seen || !staffed ? 0 : Post.hidden)
-            | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0)
+            | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0) | (u.aboard ? Post.aboard : 0)
         posts[i] = p
     }
 }

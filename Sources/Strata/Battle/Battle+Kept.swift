@@ -18,5 +18,5 @@ package struct Truce: PutAway {
 
 extension Battle {
     /// What the next tick reads, with the last few ticks' posts and reports, which command has yet to hear.
-    var living: [MTLResource] { [men, shots, bursts, graves, heads, numbers, ground.relief, havoc.blaze] + posts + trails + musters }
+    var living: [MTLResource] { [men, shots, bursts, graves, heads, numbers, ground.relief, havoc.blaze] + posts + trails + musters + layers.flatMap { ($0 as? SkiesLayer).map { [$0.lines, $0.bursts, $0.fires] } ?? [] } }
 }

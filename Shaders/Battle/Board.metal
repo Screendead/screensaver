@@ -26,6 +26,7 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     const Soldier a = men[i];
     if (!(a.mood & LIVING)) return noMan();
     constant Post& p = posts[a.unit];
+    if (p.flags & ABOARD) return noMan();
     const uint arm = armOf(a.mood), flash = flashOf(a.mood), hurt = hurtOf(a.mood);
     const bool broken = a.mood & BROKEN;
     const float3 own = rand3(uint3(a.unit, a.rank, 3));

@@ -16,10 +16,12 @@ final class Atlas {
     /// How wide the open ground is about each square, and where men stand in it.
     let room: UnsafeMutablePointer<Float>, stand: UnsafeMutablePointer<SIMD2<Float>>
     private let ways: Ways
+    /// Whether anything flies in its age.
+    let airy: Bool
 
     /// Between two camps their fronts are shared out in sectors, side by side; and at either end there may be a way round.
     init(_ field: Field, sides: Int, router: Router) {
-        (self.sides, ways, squares) = (sides, field.ways, field.ways.stand.count)
+        (self.sides, ways, squares, airy) = (sides, field.ways, field.ways.stand.count, Skies.over(field.engagement.era))
         stand = .allocate(capacity: squares)
         stand.initialize(from: ways.stand, count: squares)
         room = Atlas.room(ways)

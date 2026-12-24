@@ -147,6 +147,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         shock += r.shock * (1 - far / 3);
         fled = o;
     }
+    if (p.flags & ABOARD) { hurt = shock = 0; thrown = fled = 0; }
     if (p.flags & PHANTOM && (hurt > 0 || s.near < 2.8)) hurt = 9;
     a.health -= hurt;
     bool broken = a.mood & BROKEN, back = false;
@@ -270,7 +271,9 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     }
     const float2 was = a.at;
     a.at = clamp(next, float2(2.01), r.size - 2.01);
-    a.step = a.at - was;
+    // Who comes by air comes down here or there about his unit's post.
+    if (p.flags & ABOARD) { a.at = clamp(p.at + 13 * clamp(gauss2(uint3(a.rank, a.unit, 5)), -2.0, 2.0), float2(3), r.size - 3); a.speed = 0; }
+    a.step = p.flags & ABOARD ? 0 : a.at - was;
     // A man held up by the press leans on it less.
     const float went = length(a.step) * (1 / DT), meant = length(a.speed);
     if (went < meant && !charging) a.speed *= mix(1.0, went / meant, 0.4);

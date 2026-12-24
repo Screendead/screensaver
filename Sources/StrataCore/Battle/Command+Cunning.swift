@@ -32,7 +32,7 @@ extension Command {
     /// A few men go round the enemy's strength and in among his guns or up to his marshals, in his own colours for the last of the way.
     private func raid(_ s: Staff, _ k: Int) {
         let i = s.raids[k].unit, u = units[i], here = u.report.at
-        guard u.report.men >= 3 else { return }
+        guard u.report.men >= 3, !u.aboard else { return }
         if s.raids[k].struck {
             // The deed done, they sell themselves dearly.
             units[i].colours = u.side
