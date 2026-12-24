@@ -120,6 +120,9 @@ extension Armada {
     /// What every captain wants of his helm and of his engines, his oars or his sails.
     mutating func captains(_ sea: Sea, _ rigs: [Rig], _ dt: Float) {
         let mesh = Mesh(sea.size, ships), drive = rigs[0].drive
+        // How many already make for each ship.
+        var after = [Int](repeating: 0, count: ships.count)
+        for s in ships where s.state == .fights && s.target >= 0 { after[Int(s.target)] += 1 }
         for q in squads.indices {
             if let o = squads[q].next, n >= squads[q].reads || dream { (squads[q].order, squads[q].leg, squads[q].next, squads[q].loose, squads[q].done) = (o, 0, nil, false, nil) }
             let all = fighting(q)
@@ -128,6 +131,8 @@ extension Armada {
             squads[q].at = all.reduce(SIMD2<Float>()) { $0 + ships[$1].at } / Float(all.count)
             // Who leads a line is not changed because he is alongside an enemy for a moment.
             if !all.contains(squads[q].lead) { squads[q].lead = first }
+            // But a rank does not wait for one ship that is fast to another.
+            if squads[q].form == .abreast, ships[squads[q].lead].held >= 0 || ships[squads[q].lead].back > 0, let free = all.first(where: { ships[$0].held < 0 && ships[$0].back <= 0 }) { squads[q].lead = free }
             let lead = squads[q].lead, rig = rigs[Int(ships[lead].rig)]
             let d = turn(squads[q].face, ships[lead].head)
             squads[q].face += d * min(dt * (squads[q].form == .abreast ? 0.5 : 1.5), 1)
@@ -166,13 +171,15 @@ extension Armada {
             for (k, i) in all.enumerated() {
                 if ships[i].back > 0 { ships[i].back -= dt; ships[i].pace = -0.35; ships[i].course = ships[i].head; continue }
                 if ships[i].held >= 0 { ships[i].pace = 0; continue }
-                if s.loose, engage(i, sea, rigs, mesh, drive) { continue }
+                if s.loose, engage(i, sea, rigs, after) { continue }
                 if i == lead, ward == nil {
                     if let aim { ships[i].course = bearing(aim - me); ships[i].pace = pace } else { ships[i].pace = 0; if let e = enemy, waits || s.order.act == .stand { ships[i].course = bearing(squads[e].at - me) } }
                     continue
                 }
                 // The rest keep station on the lead ship: in its very wake if they go in line, else where the shape of the squadron has them.
-                let base = ward.map { ships[squads[$0].lead].at } ?? me, way = heading(ward.map { squads[$0].face } ?? s.face), place = s.station(s.form == .abreast ? i - s.first : k, of: all.count, rig)
+                var base = ward.map { ships[squads[$0].lead].at } ?? me
+                let way = heading(ward.map { squads[$0].face } ?? s.face), place = s.station(s.form == .abreast ? i - s.first : k, of: all.count, rig)
+                if s.form == .abreast, lead != s.first { let own = s.station(lead - s.first, of: all.count, rig); base -= way * own.x + leftOf(way) * own.y }
                 var spot = base + way * place.x + leftOf(way) * place.y, to = way, pull = ships[ward.map { squads[$0].lead } ?? lead].speed
                 if s.form == .ahead, ward == nil {
                     let far = Float(k - (all.firstIndex(of: lead) ?? 0)) * rig.long * s.gap
@@ -328,7 +335,7 @@ extension Armada {
     }
 
     /// A captain picks his enemy and lays his ship as his age did; false if there is none for him.
-    private mutating func engage(_ i: Int, _ sea: Sea, _ rigs: [Rig], _ mesh: Mesh, _ drive: Rig.Drive) -> Bool {
+    private mutating func engage(_ i: Int, _ sea: Sea, _ rigs: [Rig], _ after: [Int]) -> Bool {
         let a = ships[i], rig = rigs[Int(a.rig)]
         var t = Int(a.target)
         if t < 0 || !fights(t) || ships[t].side == a.side || (n + i) % 45 == 0 {
@@ -338,7 +345,7 @@ extension Armada {
             for j in ships.indices where ships[j].side != a.side && fights(j) && ships[j].under < 0.5 {
                 let d = ships[j].at - a.at, far = simd_length(d)
                 guard far < best * 1.3 else { continue }
-                let score = far * (1.35 - 0.35 * simd_dot(d / max(far, 1), heading(a.head))) + (rig.bomb > 0 ? -220 * rigs[Int(ships[j].rig)].worth / 4 : 0) + (ships[j].held >= 0 ? (rig.ram > 0 ? 90 : 30) : 0) + (t == j ? -30 : 0) + (scouts[Int(ships[j].squad)] ? 160 : 0)
+                let score = far * (1.35 - 0.35 * simd_dot(d / max(far, 1), heading(a.head))) + (rig.bomb > 0 ? -220 * rigs[Int(ships[j].rig)].worth / 4 : 0) + (ships[j].held >= 0 ? (rig.ram > 0 ? 90 : 30) : 0) + (t == j ? -30 : 0) + (scouts[Int(ships[j].squad)] ? 160 : 0) + Float(after[j] - (t == j ? 1 : 0)) * 34
                 if score < best { (best, found) = (score, j) }
             }
             t = found

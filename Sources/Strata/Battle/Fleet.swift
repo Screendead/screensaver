@@ -117,7 +117,11 @@ final class FleetPlans {
             let ahead = simd_normalize(s.way[1] - s.way[0] + SIMD2(1e-3, 0)), across = SIMD2(ahead.y, -ahead.x), half: Float = 110
             return (0..<joints).map { let x = 2 * Float($0) / Float(joints - 1) - 1; return s.way[0] + ahead * (46 - x * x * half * 0.2) + across * x * half }
         }
-        guard var road = Atlas.smooth(s.way) else { return nil }
+        // An arrow always has room to be one: at close quarters it goes on through those it is after.
+        var way = s.way
+        let far = Atlas.long(way), last = way[way.count - 1], to = last - way[0]
+        if far < 190, simd_length(to) > 1 { way = [way[0], last, way[0] + simd_normalize(to) * 190] }
+        guard var road = Atlas.smooth(way) else { return nil }
         // It starts ahead of the ships it stands for and ends short of those they are after.
         road.removeFirst(min(4, road.count / 5))
         if road.count > 16 { road.removeLast(min(6, road.count / 6)) }

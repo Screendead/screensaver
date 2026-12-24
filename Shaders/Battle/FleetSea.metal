@@ -123,7 +123,7 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     const float2 slope = sea.xy * open * mix(0.62, 1.15, gust);
     if (v.optic == THERMAL) {
         const float face = dot(slope, float2(0.5, 0.86));
-        return float4(heatOf(0.085 + 0.05 * smoothstep(0.35, 0.0, deep) + face * 0.13 + 0.012 * gust + (deep < 0.02 ? 0.05 : 0)), 1);
+        return float4(heatOf(0.055 + 0.05 * smoothstep(0.35, 0.0, deep) + face * 0.075 + 0.012 * gust + 0.05 * smoothstep(0.02, 0.0, deep)), 1);
     }
     // What the light brings back from below: green and pale over sand, blue from the deep.
     const float fathoms = deep * deep * 10 + deep * 3.4;
@@ -136,20 +136,22 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     const float3 toSun = sunFrom;
     c *= light * (1 + 1.5 * dot(slope, -toSun.xy)) * mix(1.06, 0.92, gust);
     // The sky in it, and the sun: broken into glitter wherever a face is turned just so, most where the eye looks towards him.
-    const float3 eye = normalize(float3(uv * 0.55, 1)), n = normalize(float3(-slope * 1.25, 1));
+    const float3 eye = normalize(float3(uv * 0.85, 1)), n = normalize(float3(-slope * 1.25, 1));
     const float graze = pow(1 - saturate(dot(n, eye)), 5.0);
     const float3 sky = mix(float3(0.02, 0.03, 0.06), float3(0.42, 0.58, 0.80), smoothstep(-0.05, 0.4, v.sun));
     c += sky * (0.020 + 0.98 * graze) * (0.9 + 1.6 * dot(slope, float2(-0.6, -0.8)));
     const float3 halfway = normalize(toSun + eye);
-    const float2 want = -halfway.xy / halfway.z, off = want + slope * 1.25;
+    const float2 want = -halfway.xy / halfway.z, ripple = fine.sample(fleetNet, at / (w.long_ * 0.61)).xy, off = want + slope * 1.1 + ripple * 1.3;
     const float spread = mix(0.010, 0.020, gust), glint = exp(-dot(off, off) / spread) / spread;
-    c += mix(float3(1.0, 0.5, 0.2), float3(1.0, 0.95, 0.86), smoothstep(0.0, 0.5, v.sun)) * smoothstep(-0.01, 0.2, v.sun) * glint * 0.0052;
+    // The small waves nobody can see one by one lie as a sheen over the half of it that is nearer the sun.
+    c += mix(float3(1.0, 0.55, 0.28), float3(0.75, 0.88, 1.0), smoothstep(0.1, 0.5, v.sun)) * smoothstep(-0.01, 0.2, v.sun) * exp(-dot(want, want) / 0.11) * (0.55 + 0.75 * gust) * (1 + 2.2 * dot(slope, float2(-0.6, -0.8))) * 0.34 * open;
+    c += mix(float3(1.0, 0.55, 0.28), float3(0.92, 0.97, 1.0), smoothstep(0.1, 0.5, v.sun)) * smoothstep(-0.01, 0.2, v.sun) * min(glint, 40.0) * 0.0045;
     // Crests that break where the wind is strong, and the surf.
     const float lace = fleetNoise(at / max(w.long_ * 0.075, 0.8) , 371, 3);
-    const float cap = smoothstep(1.02, 1.35, sea.w / 0.34 * (0.35 + 0.85 * gust)) * smoothstep(0.44, 0.56, lace) * open;
+    const float cap = smoothstep(1.15, 1.7, sea.w / 0.34 * (0.25 + 0.95 * gust)) * smoothstep(0.40, 0.60, lace) * open;
     const float run = deep * 46 + 0.8 * fleetNoise(at / 26, 381, 3), beat = fract(run + v.time * 0.09), wash = smoothstep(0.75, 1.0, beat) * smoothstep(0.085, 0.012, deep) + smoothstep(0.012, 0.0, deep) * 0.9;
     const float foam = saturate(cap * 0.75 + wash * smoothstep(0.30, 0.52, fleetNoise(at / 4.2, 391, 3)));
-    c = mix(c, float3(0.86, 0.90, 0.92) * light, foam * 0.85);
+    c = mix(c, float3(0.86, 0.90, 0.92) * light, max(foam * 0.85, 0.0));
     return float4(mix(c, land, smoothstep(0.012, 0.0, deep) * 0.6), 1);
 }
 

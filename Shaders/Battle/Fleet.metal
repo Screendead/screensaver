@@ -40,7 +40,7 @@ fragment float4 fleetWakeFragment(FleetWake in [[stage_in]], constant Look& v [[
     if (v.optic == THERMAL) {
         const float a = saturate((core * 1.15 - y) / (core * 0.7)) * exp(-in.age * 0.07) * in.force;
         const float arms = smoothstep(0.20, 0.0, abs(y - arm) / max(in.wide, 1.0)) * saturate(1 - near) * 0.35 * in.force;
-        return float4(heatOf(0.30) * 1.0, 1) * max(a * 0.75, arms);
+        return float4(heatOf(0.20), 1) * max(a * 0.7, arms);
     }
     // White at first, then lace that is eaten away, then only a smooth pale road where the swell is broken.
     const float force = in.force, lace = fleetNoise(in.field / max(in.wide * 0.16, 0.55), 401, 3), broad = fleetNoise(in.field / max(in.wide * 0.6, 2.0), 411, 2);
@@ -94,7 +94,7 @@ constant uint PUFF_POWDER = 0, PUFF_COAL = 1, PUFF_FIRE = 2, PUFF_STEAM = 3, PUF
 // Thrown out, it stops in a second or so, and from then on the wind has it.
 static inline float2 fleetDrift(FleetPuff p, float age, constant FleetWater& w) { return p.at + p.drift * (1 - exp(-1.5 * age)) / 1.5 + w.wind * 0.62 * (age - (1 - exp(-0.7 * age)) / 0.7); }
 // The colour of each kind, and how much it hides.
-constant float4 FLEET_SMOKE[7] = { float4(0.86, 0.85, 0.82, 0.80), float4(0.055, 0.050, 0.047, 0.62), float4(0.035, 0.032, 0.032, 0.85), float4(0.92, 0.93, 0.95, 0.75), float4(0.74, 0.75, 0.76, 0.85), float4(0.36, 0.29, 0.20, 0.72), float4(0.20, 0.19, 0.18, 0.35) };
+constant float4 FLEET_SMOKE[7] = { float4(0.86, 0.85, 0.82, 0.80), float4(0.060, 0.054, 0.050, 0.46), float4(0.035, 0.032, 0.032, 0.85), float4(0.92, 0.93, 0.95, 0.75), float4(0.60, 0.61, 0.62, 0.72), float4(0.36, 0.29, 0.20, 0.72), float4(0.20, 0.19, 0.18, 0.35) };
 
 struct FleetHaze { float4 at [[position]]; float2 p; float x [[flat]]; float age [[flat]]; float2 seed [[flat]]; uint kind [[flat]]; };
 vertex FleetHaze fleetPuffVertex(const device FleetPuff* puffs [[buffer(0)]], constant Look& v [[buffer(1)]], constant FleetWater& w [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
@@ -118,7 +118,8 @@ fragment float4 fleetPuffFragment(FleetHaze in [[stage_in]], constant Look& v [[
         return float4(heatOf(0.12 + hot) * b, b);
     }
     const float light = 0.70 + 0.42 * dot(in.p, -SUNWARD) + 0.45 * (n - 0.5);
-    const float b = a * stuff.a * (in.kind == PUFF_FIRE || in.kind == PUFF_COAL ? 1.0 : 1.0);
+    // Funnel smoke thickens as it leaves the ship, which it would hide.
+    const float b = a * stuff.a * (in.kind == PUFF_COAL || in.kind == PUFF_EXHAUST ? 0.25 + 0.75 * smoothstep(0.3, 1.8, in.age) : 1.0);
     // Fire lights its own smoke from below while it is young.
     const float3 c = stuff.rgb * daylight(v, saturate(v.sun) * light * 1.15) + (in.kind == PUFF_FIRE ? float3(1.0, 0.28, 0.04) * exp(-in.age * 2.4) * 0.9 : float3(0));
     return float4(c * b, b);

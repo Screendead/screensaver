@@ -367,6 +367,10 @@ extension Armada {
                 }
             } }
         }
+        // When nothing has changed for long enough, whoever is worse off draws the conclusion.
+        let now = left[0] + left[1]
+        if now < bled - 0.02 || met == nil { (bled, still) = (now, clock) }
+        if clock - still > 55, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
         for s in 0..<2 where victor == nil { if let b = admirals[s].broken, clock - b > 5 || left[s] <= 0 { victor = 1 - s } }
     }
     mutating func breaks(_ s: Int, _ sea: Sea) {
@@ -392,7 +396,7 @@ extension Armada {
             }
             guard rig.drive == .screw, rig.long > 11, a.state != .sinks else { continue }
             // Coal, then oil: thick when they press on.
-            if era == .greatWar, (n + i) % 4 == 0 { smoke(.coal, a.at + way * rig.long * 0.08, rig.long * 0.09 + 1.2, life: dice.uniform(9, 15) * (0.5 + 0.5 * a.speed / rig.speed), drift: way * a.speed * 0.3) }
+            if era == .greatWar, (n + i) % 4 == 0 { smoke(.coal, a.at + way * rig.long * 0.08, rig.long * 0.075 + 0.9, life: dice.uniform(8, 13) * (0.5 + 0.5 * a.speed / rig.speed), drift: way * a.speed * 0.3) }
             if era == .worldWar, (n + i) % 11 == 0 { smoke(.exhaust, a.at, rig.long * 0.08 + 1, life: dice.uniform(4, 7), drift: way * a.speed * 0.3) }
         }
         // Flotillas lay smoke across those who aim at their own great ships.

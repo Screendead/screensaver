@@ -107,6 +107,8 @@ package struct Armada: Codable {
     var dice: Dice
     package internal(set) var puff = 0
     package internal(set) var sketches: [Sketch] = []
+    /// What both had left when it last changed, and when that was.
+    var bled: Float = 9, still: Float = 0
     var sorties: [Sortie] = [], pending: [Pending] = []
     /// What the councils are at work on just now, side by side; it is put away as what they found.
     var musings: [Musing?] = [nil, nil]
@@ -116,7 +118,7 @@ package struct Armada: Codable {
     var dream = false
     package var din = Din()
 
-    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending }
+    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending, bled, still }
 
     package var navy: Navy { Navy.of[age] }
     /// Seconds of whoever looks on.
