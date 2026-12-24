@@ -60,6 +60,7 @@ package struct Telling: Codable {
     mutating func write(_ side: Int, _ voice: Line.Voice, _ words: String, row: Int, from: Float, until: Float, struck: Float? = nil) {
         lines.append(Line(side: side, voice: voice, words: words, row: row, born: from, gone: until, struck: struck))
     }
+    mutating func mark(_ side: Int, at: SIMD2<Float>, reach: Float, born: Float, gone: Float) { marks.append(Mark(side: side, at: at, reach: reach, born: born, gone: gone)) }
     /// What has been read is forgotten.
     mutating func forget(before now: Float) {
         lines.removeAll { $0.gone < now - 2 }

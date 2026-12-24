@@ -21,12 +21,13 @@ extension Command {
         guard max(wide.x, wide.y) > 60, max(abs(off.x), abs(off.y)) > 0.2 * max(wide.x, wide.y) else { return Spot("the middle", "in", loose: true) }
         return Spot(abs(off.x) > abs(off.y) ? (off.x < 0 ? "the west" : "the east") : off.y < 0 ? "the north" : "the south", "in", loose: true)
     }
-    /// The parts of a front, what lies at the ends of it, and the ways round.
+    /// The parts of a front, what lies at the ends of it, and the ways round: called by where they lie on the picture, where the arrows are seen to go, unless two would be called the same.
     private func quarters(_ side: Int, _ foe: Int) -> (ways: [Spot], ends: [Spot], round: [Approach?]) {
         guard let atlas else { return ([], [], []) }
         let ways = atlas.approaches(of: side, to: foe), gates = ways.map { atlas.spots[$0.gate] }, round = [atlas.round(true, of: side, to: foe), atlas.round(false, of: side, to: foe)]
         let d = simd_normalize(atlas.spots[foe] - atlas.spots[side] + SIMD2(1e-3, 0)), right = SIMD2(-d.y, d.x), middle = gates.reduce(.zero, +) / Float(max(gates.count, 1))
-        return (gates.map { quarter($0, among: gates) }, [-1, 1].map { quarter(middle + right * $0 * 200, among: [middle - right * 200, middle + right * 200]) }, round)
+        let plain = gates.map(part), names = Set(plain.map(\.name)).count == gates.count ? plain : gates.map { quarter($0, among: gates) }
+        return (names, [-1, 1].map { quarter(middle + right * $0 * 200, among: [middle - right * 200, middle + right * 200]) }, round)
     }
     /// A plan in a few words.
     func title(_ i: Idea, of side: Int) -> String {
@@ -127,7 +128,7 @@ extension Command {
 
         if let f = finding(s, best.idea) {
             telling.write(s.side, .hears, f.word.said(era), row: 0, from: seen(begins), until: seen(ends))
-            telling.marks.append(Telling.Mark(side: s.side, at: f.at, reach: f.reach, born: seen(begins) + 0.5, gone: seen(begins + h.hears)))
+            telling.mark(s.side, at: simd_clamp(f.at, SIMD2(repeating: f.reach + 18), SIMD2<Float>(field.size) - f.reach - 18), reach: f.reach, born: seen(begins) + 0.5, gone: seen(begins + h.hears))
         }
         // Whoever weighs fewer than there is time for hears for longer what there is to hear.
         for (n, w) in (shown + [best]).enumerated() {
@@ -135,6 +136,7 @@ extension Command {
             let laid = last ? ends - h.best : over - h.poor - (dear ? h.but : 0), goes = laid + 2.6, sees = goes + 3
             telling.write(s.side, .says, title(w.idea, of: s.side), row: 1, from: seen(laid), until: seen(over) - 0.25, struck: last ? nil : seen(over) - 1.0)
             telling.write(s.side, .odds, Word.odds(w.odds).said(era), row: 2, from: seen(sees), until: seen(over) - 0.25)
+            if last { telling.write(s.side, .but, Word.agreed.said(era), row: 3, from: seen(sees) + 1.1, until: seen(over) - 0.25) }
             if dear, let why = but(w) { telling.write(s.side, .but, why.said(era), row: 3, from: seen(sees) + 0.8, until: seen(over) - 0.25) }
             lay(s, w, laid: laid, goes: goes, struck: last ? .infinity : over - 1.6)
         }
