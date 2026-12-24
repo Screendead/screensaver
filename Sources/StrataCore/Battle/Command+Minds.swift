@@ -201,6 +201,8 @@ extension Command {
         let enemy = foe >= 0 ? s.sightings[foe] : Sighting(), foeArm = foe >= 0 ? units[foe].arm : .foot
         let m = s.chart.read(here), sq = lie.square(here), orders = k.orders
         let arms = (u.arm == .foot ? Float(1) : 0, u.arm == .rifles ? Float(1) : 0, u.arm == .horse ? Float(1) : 0, u.arm == .guns ? Float(1) : 0, u.arm == .rangers ? Float(1) : 0)
+        // Chariots and elephants shoot as they go, but they are there to go through.
+        let rams = u.arm == .horse && d.armour < 1.9 && d.missile <= Missile.arrow.rawValue
         let strength = u.report.men / Float(u.men), size = max(u.strength, 0.05)
         var base = net.begin(w)
         do {
@@ -243,7 +245,7 @@ extension Command {
             default:
                 guard foe >= 0, close < 260 else { continue }
                 // Those who shoot go as near as they need to; horse goes on through and out on the far side.
-                p = d.range > 0 ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : u.arm == .horse ? enemy.at + (enemy.at - here) * (80 / max(close, 40)) : enemy.at
+                p = d.range > 0 && !rams ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : u.arm == .horse ? enemy.at + (enemy.at - here) * (80 / max(close, 40)) : enemy.at
                 if u.arm == .horse, !open(enemy.at, p) { p = enemy.at }
             }
             guard n == 0 || n == 14 || (strays || pours || simd_distance(p, u.station) < max(leash, away)) && open(here, p) else { continue }

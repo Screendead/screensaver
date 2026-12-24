@@ -19,7 +19,7 @@ final class Havoc {
     let hearths: MTLBuffer, lit: MTLBuffer
     /// Units a second.
     let wind: SIMD2<Float>
-    private let head: MTLBuffer
+    let head: MTLBuffer
     private(set) var atlas: Atlas!
     private(set) var orders: [Order] = [], tale = Tale()
     /// The officers at the last tick and the one before it.

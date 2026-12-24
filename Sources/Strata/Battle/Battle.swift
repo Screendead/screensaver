@@ -8,7 +8,7 @@ package final class Battle: Fight {
         var size: SIMD2<Float>, cells: SIMD2<Int32>
         var n: UInt32 = 0, seed: UInt32, shots: UInt32, bursts: UInt32, units: UInt32
         var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float, shock: Float = 0, cut: Float = 0
-        var squares = SIMD2<Int32>(), goals = SIMD2<Int32>(), open: UInt32 = 1, pace: Float = 8, kinds: UInt32 = 6, works: UInt32 = 0
+        var squares = SIMD2<Int32>(), goals = SIMD2<Int32>(), open: UInt32 = 1, pace: Float = 8, kinds: UInt32 = 6, works: UInt32 = 0, rigs: UInt32 = 0
     }
     static let soldier = 48, figure = 16, sense = 32, shot = 32, burst = 32, grave = 16, burstTicks = 64, fallen = 1024
     /// Ticks in a second of battle, by which soldiers and command reckon.
@@ -25,7 +25,7 @@ package final class Battle: Fight {
     package let command: Command
     package internal(set) var n = 0
     private(set) var rules: Rules
-    let count: Int, ground: Ground, havoc: Havoc
+    let count: Int, ground: Ground, havoc: Havoc, rigs: Rigs
     /// What else there is to see, lowest first.
     private(set) var layers: [any Layer] = []
     /// The men as the last tick left them, and room to sort them in.
@@ -63,10 +63,11 @@ package final class Battle: Fight {
         count = command.soldiers
         works = Works(lab, command, slots: Battle.late + 1)
         paths = Works.paths(lab, command)
+        rigs = Rigs(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
                       fear: lab.number("fear", 0.035), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.32),
                       shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22), cut: lab.number("cut", 0.028),
-                      squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace, kinds: UInt32(command.era.troops.count))
+                      squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace, kinds: UInt32(command.era.troops.count), rigs: UInt32(rigs.count))
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
         lodge = Fronts.lodgings(lab, field)
@@ -108,7 +109,9 @@ package final class Battle: Fight {
         layers = [works]
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         tell(0)
-        lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0]], rules) }
+        lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
+        rigs.harness(self)
+        if rigs.count > 0 { layers.append(rigs) }
     }
 
     /// Command's posts, but that a unit takes up a new shape, or a new number of files, only as it dresses its ranks. It does so every
@@ -158,7 +161,7 @@ package final class Battle: Fight {
     private func launch(_ p: Pass) {
         func shot(_ k: Int, _ from: SIMD2<Float>, _ to: SIMD2<Float>, _ delay: Float, _ size: Float, _ side: Int, _ kind: Strike.Kind) -> Shot {
             Shot(from: from, to: to, born: UInt32(n), lands: UInt32(n + max(2, Int(delay * Float(Battle.rate)))),
-                 side: UInt32(side) | UInt32(command.era.troop(.guns)?.slot ?? 0) << 2 | UInt32(0xFFFFF - k) << 5, burst: UInt32(size) | kind.rawValue << 10)
+                 side: UInt32(side) | UInt32(command.era.troop(.guns)?.slot ?? 0) << 2 | UInt32(0xFFFFF - k) << 5 | (command.era == .powder ? 0 : 15 << 26), burst: UInt32(size) | kind.rawValue << 10)
         }
         let new = command.strikes.enumerated().map { k, s in shot(k, s.from, s.to, s.delay, s.size, s.side, s.kind) }
             + bolts.enumerated().map { k, b in shot(1000 + k, b.at, b.at, 0.1, b.size, 0, b.kind) }
@@ -174,7 +177,7 @@ package final class Battle: Fight {
         let slot = n % posts.count
         tell(slot)
         if let roads = works.lay(cb, self) { (paths, rules.squares, rules.goals, rules.open) = (roads, roads.squares, roads.goals, roads.open ? 1 : 0) }
-        rules.works = command.field.built.isEmpty ? 0 : 1
+        rules.works = command.field.built.isEmpty ? 0 : engagement.action == .streets ? 2 : 1
         n += 1
         seconds += 1 / pace
         rules.n = UInt32(n)
@@ -190,16 +193,17 @@ package final class Battle: Fight {
         p.run("place", all, buffers: [men, order, tallies, start, posts[slot], dressed], rules)
         p.run("settle", SIMD2(cells, 1), buffers: [order, start, tallies])
         p.run("gather", all, buffers: [men, order, sorted, figures, wounds, start, posts[slot]], rules)
+        rigs.gather(p, self, sorted, start, posts[slot])
         p.run("wipe", SIMD2(hosts.length / 4, 1), buffers: [hosts])
         p.run("host", all, buffers: [figures, start, hosts], rules)
         p.run("newTick", SIMD2(Int(rules.bursts), 1), buffers: [heads, bursts], rules)
         launch(p)
-        p.run("fight", all, textures: [ground.relief, works.built], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot], was, versus], rules)
-        p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land, works.built], buffers: [shots, figures, start, drills, wounds, fallen, heads], rules)
+        p.run(rigs.plain ? "fight" : "fightRich", all, textures: [ground.relief, works.built], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot], was, versus] + rigs.about(n), rules)
+        p.run(rigs.plain ? "land" : "landRich", SIMD2(Int(rules.shots), 1), textures: [ground.land, works.built], buffers: [shots, figures, start, drills, wounds, fallen, heads] + rigs.about(n).prefix(3), rules)
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
-        p.run("move", all, textures: [ground.land, paths.shore, works.built, lodge],
+        p.run(rigs.plain ? "move" : "moveRich", all, textures: [ground.land, paths.shore, works.built, lodge],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
-                        was, hosts], rules)
+                        was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self)
         for l in layers { l.tick(p, self) }

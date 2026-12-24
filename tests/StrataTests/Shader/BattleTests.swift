@@ -15,11 +15,11 @@ final class BattleTests: XCTestCase {
             ("Post.colours", p.offset(of: \.colours)!), ("Post.orders", p.offset(of: \.orders)!),
             ("Drill", d.stride), ("Drill.reach", d.offset(of: \.reach)!), ("Drill.range", d.offset(of: \.range)!), ("Drill.flight", d.offset(of: \.flight)!),
             ("Drill.burst", d.offset(of: \.burst)!), ("Drill.weight", d.offset(of: \.weight)!), ("Drill.gap", d.offset(of: \.gap)!), ("Drill.hides", d.offset(of: \.hides)!),
-            ("Drill.wide", d.offset(of: \.wide)!), ("Drill.bars", d.offset(of: \.bars)!), ("Drill.round", d.offset(of: \.round)!), ("Drill.arm", d.offset(of: \.arm)!), ("Drill.knows", d.offset(of: \.knows)!),
+            ("Drill.wide", d.offset(of: \.wide)!), ("Drill.bars", d.offset(of: \.bars)!), ("Drill.round", d.offset(of: \.round)!), ("Drill.long", d.offset(of: \.long)!), ("Drill.pole", d.offset(of: \.pole)!), ("Drill.arm", d.offset(of: \.arm)!), ("Drill.missile", d.offset(of: \.missile)!),
             ("Rules", r.stride), ("Rules.cells", r.offset(of: \.cells)!), ("Rules.n", r.offset(of: \.n)!), ("Rules.seed", r.offset(of: \.seed)!), ("Rules.shots", r.offset(of: \.shots)!),
             ("Rules.bursts", r.offset(of: \.bursts)!), ("Rules.units", r.offset(of: \.units)!), ("Rules.fear", r.offset(of: \.fear)!), ("Rules.shove", r.offset(of: \.shove)!),
             ("Rules.wrath", r.offset(of: \.wrath)!), ("Rules.shock", r.offset(of: \.shock)!), ("Rules.squares", r.offset(of: \.squares)!), ("Rules.goals", r.offset(of: \.goals)!),
-            ("Rules.open", r.offset(of: \.open)!), ("Rules.kinds", r.offset(of: \.kinds)!), ("Rules.works", r.offset(of: \.works)!),
+            ("Rules.open", r.offset(of: \.open)!), ("Rules.kinds", r.offset(of: \.kinds)!), ("Rules.works", r.offset(of: \.works)!), ("Rules.rigs", r.offset(of: \.rigs)!),
             ("Look", l.stride), ("Look.span", l.offset(of: \.span)!), ("Look.out", l.offset(of: \.out)!), ("Look.line", l.offset(of: \.line)!), ("Look.part", l.offset(of: \.part)!),
             ("Look.time", l.offset(of: \.time)!), ("Look.dawn", l.offset(of: \.dawn)!), ("Look.dusk", l.offset(of: \.dusk)!), ("Look.headroom", l.offset(of: \.headroom)!), ("Look.encoded", l.offset(of: \.encoded)!), ("Look.n", l.offset(of: \.n)!),
             ("Look.optic", l.offset(of: \.optic)!), ("Look.sun", l.offset(of: \.sun)!), ("Look.metre", l.offset(of: \.metre)!),
@@ -28,7 +28,7 @@ final class BattleTests: XCTestCase {
             ("Tree", t.stride), ("Tree.size", t.offset(of: \.size)!), ("Tree.shade", t.offset(of: \.shade)!),
             ("Piece", c.stride), ("Piece.head", c.offset(of: \.head)!), ("Piece.aim", c.offset(of: \.aim)!), ("Piece.lift", c.offset(of: \.lift)!), ("Piece.harm", c.offset(of: \.harm)!), ("Piece.craft", c.offset(of: \.craft)!), ("Piece.flags", c.offset(of: \.flags)!),
             // Buffers only the shader writes, and what both sides count by.
-            ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
+            ("Rig", c.stride), ("Crew", Rigs.crew), ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
         ]
     }
 

@@ -23,7 +23,7 @@ kernel void burn(texture2d<float> old [[texture(0)]], texture2d<float, access::w
         for (uint k = 0; k < r.bursts; k++) {
             const Burst b = bursts[(r.n % BURST_TICKS) * r.bursts + k];
             if (b.size <= 0) break;
-            if (distance(b.at, at) < b.size + HEARTH * 0.5 && luck.y < (b.kind == 0 ? 0.3 : 0.6)) caught = true;
+            if (distance(b.at, at) < b.size + HEARTH * 0.5 && luck.y < ((b.kind & 255) == 0 ? 0.3 : 0.6)) caught = true;
         }
         if (caught) c.r = 0.05;
     } else if (c.r > 0) {
