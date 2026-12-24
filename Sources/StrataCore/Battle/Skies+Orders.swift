@@ -213,7 +213,7 @@ extension Skies {
         for x in -5...5 { for y in 0...3 {
             let p = inside(c, simd_mix(st.foesAt, seat, SIMD2(repeating: flank ? 0 : 0.3 * Float(y))) + across * Float(x) * 85 + to * (flank ? Float(y) * 40 - 20 : 0), 60), q = c.field.ways.stand[c.field.ways.footing(p)]
             guard simd_distance(p, q) < 40 else { continue }
-            let near = c.units.reduce(Float.infinity) { $1.side != st.side && $1.report.men >= 3 && $1.fights && $1.seenBy & (1 << UInt8(st.side)) != 0 ? min($0, simd_distance($1.report.at, q)) : $0 }
+            let near = c.units.reduce(Float.infinity) { $1.side != st.side && $1.heads >= 3 && $1.fights && $1.seenBy & (1 << UInt8(st.side)) != 0 ? min($0, simd_distance($1.report.at, q)) : $0 }
             let v = min(near, 190) / 100 - c.lie.cover[c.lie.square(q)] - simd_distance(q, st.foesAt) / 900
             if near > 85, v > best { (best, spot) = (v, q) }
         } }
@@ -227,7 +227,7 @@ extension Skies {
             c.units[u].at = g.mark
             s.landings.append(Landing(unit: u, tick: s.ticks + 88))
         }
-        if g.stage == 1, let u = g.cargo, along < 190, s.ticks % 2 == f.seat % 2, c.victor == nil, f.rounds > -c.units[u].men / 3 {
+        if g.stage == 1, let u = g.cargo, along < 190, s.ticks % 2 == f.seat % 2, c.victor == nil, f.rounds > -max(c.units[u].men, 18) / 3 {
             f.rounds -= 1
             let last = 88 + s.dice.below(20), spread = c.units[u].extent
             s.drops.append(Drop(kind: .chute, from: f.now.at, to: inside(c, g.mark + SIMD2(s.dice.normal(), s.dice.normal()) * max(spread.y, 26) * 0.7), lift: f.now.lift, born: s.ticks, lands: s.ticks + last, size: 0, side: f.side))

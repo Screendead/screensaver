@@ -28,7 +28,7 @@ vertex Whiff whiffVertex(const device Soldier* men [[buffer(0)]], constant Rules
     const Soldier a = men[i];
     const uint arm = armOf(a.mood), flash = flashOf(a.mood);
     const float pace = length(a.step) * 30;
-    if (!(a.mood & LIVING) || posts[a.unit].flags & PHANTOM) return { float4(0, 0, -9, 1), 0, 0 };
+    if (!(a.mood & LIVING) || posts[a.unit].flags & (PHANTOM | ABOARD)) return { float4(0, 0, -9, 1), 0, 0 };
     const float3 u = rand3(uint3(i, r.n, 44));
     if (flash == 12) {
         const bool gun = arm == GUNS;
@@ -50,7 +50,7 @@ vertex Whiff burstWhiffVertex(const device Burst* bursts [[buffer(0)]], constant
 fragment float4 coolingFragment(Whole in [[stage_in]]) { return 0; }
 vertex Whiff treadVertex(const device Soldier* men [[buffer(0)]], constant Rules& r [[buffer(1)]], constant Post* posts [[buffer(2)]], uint i [[vertex_id]]) {
     const Soldier a = men[i];
-    if (!(a.mood & LIVING) || posts[a.unit].flags & PHANTOM) return { float4(0, 0, -9, 1), 0, 0 };
+    if (!(a.mood & LIVING) || posts[a.unit].flags & (PHANTOM | ABOARD)) return { float4(0, 0, -9, 1), 0, 0 };
     const float gone = length(a.step), heavy = armOf(a.mood) == HORSE ? 3.0 : armOf(a.mood) == GUNS ? 5.0 : 1.0;
     return { float4((a.at / r.size - 0.5) * float2(2, -2), 0, 1), 1, float4((0.0001 + 0.0032 * min(gone, 2.0)) * heavy, 0, 0.02 + 0.03 * min(gone, 2.0), 0) };
 }

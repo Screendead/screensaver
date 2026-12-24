@@ -50,6 +50,7 @@ constant uint LIVING = 1, BROKEN = 2;
 static inline uint sideOf(uint mood) { return (mood >> 2) & 7; }
 // The fourth bit of a kind lies apart, here and wherever else it is packed.
 static inline uint kindOf(uint mood) { return ((mood >> 5) & 7) | ((mood >> 12) & 8); }
+static inline uint armOf(uint mood) { return min(kindOf(mood), 5u); }
 static inline uint kindBits(uint kind) { return (kind & 7) << 5 | (kind & 8) << 12; }
 static inline uint flashOf(uint mood) { return (mood >> 8) & 127; }
 static inline uint hurtOf(uint mood) { return (mood >> 16) & 255; }

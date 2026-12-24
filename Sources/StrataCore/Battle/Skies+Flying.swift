@@ -347,7 +347,7 @@ extension Skies {
         let small = f.craft == .quadcopter || f.craft == .loiterer
         guard f.now.lift < 78, (s.ticks + f.id) % (small ? 5 : 2) == 0, c.victor == nil, f.craft != .balloon || f.now.lift > 20 else { return }
         var near: Float = 150 * 150, who: Int?
-        for i in c.units.indices where c.units[i].side != f.side && c.units[i].report.men >= 2 && !c.units[i].phantom {
+        for i in c.units.indices where c.units[i].side != f.side && c.units[i].heads >= 2 && !c.units[i].phantom {
             let d = simd_distance_squared(c.units[i].report.at, f.now.at)
             if d < near { (near, who) = (d, i) }
         }
@@ -547,7 +547,7 @@ extension Skies {
         // It follows the unit it goes with, on ground that bears it.
         let to = inside(c, stand(c.units[b.host], b.off)) - b.at, far = simd_length(to)
         if far > 12 { let next = b.at + to / far * min(far, 7 * dt); if c.field.going[c.field.index(next)] > 0 { b.at = next } else { let round = b.at + (u.report.at - b.at) * 0.02; if c.field.going[c.field.index(round)] > 0 || far > 160 { b.at = round } } }
-        if (s.ticks + k) % 16 == 0, c.units.contains(where: { $0.side != b.side && $0.report.men >= 3 && !$0.phantom && simd_distance_squared($0.report.at, b.at) < 26 * 26 }) { b.alive = false; b.heat = 1; return }
+        if (s.ticks + k) % 16 == 0, c.units.contains(where: { $0.side != b.side && $0.heads >= 3 && !$0.phantom && simd_distance_squared($0.report.at, b.at) < 26 * 26 }) { b.alive = false; b.heat = 1; return }
         b.load -= dt
         b.heat = max(b.heat - dt * 0.12, 0)
         guard b.kind != .jammer, c.victor == nil || c.victor == b.side else { return }

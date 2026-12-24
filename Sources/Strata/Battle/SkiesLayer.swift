@@ -79,7 +79,7 @@ final class SkiesLayer: Layer {
 
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
         guard let skies = battle.command.skies else { return }
-        let inks = battle.command.houses.map(\.ink), up = Skies.shows(look)
+        let inks = battle.command.houses.map(\.ink)
         func strips(_ vertex: String, _ fragment: String, _ b: MTLBuffer, _ n: Int) {
             var look = look
             e.setRenderPipelineState(gpu.shape(vertex, fragment, Board.light))
@@ -107,7 +107,7 @@ final class SkiesLayer: Layer {
             return Fall(at: d.from + way * on, head: long > 1 ? way / long : SIMD2(0, 1), lift: d.lift * (1 - down), down: x, size: d.size, kind: UInt32(d.kind.rawValue), side: UInt32(d.side), seed: UInt32(truncatingIfNeeded: d.born &* 31 &+ Int(d.to.x * 8)))
         }
         list("fallShadeVertex", "fallFragment", falls)
-        Pieces.draw(e, gpu, skies.pieces(look.part, up), look, inks)
+        Pieces.draw(e, gpu, skies.pieces(look.part), look, inks)
         list("fallVertex", "fallFragment", falls)
         strips("blastVertex", "blastFragment", fires, SkiesLayer.pops)
     }
@@ -118,28 +118,24 @@ final class ShieldLayer: Layer {
     let depth = Depth.men
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
         guard let skies = battle.command.skies else { return }
-        let up = Skies.shows(look)
         var all: [Piece] = skies.wrecks.map { w in
             let age = Float(skies.ticks - w.born) * Skies.dt, small = w.craft == .quadcopter || w.craft == .loiterer, m = skies.drawn(w.craft, 0)
-            return Piece(w.craft, side: w.side, at: w.at, head: SIMD2(cos(w.head), sin(w.head)), scale: m * up * (small ? 1 - simd_smoothstep(14, 18, age) : 1), heat: 1.6 * exp(-age / 14), harm: 1)
+            return Piece(w.craft, side: w.side, at: w.at, head: SIMD2(cos(w.head), sin(w.head)), scale: m * (small ? 1 - simd_smoothstep(14, 18, age) : 1), heat: 1.6 * exp(-age / 14), harm: 1)
         }
         all += skies.batteries.map { b in
-            Piece(b.craft(battle.engagement.era), side: b.side, at: b.at, head: simd_length(b.off) > 0 ? b.aim : b.aim, aim: b.aim, scale: 1.25 * up, heat: b.heat, harm: b.alive ? 0 : 1)
+            Piece(b.craft(battle.engagement.era), side: b.side, at: b.at, head: b.aim, aim: b.aim, scale: 1.25, heat: b.heat, harm: b.alive ? 0 : 1)
         }
         Pieces.draw(e, gpu, all, look, battle.command.houses.map(\.ink))
     }
 }
 
 extension Skies {
-    /// How much of what flies is there yet, as a battle comes up out of the dark, and still, as it goes.
-    static func shows(_ v: Look) -> Float { simd_smoothstep(0.4, 0.75, v.dawn) * (1 - simd_smoothstep(0.35, 0.75, v.dusk)) }
-
     /// Everything in the air as it is `part` of the way through the tick.
-    func pieces(_ part: Float, _ up: Float) -> [Piece] {
+    func pieces(_ part: Float) -> [Piece] {
         flyers.compactMap { f in
-            guard up > 0, f.state != .gone else { return nil }
+            guard f.state != .gone else { return nil }
             let p = Pose.between(f.was, f.now, part), looks = f.craft == .gunship && f.state == .run ? simd_normalize(f.mark - p.at + 1e-3) : p.ahead
-            return Piece(f.craft, side: f.side, at: p.at, head: p.ahead, aim: looks, lift: p.lift, scale: drawn(f.craft, p.lift) * up, heat: heat(f), beat: p.beat, harm: f.harm)
+            return Piece(f.craft, side: f.side, at: p.at, head: p.ahead, aim: looks, lift: p.lift, scale: drawn(f.craft, p.lift), heat: heat(f), beat: p.beat, harm: f.harm)
         }
     }
     /// How many times its size it is drawn: what is higher is nearer to whoever looks on, and what goes up from the hand is small at first.

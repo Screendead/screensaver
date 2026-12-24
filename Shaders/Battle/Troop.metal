@@ -21,6 +21,7 @@ static inline Bearing bearingOf(Soldier a, constant Post& p, constant Look& v) {
 }
 // The shells of an illusion have nobody inside them.
 static inline bool hollow(Soldier a, constant Post& p) {
+    if (p.flags & ABOARD) return true;
     if (!(p.flags & PHANTOM)) return false;
     const Row w = rowOf(a.rank, p);
     const uint file = a.rank - w.start;
@@ -95,7 +96,7 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
 struct Shade { float4 at [[position]]; float2 on; float2 size [[flat]]; float px [[flat]]; };
 vertex Shade trooperShadeVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant Post* posts [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Soldier a = men[i];
-    if (!(a.mood & LIVING) || posts[a.unit].flags & PHANTOM) return { float4(0, 0, -9, 1), 0, 0, 0 };
+    if (!(a.mood & LIVING) || posts[a.unit].flags & (PHANTOM | ABOARD)) return { float4(0, 0, -9, 1), 0, 0, 0 };
     const uint arm = armOf(a.mood);
     const float px = pixelsPerUnit(v), wide = arm == HORSE ? 1.5 : arm == GUNS ? 1.4 : 0.72;
     const float2 falls = shadowOf(v) * TROOPS[arm].high, along = SUNWARD, side = float2(-along.y, along.x);
