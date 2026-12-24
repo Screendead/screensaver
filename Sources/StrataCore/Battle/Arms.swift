@@ -34,11 +34,11 @@ package struct Drill {
     package static let of: [Drill] = [
         Drill(pace: 22, rush: 34, reach: 2.6, blow: 0.075, beat: 50, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
               health: 1.0, weight: 1, gap: 2.1, men: 500, sight: 190, hides: 55),
-        Drill(pace: 22, rush: 30, reach: 2.2, blow: 0.055, beat: 50, range: 130, shot: 0.4, load: 210, flight: 420, stray: 0.07, burst: 0,
+        Drill(pace: 22, rush: 30, reach: 2.2, blow: 0.055, beat: 50, range: 130, shot: 0.5, load: 260, flight: 420, stray: 0.07, burst: 0,
               health: 0.8, weight: 1, gap: 2.3, men: 400, sight: 200, hides: 55),
         Drill(pace: 48, rush: 80, reach: 3.0, blow: 0.17, beat: 40, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
               health: 1.6, weight: 3, gap: 3.4, men: 180, sight: 240, hides: 90),
-        Drill(pace: 14, rush: 14, reach: 2.0, blow: 0.06, beat: 30, range: 620, shot: 1.05, load: 400, flight: 260, stray: 0.042, burst: 7,
+        Drill(pace: 14, rush: 14, reach: 2.0, blow: 0.06, beat: 30, range: 620, shot: 1.12, load: 400, flight: 260, stray: 0.042, burst: 7,
               health: 1.5, weight: 8, gap: 9.0, men: 14, sight: 200, hides: 60),
         Drill(pace: 32, rush: 42, reach: 2.2, blow: 0.075, beat: 50, range: 100, shot: 0.5, load: 150, flight: 420, stray: 0.035, burst: 0,
               health: 0.8, weight: 1, gap: 5.0, men: 90, sight: 330, hides: 32),
