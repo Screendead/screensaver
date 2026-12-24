@@ -9,6 +9,7 @@ final class BattleTests: XCTestCase {
         let p = MemoryLayout<Post>.self, d = MemoryLayout<Drill>.self, r = MemoryLayout<Battle.Rules>.self, l = MemoryLayout<Look>.self, s = MemoryLayout<Battle.Shot>.self
         let t = MemoryLayout<Field.Tree>.self, c = MemoryLayout<Piece>.self
         let w = MemoryLayout<SkiesLayer.Wisp>.self, k = MemoryLayout<SkiesLayer.Tuft>.self, f = MemoryLayout<SkiesLayer.Fall>.self
+        let y = MemoryLayout<Ground.Country>.self, h = MemoryLayout<Ground.Roof>.self, m = MemoryLayout<Ground.Mark>.self
         return [
             ("Post", p.stride), ("Post.face", p.offset(of: \.face)!), ("Post.aim", p.offset(of: \.aim)!), ("Post.around", p.offset(of: \.around)!), ("Post.files", p.offset(of: \.files)!),
             ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.kind", p.offset(of: \.kind)!),
@@ -31,6 +32,8 @@ final class BattleTests: XCTestCase {
             ("Wisp", w.stride), ("Wisp.lift", w.offset(of: \.lift)!), ("Wisp.born", w.offset(of: \.born)!), ("Wisp.kind", w.offset(of: \.kind)!), ("Wisp.seed", w.offset(of: \.seed)!),
             ("Tuft", k.stride), ("Tuft.lift", k.offset(of: \.lift)!), ("Tuft.size", k.offset(of: \.size)!), ("Tuft.side", k.offset(of: \.side)!),
             ("Fall", f.stride), ("Fall.head", f.offset(of: \.head)!), ("Fall.lift", f.offset(of: \.lift)!), ("Fall.size", f.offset(of: \.size)!), ("Fall.kind", f.offset(of: \.kind)!),
+            ("Country", y.stride), ("Country.roof", y.offset(of: \.roof)!), ("Country.farms", y.offset(of: \.farms)!), ("Country.fir", y.offset(of: \.fir)!), ("Country.scrub", y.offset(of: \.scrub)!), ("Country.bottom", y.offset(of: \.bottom)!),
+            ("Country.paved", y.offset(of: \.paved)!), ("Roof", h.stride), ("Roof.half", h.offset(of: \.half)!), ("Roof.high", h.offset(of: \.high)!), ("Mark", m.stride), ("Mark.width", m.offset(of: \.width)!), ("Mark.kind", m.offset(of: \.kind)!),
             // Buffers only the shader writes, and what both sides count by.
             ("Rig", c.stride), ("Crew", Rigs.crew), ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
         ]

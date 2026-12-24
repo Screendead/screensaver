@@ -18,6 +18,7 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(Piece), AT(Piece, head), AT(Piece, aim), AT(Piece, lift), AT(Piece, harm), AT(Piece, craft), AT(Piece, flags),
         SIZE(Wisp), AT(Wisp, lift), AT(Wisp, born), AT(Wisp, kind), AT(Wisp, seed), SIZE(Tuft), AT(Tuft, lift), AT(Tuft, size), AT(Tuft, side),
         SIZE(Falling), AT(Falling, head), AT(Falling, lift), AT(Falling, size), AT(Falling, kind),
+        SIZE(Country), AT(Country, roof), AT(Country, farms), AT(Country, fir), AT(Country, scrub), AT(Country, bottom), AT(Country, paved), SIZE(Roof), AT(Roof, half_), AT(Roof, high), SIZE(Mark), AT(Mark, width), AT(Mark, kind),
         SIZE(Rig), SIZE(Crew), SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), int(TRAIL), int(BURST_TICKS),
     };
     for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];

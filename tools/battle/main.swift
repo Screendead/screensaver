@@ -47,6 +47,7 @@ let usage = """
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
         --set air=1                only the first side flies (a bit for each); 0 nobody
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
+        --set sun=0.1              the hour, for a mass battle and for land and sheet: 1 noon, 0 the horizon, -0.3 night
 """
 
 struct Arguments {
