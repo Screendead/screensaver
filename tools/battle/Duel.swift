@@ -199,6 +199,7 @@ func clash() -> Stage {
 /// Plays a scene: into a film, or pictures at the times asked for, or a log, which tells of each unit with --marks 1.
 func play(scene name: String) {
     if name == "fair" { return fair() }
+    if name == "keeps" { return keeps() }
     if name == "stuck" { return stuck() }
     if name == "cost" { return cost() }
     if name == "foot" { return table() }
@@ -430,6 +431,24 @@ func stuck() {
         let men = t.battle.command.units.reduce(0) { $0 + $1.report.men }
         print("\(l): \(then.count) astray at 90 s, \(lost(t.battle).count) of \(Int(men)) at \(Int(t.battle.command.time)) s, \(still(t.battle)) of them where they were")
     } }
+}
+
+/// Whether command, put away and taken up, goes on as it would have: both hear the same reports, and the first tick they part at is told.
+func keeps() {
+    for at in a.times {
+        let t = theatre()
+        t.run(to: at)
+        let c = t.battle.command, r = t.battle.reports
+        guard let kept = c.kept, let d = Command(field: c.field, kept: kept) else { print("command could not be put away"); return }
+        var parted: String?
+        for k in 0..<1200 where parted == nil {
+            c.advance(by: 1 / 30, r)
+            d.advance(by: 1 / 30, r)
+            let off = c.posts.indices.filter { c.posts[$0].at != d.posts[$0].at || c.posts[$0].face != d.posts[$0].face || c.posts[$0].aim != d.posts[$0].aim || c.posts[$0].shape != d.posts[$0].shape || c.posts[$0].flags != d.posts[$0].flags }
+            if let i = off.first { parted = "they part at tick \(k + 1): \(off.count) posts, the first unit \(i), a \(c.units[i].arm) of side \(c.units[i].side)" }
+        }
+        print("put away at \(at) s: " + (parted ?? "no difference in 40 s"))
+    }
 }
 
 func fair() {
