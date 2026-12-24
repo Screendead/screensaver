@@ -119,6 +119,17 @@ extension Command {
                       far.reduce(0, +) / Float(max(far.count, 1)), far.max() ?? 0, lag.reduce(0, +) / Float(max(lag.count, 1)))
     }
 
+    /// What a tick of the night adds to what there is to hear: the fires of each camp for as long as men lie by them, and spades wherever they dig.
+    package func vigil(heard d: inout Din) {
+        guard let e = eve, time < 0 else { return }
+        let size = SIMD2<Float>(field.size)
+        for s in staffs {
+            let lying = units.indices.filter { units[$0].side == s.side && e.left[$0] > time }, digging = e.digs.filter { units[$0.unit].side == s.side && e.come[$0.unit] && works[$0.work].stands < 1 }
+            if !lying.isEmpty { d.add(.fire, at: lying.reduce(SIMD2<Float>()) { $0 + e.bivouacs[$1].at } / Float(lying.count) / size, power: 0.2, many: Float(lying.reduce(0) { $0 + e.bivouacs[$1].fires }) / 60) }
+            if !digging.isEmpty { d.add(.digging, at: digging.reduce(SIMD2<Float>()) { $0 + works[$1.work].a } / Float(digging.count) / size, power: 0.6, many: Float(digging.count)) }
+        }
+    }
+
     /// Lays every army in camp about its seat, and seats the councils.
     func encamp(_ wits: [Wit], men: Int) {
         var e = Eve(units: units.count, wits: wits, men: men), taken = [Bool](repeating: false, count: (field.size.x / 8) * (field.size.y / 8))

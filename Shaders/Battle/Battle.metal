@@ -11,6 +11,7 @@ using namespace metal;
 #include "Works.metal"
 #include "Fight.metal"
 #include "Move.metal"
+#include "Din.metal"
 #include "Look.metal"
 #include "Optic.metal"
 #include "Lettering.metal"

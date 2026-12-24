@@ -141,7 +141,7 @@ package final class Theatre {
     package func advance(to now: CFTimeInterval) {
         part += min(Float(now - (last ?? now)) * bout.fight.pace, bout.fight.pace > 45 ? 3 : 2)
         last = now
-        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight) }
+        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight, light: dawn * (1 - dusk)) }
     }
 
     /// Seconds since a tick of this battle, for whoever looks on.
@@ -219,12 +219,12 @@ extension Theatre {
             show(out, headroom, fixed)
         } }
     }
-    /// The picture so many of the onlooker's seconds later, at whatever pace the fight has by then.
-    package func picture(after seconds: Double, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
+    /// The picture so many of the onlooker's seconds later, at whatever pace the fight has by then. `next`: goes on by a tick, for whoever has more to do with each.
+    package func picture(after seconds: Double, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil, next: (() -> Void)? = nil) {
         var left = Float(seconds)
         while case let room = (1 - part) / bout.fight.pace, left >= room {
             left -= room
-            autoreleasepool { tick(waiting: true) }
+            if let next { next() } else { autoreleasepool { tick(waiting: true) } }
             part = 0
         }
         part += left * bout.fight.pace

@@ -26,7 +26,7 @@ package final class Battle: Fight {
     private let hour: Float
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
-    private static let late = 3
+    static let late = 3
 
     package let lab: Lab, engagement: Engagement
     package let command: Command
@@ -49,6 +49,9 @@ package final class Battle: Fight {
     private let flights: MTLBuffer
     /// For each tick not yet reported: what command told the men, what they report, and the work that reports it.
     var posts: [MTLBuffer], trails: [MTLBuffer], musters: [MTLBuffer]
+    /// And what there was to hear of it, counted where it happened (Shaders/Battle/Din.metal); the last of these made into what the fight says.
+    let heard: [MTLBuffer]
+    package internal(set) var din = Din()
     private var flying: [MTLCommandBuffer?]
     /// Flags command does not give yet, by unit, for trials.
     package var also: [Int: UInt32] = [:]
@@ -106,6 +109,7 @@ package final class Battle: Fight {
         posts = (0...Battle.late).map { _ in lab.buffer(units * MemoryLayout<Post>.stride, shared: true) }
         trails = (0...Battle.late).map { _ in lab.buffer(units * Command.trail * 8, shared: true) }
         musters = (0...Battle.late).map { _ in lab.buffer(units * 32, shared: true) }
+        heard = (0...Battle.late).map { _ in lab.buffer(Battle.heardWords * 4, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
         layers = [works, Mail(self)]
@@ -137,6 +141,7 @@ package final class Battle: Fight {
         command.trails.withUnsafeBytes { trails[slot].contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         memset(musters[slot].contents(), 0, musters[slot].length)
         works.clear(slot)
+        memset(heard[slot].contents(), 0, heard[slot].length)
     }
     /// Goes on from where another left off.
     fileprivate func resume(_ was: Battle) { (n, seconds, pace, clock, also) = (was.n, was.seconds, was.pace, was.clock, was.also) }
@@ -157,6 +162,7 @@ package final class Battle: Fight {
             reports[i] = Report(men: in_hand, broken: Float(v[1]), at: p[i].at + middle, spread: spread, nerve: Float(v[5]) / (256 * in_hand), engaged: Float(v[6]) / in_hand)
         }
         works.hear(slot, command)
+        listen(to: heard[slot])
     }
 
     struct Shot { var from: SIMD2<Float>, to: SIMD2<Float>, born: UInt32, lands: UInt32, side: UInt32, burst: UInt32 }
@@ -212,6 +218,7 @@ package final class Battle: Fight {
         p.run("move", all, textures: [ground.land, paths.shore],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts], rules)
+        p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot]], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self)
         for l in layers { l.tick(p, self) }
