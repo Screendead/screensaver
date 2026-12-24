@@ -170,7 +170,7 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
         ridge = min(abs(max(box.x, box.y)), abs(edge - 1.6));
     }
     if (v.optic == STRATEGIC) {
-        const float3 stone = float3(0.125, 0.118, 0.135) * (0.85 + 0.3 * in.tone), own = in.ink.rgb, line = mix(stone, own * 0.72, in.ink.a);
+        const float3 stone = float3(0.165, 0.150, 0.165) * (0.85 + 0.3 * in.tone), own = in.ink.rgb, line = mix(stone, own * 0.72, in.ink.a);
         const float inner = inked(ridge * px, v.line * 0.13) * (1 - open) * 0.45 * smoothstep(1.5, 3.0, min(h.x, h.y) * px / v.line);
         // Rubble: specks where the floor was.
         const float2 cell = floor(on / 2.1), jit = rand3(uint3(uint2(int2(cell) + 512), uint(in.seed))).xy - 0.5;

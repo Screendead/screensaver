@@ -61,6 +61,7 @@ package final class Battle: Fight {
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace)
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
+        if let f = ground.fronts { layers.append(f) }
         let cells = Int(rules.cells.x * rules.cells.y)
         men = lab.buffer(count * Battle.soldier)
         sorted = lab.buffer(count * Battle.soldier)

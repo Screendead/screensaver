@@ -19,6 +19,9 @@ package struct Setting {
     package var craters: [SIMD3<Float>] = []
     /// Of each side, its lines from the foremost back, each as places every few units along the front.
     package var trace: [[[SIMD2<Float>]]] = []
+
+    /// A piece of ground without a strip `by` wide along its edge.
+    package static func inside(_ corners: [SIMD2<Float>], _ by: Float) -> [SIMD2<Float>] { Lot(corners: corners).inside(by).corners }
 }
 
 extension Engagement {

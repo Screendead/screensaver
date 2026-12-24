@@ -147,7 +147,7 @@ func lands() {
     var px = [UInt8](repeating: 24, count: sheet.x * sheet.y * 4)
     for (i, l) in all.enumerated() {
         let shape = Double(a.size.x) / Double(a.size.y), across = Int(a.set["across"] ?? 1728), f = Field(seed: a.seed, size: SIMD2(across, Int((Double(across) / shape / 16).rounded()) * 16), landform: a.action == nil ? l : nil, sides: a.sides, for: front)
-        guard Ground.picture(gpu, a.marks ? marked(f) : f, at: a.times[0], into: out, fixed: fixed) != nil else { print("no picture"); exit(1) }
+        guard Ground.picture(gpu, a.marks ? marked(f) : f, at: a.times[0], into: out, optic: a.optic, fixed: fixed) != nil else { print("no picture"); exit(1) }
         let one = pixels(out)
         for y in 0..<(a.size.y - (all.count > 1 ? 4 : 0)) {
             let from = y * a.size.x * 4, to = ((i / columns * a.size.y + y) * sheet.x + i % columns * a.size.x) * 4, n = (a.size.x - (all.count > 1 ? 4 : 0)) * 4

@@ -50,7 +50,10 @@ package final class Ground {
     /// Height in units; as parts of 1 how fast men cross (of 1.25), trees, and depth of water (of 16 units); and how far inside water and lava a place is, in units.
     let relief: MTLTexture, land: MTLTexture
     let tint: Tint, trees: MTLBuffer?, treeCount: Int
-    private let wet: MTLTexture, wind: SIMD4<Float>
+    /// What lies on the ground of a front or a city, under the trees.
+    var fronts: Fronts?
+    let wet: MTLTexture
+    private let wind: SIMD4<Float>
     private let marks: MTLBuffer?, motes: MTLBuffer?, course: MTLBuffer?, markCount: Int, moteCount: Int
 
     init(_ lab: Lab, _ field: Field) {
@@ -97,6 +100,7 @@ package final class Ground {
         }
         e.endEncoding()
         cb.commit()
+        fronts = Fronts(lab, field, wet: wet)
     }
 
     /// All of the picture that no one moves, over the whole target.
@@ -109,6 +113,7 @@ package final class Ground {
         inks.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         e.setFragmentTextures([relief, wet, sway], range: 0..<3)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        fronts?.floor(e, look, inks)
         func lay(_ vertex: String, _ fragment: String, _ things: MTLBuffer?, _ count: Int, points: Bool = false, _ more: MTLBuffer? = nil) {
             guard let things, count > 0 else { return }
             e.setRenderPipelineState(gpu.shape(vertex, fragment, Board.light, points: points))
@@ -136,7 +141,7 @@ package final class Ground {
     /// The ground of a field alone, with nobody on it, `seconds` into a battle; how long the GPU took, in ms, as the least of `times`.
     package static func picture(_ gpu: GPU, _ field: Field, at seconds: Double, into out: MTLTexture, optic: Optic = .strategic, times: Int = 1, fixed: (SIMD2<Double>, Double)? = nil) -> Double? {
         guard let queue = gpu.device.makeCommandQueue(), let lab = Lab(gpu: gpu, queue: queue, seed: field.seed, aspect: 1, grid: field.size) else { return nil }
-        let ground = Ground(lab, field), size = out.size, shape = Double(size.x) / Double(size.y), all = SIMD2<Double>(field.size), light = lab.texture(Board.light, size, drawn: true)
+        let ground = Ground(lab, field), inks = [0, 4, 6, 2].map { League().houses[$0].ink }, size = out.size, shape = Double(size.x) / Double(size.y), all = SIMD2<Double>(field.size), light = lab.texture(Board.light, size, drawn: true)
         let (center, across) = fixed ?? (all / 2, min(all.x, all.y * shape))
         var look = Look(center: SIMD2<Float>(center), span: SIMD2(Float(across), Float(across / shape)), out: SIMD2<Float>(size), line: max(1.25 * Float(size.x) / 1728, 1), part: 0,
                               time: Float(seconds), dawn: 1, dusk: 0, headroom: 1, encoded: out.pixelFormat == .rgba16Float ? 0 : 1, n: 0, rate: 30, optic: optic.number, sun: 1, metre: 2.5)
@@ -154,7 +159,8 @@ package final class Ground {
             d.colorAttachments[0].loadAction = .dontCare
             d.colorAttachments[0].storeAction = .store
             let e = cb.makeRenderCommandEncoder(descriptor: d)!
-            ground.draw(e, gpu, look, rules, sway: level, inks: Array(repeating: .zero, count: 4))
+            ground.draw(e, gpu, look, rules, sway: level, inks: inks)
+            ground.fronts?.rise(e, look, inks)
             e.endEncoding()
             cb.commit()
             cb.waitUntilCompleted()

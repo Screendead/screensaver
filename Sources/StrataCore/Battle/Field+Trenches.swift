@@ -200,6 +200,8 @@ extension Maker {
 
     /// A house, in the land and among the works.
     func raise(_ at: SIMD2<Float>, _ way: SIMD2<Float>, _ half: SIMD2<Float>, height: Float, _ roof: Setting.Roof, side: Int, stands: Float = 1) {
+        // Nothing is built where the station is.
+        if setting!.buildings.prefix(3).contains(where: { b in b.roof == .hip && { let o = at - b.at, r = min(half.x, half.y) + 3; return abs(simd_dot(o, b.way)) < b.half.x + r && abs(simd_dot(o, SIMD2(-b.way.y, b.way.x))) < b.half.y + r }() && setting!.buildings.count > 2 }) { return }
         setting!.buildings.append(Setting.Building(at: at, way: way, half: half, height: height, roof: roof, tone: dice.uniform()))
         built.append(StrataCore.Work(.house, from: at - way * half.x, to: at + way * half.x, width: 2 * half.y, side: side, stands: stands))
         let across = SIMD2(-way.y, way.x), r = simd_length(half) + 2

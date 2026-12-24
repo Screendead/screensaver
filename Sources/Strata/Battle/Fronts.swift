@@ -1,0 +1,128 @@
+import Metal
+import simd
+import StrataCore
+
+/// What a front or a city is made of, as it is seen (Shaders/Battle/Fronts.metal): what lies flat goes under the trees, the houses with their shadows over them.
+final class Fronts: Layer {
+    struct Span { var a: SIMD2<Float>, b: SIMD2<Float>, width: Float, from: Float = 0, stands: Float = 1, since: Float = -9, kind: UInt32, side: UInt32 = 4 | 4 << 8 }
+    struct House { var at: SIMD2<Float>, way: SIMD2<Float>, half: SIMD2<Float>, height: Float, tone: Float, stands: Float, since: Float = -9, roof: UInt32, side: UInt32 = 4 | 4 << 8 }
+    struct Spot { var at: SIMD2<Float>, kind: UInt32, tone: Float }
+    struct Coat { var units: Float, points: Float, layer: UInt32, spare: UInt32 = 0 }
+
+    let depth = Depth.ground
+    private let field: Field, setting: Setting, gpu: GPU, city: Bool, wet: MTLTexture
+    private let plots: MTLBuffer?, lines: MTLBuffer?, holes: MTLBuffer?, cars: MTLBuffer?, plotCount: Int, lineCount: Int, runs: [Pieces.Run]
+    /// Which of the works are dug, which are wire and which are houses.
+    private let dug: [Int], wire: [Int], houses: [Int]
+    private var spans: [Span], strung: [Span], roofs: [House], made: (dug: MTLBuffer?, wire: MTLBuffer?, roofs: MTLBuffer?)
+
+    init?(_ lab: Lab, _ field: Field, wet: MTLTexture) {
+        guard let setting = field.setting else { return nil }
+        (self.field, self.setting, gpu, self.wet, city) = (field, setting, lab.gpu, wet, field.engagement.action == .streets)
+        func filled<T>(_ v: [T]) -> MTLBuffer? { v.isEmpty ? nil : v.withUnsafeBytes { lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) } }
+        var corners: [Spot] = []
+        for (n, p) in setting.plots.enumerated() {
+            func lay(_ c: [SIMD2<Float>], _ kind: UInt32) {
+                let tone = Float((n * 37) % 64) / 64
+                for i in 1..<max(c.count - 1, 1) { corners += [c[0], c[i], c[i + 1]].map { Spot(at: $0, kind: kind, tone: tone) } }
+            }
+            switch p.kind {
+            case .yard:
+                lay(p.corners, 0)
+                lay(Setting.inside(p.corners, 7), 4)
+            case .park: lay(p.corners, 0); lay(Setting.inside(p.corners, 5), 1)
+            case .square: lay(p.corners, 2)
+            case .rails: lay(p.corners, 3)
+            }
+        }
+        (plots, plotCount) = (filled(corners), corners.count)
+        let some = setting.lines.map { Span(a: $0.a, b: $0.b, width: $0.width, from: $0.from, kind: $0.kind.rawValue) }.sorted { $0.kind < $1.kind }
+        (lines, lineCount) = (filled(some), some.count)
+        holes = filled(setting.craters.flatMap { [$0.x, $0.y, $0.z] })
+        let parked = setting.cars.enumerated().map { i, c in var c = c; c.side = 4 + UInt32(i * 7 % 4); return c }.sorted { $0.craft < $1.craft }
+        cars = filled(parked)
+        var runs: [Pieces.Run] = []
+        for (i, c) in parked.enumerated() { if runs.last?.craft.rawValue == c.craft { runs[runs.count - 1].count += 1 } else { runs.append(Pieces.Run(Craft(rawValue: c.craft)!, i, 1)) } }
+        self.runs = runs
+        dug = field.works.indices.filter { [.trench, .pit].contains(field.works[$0].kind) }
+        wire = field.works.indices.filter { field.works[$0].kind == .wire }
+        houses = Array(setting.first..<(setting.first + setting.buildings.count))
+        (spans, strung, roofs) = ([], [], [])
+        func span(_ w: Work) -> Span { Span(a: w.a, b: w.b, width: w.width, from: w.a.x + w.a.y, stands: w.stands, kind: w.kind == .trench ? 6 : w.kind == .pit ? 7 : 8, side: Fronts.sides(w.side, w.side)) }
+        spans = dug.map { span(field.works[$0]) }
+        strung = wire.map { span(field.works[$0]) }
+        roofs = houses.map { i in let b = setting.buildings[i - setting.first], w = field.works[i]; return House(at: b.at, way: b.way, half: b.half, height: b.height, tone: b.tone, stands: w.stands, roof: b.roof.rawValue, side: Fronts.sides(w.side, w.side)) }
+        made = (filled(spans), filled(strung), filled(roofs))
+    }
+    private static func sides(_ now: Int, _ was: Int) -> UInt32 { UInt32(now < 0 ? 4 : now) | UInt32(was < 0 ? 4 : was) << 8 }
+
+    /// Takes over what has changed of the works.
+    func tick(_ p: Pass, _ battle: Battle) {
+        let works = battle.command.works, now = battle.seconds
+        func follow<T>(_ list: [Int], _ to: inout [T], _ buffer: inout MTLBuffer?, _ stands: WritableKeyPath<T, Float>, _ side: WritableKeyPath<T, UInt32>, _ since: WritableKeyPath<T, Float>) {
+            var changed = false
+            for (k, i) in list.enumerated() where i < works.count {
+                let w = works[i], s = UInt32(w.side < 0 ? 4 : w.side)
+                if to[k][keyPath: stands] != w.stands { to[k][keyPath: stands] = w.stands; changed = true }
+                if to[k][keyPath: side] & 255 != s { (to[k][keyPath: side], to[k][keyPath: since]) = (s | (to[k][keyPath: side] & 255) << 8, now); changed = true }
+            }
+            // A new buffer: frames on their way still read the old one.
+            if changed { buffer = to.withUnsafeBytes { gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) } }
+        }
+        follow(dug, &spans, &made.dug, \.stands, \.side, \.since)
+        follow(wire, &strung, &made.wire, \.stands, \.side, \.since)
+        follow(houses, &roofs, &made.roofs, \.stands, \.side, \.since)
+    }
+
+    /// What nobody's house is drawn in, and the paint of parked cars.
+    private func paints(_ inks: [SIMD4<Float>]) -> [SIMD4<Float>] {
+        inks + Array(repeating: SIMD4(0.1, 0.1, 0.12, 1), count: max(4 - inks.count, 0)) + [SIMD4(0.11, 0.12, 0.15, 1), SIMD4(0.14, 0.13, 0.12, 1), SIMD4(0.10, 0.13, 0.15, 1), SIMD4(0.15, 0.12, 0.11, 1)]
+    }
+    private func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ look: Look, _ inks: [SIMD4<Float>]) {
+        var look = look
+        e.setRenderPipelineState(gpu.shape(vertex, fragment, Board.light))
+        e.setVertexBuffer(b, offset: 0, index: 0)
+        e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
+        inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
+        e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+    }
+    private func strips(_ e: MTLRenderCommandEncoder, _ n: Int) { if n > 0 { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: n) } }
+
+    /// All that lies flat.
+    func floor(_ e: MTLRenderCommandEncoder, _ look: Look, _ inks: [SIMD4<Float>]) {
+        let inks = paints(inks)
+        if city {
+            var size = SIMD2<Float>(field.size)
+            bind(e, "wholeVertex", "cityFragment", nil, look, inks)
+            e.setFragmentBytes(&size, length: 8, index: 1)
+            e.setFragmentTexture(wet, index: 0)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        if plotCount > 0, look.optic != 0 { bind(e, "plotVertex", "plotFragment", plots, look, inks); e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: plotCount) }
+        bind(e, "holeVertex", "holeFragment", holes, look, inks)
+        strips(e, setting.craters.count)
+        func coat(_ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ n: Int, _ c: Coat) {
+            var c = c
+            bind(e, vertex, fragment, b, look, inks)
+            e.setVertexBytes(&c, length: 16, index: 3)
+            e.setFragmentBytes(&c, length: 16, index: 1)
+            strips(e, n)
+        }
+        coat("spanVertex", "spanFragment", lines, lineCount, Coat(units: 0, points: 0, layer: 0))
+        coat("spanVertex", "wireFragment", made.wire, strung.count, Coat(units: 0, points: 0, layer: 0))
+        coat("spanVertex", "digFragment", made.dug, spans.count, look.optic == 0 ? Coat(units: 0, points: 0.55, layer: 1) : Coat(units: 5, points: 0, layer: 0))
+        coat("spanVertex", "digFragment", made.dug, spans.count, Coat(units: 0, points: 0, layer: 2))
+    }
+    /// The houses.
+    func rise(_ e: MTLRenderCommandEncoder, _ look: Look, _ inks: [SIMD4<Float>]) {
+        let inks = paints(inks)
+        if let cars { Pieces.draw(e, gpu, cars, runs, look, inks) }
+        for shadow in look.optic == 1 ? [1, 0] : [0] as [UInt32] {
+            var shadow = shadow
+            bind(e, "houseVertex", shadow == 1 ? "houseShade" : "houseFragment", made.roofs, look, inks)
+            e.setVertexBytes(&shadow, length: 4, index: 3)
+            strips(e, roofs.count)
+        }
+    }
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink)) }
+}

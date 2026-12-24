@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 /// A piece of ground with straight sides, its corners in order.
-private struct Lot {
+struct Lot {
     var corners: [SIMD2<Float>]
     var middle: SIMD2<Float> { corners.reduce(.zero, +) / Float(max(corners.count, 1)) }
     /// What lies further than `at` along `way`.
