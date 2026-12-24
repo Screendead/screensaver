@@ -74,8 +74,9 @@ extension Command {
             set(s, c, f, wide)
         }
         let deep = all.filter { !front.contains($0) }
-        for c in deep {
-            let x = across(c) * camp.width / 2, f = Front(centre: camp.at - camp.face * (camp.depth / 2 + (s.corps[c].horse ? 70 : 20)) + right * x, face: camp.face, width: 460, offsets: [0])
+        for (n, c) in deep.enumerated() {
+            // Side by side behind the place where they are to go in.
+            let foot = deep.filter { !s.corps[$0].horse }.count > 1 && !s.corps[c].horse, x = min(max(across(c) * camp.width / 2 + (foot ? (n % 2 == 0 ? -235 : 235) : 0), 230 - camp.width / 2), camp.width / 2 - 230), f = Front(centre: camp.at - camp.face * (camp.depth / 2 + (s.corps[c].horse ? 70 : 20)) + right * x, face: camp.face, width: 460, offsets: [0])
             set(s, c, f, 460)
         }
         // The batteries, each to a row of pits; what cannot reach that far behind the second trench; whoever has none, beside them.
@@ -131,7 +132,7 @@ extension Command {
     /// How far one sees, for how far one does by day: less in the last of the night.
     var seeing: Float { dugIn ? 0.30 + 0.70 * swell(14, 23, time) : 1 }
     /// Ticks a second whoever looks on should see just now; nil where a battle has no say in it. The last of the night goes by fast, and so do the first streets of a city.
-    package var tempo: Float? { dugIn ? 8 + 26 * (1 - swell(5, 15, time)) : streets ? 8 + 10 * (1 - swell(4, 18, time)) : nil }
+    package var tempo: Float? { dugIn ? 8 + 26 * (1 - swell(9, 20, time)) : streets ? 8 + 10 * (1 - swell(4, 18, time)) : nil }
     /// How high the sun stands over trenches, or a city: 1 at noon, 0 on the horizon.
     package var light: Float? {
         guard field.setting != nil else { return nil }
