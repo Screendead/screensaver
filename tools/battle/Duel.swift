@@ -161,6 +161,17 @@ let scenes: [String: () -> Stage] = [
         return s
     },
     "clash": { clash() },
+    // The clash with squares in it, over water: everything a soldier does that open ground does not ask of him. Run twice, it must print the same.
+    "ford": {
+        var s = clash()
+        s.block { p in abs(p.x - 420 - 40 * sin(p.y / 70)) < 14 && Int(p.y) % 260 > 40 || abs(p.x - 1300) < 14 && Int(p.y) % 330 > 40 }
+        let script = s.script
+        s.script = { c, t in
+            script(c, t)
+            for i in c.units.indices where c.units[i].arm == .foot && i % 3 == 0 && t > 14 { c.units[i].shape = .ring }
+        }
+        return s
+    },
 ]
 
 /// Two armies of 50,000 on open ground, who go straight at each other line by line.
@@ -202,7 +213,7 @@ func play(scene name: String) {
     if name == "keeps" { return keeps() }
     if name == "stuck" { return stuck() }
     if name == "cost" { return cost() }
-    if name == "foot" { return table() }
+    if name == "foot" || name == "rings" { return table() }
     if name == "cut" { return cutOff() }
     guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
     let stage = make(), t = stage.trial(), out = target(a.size), view = fixed ?? (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x))
@@ -302,6 +313,7 @@ func table() {
     for x in [Arm.foot, .horse] { list.append((x, habit[x]!, .rifles, .line, .flank)) }
     for w in [Way.stand, .rear] { list.append((.raiders, .loose, .foot, .line, w)) }
     print("A on B                                breaks: A  B  neither   after s   fallen then, % A   B   15 s on A   B")
+    if a.scene == "rings" { return duels(list.filter { $0.as == .ring }) }
     if a.scene == "foot" { return duels(Array(list[..<17])) }
     for from in stride(from: 0, to: list.count, by: 14) { duels(Array(list[from..<min(from + 14, list.count)])) }
     fire()

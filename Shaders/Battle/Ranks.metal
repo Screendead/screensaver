@@ -111,7 +111,8 @@ static inline About about(const device float2* places, const Post p) {
     const float whole = length(lag.xy);
     return { middle, whole > 0.9 * lag.z && whole > 1 ? lag.xy / whole : float2(1, 0) };
 }
-static inline float2 ordered(float2 q, About a, const Post p) {
+// One body for every call: were it built into each loop its last bits could differ between them, and two men would be given one place.
+[[gnu::noinline]] static float2 ordered(float2 q, About a, const Post p) {
     if (p.shape != RING || q.y >= 1e6) return q;
     q -= a.middle;
     q = float2(q.x * a.turn.x + q.y * a.turn.y, q.y * a.turn.x - q.x * a.turn.y);
@@ -191,7 +192,7 @@ kernel void settle(device uint2* order [[buffer(0)]], const device uint* start [
     for (uint i = from + 1; i < to; i++) {
         const uint2 a = order[i];
         uint j = i;
-        while (j > from && order[j - 1].x > a.x) { order[j] = order[j - 1]; j--; }
+        while (j > from && (order[j - 1].x > a.x || (order[j - 1].x == a.x && order[j - 1].y > a.y))) { order[j] = order[j - 1]; j--; }
         if (j != i) order[j] = a;
     }
 }

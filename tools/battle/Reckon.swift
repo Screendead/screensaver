@@ -6,14 +6,14 @@ import simd
 func reckon() {
     print("A on B, on the staff's table            breaks   after s   fallen then, % A   B")
     let rows: [(Arm, Shape, Arm, Shape, SIMD2<Float>, Bool, String, String)] = [
-        (.foot, .line, .foot, .line, west, true, "head-on", "even 17 s 19 21"), (.foot, .block, .foot, .block, west, true, "head-on", "even 15 s 15 12"), (.foot, .block, .foot, .line, west, true, "head-on", "even 18 s 23 22"),
-        (.foot, .line, .foot, .line, north, false, "flank", "B 10 s 6 19"), (.foot, .line, .foot, .line, east, false, "rear", "B 11 s 5 9"), (.foot, .block, .foot, .ring, west, false, "at a halt", "A 18 s 21 26"),
-        (.horse, .wedge, .foot, .line, west, false, "front", "A 8 s 31 17"), (.horse, .wedge, .foot, .line, north, false, "flank", "B 7 s 15 11"), (.horse, .wedge, .foot, .line, east, false, "rear", "B 6 s 12 9"),
-        (.horse, .wedge, .foot, .block, west, false, "front", "A 8 s 35 17"), (.horse, .wedge, .foot, .ring, west, false, "front", "A 6 s 69 2"), (.foot, .line, .horse, .wedge, west, true, "head-on", "A 7 s 20 16"),
-        (.rifles, .line, .horse, .wedge, west, true, "head-on", "A 8 s 38 3"), (.horse, .wedge, .rifles, .line, north, false, "flank", "B 6 s 1 32"), (.horse, .wedge, .horse, .wedge, west, true, "head-on", "even 23 s 63 57"),
-        (.horse, .wedge, .rangers, .loose, west, true, "head-on", "B 6 s 0 54"), (.horse, .wedge, .guns, .line, west, false, "front", "B 2 s 0 90"), (.foot, .line, .guns, .line, west, false, "front", "B 4 s 2 88"),
-        (.foot, .line, .rangers, .loose, west, true, "head-on", "B 4 s 0 64"), (.foot, .line, .rifles, .line, west, true, "head-on", "B 9 s 3 48"), (.foot, .line, .rifles, .line, north, false, "flank", "B 8 s 2 46"),
-        (.rifles, .line, .rifles, .line, west, true, "70 apart", "even 73 s 84 86"), (.rifles, .line, .rangers, .loose, west, true, "70 apart", "even 130 s 79 88"), (.rangers, .loose, .rangers, .loose, west, true, "70 apart", "even 121 s 77 80"),
+        (.foot, .line, .foot, .line, west, true, "head-on", "even 19 s 2 2"), (.foot, .block, .foot, .block, west, true, "head-on", "even 18 s 1 2"), (.foot, .block, .foot, .line, west, true, "head-on", "even 18 s 2 2"),
+        (.foot, .line, .foot, .line, north, false, "flank", "B 12 s 1 7"), (.foot, .line, .foot, .line, east, false, "rear", "B 15 s 0 0"), (.foot, .block, .foot, .ring, west, false, "at a halt", "A 20 s 28 14"),
+        (.horse, .wedge, .foot, .line, west, false, "front", "B 8 s 12 12"), (.horse, .wedge, .foot, .line, north, false, "flank", "B 7 s 6 8"), (.horse, .wedge, .foot, .line, east, false, "rear", "B 7 s 5 9"),
+        (.horse, .wedge, .foot, .block, west, false, "front", "B 7 s 10 12"), (.horse, .wedge, .foot, .ring, west, false, "front", "A 10 s 71 3"), (.foot, .line, .horse, .wedge, west, true, "head-on", "A 7 s 10 5"),
+        (.rifles, .line, .horse, .wedge, west, true, "head-on", "A 10 s 34 0"), (.horse, .wedge, .rifles, .line, north, false, "flank", "B 7 s 0 24"), (.horse, .wedge, .horse, .wedge, west, true, "head-on", "even 64 s 62 85"),
+        (.horse, .wedge, .rangers, .loose, west, true, "head-on", "B 6 s 0 31"), (.horse, .wedge, .guns, .line, west, false, "front", "B 6 s 0 62"), (.foot, .line, .guns, .line, west, false, "front", "B 5 s 3 43"),
+        (.foot, .line, .rangers, .loose, west, true, "head-on", "B 4 s 0 36"), (.foot, .line, .rifles, .line, west, true, "head-on", "B 12 s 1 26"), (.foot, .line, .rifles, .line, north, false, "flank", "B 9 s 0 21"),
+        (.rifles, .line, .rifles, .line, west, true, "70 apart", "even 74 s 89 82"), (.rifles, .line, .rangers, .loose, west, true, "70 apart", "even 104 s 64 79"), (.rangers, .loose, .rangers, .loose, west, true, "70 apart", "even 113 s 80 73"),
     ]
     for (x, p, y, q, face, both, how, real) in rows {
         let gun = x.drill.range > 0 && y.drill.range > 0, field = Field(flat: SIMD2(1024, 512))
@@ -48,5 +48,5 @@ func reckon() {
     c.staffed = false
     var broke = [Float](repeating: 0, count: c.units.count)
     while c.time < 60 { r.tick(); for i in broke.indices { c.units[i].cut = 99; if broke[i] == 0, r.reports[i].men < 1 { broke[i] = c.time } } }
-    print("cut off and at rest, foot and rifles break after \(broke.map { "\(Int($0))" }.joined(separator: " and ")) s      soldiers: 31 and 29 s")
+    print("cut off and at rest, foot and rifles break after \(broke.map { "\(Int($0))" }.joined(separator: " and ")) s      soldiers: 31 and 30 s")
 }

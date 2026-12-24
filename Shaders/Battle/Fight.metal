@@ -94,7 +94,8 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                 const float behind = ring ? 0 : runs ? 1 : smoothstep(-0.35, 0.75, dot(q.face, to)) * (1 - 0.92 * smoothstep(0.12, 0.55, engagedOf(q.orders)));
                 blow *= 1 + 1.2 * behind;
                 if (arm == HORSE) blow *= 1 + (ring ? 0 : r.wrath) * max(dot(speed, to) - 24, 0.0);
-                if (his == HORSE && p.shape == RING) blow *= 2.4;
+                // Few of a square's men are on the side that is attacked, and they make up for it.
+                if (p.shape == RING) blow *= his == HORSE ? 4.0 : 1.7;
                 else if (his == HORSE && length_squared(float2(men[mark].speed)) > GALLOP * GALLOP) blow *= 0.4;
                 // A man in close order fights to his front.
                 if (p.shape != RING && p.shape != LOOSE && arm != HORSE) blow *= mix(mix(0.45, 1.0, smoothstep(0.15, 0.6, engagedOf(p.orders))), 1.0, smoothstep(-0.5, 0.3, dot(p.face, to)));
