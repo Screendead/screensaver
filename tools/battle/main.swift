@@ -9,7 +9,7 @@ import simd
 
 let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of the fight, the night before a battle among them (one file per time)
-  clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]   from that many seconds of the fight, for so many of the onlooker's
+  clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]   from that many seconds of the fight, for so many of the onlooker's, with its sound
   din   <out.wav> --from 30 --secs 20   what the fight sounds like; --marks 1: through the engine the saver plays through (it plays nowhere)
         --sound cannon [--count 6] [--power 1] [--center x,y]   one sound alone, or --sound all: how loud each is
         --scene name                a scene played from a script, for fights nobody fights yet (tools/battle/Scenes.swift); no name lists them (no GPU)
@@ -134,11 +134,11 @@ case "clip":
     let t = theatre(), out = target(a.size), silent = a.file + ".silent.mp4", film = Film(silent, a.size, fps: a.fps), track = Track(seed: a.seed)
     track.warm(t, until: a.from)
     t.picture(at: a.from, into: out, fixed: fixed)
-    for _ in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
-        // So much of the onlooker's time a frame, whatever the fight's pace is by then, and every tick of it heard.
-        t.picture(after: a.speed / Double(a.fps), into: out, fixed: fixed) { track.hear(t, until: Double(t.age + 1) / Double(Battle.rate), speed: a.speed) }
+    (t.ears, track.speed) = (track, a.speed)
+    for _ in 0..<Int(a.secs * Double(a.fps)) {
+        t.picture(after: a.speed / Double(a.fps), into: out, fixed: fixed)
         film.add(pixels(out))
-    } }
+    }
     film.end()
     track.join(silent, into: a.file)
     tell(t.fight)

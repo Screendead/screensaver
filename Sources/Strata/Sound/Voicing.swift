@@ -461,7 +461,7 @@ extension Grains {
             (lowest, highest, rings, struck, strokeFall, retune, uneven) = (1900, 4400, 0.09, 0.05, dying(0.16), 0.3, 2)
         default:
             // A fire's crackle: sparks of nothing but a click.
-            (lowest, highest, rings, struck, retune, uneven) = (900, 4200, 0.006, 0.8, 0.3, 3)
+            (lowest, highest, rings, struck, retune, uneven) = (900, 4200, 0.006, 0.8, 0.3, 2)
             (puff, puffHz, puffFall, band, snap) = (0.6, 3000, dying(0.006), 0.7, 0.35)
         }
         offset = l.u()

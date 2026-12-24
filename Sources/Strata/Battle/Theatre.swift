@@ -219,13 +219,14 @@ extension Theatre {
             show(out, headroom, fixed)
         } }
     }
-    /// The picture so many of the onlooker's seconds later, at whatever pace the fight has by then. `next`: goes on by a tick, for whoever has more to do with each.
-    package func picture(after seconds: Double, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil, next: (() -> Void)? = nil) {
+    /// The picture so many of the onlooker's seconds later, at whatever pace the fight has by then.
+    package func picture(after seconds: Double, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
         var left = Float(seconds)
         while case let room = (1 - part) / bout.fight.pace, left >= room {
             left -= room
-            if let next { next() } else { autoreleasepool { tick(waiting: true) } }
+            autoreleasepool { tick(waiting: true) }
             part = 0
+            ears?.hear(bout.fight, light: dawn * (1 - dusk))
         }
         part += left * bout.fight.pace
         autoreleasepool { show(out, headroom, fixed) }

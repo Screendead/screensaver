@@ -7,8 +7,10 @@ import simd
 // What the battles sound like, offline: a fight's own din, one sound alone, or a scene played from a script for fights nobody fights yet (Scenes.swift).
 
 /// The sound of whatever the workbench steps through: every tick heard, and as much of it rendered as the tick is seen for.
-final class Track {
+final class Track: Ears {
     let orchestra: Orchestra
+    /// How much faster than life the ticks go by that a theatre tells it of.
+    var speed = 1.0
     private(set) var samples: [Float] = [], spent = 0.0
     private var owed = 0.0
     /// What listening to the fight's ticks cost the thread that draws it: in all, and the worst of them.
@@ -34,8 +36,12 @@ final class Track {
         spent += CACurrentMediaTime() - start
         if keep { samples += s }
     }
-    /// The theatre's fight on to `seconds` of battle, each tick heard. `speed`: as for a clip.
-    func hear(_ t: Theatre, until seconds: Double, speed: Double = 1, keep: Bool = true) {
+    func hear(_ fight: any Fight, light: Float) {
+        orchestra.hear(fight, light: light)
+        play(Double(fight.pace) * speed)
+    }
+    /// The theatre's fight on to `seconds` of battle, each tick heard.
+    func hear(_ t: Theatre, until seconds: Double, keep: Bool = true) {
         // As the theatre itself goes on: the tick a moment is seen in has been made by then.
         while Double(t.age) < seconds * Double(Battle.rate) {
             t.pass(to: Double(t.age + 1) / Double(Battle.rate))
@@ -43,7 +49,7 @@ final class Track {
             orchestra.hear(t.fight, light: 1)
             (heard, slowest) = (heard + CACurrentMediaTime() - start, max(slowest, CACurrentMediaTime() - start))
             if keep { for n in t.fight.din.noises { said[n.sound.rawValue] += n.many }; ticks += 1 }
-            play(Double(t.fight.pace) * speed, keep: keep)
+            play(Double(t.fight.pace), keep: keep)
         }
     }
     /// Begins two and a half seconds before `seconds` of battle, so that by then whatever goes on is under way.
