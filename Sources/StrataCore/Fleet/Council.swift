@@ -154,10 +154,10 @@ extension Armada {
                 let hold = guns.map { ($0, Order(act: .course, route: way($0, at + left * 200, at - left * 200), pace: 0.5)) }
                 func each(_ hands: [Float], _ hours: [Float]) -> [(Int, Order)] { boats.enumerated().map { swarm($1, hands[$0 % hands.count], hours[$0 % hours.count]) } }
                 let b = boats.first ?? main
-                add("sides", "ALL SWARMS TOGETHER, FROM THREE SIDES", kind: .flank, main: b, each([1, 0, -1, 0], [0, 12, 0, 46]) + hold, fires: now + 9)
-                add("waves", "ONE SWARM AFTER ANOTHER. WEAR THEM DOWN", main: b, each([0, 0.4, -0.4, 0], [0, 22, 44, 66]) + hold, fires: now + 22)
-                add("missiles", "MISSILES FIRST. BOATS THROUGH THE SMOKE", main: b, each([0.5, 0, -0.5, 0], [16, 20, 16, 50]) + hold, fires: now)
-                add("one side", "ALL OF THEM, FROM ONE SIDE", kind: .flank, main: b, each([1, 1, 0.6, 1], [0, 9, 28, 48]) + hold, fires: now + 9)
+                add("sides", "ALL SWARMS TOGETHER, FROM THREE SIDES", kind: .flank, main: b, each([1, 0, -1, 0], [0, 14, 0, 60]) + hold, fires: now + 9)
+                add("waves", "ONE SWARM AFTER ANOTHER. WEAR THEM DOWN", main: b, each([0, 0.4, -0.4, 0], [0, 24, 48, 72]) + hold, fires: now + 22)
+                add("missiles", "MISSILES FIRST. BOATS THROUGH THE SMOKE", main: b, each([0.5, 0, -0.5, 0], [16, 30, 16, 60]) + hold, fires: now)
+                add("one side", "ALL OF THEM, FROM ONE SIDE", kind: .flank, main: b, each([1, 1, 0.6, 1], [0, 10, 36, 60]) + hold, fires: now + 9)
             }
         }
         return out
@@ -231,6 +231,8 @@ extension Armada {
             let q = squads[sketches[k].squad]
             guard q.left > 0, admirals[q.side].broken == nil, victor == nil else { sketches[k].ends = time; continue }
             if q.duty == .carriers, era == .worldWar || era == .jets, let e = squads.first(where: { $0.side != q.side && $0.duty == .carriers && $0.left > 0 }) ?? rival(sketches[k].squad).map({ squads[$0] }) {
+                // It lasts as long as those it stands for are on their way out.
+                if sketches[k].flies > 0, clock > sketches[k].flies + 4, !runners.contains(where: { $0.kind.rawValue >= Runner.Kind.fighter.rawValue && $0.kind != .spy && Int($0.side) == q.side && ($0.phase == .goes || $0.phase == .attacks || $0.phase == .forms) }) { sketches[k].ends = time; continue }
                 let mid = sketches[k].way.count > 2 ? sketches[k].way[1] : (q.at + e.at) / 2
                 sketches[k].way = [q.at, mid, clock - ships[e.lead].heard < 30 ? e.at : sketches[k].way.last!]
                 continue
@@ -246,6 +248,10 @@ extension Armada {
         }
     }
 
+    /// The great arrow of what will be done.
+    private mutating func draw(_ o: Option, _ s: Int, after: Float) {
+        sketches.append(Sketch(side: s, kind: o.kind, way: o.way, great: true, wide: 17, made: time + after, sets: o.sets > clock ? time + (o.sets - clock) / haste : 0, squad: o.main, bold: true, flies: o.sets))
+    }
     private mutating func decide(_ s: Int, _ p: Pending, _ values: [Float], _ sea: Sea) {
         admirals[s].ponders = n + (p.opening ? 30 * 34 : 30 * 28) + s * 60
         guard values.count == p.options.count, let best = values.indices.max(by: { values[$0] < values[$1] }) else { return }
@@ -254,13 +260,14 @@ extension Armada {
         // A change of mind in the middle of a fight has to be worth its confusion.
         if !p.opening, let was, best == was || values[best] < values[was] + 0.25 {
             // Aircraft that have come home go out again, whatever else is changed.
-            if !p.options[was].sorties.isEmpty { sorties += p.options[was].sorties; admirals[s].fires = min(admirals[s].fires, p.options[was].fires) }
+            let o = p.options[was]
+            if !o.sorties.isEmpty { sorties += o.sorties; admirals[s].fires = min(admirals[s].fires, o.fires); if o.sets > 0, !sketches.contains(where: { $0.side == s && $0.ends == 0 }) { draw(o, s, after: 0.2) } }
             return
         }
         let o = p.options[best]
         admirals[s].plan = o.name
         for k in sketches.indices where sketches[k].side == s && sketches[k].ends == 0 { sketches[k].ends = time + (p.opening && !sketches[k].bold ? 0.35 * Float(values.filter { $0 < values[best] }.count) * dice.uniform(0.2, 1) : 0) }
-        sketches.append(Sketch(side: s, kind: o.kind, way: o.way, great: true, wide: 17, made: time + (p.opening ? 1.4 : 0.2), sets: o.sets > clock ? time + (o.sets - clock) / haste : 0, squad: o.main, bold: true))
+        draw(o, s, after: p.opening ? 1.4 : 0.2)
         admirals[s].fires = o.fires
         if o.veils { admirals[s].veils = clock + 30 }
         sorties += o.sorties

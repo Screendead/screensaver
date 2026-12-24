@@ -15,10 +15,10 @@ extension Armada {
     /// What each kind flies at, and how fast it turns.
     private func pace(_ k: Runner.Kind) -> (Float, Float) {
         switch k {
-        case .fighter: return (era == .jets ? 105 : 62, 1.9)
+        case .fighter: return (era == .jets ? 84 : 62, 1.9)
         case .bomber: return (50, 1.2)
         case .torpedoBomber: return (45, 1.1)
-        case .jet: return (100, 1.3)
+        case .jet: return (78, 1.2)
         case .helicopter: return (30, 1.6)
         case .spy: return (era == .worldWar ? 54 : 34, 1.0)
         case .missile: return (72, 1.5)

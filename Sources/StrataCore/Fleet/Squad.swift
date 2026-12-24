@@ -423,7 +423,7 @@ extension Armada {
                 guard j > i, ships[j].under < 0.5 else { continue }
                 let lj = rigs[Int(ships[j].rig)], a = ships[i], b = ships[j]
                 guard simd_distance_squared(a.at, b.at) < pow((li.long + lj.long) * 0.5, 2) else { continue }
-                let (p, u, w) = Armada.between(a.at, heading(a.head) * (li.long - li.wide) * 0.5, b.at, heading(b.head) * (lj.long - lj.wide) * 0.5), far = simd_length(p), room = (li.wide + lj.wide) * 0.5
+                let (p, u, w) = Armada.between(a.at, heading(a.head) * (li.long - li.wide) * 0.5, b.at, heading(b.head) * (lj.long - lj.wide) * 0.5), far = simd_length(p), room = (li.wide + lj.wide) * 0.5 + (li.bomb > 0 || lj.bomb > 0 ? (abs(a.speed) + abs(b.speed)) * dt * 0.5 : 0)
                 guard far < room else { continue }
                 let out = far > 0.01 ? p / far : leftOf(heading(a.head)), press = room - far, share = lj.long * lj.wide / (li.long * li.wide + lj.long * lj.wide), foes = a.side != b.side && afloat(i) && afloat(j)
                 ships[i].at -= out * press * share * (a.held == Int32(j) ? 0.3 : 0.7)
@@ -471,7 +471,7 @@ extension Armada {
             let j = Int(ships[i].held)
             guard ships[j].held == Int32(i), afloat(i), afloat(j), ships[i].side != ships[j].side, simd_distance(ships[i].at, ships[j].at) < (rigs[Int(ships[i].rig)].long + rigs[Int(ships[j].rig)].long) * 0.62 else { ships[i].held = -1; continue }
             guard i < j else { continue }
-            let ci = max(ships[i].crew, 0.01), cj = max(ships[j].crew, 0.01), hot = 0.034 * dt * (0.7 + 0.6 * dice.uniform())
+            let ci = max(ships[i].crew, 0.01), cj = max(ships[j].crew, 0.01), hot = 0.025 * dt * (0.7 + 0.6 * dice.uniform())
             ships[i].crew -= hot * cj * 0.75 + hot * 0.12
             ships[j].crew -= hot * ci * 0.75 + hot * 0.12
             if !dream, dice.uniform() < dt * 5 { bang(.melee, (ships[i].at + ships[j].at) / 2 + heading(ships[i].head) * dice.uniform(-0.35, 0.35) * rigs[Int(ships[i].rig)].long, 5, side: dice.uniform() < ci / (ci + cj) ? Int(ships[i].side) : Int(ships[j].side)) }

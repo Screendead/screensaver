@@ -136,7 +136,7 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     const float3 toSun = sunFrom;
     c *= light * (1 + 1.5 * dot(slope, -toSun.xy)) * mix(1.06, 0.92, gust);
     // The sky in it, and the sun: broken into glitter wherever a face is turned just so, most where the eye looks towards him.
-    const float3 eye = normalize(float3(uv * 0.85, 1)), n = normalize(float3(-slope * 1.25, 1));
+    const float3 eye = normalize(float3(-uv * 0.85, 1)), n = normalize(float3(-slope * 1.25, 1));
     const float graze = pow(1 - saturate(dot(n, eye)), 5.0);
     const float3 sky = mix(float3(0.02, 0.03, 0.06), float3(0.42, 0.58, 0.80), smoothstep(-0.05, 0.4, v.sun));
     c += sky * (0.020 + 0.98 * graze) * (0.9 + 1.6 * dot(slope, float2(-0.6, -0.8)));

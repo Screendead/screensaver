@@ -74,7 +74,7 @@ extension Armada {
                 let flight = best / g.speed + 0.1, to = e.at + heading(e.head) * (e.speed * (late + flight) + rigs[Int(e.rig)].long * dice.uniform(-0.45, 0.45)) + SIMD2(dice.normal(), dice.normal()) * g.spread * (0.4 + best / g.range)
                 shots.append(Shot(from: from, to: to + simd_normalize(to - from) * dice.uniform(0, 5), born: clock + late, lands: clock + late + flight, power: worth, side: a.side, kind: .broadside, by: Int16(i)))
                 if !dream {
-                    bang(.muzzle, from, 6, side: Int(a.side), way: out, late: late / haste)
+                    bang(.muzzle, from, 11, side: Int(a.side), way: out, late: late / haste)
                     puffs[puff] = Puff(at: from + out * 3, drift: out * dice.uniform(11, 19) + way * a.speed * 0.5, born: time + late / haste, life: dice.uniform(16, 30), size: dice.uniform(7, 11), kind: Puff.Kind.powder.rawValue)
                     puff = (puff + 1) % puffs.count
                 }
@@ -163,7 +163,7 @@ extension Armada {
         ships[i].load[k] = g.load
         let a = ships[i]
         var best = g.range, found: Int?
-        for (j, r) in runners.enumerated() where r.kind != .none && r.side != a.side && r.kind != .torpedo && r.kind != .interceptor && r.phase != .climbs { let d = simd_distance(r.at, a.at); if d < best { (best, found) = (d, j) } }
+        for (j, r) in runners.enumerated() where r.kind != .none && r.side != a.side && r.kind != .torpedo && r.kind != .interceptor && r.phase != .climbs && (era != .drones || r.kind == .missile) { let d = simd_distance(r.at, a.at); if d < best { (best, found) = (d, j) } }
         // Close to, the same guns are for boats.
         if found == nil, era == .drones || era == .jets {
             guard let t = nearest(i, g.range * 0.95), rig(t).bomb > 0 else { return }

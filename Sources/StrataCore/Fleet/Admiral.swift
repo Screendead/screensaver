@@ -20,6 +20,8 @@ package struct Admiral: Codable {
 /// A plan as it lies on the chart: as a sketch while it is weighed, and as the great arrow once it is what will be done. Seconds of the onlooker's.
 package struct Sketch: Codable {
     package var side: Int, kind: Scheme.Kind, way: [SIMD2<Float>], great: Bool, wide: Float, made: Float, sets: Float, ends: Float = 0, squad: Int, bold: Bool
+    /// When the aircraft it stands for set out, by the fight's clock; 0 if it stands for ships.
+    var flies: Float = 0
 }
 
 struct Told: Codable { let squad: Int, order: Order }

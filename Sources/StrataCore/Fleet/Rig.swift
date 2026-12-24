@@ -66,8 +66,8 @@ package struct Navy {
         switch e {
         case .bronze:
             let m: Float = 1.2
-            return Navy(metre: m, rigs: [Rig(.galley, m, 0.95, .oars, speed: 17, turn: 1.1, gather: 2.2, pivot: 0.3, guns: [bows(150, 0.006)], boards: true),
-                                         Rig(.galley, m, 1.15, .oars, speed: 16, turn: 1.2, gather: 2.6, pivot: 0.25, hull: 1.4, crew: 1.8, worth: 2, guns: [bows(165, 0.007)], boards: true)],
+            return Navy(metre: m, rigs: [Rig(.galley, m, 0.95, .oars, speed: 17, turn: 1.1, gather: 2.2, pivot: 0.3, guns: [bows(150, 0.0045)], boards: true),
+                                         Rig(.galley, m, 1.15, .oars, speed: 16, turn: 1.2, gather: 2.6, pivot: 0.25, hull: 1.4, crew: 1.8, worth: 2, guns: [bows(165, 0.005)], boards: true)],
                         fleets: [[Muster(rig: 0, count: 13, duty: .line, form: .abreast, gap: 1.0, name: "CENTRE"), Muster(rig: 0, count: 8, duty: .wing, form: .abreast, gap: 1.0, name: "LEFT WING"),
                                 Muster(rig: 0, count: 8, duty: .wing, form: .abreast, gap: 1.0, name: "RIGHT WING"), Muster(rig: 0, count: 5, duty: .reserve, form: .abreast, gap: 1.0, name: "RESERVE"),
                                 Muster(rig: 0, count: 2, duty: .scouts, form: .loose, gap: 5, name: "SCOUTS")]],
@@ -79,7 +79,7 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 38, duty: .line, form: .abreast, ranks: 2, gap: 0.62, name: "CENTRE"), Muster(rig: 0, count: 26, duty: .wing, form: .abreast, ranks: 2, gap: 0.62, name: "LEFT WING"),
                                 Muster(rig: 0, count: 26, duty: .wing, form: .abreast, ranks: 2, gap: 0.62, name: "RIGHT WING"), Muster(rig: 1, count: 12, duty: .reserve, form: .abreast, gap: 0.8, name: "RESERVE"),
                                 Muster(rig: 0, count: 3, duty: .scouts, form: .loose, gap: 5, name: "SCOUTS")]],
-                        haste: 2.2, near: 250, sun: (0.3, 0.75), hail: 700, deaf: 0.12, radio: false, heart: 0.6)
+                        haste: 2.2, near: 250, sun: (0.3, 0.75), hail: 700, deaf: 0.12, radio: false, heart: 0.7)
         case .medieval:
             let m: Float = 1.45
             return Navy(metre: m, rigs: [Rig(.cog, m, 1.15, .sail, speed: 11, turn: 1.6, gather: 4, pivot: 0.05, hull: 1.6, crew: 1.6, guns: [bows(150, 0.006, load: 1.4)], boards: true),
@@ -137,18 +137,18 @@ package struct Navy {
                         haste: 1.5, near: 620, sun: (0.42, 0.5), hail: 9999, deaf: 0.05, radio: true, heart: 0.5)
         case .drones:
             let m: Float = 0.13
-            let close = Gun(kind: .flak, range: 125, load: 0.14, shots: 1, speed: 420, spread: 4, power: 0.16), shield = Gun(kind: .shield, range: 260, load: 2.2, shots: 1, speed: 170, spread: 0, power: 0.62)
+            let close = Gun(kind: .flak, range: 125, load: 0.14, shots: 1, speed: 420, spread: 4, power: 0.45), shield = Gun(kind: .shield, range: 260, load: 2.2, shots: 1, speed: 170, spread: 0, power: 0.62)
             let quick = Gun(kind: .quick, range: 190, load: 1.0, shots: 1, speed: 300, spread: 9, power: 0.02)
-            return Navy(metre: m, rigs: [Rig(.missileDestroyer, m, 2.2, .screw, speed: 11, turn: 1.7, gather: 4, hull: 1.0, worth: 4, sight: 420, guns: [quick, close, shield, Gun(kind: .missile, range: 900, load: 30, shots: 2, speed: 80, spread: 0, power: 0.45)]),
-                                         Rig(.corvette, m, 2.1, .screw, speed: 14, turn: 1.4, gather: 3, hull: 0.6, worth: 2, sight: 360, guns: [quick, close, Gun(kind: .missile, range: 700, load: 34, shots: 2, speed: 80, spread: 0, power: 0.4)]),
-                                         Rig(.seaDrone, m, 9.0, .screw, speed: 27, turn: 1.6, gather: 1.6, hull: 0.05, worth: 0.13, sight: 240, bomb: 0.36),
-                                         Rig(.landingCraft, m, 4.4, .screw, speed: 13, turn: 1.3, gather: 2.5, hull: 0.75, worth: 0.7, sight: 300)],
+            return Navy(metre: m, rigs: [Rig(.missileDestroyer, m, 2.2, .screw, speed: 12, turn: 1.7, gather: 4, hull: 1.9, worth: 3, sight: 420, guns: [quick, close, shield, Gun(kind: .missile, range: 900, load: 30, shots: 2, speed: 80, spread: 0, power: 0.45)]),
+                                         Rig(.corvette, m, 2.1, .screw, speed: 15, turn: 1.4, gather: 3, hull: 1.0, worth: 2, sight: 360, guns: [quick, close, Gun(kind: .missile, range: 700, load: 34, shots: 2, speed: 80, spread: 0, power: 0.4)]),
+                                         Rig(.seaDrone, m, 9.0, .screw, speed: 27, turn: 1.6, gather: 1.6, hull: 0.05, worth: 0.13, sight: 240, bomb: 0.3),
+                                         Rig(.landingCraft, m, 4.4, .screw, speed: 13, turn: 1.3, gather: 2.5, hull: 0.9, worth: 1, sight: 300)],
                         fleets: [[Muster(rig: 0, count: 2, duty: .line, form: .ahead, gap: 1.9, name: "DESTROYERS"), Muster(rig: 1, count: 4, duty: .screen, form: .ring, gap: 105, name: "CORVETTES"),
                                   Muster(rig: 3, count: 5, duty: .carriers, form: .abreast, gap: 1.8, name: "TRANSPORTS")],
                                  [Muster(rig: 2, count: 13, duty: .strike, form: .abreast, gap: 2.6, name: "SWARM ONE"), Muster(rig: 2, count: 13, duty: .strike, form: .abreast, gap: 2.6, name: "SWARM TWO"),
                                   Muster(rig: 2, count: 13, duty: .strike, form: .abreast, gap: 2.6, name: "SWARM THREE"), Muster(rig: 2, count: 11, duty: .reserve, form: .abreast, gap: 2.6, name: "SWARM FOUR"),
                                   Muster(rig: 1, count: 2, duty: .line, form: .ahead, gap: 2, name: "CORVETTES")]],
-                        haste: 1.5, near: 380, sun: (0.16, 0.36), hail: 9999, deaf: 0.05, radio: true, heart: 0.5)
+                        haste: 1.5, near: 380, sun: (0.16, 0.36), hail: 9999, deaf: 0.05, radio: true, heart: 0.7)
         }
     }
 }

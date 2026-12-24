@@ -68,7 +68,7 @@ vertex Stroke fleetDartVertex(const device FleetDart* darts [[buffer(0)]], const
     float warmth = 0.5;
     switch (d.kind) {
         case DART_ARROWS: tail = 5.5 / far; wide = 0.42; ink = own * 1.7; skin = float3(0.10, 0.08, 0.06); warmth = 0.12; break;
-        case DART_BALL: tail = 4.0 / far; wide = 0.62; ink = own * 3.6; skin = float3(0.02); warmth = 1.0; break;
+        case DART_BALL: tail = 6.0 / far; wide = 0.8; ink = own * 3.6; skin = float3(0.02); warmth = 1.0; break;
         case DART_SHELL: tail = 11 / far; wide = 0.9 + 0.7 * up; ink = own * 3.8; skin = float3(0.03); warmth = 1.1; break;
         case DART_TRACER: tail = 9 / far; wide = 0.6; ink = mix(own, float3(1, 0.7, 0.25), 0.5) * 3.6; skin = float3(1.6, 0.9, 0.35); warmth = 1.8; break;
         default: tail = 7 / far; wide = 0.62; ink = own * 3.4; skin = float3(0.03); warmth = 1.0;
@@ -141,7 +141,7 @@ vertex Stroke fleetGrainVertex(const device FleetPuff* puffs [[buffer(0)]], cons
     const float r = p.size * (0.45 + 0.75 * sqrt(age + 0.02));
     const float2 at = fleetDrift(p, age, w) + turned(6.2831853 * u.x) * r * sqrt(u.y);
     const float s = v.line * (0.26 + 0.26 * u.z) * min(1.0, 8 * x) * min(1.0, 2.2 * (1 - x)), e = max(s, 0.3) / pixelsPerUnit(v);
-    const float3 ink = c[min(p.kind, 6u)] * 0.85 + (p.kind == PUFF_FIRE ? float3(2.2, 0.7, 0.06) * exp(-age * 1.3) : p.kind == PUFF_POWDER ? float3(1.4, 1.0, 0.5) * exp(-age * 7) : float3(0));
+    const float3 ink = c[min(p.kind, 6u)] * 0.85 + (p.kind == PUFF_FIRE ? float3(2.2, 0.7, 0.06) * exp(-age * 1.3) : p.kind == PUFF_POWDER ? float3(2.6, 1.7, 0.7) * exp(-age * 4.5) + float3(0.10, 0.09, 0.12) * exp(-age * 0.4) : float3(0));
     return strokeAt(at - float2(e, 0), at + float2(e, 0), s * 2, s * 2, ink, corner, v);
 }
 
@@ -149,7 +149,7 @@ vertex Stroke fleetGrainVertex(const device FleetPuff* puffs [[buffer(0)]], cons
 struct FleetBang { float2 at, way; float born, size; uint side, kind; };
 constant uint BANG_MUZZLE = 0, BANG_HIT = 2, BANG_SPLASH = 3, BANG_FLAK = 6, BANG_RAM = 7, BANG_BOIL = 8, BANG_MELEE = 9, BANG_PLUME = 10, BANG_ARROWS = 11, BANG_LAUNCH = 13, BANG_OIL = 14;
 static inline float fleetLasts(uint kind) {
-    switch (kind) { case BANG_MUZZLE: return 0.22; case BANG_HIT: return 0.55; case BANG_SPLASH: return 3.6; case BANG_FLAK: return 1.6; case BANG_RAM: return 0.9; case BANG_BOIL: return 6; case BANG_MELEE: return 0.28; case BANG_PLUME: return 5; case BANG_ARROWS: return 0.25; case BANG_LAUNCH: return 0.7; default: return 9; }
+    switch (kind) { case BANG_MUZZLE: return 0.32; case BANG_HIT: return 0.55; case BANG_SPLASH: return 3.6; case BANG_FLAK: return 1.6; case BANG_RAM: return 0.9; case BANG_BOIL: return 6; case BANG_MELEE: return 0.28; case BANG_PLUME: return 5; case BANG_ARROWS: return 0.25; case BANG_LAUNCH: return 0.7; default: return 9; }
 }
 struct FleetFlash { float4 at [[position]]; float2 p; float3 ink [[flat]]; float2 way [[flat]]; float size [[flat]]; float age [[flat]]; float x [[flat]]; float seed [[flat]]; uint kind [[flat]]; };
 vertex FleetFlash fleetBangVertex(const device FleetBang* bangs [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
