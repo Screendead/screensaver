@@ -101,6 +101,8 @@ final class Pen {
     private(set) var points: [CraftPoint] = [], parts: [CraftPart] = [], nodes = [Joint()], body: [[UInt32]] = [], ground: [[UInt32]] = []
     /// Where what is drawn next goes: about which point, turned and scaled how, on which joint.
     private var frame = matrix_identity_float3x3, node: UInt32 = 0, outlines: [([Spot], Float)] = [], riding = false
+    /// What it covers of the ground, roughly.
+    private var hide: [Spot]?
 
     // Where.
 
@@ -223,7 +225,7 @@ final class Pen {
         beam([a - s, b - s, b + s, a + s], low: low, high: high, onGround: 1, into: &ground, fine: .infinity)
     }
     /// The shadow of something that stands on the ground.
-    func shadow(_ outline: [Spot], from low: Float = 0, to high: Float) { if !riding { shade(outline.map(put), low: low * size, high: high * size, onGround: 1, into: &ground, fine: .infinity) } }
+    func shadow(_ outline: [Spot], from low: Float = 0, to high: Float) { if !riding { hide = hide ?? outline.map(put); shade(outline.map(put), low: low * size, high: high * size, onGround: 1, into: &ground, fine: .infinity) } }
     /// The same on what is drawn already.
     func fall(_ outline: [Spot], from low: Float, to high: Float) { shade(outline.map(put), low: low * size, high: high * size, into: &body, fine: .infinity) }
 
@@ -268,37 +270,32 @@ final class Pen {
         for i in 0..<count { let t = SIMD2<Float>(repeating: (Float(i) + 0.5) / Float(count)); line([simd_mix(a.0, b.0, t), simd_mix(a.1, b.1, t)], made, ink: ink, wide: wide, fine: fine, for: eyes, alpha: alpha) }
     }
 
-    /// What the finished drawing needs besides: its shadow on the ground, its scars and its smoke.
-    func finish(_ size: SIMD2<Float>, flies: Bool, smokes: Bool) {
-        if !outlines.isEmpty {
-            if flies {
-                let all = outlines.dropFirst().reduce(path(outlines[0].0)) { $0.union(path($1.0)) }
-                let high = outlines.map(\.1).max()!
-                for o in loops(all) { shade(o, low: high, high: high, onGround: 1, into: &ground, fine: .infinity) }
-            } else { for (o, high) in outlines { shade(o, low: 0, high: high, onGround: 1, into: &ground, fine: .infinity) } }
-        }
-        guard let main = outlines.first?.0 else { return }
-        var dice = StrataCore.Dice(UInt32(size.x * 100), 77)
-        let lo = main.reduce(main[0]) { simd_min($0, $1) }, hi = main.reduce(main[0]) { simd_max($0, $1) }, middle = path(main), girth = min(size.x, size.y)
+    /// What the finished drawing needs besides: its shadow on the ground, its scars, its smoke, and the scorched earth a wreck lies on.
+    func finish(flies: Bool, scars: Bool, smokes: Bool, scorches: Bool) {
         node = 0
-        let scars = 9
-        var k = 0
-        for _ in 0..<200 where k < scars {
-            let c = lo + (hi - lo) * Spot(dice.uniform(), dice.uniform())
-            guard middle.contains(CGPoint(x: Double(c.x), y: Double(c.y))) else { continue }
-            let r = girth * (0.05 + 0.13 * dice.uniform() * dice.uniform()), o = (0..<11).map { i -> Spot in let a = Float(i) / 11 * 2 * .pi, d = r * (0.55 + 0.75 * dice.uniform()); return c + Spot(cos(a), sin(a)) * d }
-            blot(o, .scar, seed: (Float(k) + 0.6) / Float(scars + 2))
-            k += 1
+        if flies, !outlines.isEmpty {
+            let all = loops(outlines.dropFirst().reduce(path(outlines[0].0)) { $0.union(path($1.0)) }), high = outlines.map(\.1).max()!
+            for o in all { shade(o, low: high, high: high, onGround: 1, into: &ground, fine: .infinity) }
+            hide = all.max { area($0) < area($1) }
+        } else { for (o, high) in outlines { shade(o, low: 0, high: high, onGround: 1, into: &ground, fine: .infinity) } }
+        guard let main = hide ?? outlines.first?.0 else { return }
+        var dice = StrataCore.Dice(UInt32(points.count), 77)
+        let lo = main.reduce(main[0]) { simd_min($0, $1) }, hi = main.reduce(main[0]) { simd_max($0, $1) }, inside = path(main), broad = abs(area(main)).squareRoot() / 2
+        func ragged(_ c: Spot, _ r: Spot) -> [Spot] { smoothed((0..<13).map { let a = Float($0) / 13 * 2 * .pi; return c + Spot(cos(a), sin(a)) * r * dice.uniform(0.6, 1.25) }, 3) }
+        for k in 0..<(scars ? 9 : 0) {
+            // Where it has a wound's breadth of itself about it.
+            let spots = (0..<40).map { _ in lo + (hi - lo) * Spot(dice.uniform(), dice.uniform()) }.filter { inside.contains(CGPoint(x: Double($0.x), y: Double($0.y))) }
+            guard let (c, room) = spots.prefix(4).map({ c in (c, main.indices.map { away(c, main[$0], main[($0 + 1) % main.count]) }.min()!) }).max(by: { $0.1 < $1.1 }) else { continue }
+            blot(ragged(c, Spot(repeating: min(broad * dice.uniform(0.12, 0.42), room * 0.8))), .scar, seed: (Float(k) + 0.6) / 11)
         }
-        if smokes { for i in 0..<14 { blot(oval(0, 0, 1, 1, 14), .smoke, seed: (Float(i) + 0.5) / 14, wide: girth, anchor: lo + (hi - lo) * (0.35 + 0.3 * Spot(dice.uniform(), dice.uniform()))) } }
+        if scorches { blot(ragged((lo + hi) / 2, (hi - lo) * 0.62), .scar, seed: 0.80); body.insert(body.removeLast(), at: 0) }
+        if smokes { for i in 0..<18 { blot(oval(0, 0, 1, 1, 14), .smoke, seed: (Float(i) + 0.5) / 18, wide: broad, anchor: lo + (hi - lo) * (0.38 + 0.24 * Spot(dice.uniform(), dice.uniform()))) } }
     }
     private func blot(_ o: [Spot], _ kind: CraftPart.Kind, seed: Float, wide: Float = 0, anchor: Spot? = nil) {
-        var p = CraftPart(node: 0, stuff: Made.soot.rawValue, kind: kind.rawValue, mask: 7, ink: 0, glow: 0, wide: wide, thick: 9, fine: .infinity, when: 0, anchor: anchor ?? middle(o), alpha: 1, seed: seed)
-        p.thick = 2 * abs(area(o)) / girth(o)
-        parts.append(p)
-        let first = UInt32(points.count), m = miters(area(o) < 0 ? o.reversed() : o), n = o.count
-        for i in 0..<n { for s: Float in [1, 0] { points.append(CraftPoint(at: o[i], out: m[i] * (s - 0.5), slope: .zero, across: s, part: UInt32(parts.count - 1))) } }
-        points.append(CraftPoint(at: middle(o), out: .zero, slope: .zero, across: kind == .smoke ? -1 : 0, part: UInt32(parts.count - 1)))
+        parts.append(CraftPart(node: 0, stuff: Made.soot.rawValue, kind: kind.rawValue, mask: Eyes.all.rawValue, ink: 0, glow: 0, wide: wide, thick: 2 * abs(area(o)) / girth(o), fine: .infinity, when: 0, anchor: anchor ?? middle(o), alpha: 1, seed: seed))
+        let first = UInt32(points.count), m = miters(o), n = o.count, p = UInt32(parts.count - 1)
+        for i in 0..<n { for s: Float in [1, 0] { points.append(CraftPoint(at: o[i], out: m[i] * (s - 0.5), slope: o[i], across: s, part: p)) } }
+        points.append(CraftPoint(at: middle(o), out: .zero, slope: .zero, across: 0, part: p))
         var index: [UInt32] = []
         for i in 0..<n { let a = first + UInt32(2 * i), b = first + UInt32(2 * ((i + 1) % n)); index += [a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, first + UInt32(2 * n)] }
         body.append(index)
@@ -343,6 +340,7 @@ func smoothed(_ p: [Spot], _ steps: Int, closed: Bool = true) -> [Spot] {
 }
 func area(_ o: [Spot]) -> Float { o.indices.reduce(0) { let a = o[$1], b = o[($1 + 1) % o.count]; return $0 + a.x * b.y - a.y * b.x } / 2 }
 private func girth(_ o: [Spot]) -> Float { o.indices.reduce(0) { $0 + simd_distance(o[$1], o[($1 + 1) % o.count]) } }
+private func away(_ p: Spot, _ a: Spot, _ b: Spot) -> Float { let d = b - a; return simd_distance(p, a + d * simd_clamp(simd_dot(p - a, d) / max(simd_dot(d, d), 1e-9), 0, 1)) }
 private func middle(_ o: [Spot]) -> Spot { o.reduce(.zero, +) / Float(o.count) }
 private func edge(_ a: Spot, _ b: Spot) -> Spot { let d = b - a, l = simd_length(d); return l > 1e-6 ? Spot(d.y, -d.x) / l : .zero }
 private func normals(_ o: [Spot], _ i: Int) -> Spot { let n = o.count, s = edge(o[(i + n - 1) % n], o[i]) + edge(o[i], o[(i + 1) % n]), l = simd_length(s); return l > 1e-4 ? s / l : .zero }

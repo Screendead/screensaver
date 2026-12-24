@@ -31,7 +31,7 @@ private func plan(_ t: Float, _ width: Float) -> (pieces: [Piece], names: [(Stri
             let w = size * (s + 0.12), scale = size * s / max(c.size.x, c.size.y), turn = (a.set["turn"] ?? 0) + t * (a.set["spin"] ?? 0), head = SIMD2(cos(turn), sin(turn))
             let swing = turn + (a.set["aim"] ?? 0) + (a.set["sweep"] ?? 0) * sin(t * 0.9)
             var p = Piece(c, side: a.set["side"].map { Int($0) } ?? k % 8, at: [x + w / 2, y + tall / 2], head: head, aim: SIMD2(cos(swing), sin(swing)), lift: (a.set["lift"] ?? 0) * scale, scale: scale)
-            (p.heat, p.beat, p.harm, p.flags) = (a.set["heat"] ?? 0.5, t * (a.set["beat"] ?? 1), min(max((a.set["harm"] ?? 0) + t * (a.set["dies"] ?? 0), 0), 1), UInt32(k))
+            (p.heat, p.beat, p.harm, p.flags) = (a.set["heat"] ?? 0.5, (a.set["at"] ?? 0) + t * (a.set["beat"] ?? 1), min(max((a.set["harm"] ?? 0) + t * (a.set["dies"] ?? 0), 0), 1), UInt32(k))
             pieces.append(p)
             names.append(("\(c)", [x + w / 2, y + tall + 7]))
             x += w

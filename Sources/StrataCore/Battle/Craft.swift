@@ -11,6 +11,10 @@ package enum Craft: UInt32, CaseIterable, Codable {
     // At sea.
     case galley, longship, cog, galleon, frigate, shipOfTheLine, dreadnought, battleship, cruiser, destroyer, torpedoBoat, submarine, carrier, landingCraft, missileDestroyer, corvette, supercarrier, seaDrone, dinghy
 
+    package var rolls: Bool { (Craft.rhomboid.rawValue...Craft.bus.rawValue).contains(rawValue) }
+    package var flies: Bool { (Craft.balloon.rawValue...Craft.missile.rawValue).contains(rawValue) }
+    package var floats: Bool { rawValue >= Craft.galley.rawValue }
+
     /// From bow to stern (or wing tip to wing tip is `y`), in metres.
     package var size: SIMD2<Float> {
         switch self {

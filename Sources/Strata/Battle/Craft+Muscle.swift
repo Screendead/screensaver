@@ -71,7 +71,7 @@ extension Pen {
         case .seaDrone: seaDrone()
         case .dinghy: dinghy()
         }
-        finish(craft.size, flies: Craft.balloon.rawValue <= craft.rawValue && craft.rawValue <= Craft.missile.rawValue, smokes: craft.rawValue >= Craft.rhomboid.rawValue)
+finish(flies: craft.flies, scars: ![.chariot, .elephant, .wagon].contains(craft), smokes: craft.rawValue >= Craft.rhomboid.rawValue, scorches: craft.rolls)
     }
 
     // Who drives, pulls and serves them.
@@ -143,13 +143,13 @@ extension Pen {
         }
         on(.sway, -2.05, 0, a: 0.22) { bar([-2.0, 0], [-2.65, 0], 0.10, 0.05, .hide, ink: 0.35, fine: 0.3); bar([-2.62, 0], [-2.78, 0], 0.09, 0.05, .mane, ink: 0, fine: 0.15) }
         on(.sway, 2.05, 0, a: 0.20, phase: 0.3) {
-            bar([2.0, 0], [2.42, 0], 0.34, 0.24, .hide, ink: 0.7, fine: 0.5)
-            on(.sway, 2.42, 0, a: 0.35, phase: 0.45) { bar([2.40, 0], [2.86, 0], 0.24, 0.12, .hide, ink: 0.7, fine: 0.5) }
+            bar([2.0, 0], [2.42, 0], 0.34, 0.24, .hide, ink: 0.9, fine: 2)
+            on(.sway, 2.42, 0, a: 0.35, phase: 0.45) { bar([2.40, 0], [2.86, 0], 0.24, 0.12, .hide, ink: 0.9, fine: 2) }
         }
         both { fill(smoothed([[2.02, 0.20], [2.30, 0.27], [2.62, 0.24], [2.60, 0.30], [2.28, 0.36], [2.00, 0.32]], 3), .ivory, ink: 0, glow: 2.0, dome: 1.5, fine: 0.35) }
         fill(whole([1.42, 0, 1.40, 0.42, 1.10, 0.74, 0.40, 0.84, -0.50, 0.92, -1.35, 0.86, -1.90, 0.52, -2.08, 0], smooth: 4), .hide, ink: 0.95, dome: 2.0, stands: 2.6, fine: 9)
         // The ears, and the brow between them.
-        both { on(.sway, 1.45, 0.38, a: 0.10, phase: 0.2) { fill(smoothed([[1.70, 0.32], [1.74, 0.62], [1.52, 1.02], [1.16, 1.14], [0.98, 0.92], [1.12, 0.55], [1.36, 0.34]], 4), .hide, ink: 0.8, bevel: 0.08, tilt: [-0.35, 0.3], tall: 0.25, fine: 1.2) } }
+        both { on(.sway, 1.45, 0.38, a: 0.10, phase: 0.2) { fill(smoothed([[1.70, 0.32], [1.74, 0.62], [1.52, 1.02], [1.16, 1.14], [0.98, 0.92], [1.12, 0.55], [1.36, 0.34]], 4), .hide, ink: 0.8, bevel: 0.08, tilt: [-0.35, 0.3], tall: 0.25, fine: 2.4) } }
         fill(whole([2.22, 0, 2.16, 0.20, 1.92, 0.40, 1.55, 0.44, 1.28, 0.30, 1.18, 0], smooth: 4), .hide, ink: 0.9, dome: 1.8, fine: 1.2)
         fill(whole([2.02, 0, 1.92, 0.20, 1.62, 0.16, 1.50, 0], smooth: 2), .badge, ink: 0, glow: 0.7, bevel: 0.03, fine: 0.35)
         man(1.12, 0, tall: 0.5)
@@ -159,7 +159,7 @@ extension Pen {
         line([[0.34, -0.80], [-1.02, -0.86]], .bronze, ink: 0, wide: 0.05, fine: 0.2)
         both { line([[0.1, 0.55], [0.2, 0.92]], .rope, ink: 0.3, wide: 0.05, fine: 0.4); line([[-0.80, 0.55], [-0.90, 0.98]], .rope, ink: 0.3, wide: 0.05, fine: 0.4) }
         on(.fixed, -0.36, 0, wreck: (0.5, -0.4, 1.7)) {
-            box(-0.98, 0.26, -0.56, 0.56, .oak, ink: 1.0, tall: 0.9, fine: 9)
+            box(-0.98, 0.26, -0.56, 0.56, .oak, ink: 1.0, tall: 0.9, fine: 2)
             box(-0.89, 0.17, -0.47, 0.47, .plank, ink: 0.4, fine: 0.5)
             hatch(5, from: ([-0.89, -0.47], [0.17, -0.47]), to: ([-0.89, 0.47], [0.17, 0.47]), fine: 0.25)
             for x: Float in [-0.93, 0.21] { for y: Float in [-0.51, 0.51] { disc(x, y, 0.09, .badge, ink: 0.4, glow: 1, dome: 1.5, fine: 0.25) } }
