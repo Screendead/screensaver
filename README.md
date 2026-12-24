@@ -40,6 +40,12 @@ When a side has won it has the field to itself for eight seconds, the picture go
 
 It all happens at the pace of life. A battle is reckoned in steps of a thirtieth of a second but shown at eight steps to a second, at which men jog and run and horse canter and gallop, for the size they are drawn; whatever is not a man (shells, tracers, fire, flags) keeps your own time. The armies march up to each other before the light comes up, or you would wait a minute for the first blow. The steps are drawn at the display's own rate, or at 30 frames a second on battery, where the battle itself is the same. Colours go above white on an HDR screen as the microscope's do. Every display shows the same battle.
 
+It can be seen three ways, and V goes from one to the next while it shows:
+
+- **Strategic**, the map described above.
+- **Satellite**, a photograph from straight above: the same land with its fields, hedges, woods, rock and water, by the light of the hour; every man with his shadow, in his side's cloth; powder smoke that drifts and hides the line, dust, burning woods, ground trodden brown. The plans lie over it as an analyst's marks.
+- **Thermal**, white-hot from a camera overhead: cold ground and water, warm men, warmer horses, barrels and craters that cool, fire that burns out the picture, and the dead, who fade over a minute.
+
 ## How it runs
 
 `install.sh` builds the app, copies it to `~/Applications/VoxelReverie.app` and registers a login agent (`com.jacklusher.voxelreverie`). The agent watches HID idle time:
@@ -48,6 +54,7 @@ It all happens at the pace of life. A battle is reckoned in steps of a thirtieth
 - It doesn't start while something holds a display-sleep assertion. Video players, calls and presentations all do that.
 - It doesn't start while the screen is locked or the displays are asleep.
 - Any mouse or keyboard input dismisses it within a frame or two.
+- V, at the battlefield, changes how it is seen instead, and that is how it comes up from then on.
 - B instead files a bug report: the last 6 to 8 s of the first screen as video, the camera, clock and GPU time for the last 10 s, and replay commands, in `~/Library/Application Support/STRATA/Bug Reports/<date>/`. A window then asks what you saw (Return saves `note.txt`, Esc skips). The menu bar item's "Bug Reports…" opens the folder.
 - It never keeps the display awake. Your normal display-sleep and lock settings still apply, and it gets out of the way when the display sleeps or the system screensaver starts.
 - On battery or in Low Power Mode it renders at a lower scale and 30 fps.
@@ -57,7 +64,7 @@ It comes back where it was. As it goes it puts away what it was showing, in `~/L
 
 - the flight's world, its place in it for each display, its hour and its weather: one flight for each biome the menu can pin, and one for all of them;
 - each slide's living world, which grows on exactly as if it had never been away (13 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules;
-- the battle, which goes on to the same end as if it had never been away (about 6 MB). Any update starts a new one, as does another choice of terrain or armies.
+- the battle, which goes on to the same end as if it had never been away (about 10 MB). Any update starts a new one, as does another choice of terrain or armies.
 
 What the houses have learned is kept apart from these, in `~/Library/Application Support/STRATA/League.json`, and outlives updates, unless one changes what the networks are told: then the houses begin again as they left school. It is written whole after each battle and each lesson.
 
@@ -74,7 +81,7 @@ The menu bar item says what comes up: Voxel Flight, Microscope, Battlefield, or 
 
 - **Voxel Flight:** Biome, Time of Day and Dithering, and Begin a New Flight.
 - **Microscope:** Slide (Any, or one of the three), and Begin a New World.
-- **Battlefield:** Terrain (Any, or one kind of country), Armies (Any, Two, Three or Four), and Begin a New Battle.
+- **Battlefield:** Terrain (Any, or one kind of country), Armies (Any, Two, Three or Four), View (Strategic, Satellite or Thermal), and Begin a New Battle.
 
 Begin a New Flight, World or Battle starts the saver at once, in place of what that view had put away. Start Now goes on from it. The rest is when the saver starts, the folders of screenshots and bug reports, and quitting the item.
 
@@ -93,6 +100,7 @@ Begin a New Flight, World or Battle starts the saver at once, in place of what t
 | `--biome N` | Pin the biome, by number (1 to 9) or name; 0 or unset: the seed's own |
 | `--scene S` | `flight`, `microscope`, `battle` or `both` (all three by turns); overrides the menu's choice |
 | `--slide S` | The microscope's slide: `wild`, `dividing` or `soup`; unset, each world draws one |
+| `--view V` | What the battlefield is seen through: `strategic`, `satellite` or `thermal`; unset, what the menu says |
 | `--terrain T`, `--armies N` | The battlefield's country, by name, and how many armies (2 to 4); unset, each battle draws them |
 | `--league file` | The houses that fight, from a bug report's `league.json`; unset, a snapshot's are as they left school |
 | `--headroom X` | Snapshots: EDR headroom to render with (default 0, none) |
@@ -131,14 +139,14 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   - `World/`: `Terrain` (the shown map's CPU copy and what stands on it), `FarHeights`, the map's table layouts and decoders, `Provinces`, sites, giants and towers.
   - `Islands/`: floating islands' records, bounds and shading table. `Sky/`: the day clock and the key light. `Render/`: scene tiles.
   - `Microscope/`: the slides.
-  - `Battle/`: the `Field` and the ways over it, the arms and units, `Command`, which posts the units, the generals' `Council` and the `Scheme` it settles on, and the `League` of houses.
+  - `Battle/`: the `Engagement` (which age, what sort of fight), the `Field` and the ways over it, the arms and units, `Command`, which posts the units, the generals' `Council` and the `Scheme` it settles on, and the `League` of houses.
   - `Config/`: command-line `Settings`, the views (`Scene`), the `Knobs` (every VR_* switch), biomes. `Diagnostics/`: the event log. `Math/`: smoothstep.
 - `Sources/Strata/`: the GPU and the app.
   - `GPU/`: the shader library and pipelines, and the uniform layouts the shader shares (`Frame`, `ShadowBake`, `VineBake`).
   - `World/`: the 1-voxel map (`World`: async double-buffered regeneration in pieces, landing a finished map), the LOD rings (`Clipmap`), towers and the giants' strands.
   - `Render/`: `Renderer` (simulation and frame setup) and its passes: bakes, scene, resolve and post, lamps, shadows, clouds, far heights, display.
   - `Microscope/`: the cultures (`Culture` and its three kinds, on a `Lab`), the `Dish` every display shares, what it is seen as (`Specks`, `Water`, and a `Plate` of trails for each display), `Kept`, a world put away, and `Microscope`, one display's look at it.
-  - `Battle/`: `Battle`, the soldiers on the GPU; `Theatre`, the battles one after another, which every display shares; `Board`, a display's picture of them, and the `Ground` under it; `Truce`, a battle put away; and `Battlefield`, one display's view. `Craft+*.swift` draw every vehicle, siege engine, beast, aircraft and ship from straight above, in metres, with `CraftPen`, and `Pieces` puts them on the picture of any fight.
+  - `Battle/`: `Theatre`, the fights one after another, which every display shares; `Fight`, what it asks of any of them; `Battle`, the soldiers on the GPU; `Board`, a display's map of them, and `Camera`, its photograph or thermal picture; `Pieces`, every vehicle and ship from above; and the `Ground` under it; `Truce`, a battle put away; and `Battlefield`, one display's view. `Craft+*.swift` draw every vehicle, siege engine, beast, aircraft and ship from straight above, in metres, with `CraftPen`, and `Pieces` puts them on the picture of any fight.
   - `Snapshot/`: `--screenshot` runs and their test modes (poses, listings, the VR_FLIGHT soak, VR_PATH replay, PNG).
   - `App/`: the idle agent, power and lock probes, fullscreen windows, dismissal, what is put away between showings (`Resume`), prefs and the menu bar item. `BugReport/`: the B-key report. `Server/`: `--serve`.
 - `Sources/voxelreverie/main.swift`: the executable's entry point.

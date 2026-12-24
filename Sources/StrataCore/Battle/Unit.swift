@@ -110,13 +110,6 @@ extension Arm {
     }
 }
 
-/// An order on its way down, or a report on its way up, for the eye.
-package struct Signal {
-    package var from: SIMD2<Float>, to: SIMD2<Float>, side: Int
-    /// Who gives it: 0 the general, 1 a marshal, 2 a captain.
-    package var rank: Int
-}
-
 /// Someone in command, where he stands. A captain is with his men (Unit.report.at) and is not listed.
 package struct Officer: Codable {
     package var at: SIMD2<Float>, side: Int

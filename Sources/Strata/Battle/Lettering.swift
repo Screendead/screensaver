@@ -38,7 +38,7 @@ final class Lettering {
     init(_ device: MTLDevice, _ era: Era) { (self.device, face) = (device, Lettering.face(era)) }
 
     /// These words, here on the field, in this ink, so high in points of a 1728-point screen, and this much of them: from 0 to 1 they are written letter by letter, and from 1 to 2
-    /// taken away again from the first on. `light`: how many times the ink's own. `hang`: which part of them is at `at`: 0 the middle, -1 the left or the upper end, 1 the other.
+    /// they go dark again, all at once. `light`: how many times the ink's own. `hang`: which part of them is at `at`: 0 the middle, -1 the left or the upper end, 1 the other.
     /// A "\n" begins a new line.
     func write(_ words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float = 11, much: Float = 1, light: Float = 2.2, hang: SIMD2<Float> = .zero) {
         guard much > 0, much < 2, light > 0, !words.isEmpty else { return }
@@ -122,7 +122,7 @@ final class Lettering {
                 let base = corner.y + (Float(k) + 0.5) * Lettering.leading * size + 0.36 * size
                 for x in row {
                     // The pen is a few letters wide.
-                    let come = simd_clamp((l.much * (count + 4) - n) / 4, 0, 1), gone = simd_clamp(((l.much - 1) * (count + 4) - n) / 4, 0, 1)
+                    let come = simd_clamp((l.much * (count + 4) - n) / 4, 0, 1), gone = simd_clamp(l.much - 1, 0, 1)
                     n += 1
                     guard x.letter > 0, come > 0, gone < 1 else { continue }
                     let from = SIMD2(Float(x.letter % c.row * c.side), Float(x.letter / c.row * c.side))

@@ -25,6 +25,8 @@ final class Atlas {
     /// As the soldiers' bursts are, but for the eye alone.
     struct Burst { var at: SIMD2<Float>, size: Float, hurt: Float = 0, born: UInt32, side: UInt32, seed: UInt32, kind: UInt32 }
 
+    /// Where the heads of the great arrows lie, which nothing else is to be laid on.
+    var heads: [SIMD2<Float>] { arrows.filter { $0.sweep.great == 1 && $0.sweep.ends == 0 && $0.sweep.kind != Scheme.Kind.hold.rawValue }.flatMap { [$0.line[Atlas.joints - 1], $0.line[Atlas.joints - 5]] } }
     /// The small marks first, so that the great arrows lie over them.
     private(set) var arrows: [Arrow] = [], citadels: [Citadel], ruins: [Burst] = []
     /// Of each unit, 0 to 1: how much it has on its hands, at the last tick and the one before.

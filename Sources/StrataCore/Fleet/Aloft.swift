@@ -186,8 +186,8 @@ extension Armada {
                 if far < 9 {
                     runners[j].armed = false
                     // The dive is straight down; most bombs still fall beside a ship that turns.
-                    if dice.uniform() < 0.24 + 0.12 * (1 - min(e.speed / rigs[Int(e.rig)].speed, 1)) {
-                        ships[t].hull -= 0.13 * dice.uniform(0.6, 1.4)
+                    if dice.uniform() < 0.34 + 0.14 * (1 - min(e.speed / rigs[Int(e.rig)].speed, 1)) {
+                        ships[t].hull -= 0.17 * dice.uniform(0.6, 1.4)
                         ships[t].fire = min(ships[t].fire + 0.24, 1)
                         bang(.burst, e.at + its * dice.uniform(-0.3, 0.3) * rigs[Int(e.rig)].long, 11, side: Int(r.side))
                         hear(.bomb, e.at, sea, 0.8)

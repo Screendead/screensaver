@@ -130,7 +130,7 @@ extension Armada {
             let first = all(.carriers).first ?? main
             if !decks.isEmpty {
                 add("all", jets ? "EVERYTHING AT ONCE. JETS AND MISSILES" : "LAUNCH ALL AIRCRAFT. HIT THEM FIRST", main: first, home + ring + subs + away + ships_(1), fires: now + 14, sorties: patrol(0.12) + fly(0.88, 0.28) + hunters)
-                add("wait", jets ? "HOLD FIRE. LET THEM SHOW THEMSELVES" : "WAIT FOR THE SCOUTS, THEN STRIKE", main: first, home + ring + subs + away + ships_(-1, 12), fires: now + 34, sorties: patrol(0.3) + fly(0.9, 0.3, after: 20) + hunters)
+                add("wait", jets ? "HOLD FIRE. LET THEM SHOW THEMSELVES" : "WAIT FOR THE SCOUTS, THEN STRIKE", main: first, home + ring + subs + away + ships_(-1, 12), fires: now + 34, sorties: patrol(0.3) + fly(0.9, 0.3, after: 9) + hunters)
                 add("waves", jets ? "JETS FIRST. MISSILES BEHIND THEM" : "TWO WAVES. KEEP THEM UNDER ATTACK", main: first, home + ring + subs + away + ships_(-1), fires: now + 26, sorties: patrol(0.15) + fly(0.45, 0.35) + fly(0.85, 0.2, after: 24) + hunters)
                 add("guard", "FIGHTERS OVER THE FLEET. BOMBERS ALONE", kind: .feint, main: first, home + ring + subs + away + ships_(1), fires: now + 14, sorties: patrol(0.4) + fly(0.95, 0) + hunters)
             }

@@ -144,16 +144,36 @@ package final class Sea {
         func index(_ p: SIMD2<Float>) -> Int { min(max(Int(p.x / Sea.square), 0), squares.x - 1) + min(max(Int(p.y / Sea.square), 0), squares.y - 1) * squares.x }
         func middle(_ i: Int) -> SIMD2<Float> { (SIMD2(Float(i % squares.x), Float(i / squares.x)) + 0.5) * Sea.square }
         let start = index(to), end = index(from)
-        var cost = [Float](repeating: .infinity, count: free.count), via = [Int](repeating: -1, count: free.count), open: [(Float, Int)] = [(0, start)]
+        var cost = [Float](repeating: .infinity, count: free.count), via = [Int](repeating: -1, count: free.count), heap: [(Float, Int)] = []
+        func sooner(_ a: (Float, Int), _ b: (Float, Int)) -> Bool { a.0 < b.0 || a.0 == b.0 && a.1 < b.1 }
+        func push(_ e: (Float, Int)) {
+            heap.append(e)
+            var i = heap.count - 1
+            while i > 0, sooner(heap[i], heap[(i - 1) / 2]) { heap.swapAt(i, (i - 1) / 2); i = (i - 1) / 2 }
+        }
+        func pop() -> Int {
+            let top = heap[0].1
+            heap.swapAt(0, heap.count - 1)
+            heap.removeLast()
+            var i = 0
+            while true {
+                var k = i
+                for c in [2 * i + 1, 2 * i + 2] where c < heap.count && sooner(heap[c], heap[k]) { k = c }
+                guard k != i else { return top }
+                heap.swapAt(i, k)
+                i = k
+            }
+        }
         cost[start] = 0
-        while let k = open.indices.min(by: { (open[$0].0, open[$0].1) < (open[$1].0, open[$1].1) }) {
-            let (_, i) = open.remove(at: k)
+        push((0, start))
+        while !heap.isEmpty {
+            let i = pop()
             if i == end { break }
             for dy in -1...1 { for dx in -1...1 where dx != 0 || dy != 0 {
                 let x = i % squares.x + dx, y = i / squares.x + dy
                 guard x >= 0, y >= 0, x < squares.x, y < squares.y else { continue }
                 let j = y * squares.x + x, step = cost[i] + (dx != 0 && dy != 0 ? 1.41 : 1) * (free[j] || j == end ? 1 : 30)
-                if step < cost[j] - 1e-4 { cost[j] = step; via[j] = i; open.append((step + simd_distance(middle(j), middle(end)) / Sea.square, j)) }
+                if step < cost[j] - 1e-4 { cost[j] = step; via[j] = i; push((step + simd_distance(middle(j), middle(end)) / Sea.square, j)) }
             } }
         }
         guard cost[end] < .infinity else { return [from, to] }
