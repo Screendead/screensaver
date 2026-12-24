@@ -50,6 +50,9 @@ package enum Action: String, CaseIterable, Codable {
         case .battle: return [.powder]
         // The places of the earlier ages are built, and wait for their own men.
         case .siege: return [.powder]
+        case .raid: return [.worldWar, .jets, .drones]
+        case .rescue: return [.jets, .drones]
+        case .sea: return Era.allCases
         default: return []
         }
     }

@@ -36,9 +36,13 @@ let usage = """
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200 [--threads 4] makes that many fields and says which fall short, and how long they take (no GPU)
+  fleets --era powder --count 8    that many naval battles fought out without a picture: when they met, who won and what it cost (no GPU)
+        --away 62                  or whether each age's is the same battle twice, and when put away after so many seconds and taken up again (no GPU)
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
+  place <out.png> --era jets --action rescue [--set place=0..8]   a raid's place as its seed makes it, drawn plainly (no GPU)
+  raids --count 100 [--threads 4]  that many raids from --seed on: who wins how often, how long they take, and how each ended (no GPU)
   mail --seed 5 --secs 200         every message of a battle on the staff's table, and what became of it (no GPU)
   letters <out.png>                the lettering of every age
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
@@ -201,19 +205,21 @@ case "bench":
     for s in a.times.sorted() {
         t.run(to: s)
         func line(_ v: [Double]) -> String { let s = v.sorted(); return String(format: "median %.2f  p95 %.2f  worst %.2f", s[s.count / 2], s[s.count * 95 / 100], s.last!) }
-        var life: [Double] = [], frame: [Double] = [], mind: [Double] = []
+        var life: [Double] = [], frame: [Double] = [], mind: [Double] = [], easel: [Double] = []
         for _ in 0..<120 { autoreleasepool {
             let one = t.queue.makeCommandBuffer()!, two = t.queue.makeCommandBuffer()!, before = CACurrentMediaTime()
             t.fight.tick(one)
             mind.append((CACurrentMediaTime() - before) * 1000)
+            let drawing = CACurrentMediaTime()
             t.draw(two, display: 0, into: out, headroom: a.headroom, fixed: fixed)
+            easel.append((CACurrentMediaTime() - drawing) * 1000)
             one.commit()
             two.commit()
             two.waitUntilCompleted()
             life.append((one.gpuEndTime - one.gpuStartTime) * 1000)
             frame.append((two.gpuEndTime - two.gpuStartTime) * 1000)
         } }
-        print("at \(Int(s)) s, \(a.size.x)x\(a.size.y): a tick, GPU ms \(line(life)); command, CPU ms \(line(mind)); a picture, GPU ms \(line(frame))")
+        print("at \(Int(s)) s, \(a.size.x)x\(a.size.y): a tick, GPU ms \(line(life)); command, CPU ms \(line(mind)); a picture, GPU ms \(line(frame)), and the CPU ms of asking for it \(line(easel))")
     }
 case "din": din()
 case "school": school()
@@ -228,6 +234,7 @@ case "council": council()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map": map()
 case "survey": survey()
+case "fleets": fleets()
 case "camps": camps()
 case "sheet", "land": lands()
 case "mail": mail()
@@ -237,6 +244,8 @@ case "letters":
     specimen(gpu, queue, into: out, optic: a.optic, headroom: a.headroom)
     png(pixels(out), a.size, a.file)
 case "ground": groundBench()
+case "place": place()
+case "raids": raids()
 case "craft": craftSheet()
 default:
     print(usage)
