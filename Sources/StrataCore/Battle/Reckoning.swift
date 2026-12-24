@@ -94,7 +94,7 @@ package final class Reckoning {
                             let blind = simd_dot(a.face, -way) > 0.5 && a.shape != .ring
                             if blind { kills *= 0.45 }
                             if horse { ridden[y] += kills * dt } else { lost[y] += kills * dt }
-                            if r[y].engaged < 0.05, !ring { fright[y] += (b.arm == 1 ? 0.12 : 0.2) * min(max(behind + 1, 0), 1) }
+                            if r[y].engaged < 0.05, !ring { fright[y] += 0.2 * min(max(behind + 1, 0), 1) }
                             fright[y] += (0.027 * (a.arm == 2 && b.arm == 2 ? 0 : 1) + (ring || a.shape != .ring ? 0 : 0.012) + (horse && !ring ? 0.02 + (b.fierce ? 0.05 : 0) : 0) + (pikes ? (a.shape == .ring ? 0.003 : a.fierce || simd_dot(a.face, way) < 0.5 ? 0 : 0.04) : 0)) * dt
                             busy[x] = max(busy[x], hold)
                         }
