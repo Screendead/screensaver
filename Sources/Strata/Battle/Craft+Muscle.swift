@@ -282,7 +282,7 @@ finish(flies: craft.flies, scars: ![.chariot, .elephant, .wagon].contains(craft)
         for y: Float in [-0.6, -0.4, 0.4, 0.6] { line([[0.41, y], [0.69, y]], .dark, ink: 0, wide: 0.03, fine: 0.12) }
         bar([-2.35, -1.25], [-2.35, 1.25], 0.14, nil, .oak, ink: 0.6, aloft: (0.3, 0.3))
         for y: Float in [-1.2, 1.2] { bar([-2.65, y], [-2.05, y], 0.07, nil, .oak, ink: 0.35, fine: 0.4) }
-        on(.hurl, 0.55, 0, a: 1, b: 0.62, phase: 0.12, wreck: (0.7, 0, 0.3)) {
+        on(.hurl, 0.55, 0, b: 0.62, phase: 0.12, wreck: (0.7, 0, 0.3)) {
             bar([0.7, 0], [-2.3, 0], 0.26, 0.16, .oak, ink: 1.1, aloft: (0.3, 0.6))
             disc(-2.42, 0, 0.30, .leather, ink: 0.8, dome: -0.9, fine: 0.8)
             disc(-2.42, 0, 0.19, .steel, ink: 0, glow: 1.4, dome: 2, tall: 0.1, fine: 0.4)
@@ -309,14 +309,16 @@ finish(flies: craft.flies, scars: ![.chariot, .elephant, .wagon].contains(craft)
         // The great wheel that hauls it down.
         both { on(.fixed, -5.0, 1.15, wreck: (0.4, -0.4, 1.2)) { wheel(-5.0, 1.15, across: 0.95, wide: 0.30, spokes: 8) } }
         bar([-5.0, -1.5], [-5.0, 1.5], 0.24, nil, .oak, ink: 0.5)
-        on(.hurl, 0, 0, a: 1, b: 0.98, phase: -0.62, wreck: (0.55, 0.8, 1.6)) {
+        on(.hurl, 0, 0, b: 1.22, phase: -0.62, wreck: (0.55, 0.8, 1.6)) {
             line([[-9.6, 0], [-4.2, 0.10]], .rope, ink: 0.5, wide: 0.06, fine: 0.9)
             line([[-9.6, 0], [-4.2, -0.10]], .rope, ink: 0.5, wide: 0.06, fine: 0.9)
             fill(oval(-4.0, 0, 0.55, 0.30, 14), .leather, ink: 0.5, fine: 0.8)
             disc(-4.0, 0, 0.27, .steel, ink: 0, glow: 1.8, dome: 2, fine: 0.5)
             bar([1.7, 0], [-9.8, 0], 0.55, 0.22, .oak, ink: 1.25, aloft: (6, 1), fine: 9)
             for x: Float in [-1.4, -2.8, -4.2, -5.6] { line([[x, -0.24], [x, 0.24]], .rope, ink: 0.4, wide: 0.16, fine: 0.5) }
-            // Its counterweight: a box of earth and stone.
+        }
+        // Its counterweight, a box of earth and stone, hangs level from the short end.
+        on(.hurl, 0, 0, b: 1.22, phase: -0.62, hangs: 2.35, wreck: (0.55, 0.8, 1.6)) {
             box(1.15, 3.55, -0.98, 0.98, .oak, ink: 1.1, tall: 1.5, fine: 9)
             box(1.33, 3.37, -0.80, 0.80, .dun, ink: 0.4, bevel: 0.15, fine: 0.8)
             for x: Float in [1.7, 2.35, 3.0] { line([[x, -0.98], [x, 0.98]], .iron, ink: 0.35, wide: 0.10, fine: 0.6) }

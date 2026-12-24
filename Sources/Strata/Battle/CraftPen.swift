@@ -24,7 +24,7 @@ enum Made: UInt32, CaseIterable {
         case .oak: return Stuff(0.20, 0.115, 0.055)
         case .plank: return Stuff(0.36, 0.245, 0.135)
         case .tarred: return Stuff(0.050, 0.034, 0.024)
-        case .canvas: return Stuff(0.70, 0.63, 0.50)
+        case .canvas: return Stuff(0.56, 0.50, 0.39)
         case .hide: return Stuff(0.165, 0.145, 0.130, warmth: 0.58)
         case .coat: return Stuff(0.125, 0.060, 0.030, gloss: 0.10, warmth: 0.64, coat: 1)
         case .mane: return Stuff(0.022, 0.014, 0.010, warmth: 0.5)
@@ -50,7 +50,7 @@ enum Made: UInt32, CaseIterable {
         case .leather: return Stuff(0.115, 0.055, 0.028)
         case .rope: return Stuff(0.27, 0.20, 0.115)
         case .silver: return Stuff(0.46, 0.475, 0.49, gloss: 1.6)
-        case .white: return Stuff(0.70, 0.71, 0.70, gloss: 0.3)
+        case .white: return Stuff(0.50, 0.51, 0.51, gloss: 0.3)
         case .red: return Stuff(0.33, 0.030, 0.018)
         case .soot: return Stuff(0.014, 0.012, 0.011)
         case .hole: return Stuff(0.008, 0.008, 0.009)
@@ -74,7 +74,9 @@ struct Joint {
     var parent: UInt32 = 0, kind: UInt32 = 0, a: Float = 0, b: Float = 0
     var pivot = Spot(), phase: Float = 0
     /// What becomes of it in a wreck: turned so far, thrown so far, or gone.
-    var turn: Float = 0, shift = Spot(), gone: Float = 0, spare: Float = 0
+    var turn: Float = 0, shift = Spot(), gone: Float = 0
+    /// How far out on a throwing arm it hangs, keeping its shape; 0 if it is the arm.
+    var hangs: Float = 0
 }
 struct CraftPart {
     /// Fill; line; the shadow of something that stands on what is there, swept from its foot to its top, or of a beam from one end to the other; a hole
@@ -127,9 +129,9 @@ final class Pen {
     private var size: Float { abs(simd_determinant(frame)).squareRoot() }
 
     /// What `draw` draws moves so.
-    func on(_ kind: Joint.Kind, _ x: Float = 0, _ y: Float = 0, a: Float = 0, b: Float = 0, phase: Float = 0, wreck: (turn: Float, x: Float, y: Float)? = nil, gone: Bool = false, _ draw: () -> Void) {
+    func on(_ kind: Joint.Kind, _ x: Float = 0, _ y: Float = 0, a: Float = 0, b: Float = 0, phase: Float = 0, hangs: Float = 0, wreck: (turn: Float, x: Float, y: Float)? = nil, gone: Bool = false, _ draw: () -> Void) {
         let old = node, hand: Float = simd_determinant(frame) < 0 ? -1 : 1
-        var j = Joint(parent: old, kind: kind.rawValue, a: a, b: b, pivot: put([x, y]), phase: phase, gone: gone ? 1 : 0)
+        var j = Joint(parent: old, kind: kind.rawValue, a: a, b: b, pivot: put([x, y]), phase: phase, gone: gone ? 1 : 0, hangs: hangs * size)
         switch kind {
         case .swing, .oar, .draw, .sway: j.a *= hand
         case .aim: j.phase *= hand
@@ -192,7 +194,7 @@ final class Pen {
             for t in cut(o) { index.append(first + UInt32(2 * t + 1)) }
         }
         body.append(index)
-        if ink > 0, !eyes.isDisjoint(with: [.map, .day]) { trace(o, closed: true, .soot, ink: ink, wide: 0, thick: thick, fine: fine ?? thick * 1.4, for: eyes.intersection([.map, .day]), when: when, alpha: alpha) }
+        if ink > 0 { trace(o, closed: true, .soot, ink: ink, wide: 0, thick: thick, fine: fine ?? thick * 1.4, for: eyes, when: when, alpha: alpha) }
     }
     /// A line: `wide` metres, or as thin as the pen draws.
     func line(_ spots: [Spot], _ made: Made = .dark, ink: Float = 0.4, wide: Float = 0, fine: Float = 0.5, tall: Float = 0, for eyes: Eyes = .all, when: CraftPart.When = .always, alpha: Float = 1, closed: Bool = false) {
