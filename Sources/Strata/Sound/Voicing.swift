@@ -309,12 +309,12 @@ extension Vox {
                 say(at: 0, for: 0.14, pitch: (f, f * 1.05), mouth: (380, 900), loud: 0.6)
                 say(at: 0.15, for: 0.55 * l.v(0.3), pitch: (f * 1.3, f * 1.1), mouth: (720, 1250), to: (680, 1100))
             }
-            (level, hoarse, jitter, edge) = (0.34, 0.35, 0.04, 0.24)
+            (level, hoarse, jitter, edge, arc) = (0.34, 0.55, 0.06, 0.24, 0.12 + 0.12 * l.u())
         case .scream:
             // A cry of pain or fear: high, hoarse, and not long.
             let f = (330 + 170 * l.u())
             say(at: 0, for: 0.55 * l.v(0.4), pitch: (f * 1.15, f * 0.8), mouth: (900, 1550), to: (780, 1300), breath: 0.25)
-            (level, hoarse, jitter, edge) = (0.3, 0.7, 0.08, 0.3)
+            (level, hoarse, jitter, edge, arc) = (0.3, 0.8, 0.09, 0.3, 0.15)
         case .cough:
             for k in 0..<(l.u() < 0.5 ? 2 : 3) { say(at: Float(k) * 0.19, for: 0.09, pitch: (110, 90), mouth: (850, 1700), to: (520, 1250), loud: k == 0 ? 1 : 0.7, breath: 0.92) }
             (level, attack, release, m.wet) = (0.22, 0.02, 0.004, 0.5)

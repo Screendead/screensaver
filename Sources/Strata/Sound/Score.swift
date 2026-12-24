@@ -62,7 +62,7 @@ final class Score {
     /// The single voices there are in something that goes on: a roar has shouts in it, a rout cries, horses neigh. So many of them, to be heard as far as the purse goes.
     private func within(_ n: Din.Noise) -> Din.Noise? {
         switch n.sound {
-        case .crowd: return Din.Noise(sound: .shout, at: n.at, power: n.power, many: n.many * n.power * n.power / 400)
+        case .crowd: return Din.Noise(sound: .shout, at: n.at, power: n.power, many: n.many * max(n.power - 0.3, 0) * n.power / 300)
         case .cheer: return Din.Noise(sound: .shout, at: n.at, power: 1, many: n.many / 600)
         case .rout: return Din.Noise(sound: .scream, at: n.at, power: 1, many: n.many / 1500)
         case .hooves: return Din.Noise(sound: .neigh, at: n.at, power: 1, many: n.many / 400)
@@ -107,7 +107,7 @@ final class Score {
         case .whistle: return 2
         case .shout, .scream: return 0.3
         case .cough: return 0.7
-        case .dog: return 0.18
+        case .dog: return 0.45
         case .neigh: return 0.3
         case .elephant: return 0.36
         case .radio: return 0.7
@@ -122,10 +122,10 @@ final class Score {
         case .rout: return 0.0018
         case .wind: return 0.12
         case .sea: return 0.3
-        case .water: return 0.1
+        case .water: return 0.2
         case .rain: return 0.3
         case .hiss: return 0.013
-        case .blaze: return 0.15
+        case .blaze: return 0.05
         case .melee: return 0.22
         case .musketry: return 0.9
         case .rifles, .rattle: return 0.75
@@ -137,13 +137,13 @@ final class Score {
         case .hooves: return 0.11
         case .harness: return 0.05
         case .march: return 0.035
-        case .digging: return 0.6
+        case .digging: return 1.2
         case .wheels: return 0.12
         case .windlass, .timber: return 0.3
         case .oars: return 0.3
         case .clatter: return 2
         case .squeal: return 1.2
-        case .crackle: return 0.3
+        case .crackle: return 0.7
         case .engine: return 0.22
         case .propeller: return 0.3
         case .jet: return 4.5

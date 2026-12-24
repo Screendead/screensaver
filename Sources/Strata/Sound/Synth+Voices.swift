@@ -174,6 +174,8 @@ struct Vox {
     var level: Float = 0.3, turn: Float = 0, amp: Float = 0, attack: Float = 0.004, release: Float = 0.0012
     /// How unsteady the pitch; how hoarse; a tremble, in Hz and depth; the third resonance; how dull the throat's own tone; and whether it comes over a wireless.
     var jitter: Float = 0.01, hoarse: Float = 0, tremble: Float = 0, trembles: Float = 0, third: Float = 2700, edge: Float = 0.2, radio = false
+    /// How far the pitch of a syllable rises over its middle, beside going from one end to the other.
+    var arc: Float = 0
     var wander: Float = 0, wanderTo: Float = 0, shake: Float = 0, glot: Float = 0, pitch: Float = 0, air: Float = 0
     var a = Sieve(), b = Sieve(), c = Sieve(), r1: Float = 0, r2: Float = 0, r3: Float = 0
     var place: Place
@@ -194,12 +196,12 @@ struct Vox {
         var now = Float(t)
         if syllable + 1 < count, now >= from[syllable + 1] { syllable += 1 }
         let k = syllable, u = min(max((now - from[k]) / max(held[k], 1), 0), 1), speaks = now >= from[k] && u < 1
-        if chance(&rng) < 0.2 { wanderTo = noise(&rng) }
-        wander += (wanderTo - wander) * 0.15
+        if chance(&rng) < 0.35 { wanderTo = noise(&rng) }
+        wander += (wanderTo - wander) * 0.25
         if speaks {
             // The pitch goes most of its way early, as a voice does.
             let bend = u * (2 - u)
-            pitch = (f0[k] + (f1[k] - f0[k]) * bend) * (1 + jitter * wander) / Synth.rate
+            pitch = (f0[k] + (f1[k] - f0[k]) * bend) * (1 + arc * 4 * u * (1 - u)) * (1 + jitter * wander) / Synth.rate
             a.tune((a0[k] + (a1[k] - a0[k]) * u) * (1 + 0.03 * wander), 5, Synth.rate)
             b.tune(b0[k] + (b1[k] - b0[k]) * u, 7, Synth.rate)
             c.tune(third, 7, Synth.rate)
