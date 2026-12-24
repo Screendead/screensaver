@@ -24,7 +24,6 @@ package struct Age {
 
     package static let of: [Age] = Era.allCases.map { era in
         switch era {
-        case .greatWar, .worldWar, .jets, .drones: return interim
         default: return powder
         }
     }
