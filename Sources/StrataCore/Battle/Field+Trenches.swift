@@ -156,6 +156,7 @@ extension Maker {
     private func hedges(_ u: Float, _ place: (Float, Float, Float) -> SIMD2<Float>) {
         let half = extent.y / 2
         func belt(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ thick: Float) {
+            for x in stride(from: Float(0), to: simd_distance(a, b), by: 5 * u) where dice.uniform() < thick { planted.append(Field.Tree(at: a + (b - a) * (x / simd_distance(a, b)) + SIMD2(dice.uniform(-3, 3), dice.uniform(-3, 3)) * u, size: dice.uniform(1.4, 2.4), shade: dice.uniform(0.4, 1))) }
             along(a, b, 9 * u) { c, d, _ in self.cover[c] = max(self.cover[c], thick * (1 - swell(5 * u, 9 * u, d))) }
         }
         for e: Float in [-1, 1] {

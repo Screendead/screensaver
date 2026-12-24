@@ -100,7 +100,7 @@ extension Command {
         // Wire cutters behind the front trench, each to a stretch where men are to go over.
         for i in units.indices where units[i].side == s.side && units[i].arm == .raiders { station(i, field.setting!.trace[s.side][0].randomElement(&dice) - camp.face * 12, camp.face, now: true) }
         // Under the enemy's foremost trench, where the blow is to fall, sappers have laid a mine.
-        if let l = s.corps.compactMap({ k in k.legs.first { $0.kind == .strike && $0.wait > 0 } }).min(by: { $0.wait < $1.wait }), let atlas, let foe = field.setting!.trace.indices.first(where: { $0 != s.side }) {
+        if era == .greatWar, let l = s.corps.compactMap({ k in k.legs.first { $0.kind == .strike && $0.wait > 0 } }).min(by: { $0.wait < $1.wait }), let atlas, let foe = field.setting!.trace.indices.first(where: { $0 != s.side }) {
             let at = atlas.spots[Int(l.spot)]
             s.mines = [Mine(at: field.setting!.trace[foe][0].min { simd_distance_squared($0, at) < simd_distance_squared($1, at) }!)]
         }
@@ -167,8 +167,8 @@ extension Command {
             if close < 75, u.arm != .rifles, simd_distance(at, u.station) < 120 { units[i].way = [at]; units[i].charges = true } else { away(u.station) }
             return
         }
-        // Line after line, as far apart as they stood behind each other.
-        let row = min(max(u.berth.y, 0) / 105, 6), leaves = k.legs[k.leg].wait + (u.arm == .rangers ? -1.5 : u.arm == .rifles ? 9 + 3 * row : u.arm == .horse ? 0 : 2.6 * row)
+        // Line after line, as far apart as they stood behind each other. Where drones look on, vehicles go one by one.
+        let row = min(max(u.berth.y, 0) / 105, 6), leaves = k.legs[k.leg].wait + (u.arm == .rangers ? -1.5 : u.arm == .rifles ? 9 + 3 * row : u.arm == .horse ? (era == .greatWar ? 0 : Float(i % 8) * 6) : 2.6 * row)
         guard time >= leaves else { away(u.station); return }
         let goal = atlas!.spots[Int(k.legs[k.leg].spot)], last = k.leg == k.legs.count - 1, on = last ? simd_normalize(goal - k.at + 0.01) : camp(s.side).face
         units[i].look = on
