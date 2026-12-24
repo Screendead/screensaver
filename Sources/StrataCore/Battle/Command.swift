@@ -116,7 +116,7 @@ package final class Command {
         trails = Array(repeating: .zero, count: all.count * Command.trail)
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.drill.worth }
         (works, laid, surveys.known) = (field.works, field.works.map(\.told), Command.roadworks(field.works))
-        if given == nil, Skies.over(field.engagement.era) { skies = Skies(sides: sides, seed: seed, era: field.engagement.era) }
+        if given == nil, Skies.over(field.engagement.era) { skies = Skies(sides: sides, seed: seed, era: field.engagement.era, late: dugIn && field.engagement.era == .greatWar ? 17 : 0) }
         if let orders { obey(orders) } else { plan(wits, men: men) }
         for s in staffs { if dugIn { digIn(s) } else { deploy(s) } }
         skies?.embark(self)

@@ -113,7 +113,11 @@ package struct Officer: Codable {
 
 /// Something set off by command rather than by a gun: a mine, a magazine, a barrage of rockets.
 package struct Strike {
-    package enum Kind: UInt32 { case shell, mine, magazine, rocket }
+    package enum Kind: UInt32 {
+        case shell, mine, magazine, rocket
+        /// What armour it goes through (ABOVE in Shaders/Battle/Rigs.metal).
+        var pierce: Float { [1.5, 3.2, 2.4, 3.2][Int(rawValue)] }
+    }
     /// It flies from one place to the other in `delay` seconds, and bursts there `size` units wide either side.
     package var from: SIMD2<Float>, to: SIMD2<Float>, delay: Float, size: Float, side: Int, kind: Kind
 }

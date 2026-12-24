@@ -224,7 +224,7 @@ extension Skies {
             form(0.6)
             let to = simd_dot(g.mark - f.now.at, g.way), fall = Drops.fall(f.now.lift)
             if f.rounds > 0, to < f.now.pace * fall * 0.75 + 75, c.victor == nil {
-                for n in 0..<2 where f.rounds > 0 { f.rounds -= 1; bomb(c, &f, size: 14, stray: 6, when: Float(n) / 2) }
+                for n in 0..<2 where f.rounds > 0 { f.rounds -= 1; bomb(c, &f, size: 17, stray: 6, when: Float(n) / 2) }
             }
             if to < -130 { f.state = .home }
         case .lob:
@@ -245,7 +245,7 @@ extension Skies {
             if (s.ticks + f.id) % 40 == 0, let to = thick(c, f.side, near: f.now.at, within: 330, guns: true) { barrage(c, f.side, to, 2) }
         case .swarm: search(c, &f, g)
         case .loiter:
-            if f.state == .run { plunge(c, &f, size: 13) } else {
+            if f.state == .run { plunge(c, &f, size: 15) } else {
                 form()
                 if f.clock > 4 + 3 * f.luck, (s.ticks + f.id) % 9 == 0, c.victor == nil, let (to, prey) = shown(c, f, 280) { (f.mark, f.prey, f.state, f.clock) = (to, prey, .run, 0) }
             }
@@ -462,7 +462,7 @@ extension Skies {
             if f.now.lift > 38, f.clock > 1.2, Int(f.clock / dt) % 4 == 0, f.rounds > 0, c.victor == nil, simd_distance(f.now.at, f.mark) < 460 {
                 f.rounds -= 1
                 let to = inside(c, f.mark + SIMD2(s.dice.normal(), s.dice.normal()) * 11), from = f.now.at + Skies.right(f.now.ahead) * (f.rounds % 2 == 0 ? 9 : -9)
-                c.strikes.append(Strike(from: from, to: to, delay: max(simd_distance(from, to) / 900, 0.24), size: 11, side: f.side, kind: .rocket))
+                c.strikes.append(Strike(from: from, to: to, delay: max(simd_distance(from, to) / 900, 0.24), size: 13, side: f.side, kind: .rocket))
                 warn(c, to, f.side, 60)
                 if f.rounds % 2 == 0 { (f.state, f.clock) = (.form, 0) }
             }
@@ -480,7 +480,7 @@ extension Skies {
     /// One of many looks for something worth its while, hangs over it, and goes down on it.
     private func search(_ c: Command, _ f: inout Flyer, _ g: Flight) {
         let m = f.make
-        if f.state == .run { plunge(c, &f, size: 6.5); return }
+        if f.state == .run { plunge(c, &f, size: 8); return }
         // Each has a stretch of its own, and goes over it in short darts.
         let beat = Int((f.clock + f.luck * 3) / 1.7), a = Float((beat &* 7 &+ f.id &* 13) % 16) * .pi / 8, r = 40 + 120 * abs(sin(Float(beat &* 5 &+ f.id)))
         let far = simd_distance(f.now.at, g.mark)
@@ -492,7 +492,7 @@ extension Skies {
     /// Hangs over its prey for a moment, then goes down on it with all it has.
     private func plunge(_ c: Command, _ f: inout Flyer, size: Float) {
         let m = f.make, quad = f.craft == .quadcopter
-        if let p = f.prey, c.units[p].report.men >= 1 { let u = c.units[p]; f.mark += (u.report.at + Skies.scatter(f.id) * min(u.report.spread, 26) - f.mark) * 0.25 }
+        if let p = f.prey, c.units[p].report.men >= 1 { let u = c.units[p]; f.mark += (Skies.one(of: u, f.id) - f.mark) * 0.25 }
         let far = simd_distance(f.now.at, f.mark)
         if quad, f.clock < 0.9 { f.now.hover(to: f.mark + SIMD2(cos(f.luck * 40), sin(f.luck * 40)) * 34, pace: m.pace, lift: m.lift, look: f.mark, m); return }
         if quad { f.now.hover(to: f.mark + Skies.unit(f.mark - f.now.at) * 20, pace: m.fast, lift: far < 60 ? 0 : 26, look: f.mark, m) } else { f.now.wing(to: f.mark, pace: far < 180 ? m.fast : m.pace * 1.4, lift: min(far * 0.7, m.lift), m, hard: 2) }
@@ -501,10 +501,16 @@ extension Skies {
             let to = inside(c, far < 40 ? f.mark : f.now.at)
             // A net takes most of those that come for what lies under it.
             if quad, f.luck < 0.65, s.batteries.contains(where: { $0.netted && $0.alive && $0.side != f.side && simd_distance($0.at, to) < 15 }) { (f.state, f.foe) = (.gone, nil); puffs.append(Puff(kind: .lost, a: to, b: .zero, side: f.side)); return }
-            if c.victor == nil { c.strikes.append(Strike(from: to, to: to, delay: 0.07, size: size, side: f.side, kind: .shell)) }
+            if c.victor == nil { c.strikes.append(Strike(from: to, to: to, delay: 0.07, size: size, side: f.side, kind: .rocket)) }
             for b in s.batteries.indices where s.batteries[b].alive && s.batteries[b].side != f.side && simd_distance(s.batteries[b].at, to) < 14 { lose(b) }
             (f.state, f.foe) = (.gone, nil)
         }
+    }
+    /// One man of a unit, or one of its vehicles: where he ought to stand, about the middle of those who are left.
+    static func one(of u: Unit, _ id: Int) -> SIMD2<Float> {
+        guard u.drill.long > 0, u.shape != .column else { return u.report.at + scatter(id) * min(u.report.spread, 26) }
+        let n = max(Int(u.report.men), 1), files = max(Int(u.order(Float(n)).files), 1), k = id % n, row = k / files, wide = min(n - row * files, files)
+        return u.report.at + right(u.face) * (Float(k % files) - Float(wide - 1) / 2) * u.drill.gap - u.face * (Float(row) - Float((n - 1) / files) / 2) * u.drill.gap
     }
     static func scatter(_ id: Int) -> SIMD2<Float> { let a = Float(id &* 37 % 64) / 64 * 2 * .pi, r = (Float(id &* 23 % 29) / 29).squareRoot(); return SIMD2(cos(a), sin(a)) * r }
     /// Something that shows itself to it: guns and batteries before others, who stands in the open before who lies under trees.
@@ -515,10 +521,10 @@ extension Skies {
             let u = c.units[i], far = simd_distance(u.report.at, f.now.at)
             guard far < reach else { continue }
             let luck = Float((i &* 31 &+ f.id &* 17) % 97) / 97
-            let worth = (u.arm == .guns || u.arm == .horse ? 2.2 : 1) * (0.3 + luck) * (1.2 - far / reach) * (1 - 0.7 * c.field.cover[c.field.index(u.report.at)]) * (u.report.engaged > 0.05 ? 0.4 : 1)
+            let worth = (u.drill.armour > 1.5 ? 3 : u.arm == .guns ? 2.2 : 1) * (0.3 + luck) * (1.2 - far / reach) * (1 - 0.7 * c.field.cover[c.field.index(u.report.at)]) * (u.report.engaged > 0.05 ? 0.4 : 1)
             if worth > best { (best, found) = (worth, i) }
         }
-        return found.map { (c.units[$0].report.at + Skies.scatter(f.id) * min(c.units[$0].report.spread, 26), $0) }
+        return found.map { (Skies.one(of: c.units[$0], f.id), $0) }
     }
 
     // MARK: From the ground

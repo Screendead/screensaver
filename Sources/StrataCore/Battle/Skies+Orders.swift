@@ -8,20 +8,20 @@ extension Skies {
     static func book(_ e: Era) -> [Flight.Errand: Sortie] {
         switch e {
         case .greatWar:
-            return [.watch: Sortie(craft: .balloon, many: 1, first: 0, every: 14, times: 6), .cover: Sortie(craft: .biplane, many: 2, first: 6, every: 10, times: 20),
-                    .spot: Sortie(craft: .biplane, many: 1, first: 3, every: 17, times: 12), .strafe: Sortie(craft: .biplane, many: 2, first: 22, every: 14, times: 14)]
+            return [.watch: Sortie(craft: .balloon, many: 1, first: 0, every: 14, times: 6), .cover: Sortie(craft: .biplane, many: 2, first: 4, every: 10, times: 20),
+                    .spot: Sortie(craft: .biplane, many: 1, first: 2, every: 17, times: 12), .strafe: Sortie(craft: .biplane, many: 2, first: 11, every: 14, times: 14)]
         case .worldWar:
-            return [.cover: Sortie(craft: .fighter, many: 4, first: 16, every: 12, times: 17), .dive: Sortie(craft: .diveBomber, many: 5, first: 24, every: 27, times: 7),
-                    .carpet: Sortie(craft: .heavyBomber, many: 24, first: 32, every: 75, times: 2), .strafe: Sortie(craft: .fighter, many: 2, first: 40, every: 31, times: 6),
-                    .drop: Sortie(craft: .transport, many: 3, first: 27, every: 60, times: 2)]
+            return [.cover: Sortie(craft: .fighter, many: 4, first: 3, every: 12, times: 17), .dive: Sortie(craft: .diveBomber, many: 5, first: 9, every: 27, times: 7),
+                    .carpet: Sortie(craft: .heavyBomber, many: 24, first: 16, every: 75, times: 2), .strafe: Sortie(craft: .fighter, many: 2, first: 24, every: 31, times: 6),
+                    .drop: Sortie(craft: .transport, many: 3, first: 12, every: 60, times: 2)]
         case .jets:
-            return [.cover: Sortie(craft: .jet, many: 2, first: 18, every: 12, times: 18), .raid: Sortie(craft: .strikeJet, many: 2, first: 23, every: 8, times: 26),
-                    .hunt: Sortie(craft: .gunship, many: 3, first: 14, every: 13, times: 16), .lift: Sortie(craft: .liftHelicopter, many: 2, first: 22, every: 40, times: 2),
-                    .carpet: Sortie(craft: .strategicBomber, many: 1, first: 45, every: 90, times: 2)]
+            return [.cover: Sortie(craft: .jet, many: 2, first: 4, every: 12, times: 18), .raid: Sortie(craft: .strikeJet, many: 2, first: 7, every: 8, times: 26),
+                    .hunt: Sortie(craft: .gunship, many: 3, first: 5, every: 13, times: 16), .lift: Sortie(craft: .liftHelicopter, many: 2, first: 12, every: 40, times: 2),
+                    .carpet: Sortie(craft: .strategicBomber, many: 1, first: 34, every: 90, times: 2)]
         case .drones:
-            return [.spy: Sortie(craft: .spyDrone, many: 1, first: 0, every: 6, times: 18), .swarm: Sortie(craft: .quadcopter, many: 9, first: 14, every: 3.2, times: 90),
-                    .loiter: Sortie(craft: .loiterer, many: 3, first: 19, every: 11, times: 22), .guards: Sortie(craft: .quadcopter, many: 4, first: 10, every: 9, times: 26),
-                    .lob: Sortie(craft: .strikeJet, many: 2, first: 36, every: 45, times: 4)]
+            return [.spy: Sortie(craft: .spyDrone, many: 1, first: 0, every: 6, times: 18), .swarm: Sortie(craft: .quadcopter, many: 9, first: 5, every: 3.2, times: 90),
+                    .loiter: Sortie(craft: .loiterer, many: 3, first: 9, every: 11, times: 22), .guards: Sortie(craft: .quadcopter, many: 4, first: 3, every: 9, times: 26),
+                    .lob: Sortie(craft: .strikeJet, many: 2, first: 20, every: 45, times: 4)]
         default: return [:]
         }
     }
@@ -288,7 +288,7 @@ extension Skies {
                 let shield = Float(s.batteries.isEmpty ? Skies.shield(c.era).count : s.batteries.filter { $0.side != side && $0.alive }.count), through = 0.85 - 0.03 * shield
                 for _ in 0..<max(Int(n * through + s.dice.uniform()), 1) {
                     let at = inside(c, to + SIMD2(s.dice.normal(), s.dice.normal()) * stray)
-                    c.strikes.append(Strike(from: at, to: at, delay: 0, size: size, side: side, kind: .shell))
+                    c.strikes.append(Strike(from: at, to: at, delay: 0, size: size, side: side, kind: e == .dive || e == .lob ? .mine : e == .hunt || e == .swarm || e == .loiter ? .rocket : .shell))
                 }
             }
         }

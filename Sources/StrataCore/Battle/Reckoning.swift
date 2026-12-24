@@ -126,9 +126,9 @@ package final class Reckoning {
                         command.batter(at: k.to, size: k.size, hurt: k.kind == .shell ? 1.12 : 2.8)
                         let area = Float.pi * k.size * k.size
                         for i in 0..<n where r[i].men >= 1 {
-                            let half = 0.25 * (body[i].deep + body[i].wide)
+                            let half = 0.25 * (body[i].deep + body[i].wide), plate = units[i].drill.armour - k.kind.pierce - (units[i].drill.long > 0 ? 0.8 : 0)
                             guard simd_distance(r[i].at, k.to) < k.size + half else { continue }
-                            shelled[i] += (1 - exp(-1.3 * area / (4 * half * half))) * r[i].men * (body[i].phantom ? 9 : 1) * field.bared(r[i].at)
+                            shelled[i] += (1 - exp(-1.3 * area / (4 * half * half))) * r[i].men * (body[i].phantom ? 9 : 1) * field.bared(r[i].at) * (plate > 0 ? exp2(-2.2 * plate) : 1)
                         }
                     }
 

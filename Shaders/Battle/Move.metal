@@ -151,7 +151,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
             // What bursts beside a body does little to it if it is not made for that.
             const float gap = max(besides(rigs[own].at, rigs[own].head, float2(d.long_, d.wide), b.at).far, 0.0) / b.size;
             if (gap > 1.5) continue;
-            hurt += b.hurt * max(1 - gap * gap, 0.0) * through(b.kind >> 8 ? drills[(b.kind >> 8) - 1].pierce : 1.5, d, dot(normalize(o + 1e-3), rigs[own].head)) / d.health;
+            hurt += b.hurt * max(1 - gap * gap, 0.0) * through(b.kind >> 8 ? drills[(b.kind >> 8) - 1].pierce : ABOVE[min(b.kind, 4u)], d, b.kind >> 8 ? dot(normalize(o + 1e-3), rigs[own].head) : 1) / d.health;
             shock += r.shock * 0.12 * max(1 - gap, 0.0);
             continue;
         }
