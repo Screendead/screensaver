@@ -9,6 +9,13 @@ enum SystemState {
         CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: ~0)!)
     }
 
+    /// Whether the last input, `idle` seconds ago, was a key for the volume, the music or the brightness. These come as events of the system's own (14);
+    /// the clicks, moves, keys, scrolls and strokes of a pen or a trackpad each have kinds of their own, and a click is told in both ways.
+    static func lastWasMediaKey(idle: Double) -> Bool {
+        func since(_ kind: UInt32) -> Double { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: CGEventType(rawValue: kind)!) }
+        return since(14) < idle + 0.1 && [1, 3, 5, 6, 7, 10, 12, 22, 23, 24, 25, 27, 29, 30, 31, 32].allSatisfy { since($0) > idle + 0.1 }
+    }
+
     // Video players, calls and presentations hold one of these to keep the display awake.
     static func somethingWantsDisplayAwake() -> Bool {
         var status: Unmanaged<CFDictionary>?
