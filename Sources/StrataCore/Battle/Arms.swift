@@ -43,7 +43,7 @@ package struct Drill {
         Drill(pace: 32, rush: 42, reach: 2.2, blow: 0.075, beat: 50, range: 100, shot: 0.5, load: 150, flight: 420, stray: 0.035, burst: 0,
               health: 0.8, weight: 1, gap: 5.0, men: 90, sight: 330, hides: 32),
         Drill(pace: 30, rush: 40, reach: 2.4, blow: 0.36, beat: 28, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
-              health: 1.2, weight: 1, gap: 3.0, men: 24, sight: 200, hides: 16),
+              health: 2.4, weight: 1, gap: 3.0, men: 24, sight: 200, hides: 16),
     ]
 }
 

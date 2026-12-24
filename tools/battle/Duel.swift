@@ -202,6 +202,7 @@ func play(scene name: String) {
     if name == "stuck" { return stuck() }
     if name == "cost" { return cost() }
     if name == "foot" { return table() }
+    if name == "cut" { return cutOff() }
     guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
     let stage = make(), t = stage.trial(), out = target(a.size), view = fixed ?? (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x))
     func tick() {
@@ -307,6 +308,7 @@ func table() {
     fire()
     nerve()
     mines()
+    cutOff()
 }
 /// Fights each pair out, and prints how it went.
 private func duels(_ list: [Pair]) {
@@ -437,7 +439,7 @@ func fair() {
 
 /// What fire does to each shape, at each distance.
 func fire() {
-    let shapes = Shape.allCases, far: [(Arm, [Float])] = [(.rifles, [40, 80, 120]), (.rangers, [40, 80]), (.guns, [200, 400, 600])]
+    let shapes = Shape.allCases, far: [(Arm, [Float])] = [(.rifles, [60, 90, 120]), (.rangers, [60, 90]), (.guns, [200, 400, 600])]
     print("\nfoot who fall a minute to 100 men shooting (to a shell, for guns), standing / on the move across")
     print("              " + shapes.map { "\($0)".padding(toLength: 11, withPad: " ", startingAt: 0) }.joined())
     for (arm, distances) in far {
@@ -485,6 +487,25 @@ func mines() {
     }
     for _ in 0..<360 { tick() }
     print("rifles 80 away for 15 s kill \(Int(500 - c.units[10].report.men - c.units[10].report.broken)) of a block, and \(Int(500 - c.units[12].report.men - c.units[12].report.broken)) of one that is hidden")
+}
+
+/// What it is to be cut off: how long a battalion at rest stands it, and how fast riflemen fire.
+func cutOff() {
+    var s = Stage(SIMD2(1400, 900))
+    for (i, x) in [Arm.foot, .rifles, .horse].enumerated() { s.add(1, x, habit[x]!, SIMD2(300 + Float(i) * 400, 200), west); s.also[i] = Post.cut }
+    for i in 0..<2 { s.add(0, .rifles, .line, SIMD2(200 + Float(i) * 700, 600), east); s.add(1, .foot, .block, SIMD2(280 + Float(i) * 700, 600), west) }
+    s.also[5] = Post.cut
+    s.script = { c, _ in c.units[3].target = 4; c.units[5].target = 6 }
+    let t = s.trial(), c = t.battle.command
+    var broke = [Float](repeating: 0, count: 3), log = ""
+    while c.time < 60 { autoreleasepool {
+        s.script(c, c.time)
+        t.tick()
+        for i in 0..<3 where broke[i] == 0 && c.units[i].report.broken > c.units[i].report.men { broke[i] = c.time }
+        if t.battle.n % 150 == 0, c.time < 41 { let r = c.units[0].report; log += String(format: "%4.2f %3.0f+%-3.0f ", r.nerve, r.men, r.broken) }
+        if t.battle.n == 420 { log += "\nrifles in 14 s kill \(Int(500 - c.units[4].report.men - c.units[4].report.broken)), cut off \(Int(500 - c.units[6].report.men - c.units[6].report.broken))\n" }
+    } }
+    print("\ncut off and at rest: foot, rifles and horse break after \(broke.map { "\(Int($0))" }.joined(separator: ", ")) s; foot every 5 s: " + log)
 }
 
 /// How a unit's nerve goes under two batteries for half a minute, and comes back after.

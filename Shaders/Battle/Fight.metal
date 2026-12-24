@@ -5,7 +5,7 @@
 constant float VERSUS[6][6] = {
     { 1.0, 1.3, 1.3, 1.5, 1.2, 1.0 },
     { 0.8, 1.0, 0.7, 1.0, 1.0, 1.0 },
-    { 0.8, 1.7, 1.0, 2.0, 1.6, 1.4 },
+    { 0.8, 1.7, 1.3, 2.0, 1.6, 1.4 },
     { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 },
     { 0.8, 1.0, 0.6, 1.4, 1.0, 1.0 },
     { 1.0, 1.5, 0.9, 3.0, 1.3, 1.0 },
@@ -19,7 +19,7 @@ static inline uint wound(float hurt, float shock) { return min(uint(hurt * 1024)
 kernel void fight(const device Figure* men [[buffer(0)]], const device uint* start [[buffer(1)]], const device Post* posts [[buffer(2)]], constant Drill* drills [[buffer(3)]],
                   device Sense* senses [[buffer(4)]], device atomic_uint* wounds [[buffer(5)]], device Shot* shots [[buffer(6)]], device atomic_uint* heads [[buffer(7)]],
                   const device Soldier* whole [[buffer(8)]], const device uint* numbers [[buffer(9)]],
-                  constant float2* trails [[buffer(10)]], constant Rules& r [[buffer(11)]], texture2d<float> relief [[texture(0)]], uint i [[thread_position_in_grid]]) {
+                  constant float2* trails [[buffer(10)]], const device Post* before [[buffer(11)]], constant Rules& r [[buffer(12)]], texture2d<float> relief [[texture(0)]], uint i [[thread_position_in_grid]]) {
     if (i >= start[r.cells.x * r.cells.y]) return;
     const Figure a = men[i];
     const uint arm = armIn(a.tag);
@@ -87,7 +87,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                 float blow = d.blow * VERSUS[arm][his] * (0.5 + luck.x);
                 // From the side and from behind; with the weight of a charge, or against it; from above.
                 // Once a unit is in the thick of it, no way is its front.
-                const float behind = ring ? 0 : runs ? 1 : smoothstep(-0.35, 0.75, dot(q.face, to)) * (1 - 0.9 * smoothstep(0.2, 0.75, engagedOf(q.orders)));
+                const float behind = ring ? 0 : runs ? 1 : smoothstep(-0.35, 0.75, dot(q.face, to)) * (1 - 0.92 * smoothstep(0.12, 0.55, engagedOf(q.orders)));
                 blow *= 1 + 1.2 * behind;
                 if (arm == HORSE) blow *= 1 + (ring ? 0 : r.wrath) * max(dot(speed, to) - 24, 0.0);
                 if (his == HORSE && p.shape == RING) blow *= 2.4;
@@ -95,7 +95,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                 // A man in close order fights to his front.
                 if (p.shape != RING && p.shape != LOOSE && arm != HORSE) blow *= mix(mix(0.45, 1.0, smoothstep(0.15, 0.6, engagedOf(p.orders))), 1.0, smoothstep(-0.5, 0.3, dot(p.face, to)));
                 blow *= clamp(1 + 0.2 * (relief.sample(ground, a.at / r.size, level(0)).r - relief.sample(ground, men[mark].at / r.size, level(0)).r), 0.6, 1.5);
-                atomic_fetch_add_explicit(&wounds[mark], wound(blow, 0.4 * behind * (arm == HORSE ? 2 : 1)), memory_order_relaxed);
+                atomic_fetch_add_explicit(&wounds[mark], wound(blow, 1.1 * behind * (arm == HORSE ? 2 : 1)), memory_order_relaxed);
                 s.did = 1;
             }
         } else if (d.range > 0 && p.aim.x >= 0 && !(p.flags & HOLD_FIRE) && best > 5) {
@@ -113,7 +113,10 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                     const float across = saturate(1 - (rank % files + 0.5) / files + g.x * 0.12);
                     const uint k = q.shape == WEDGE || q.shape == RING ? uint(rand3(uint3(who, r.n, 7)).y * n) : min(row * wide + uint(across * wide), n - 1);
                     const Stand stand = standOf(station(k, n, q), q, trails + (t - 1) * TRAIL);
+                    // They aim ahead of men on the move, though not quite far enough.
+                    const float2 goes = (q.at - before[t - 1].at) / DT;
                     to = stand.from + stand.off;
+                    to += goes * min(1.0, q.pace / max(length(goes), 0.01)) * 0.8 * distance(to, a.at) / d.flight;
                 }
                 const float far = distance(to, a.at);
                 if (far < d.range * 1.15) {

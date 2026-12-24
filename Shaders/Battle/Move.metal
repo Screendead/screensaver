@@ -162,7 +162,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         want = r.open || !(way & ROUND) ? flights[side] : headingOf(way);
         if (s.near < 6 && !(p.flags & BEATEN && s.near > 3)) { want -= 1.2 * s.foe / max(s.near, 0.1); want /= max(length(want), 0.3); }
         want += 0.45 * gauss2(uint3(a.unit << 8 | self, (r.n + self) / 14, 3));
-        want *= d.pace * (0.95 + 0.4 * unit(pcg3(uint3(self, a.unit, 12)).x));
+        want *= d.pace * (1.1 + 0.4 * unit(pcg3(uint3(self, a.unit, 12)).x));
     } else {
         // His place in the ranks. Those who waver give ground.
         float2 o = station(a.rank, max(numbers[a.unit], 1u), p);
