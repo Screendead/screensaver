@@ -132,9 +132,12 @@ final class Atlas {
             // It points at a seat, and does not lie on it.
             while road.count > 8, citadels.contains(where: { simd_distance($0.at, road.last!) < 32 }) { road.removeLast() }
             // It keeps to the right, as traffic does, so that those who come the other way pass beside it.
-            let aside = wide * 1.18 + 4 + Float(b.lane) * (2.4 * wide + 6), long = Float(road.count - 1) * 6
+            // Where many make for one seat they close up, each head behind the last one's shoulder.
+            if b.lane > 0 { road.removeLast(min(Int(Float(b.lane) * 1.7 * wide / 6), road.count / 3)) }
+            let lane = Float(b.lane), long = Float(road.count - 1) * 6
             road = road.indices.map { i in
                 let d = road[min(i + 2, road.count - 1)] - road[max(i - 2, 0)], x = min(Float(i) * 6 / min(120, long * 0.6), 1)
+                let aside = wide * 1.18 + 4 + lane * wide * (1.3 + 1.2 * min((long - Float(i) * 6) / 220, 1))
                 return simd_length(d) > 1e-3 ? road[i] + simd_normalize(SIMD2(-d.y, d.x)) * aside * x * x * (3 - 2 * x) : road[i]
             }
             // Nowhere does it turn more sharply than its own breadth allows.

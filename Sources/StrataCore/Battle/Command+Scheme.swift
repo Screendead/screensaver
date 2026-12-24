@@ -97,7 +97,7 @@ extension Command {
             else { bands.append(Band(kind: kind, spots: spots, corps: [c], weight: k.strength, lead: k.strength)) }
         }
         let greats = was.bodies.filter(\.great)
-        func before(_ b: Band) -> Scheme.Body? { greats.first { $0.kind == b.kind && oneRoad($0.spots, b.spots) } }
+        func before(_ b: Band) -> Scheme.Body? { greats.first { $0.kind == b.kind && (oneRoad($0.spots, b.spots) || $0.spots.suffix(b.spots.count) == b.spots[...]) } }
         // Where the plan is to go round, that is the plan, however many others keep the enemy busy; and what was the plan stays it until something else is clearly more.
         let round = s.idea?.kind == .hook || s.idea?.kind == .pincers
         func rank(_ b: Band) -> Float { b.weight * (round && b.kind == .flank ? 2.5 : 1) * (before(b) != nil ? 1.4 : 1) }
