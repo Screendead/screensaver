@@ -13,7 +13,7 @@ extension Field {
     @discardableResult package mutating func lay(_ works: [Work], changed: [Int]? = nil, boxes: ((SIMD2<Int>, SIMD2<Int>)) -> Void = { _ in }) -> Bool {
         if built.isEmpty {
             guard !works.isEmpty else { return false }
-            (bare, built) = (going, [SIMD4<UInt8>](repeating: .zero, count: going.count))
+            (bare, firm, built) = (going, going, [SIMD4<UInt8>](repeating: .zero, count: going.count))
         }
         var any = false
         let reaches = works.map(box)
@@ -43,10 +43,11 @@ extension Field {
                 let to = barred[i] ? (bridged[i] ? 0.3 : 0) : (bridged[i] ? max(bare[k], 0.95) : bare[k]) * pace[i]
                 if (to > 0) != (going[k] > 0) { turned = true }
                 going[k] = to
+                firm[k] = to > 0 ? (bare[k] > 0 ? bare[k] : to) : 0
                 built[k] = SIMD4<UInt8>(simd_clamp(most[i], .zero, .one) * 255, rounding: .toNearestOrAwayFromZero)
             } }
             // The ways know only where men can go at all: what merely hinders them leaves the ways as they were.
-            if turned { ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, going, bare); any = true }
+            if turned { ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, firm, bare); any = true }
             boxes((low, high))
         }
         return any
@@ -125,9 +126,7 @@ extension Ways {
     }
     /// Finds the ways again through the squares `low` to `high`, where men can now go and could not, or the other way round. Near such a place a way is whatever leads from
     /// square to square; elsewhere it is the straight one, as on a field as it was made.
-    mutating func mend(_ low: SIMD2<Int>, _ high: SIMD2<Int>, _ grid: SIMD2<Int>, _ hindered: [Float], _ bare: [Float]) {
-        // Where men can go they go as fast as the ground alone lets them; over a bridge, as fast as the bridge does.
-        let going = hindered.indices.map { hindered[$0] > 0 ? (bare[$0] > 0 ? bare[$0] : hindered[$0]) : 0 }
+    mutating func mend(_ low: SIMD2<Int>, _ high: SIMD2<Int>, _ grid: SIMD2<Int>, _ going: [Float], _ bare: [Float]) {
         let first = simd_max(low &- 2, .zero), last = simd_min(high &+ 2, squares &- 1), k = Field.square / Field.cell
         // Whether what is built in a square changes where men can go, for those about to be looked at and the next ones out.
         let from = first &- 2, across = last.x - from.x + 3
