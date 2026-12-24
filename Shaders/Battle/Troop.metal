@@ -50,7 +50,7 @@ static inline bool hollow(Soldier a, constant Post& p) {
 }
 
 vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
-                             constant Drill* drills [[buffer(4)]], constant float2& wind [[buffer(5)]], uint i [[vertex_id]]) {
+                             constant Drill* drills [[buffer(4)]], constant float2& wind [[buffer(5)]], constant float& larger [[buffer(6)]], uint i [[vertex_id]]) {
     const Soldier a = men[i];
     if (!(a.mood & LIVING)) return noTrooper();
     constant Post& p = posts[a.unit];
@@ -61,7 +61,7 @@ vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], constant L
     const uint dress = drill.dress, arm = dress == 0 ? drill.arm : DRESSES[dress].mount > 0 ? HORSE : drill.arm == RANGERS ? RANGERS : RIFLES, flash = flashOf(a.mood);
     const float3 own = rand3(uint3(a.unit, a.rank, 3));
     const Bearing b = bearingOf(a, arm, p, v);
-    const float px = pixelsPerUnit(v), ago = flash ? ((flash > 8 ? 12.0 : 4.0) - flash + v.part - own.z) / v.rate : -1;
+    const float px = pixelsPerUnit(v) * larger, ago = flash ? ((flash > 8 ? 12.0 : 4.0) - flash + v.part - own.z) / v.rate : -1;
     float2 at = b.at, along = b.along;
     // No rank is as straight as a map has it, and nobody stands quite still.
     if (arm != GUNS) { at += (own.xy - 0.5) * 0.5; along = normalize(along + 0.35 * (own.yz - 0.5)); }
@@ -150,16 +150,17 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
     return float4(c, a);
 }
 
+// `larger`: how many times his true size a man is drawn, where there are few and the camera would lose them.
 // Every man's shadow, from his feet to that of his hat.
 struct Shade { float4 at [[position]]; float2 on; float2 size [[flat]]; float px [[flat]]; };
-vertex Shade trooperShadeVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant Post* posts [[buffer(3)]], constant Drill* drills [[buffer(4)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+vertex Shade trooperShadeVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant Post* posts [[buffer(3)]], constant Drill* drills [[buffer(4)]], constant float& larger [[buffer(6)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Soldier a = men[i];
     if (!(a.mood & LIVING) || posts[a.unit].flags & PHANTOM) return { float4(0, 0, -9, 1), 0, 0, 0 };
     constant Drill& drill = drills[kindOf(a.mood)];
     const uint arm = drill.dress == 0 ? drill.arm : DRESSES[drill.dress].mount > 0 ? HORSE : RIFLES;
     if (drills[kindOf(a.mood)].long_ > 0) return { float4(0, 0, -9, 1), 0, 0, 0 };
-    const float px = pixelsPerUnit(v), wide = arm == HORSE ? 1.5 : arm == GUNS ? 1.4 : 0.72;
-    const float2 falls = shadowOf(v) * TROOPS[arm].high * (drill.low < 1 && length_squared(a.speed) < 36 ? 0.3 : 1.0), along = SUNWARD, side = float2(-along.y, along.x);
+    const float px = pixelsPerUnit(v), wide = larger * (arm == HORSE ? 1.5 : arm == GUNS ? 1.4 : 0.72);
+    const float2 falls = shadowOf(v) * larger * TROOPS[arm].high * (drill.low < 1 && length_squared(a.speed) < 36 ? 0.3 : 1.0), along = SUNWARD, side = float2(-along.y, along.x);
     const float long_ = length(falls), reach = wide + 0.6 / px;
     const float2 on = float2(corner & 2 ? long_ + reach : -reach, corner & 1 ? reach : -reach), own = arm == GUNS ? float2(0.5) : rand3(uint3(a.unit, a.rank, 3)).xy;
     return { float4(onScreen(a.at - a.step * (1 - v.part) + (own - 0.5) * 0.5 + along * on.x + side * on.y, v), 0, 1), on, float2(long_, wide), px };

@@ -126,6 +126,8 @@ fragment float4 holeFragment(HoleOut in [[stage_in]], constant Look& v [[buffer(
     return float4(seen(v, 0, pond ? float3(0.075, 0.085, 0.085) * daylight(v, 0.9) : mud * daylight(v, dot(n, frontSun(v))), pond ? 0.12 : 0.17 + 0.17 * saturate(v.sun)), 1) * a * 0.85 * saturate(in.r * in.px - 0.5);
 }
 
+// How high its walls stand, for a camera.
+static inline float houseUp(FrontHouse h) { return h.roof == R_CHURCH || h.roof == R_CELLAR ? 0 : h.height * mix(0.25, 1.0, h.stands); }
 struct HouseOut { float4 at [[position]]; float2 on; float2 half_ [[flat]]; float2 way [[flat]]; float2 cast [[flat]]; float px [[flat]]; float tone [[flat]]; float stands [[flat]]; float seed [[flat]]; uint roof [[flat]]; float4 ink [[flat]]; };
 vertex HouseOut houseVertex(const device FrontHouse* houses [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant uint& shadow [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FrontHouse h = houses[i];
@@ -133,8 +135,17 @@ vertex HouseOut houseVertex(const device FrontHouse* houses [[buffer(0)]], const
     const float px = pixelsPerUnit(v), over = 1 / px;
     float2 on = float2(corner & 2 ? 1 : -1, corner & 1 ? 1 : -1) * (h.half_ + over);
     if (shadow) on = float2(corner & 2 ? h.half_.x + over + max(cast.x, 0.0) : -h.half_.x - over + min(cast.x, 0.0), corner & 1 ? h.half_.y + over + max(cast.y, 0.0) : -h.half_.y - over + min(cast.y, 0.0));
-    return { float4(onScreen(h.at + h.way * on.x + side * on.y, v), 0, 1), on, h.half_, h.way, cast, px, h.tone, h.stands, h.tone * 977 + i, h.roof, frontInk(h.side, h.since, inks, v) };
+    return { float4(onScreen(h.at + (shadow ? float2(0) : leanOf(v, h.at, houseUp(h))) + h.way * on.x + side * on.y, v), 0, 1), on, h.half_, h.way, cast, px, h.tone, h.stands, h.tone * 977 + i, h.roof, frontInk(h.side, h.since, inks, v) };
 }
+// The walls under it, as the camera sees them (roofFlankVertex in Scape.metal).
+vertex Flank houseFlankVertex(const device FrontHouse* houses [[buffer(0)]], constant Look& v [[buffer(1)]], uint k [[vertex_id]], uint i [[instance_id]]) {
+    const FrontHouse b = houses[i];
+    if (b.roof == R_CHURCH || b.roof == R_CELLAR) return { float4(0, 0, -9, 1), 0, 0, 0 };
+    const uint piece = k / 6, e = uint3(0, 1, 2)[k % 3] + (k % 6 > 2 ? 1 : 0);
+    const float2 corner[4] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, 1) }, side = float2(-b.way.y, b.way.x), o = corner[(piece + (e & 1)) % 4] * b.half_, out_ = piece & 1 ? b.way * (piece == 1 ? 1 : -1) : side * (piece == 2 ? 1 : -1);
+    return { float4(onScreen(b.at + b.way * o.x + side * o.y + (e & 2 ? leanOf(v, b.at, houseUp(b)) : 0), v), 0, 1), float2((piece & 1 ? o.y : o.x), e & 2 ? houseUp(b) : 0), max(dot(out_, -SUNWARD), 0.0) * sqrt(1 - heightOf(v) * heightOf(v)), uint(b.tone * 9973) };
+}
+fragment float4 houseFlankFragment(Flank in [[stage_in]], constant Look& v [[buffer(0)]]) { return float4(flankOf(in.on, 0, in.own, pixelsPerUnit(v)) * (skylight(v) * 0.7 + sunlight(v) * in.light), 1); }
 // Where the light does not come: somewhere between a place and the sun there is the house.
 fragment float4 houseShade(HouseOut in [[stage_in]]) {
     const float2 d = select(in.cast, float2(1e-4), abs(in.cast) < 1e-4), a = (in.on - in.half_) / d, b = (in.on + in.half_) / d, low = min(a, b), high = max(a, b);
@@ -147,7 +158,7 @@ vertex CityCrown cityCrownVertex(const device Tree* trees [[buffer(0)]], constan
     const Tree t = trees[i];
     const float px = pixelsPerUnit(v), r = 2.6 + 2.4 * t.size, reach = r + 1 / px;
     const float2 on = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
-    return { float4(onScreen(t.at + on + (shadow ? shadowOf(v) * r * 1.6 : 0), v), 0, 1), on, r, px, t.shade };
+    return { float4(onScreen(t.at + on + (shadow ? shadowOf(v) * r * 1.6 : leanOf(v, t.at, r * 2.6)), v), 0, 1), on, r, px, t.shade };
 }
 static inline float cityCrownOf(CityCrown in) { return in.r * (0.62 + 0.45 * frontGrain(in.on * 0.55 + in.tone * 300, 62)) - length(in.on); }
 fragment float4 cityCrownShade(CityCrown in [[stage_in]]) { return saturate(cityCrownOf(in) * in.px + 0.5); }
@@ -219,6 +230,11 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
         if (edge < 1.3) c *= 1.35;
         const float2 q = on - h * (float2(fract(in.tone * 7), fract(in.tone * 13)) - 0.5) * 0.7, size = roof == R_TOWER ? h * 0.42 : float2(3.2, 2.4), box = size - abs(q), dark = size - abs(q - float2(dot(shadowOf(v), in.way), dot(shadowOf(v), side)) * 5);
         if (min(box.x, box.y) > 0) c *= 1.25; else if (min(dark.x, dark.y) > 0) c *= 0.45;
+    }
+    if (v.optic == SATELLITE) {
+        // Years of rain and soot: no two alike, and hardly a colour left; here and there a patch that was mended.
+        const float worn = frontGrain(on * float2(0.33, 0.33) + in.seed * 3, 48), patch_ = step(0.80, frontGrain(floor(on / 4.5) + in.seed, 49));
+        c = mix(float3(dot(c, float3(0.3, 0.6, 0.1))), c, 0.42) * float3(1.06, 1.0, 0.94) * (0.62 + 0.75 * fract(in.tone * 23)) * mix(0.62, 1.25, worn) * (1 + 0.35 * patch_);
     }
     float3 lit = c * daylight(v, dot(n, sun));
     // Chimneys, and the ridge itself.

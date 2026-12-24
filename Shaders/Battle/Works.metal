@@ -70,7 +70,7 @@ template [[host_name("shieldRich")]] kernel decltype(shieldOf<true>) shieldOf<tr
 
 // A work as the GPU is told of it (Works.Laid). kind: Work.Kind, and from bit 8 that it is open, that it is down, that it carries men over.
 struct Laid { float2 a, b; float half_, stands; uint kind, side; };
-constant uint WORK_OPEN = 256, WORK_FALLEN = 512, WORK_CARRIES = 1024, WORK_ELSEWHERE = 2048;
+constant uint WORK_OPEN = 256, WORK_FALLEN = 512, WORK_CARRIES = 1024, WORK_ELSEWHERE = 2048, WORK_FLANK = 4096;
 // What the bursts of this tick do to each work, in 256ths of a field gun's shell (Command.battered): whole numbers, which add up the same in any order.
 kernel void batter(const device Burst* bursts [[buffer(0)]], const device Laid* works [[buffer(1)]], device atomic_uint* worn [[buffer(2)]], constant Rules& r [[buffer(3)]],
                    uint2 id [[thread_position_in_grid]]) {
@@ -100,23 +100,26 @@ struct WorkStrip {
     uint kind [[flat]], seed [[flat]];
     float3 ink [[flat]];
 };
-// Each work twice: first its shadow, which only the satellite sees, then itself.
+// Each work twice: first its shadow, which only the satellite sees, then itself; and for the satellite between the two the side it shows, which its top is moved away from.
 vertex WorkStrip workVertex(const device Laid* works [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant WorksLook& all [[buffer(3)]],
                             uint corner [[vertex_id]], uint i [[instance_id]]) {
     const bool shadow = i < all.count;
-    const uint k = shadow ? i : i - all.count;
+    const bool flank = v.optic == SATELLITE && !shadow && i < 2 * all.count;
+    const uint k = i % all.count;
     const Laid w = works[k];
     const uint kind = w.kind & 255;
     const float px = pixelsPerUnit(v), far = distance(w.a, w.b), reach = w.half_ * 1.3 + (2 + v.line) / px;
     const float2 way = far > 0.01 ? (w.b - w.a) / far : float2(1, 0), left = float2(-way.y, way.x);
     const float high = W_HIGH[kind] * (w.kind & WORK_FALLEN ? 0.2 : kind >= W_WALL ? 1.0 : w.stands);
-    const float2 cast = shadow ? shadowOf(v) * high : 0;
+    const float2 leans = kind >= W_WALL && kind != W_HOUSE ? leanOf(v, (w.a + w.b) * 0.5, high) : float2(0), cast = shadow ? shadowOf(v) * high : flank ? leans : 0;
     WorkStrip out = { float4(0, 0, -9, 1), 0, w.a, way, cast, far, w.half_, w.stands, px, v.line, w.kind, k, w.side < 4 ? inkOf(w.side, inks) : float3(0.5, 0.47, 0.42) };
+    if (flank) out.kind |= WORK_FLANK;
+    if (flank && !any(leans != 0)) return out;
     if (w.kind & WORK_ELSEWHERE || shadow && (v.optic != SATELLITE || high <= 0 || v.sun <= 0)) return out;
     // A shadow reaches from the work to where its top is thrown: the box round both.
     const float2 low = min(min(w.a, w.b), min(w.a, w.b) + cast) - reach, top = max(max(w.a, w.b), max(w.a, w.b) + cast) + reach;
-    out.p = shadow ? float2(corner & 2 ? top.x : low.x, corner & 1 ? top.y : low.y) : w.a + way * (corner & 2 ? far + reach : -reach) + left * (corner & 1 ? reach : -reach);
-    out.at = float4(onScreen(out.p, v), 0, 1);
+    out.p = shadow || flank ? float2(corner & 2 ? top.x : low.x, corner & 1 ? top.y : low.y) : w.a + way * (corner & 2 ? far + reach : -reach) + left * (corner & 1 ? reach : -reach);
+    out.at = float4(onScreen(out.p + (shadow || flank ? float2(0) : leans), v), 0, 1);
     return out;
 }
 // How far a place is from a line.
@@ -144,6 +147,11 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
         const float s = dot(c, left) < 0 ? -1 : 1;
         const bool within = s * dot(in.p - in.a, left) > 0 && s * dot(in.p - in.a - c, left) < 0 && s * (c.x * (in.p.y - in.a.y) - c.y * (in.p.x - in.a.x)) < 0 && s * (c.x * (in.p.y - b.y) - c.y * (in.p.x - b.x)) > 0;
         const float off = within ? 0 : min(min(offLine(in.p, in.a, b), offLine(in.p, in.a + c, b + c)), min(offLine(in.p, in.a, in.a + c), offLine(in.p, b, b + c)));
+        if (in.kind & WORK_FLANK) {
+            const float3 face = W_STONE[min(all.era, 7u)] * mix(0.55, 0.95, lattice(in.p / 1.7, in.seed)) * (skylight(v) * 0.7 + sunlight(v) * 0.45 * saturate(dot(normalize(c), SUNWARD)));
+            const float on = saturate((half_ - off) * px + 0.5);
+            return float4(face * on, on);
+        }
         const float a = saturate((half_ - off) * px + 0.5) * 0.62 * smoothstep(0.0, 0.12, v.sun);
         return float4(0, 0, 0, a);
     }

@@ -31,6 +31,19 @@ static inline float3 sunlight(constant Look& v) {
 static inline float3 daylight(constant Look& v, float facing) { return skylight(v) + sunlight(v) * max(facing, 0.0); }
 static inline float exposureOf(constant Look& v) { return v.optic == SATELLITE ? 1.5 * pow(max(dot(daylight(v, flatOf(v)), float3(0.3, 0.6, 0.1)), 1e-3), -0.80) * mix(0.6, 1.0, smoothstep(-0.1, 0.15, v.sun)) : 1; }
 
+// How far the top of a thing `high` units high is moved from its foot in the camera's picture: away from what lies straight under it, so that it shows a side.
+static inline float2 leanOf(constant Look& v, float2 at, float high) { return v.optic == SATELLITE ? (at - v.center) * high / (1.8 * v.span.x) : float2(0); }
+
+// That side, of a house: how far along the wall and up it, how squarely it faces the light, and which house it is.
+struct Flank { float4 at [[position]]; float2 on; float light [[flat]]; uint own [[flat]]; };
+// Plaster and stone, with windows.
+static inline float3 flankOf(float2 on, float high, uint own, float px) {
+    const float3 u = rand3(uint3(own, 8, 8));
+    const float2 w = float2(abs(fract(on.x / 4.3) - 0.5) * 4.3, abs(fract(on.y / 7.0) - 0.5) * 7.0);
+    const float pane = saturate((0.75 - w.x) * px + 0.5) * saturate((1.3 - w.y) * px + 0.5);
+    return mix(mix(float3(0.26, 0.235, 0.20), float3(0.17, 0.155, 0.14), u.x) * (0.85 + 0.3 * u.y), float3(0.03), 0.8 * pane) * mix(0.75, 1.0, saturate(on.y / 4));
+}
+
 // A side's ink as dyed cloth or paint: what it reflects.
 static inline float3 clothOf(float3 ink) {
     const float3 hue = ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3);

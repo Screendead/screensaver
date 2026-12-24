@@ -137,6 +137,10 @@ final class Fronts: Layer {
         if let cars { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu, cars, runs, look, inks, shadows: false) } }
         if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
         if let snags, look.optic != 0 { draw("snagVertex", shadow ? "snagShade" : "snagFragment", snags, setting.snags.count) }
+        if look.optic == Optic.satellite.number, !shadow, roofs.count > 0 {
+            bind(e, "houseFlankVertex", "houseFlankFragment", made.roofs, look, inks)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 24, instanceCount: roofs.count)
+        }
         draw("houseVertex", shadow ? "houseShade" : "houseFragment", made.roofs, roofs.count)
     }
     func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink), shadow: true) }

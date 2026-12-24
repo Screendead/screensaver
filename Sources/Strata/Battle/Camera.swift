@@ -11,6 +11,8 @@ final class Camera {
     func draw(_ cb: MTLCommandBuffer, _ look: Look, _ battle: Battle, sway: MTLTexture, into out: MTLTexture) {
         let lab = battle.lab, gpu = lab.gpu, size = out.size, havoc = battle.havoc, reek = battle.reek, ground = battle.ground, atlas = havoc.atlas!, part = look.part
         let inks = battle.command.houses.map(\.ink), shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
+        // Where men are few they are drawn larger than life for the camera, or nobody would find them.
+        var larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", battle.count < 30_000 ? 1.7 : 1.1)
         var tale = havoc.tale, wind = havoc.wind, rules = battle.rules, look = look
         if picture?.size != size { (umbra, picture) = (lab.texture(.r8Unorm, size, drawn: true), lab.texture(Board.light, size, drawn: true)) }
         scape.develop(cb, lab, look, ground, rules, blaze: havoc.blaze, wear: reek.wear)
@@ -49,6 +51,7 @@ final class Camera {
             bind(e, "trooperShadeVertex", "trooperShadeFragment", [battle.men], .most, into: .r8Unorm)
             e.setVertexBuffer(battle.latest, offset: 0, index: 3)
             e.setVertexBuffer(battle.drills, offset: 0, index: 4)
+            e.setVertexBytes(&larger, length: 4, index: 6)
             strips(e, battle.count)
             for l in battle.layers { l.shade(e, gpu, look, battle) }
         }
@@ -73,6 +76,7 @@ final class Camera {
         e.setVertexBuffer(battle.latest, offset: 0, index: 3)
         e.setVertexBuffer(battle.drills, offset: 0, index: 4)
         e.setVertexBytes(&wind, length: 8, index: 5)
+        e.setVertexBytes(&larger, length: 4, index: 6)
         e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
         if battle.command.era.troops.contains(where: { $0.drill.pole > 0 }) {
             bind(e, "poleVertex", "strokeFragment", [battle.men])
@@ -119,5 +123,15 @@ final class Camera {
         list(e, "bannerVertex", "bannerFragment", havoc.officers(part))
         lay(.chart, e)
         e.endEncoding()
+    }
+}
+
+extension Battle {
+    /// What the camera looks at for as long as the fight lasts: the ground between the armies, from nearer than the map (`near`: so much of its width). It hangs still.
+    func gazed(shape: Double) -> (SIMD2<Double>, Double)? {
+        if command.field.stronghold != nil { return framed(0, shape: shape, steady: true) }
+        let field = SIMD2<Double>(command.field.size), across = min(field.x, field.y * shape) * 0.985 * Double(lab.number("near", 0.58)), half = SIMD2(across, across / shape) / 2, camps = command.field.camps.prefix(command.sides)
+        let middle = camps.reduce(SIMD2<Float>()) { $0 + $1.at + $1.face * $1.depth / 2 } / Float(camps.count)
+        return (simd_clamp(SIMD2<Double>(middle), simd_min(half, field / 2), simd_max(field - half, field / 2)), across)
     }
 }
