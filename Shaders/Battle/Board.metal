@@ -44,19 +44,20 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     // stir: how much his unit has on its hands. Those who only stand leave the light to those who fight.
     if (!broken) light *= p.flags & HIDDEN && stir[a.unit] < 0.5 ? 0.45 : mix(0.62, 1.2, stir[a.unit]);
     if (p.flags & PHANTOM) {
-        // A bad signal: bands of the ranks slip sideways or drop out.
-        const uint beat = uint(v.time * 11);
-        const float3 bad = rand3(uint3(uint(a.at.y / 5), a.unit, beat)), all = rand3(uint3(a.unit, beat, 4));
-        if (bad.x < 0.16) at.x += (bad.y - 0.5) * 16;
-        if (bad.z < 0.14 || own.y < 0.25) return noMan();
-        light *= all.x < 0.2 ? 0.25 : 0.72;
+        // An empty shell: whoever looks on sees that there is nobody inside the ranks.
+        const Row w = rowOf(a.rank, p);
+        const uint file = a.rank - w.start;
+        if (w.row > 0 && (p.shape == RING || (file > 0 && file + 1 < w.full && w.start + w.full < p.men * (1 - lostOf(p.orders))))) return noMan();
+        light *= 0.8;
     }
     // Hit; striking; firing, with fire at the muzzle.
     if (hurt) light = max(light, 3.6 * exp(-9 * (6 - hurt + v.part) / v.rate));
     const bool fires = flash > 8;
     const float ago = flash ? ((fires ? 12.0 : 4.0) - flash + v.part - own.z) / v.rate : -1;
-    if (ago >= 0 && ago < 0.13) {
+    if (ago >= 0 && ago < 0.16) {
         light = max(light, ago < 0.07 ? 4.0 : 2.4);
+        // Who strikes throws himself at his man.
+        if (!fires) at += normalize(a.speed + p.face) * 1.1 * sin(M_PI_F * ago / 0.16);
         if (fires && p.aim.x >= 0 && ago < 0.07) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
     }
     for (uint k = 0; k < 4; k++) {

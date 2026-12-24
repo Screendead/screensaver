@@ -60,6 +60,7 @@ final class Staff {
     var quiet: Float = 0
     /// The general's plan in outline, what he is thinking over, and when he next will.
     var idea: Idea?, thought: Thought?, ponders: Float = .infinity
+    var old = false
     /// Its army: the middle of it, its strength in battalions now and at first; and what it believes of all its enemies.
     var at = SIMD2<Float>(), strength: Float = 0, whole: Float = 1, foes: Float = 0, mostFoes: Float = 0.1, foesAt = SIMD2<Float>(), foesSpread: Float = 0, held: Float = 0
     private let squares: Int

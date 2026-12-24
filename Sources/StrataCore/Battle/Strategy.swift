@@ -56,7 +56,8 @@ struct Temper {
 struct Leg: Codable, Equatable { var spot: Int32, kind: Scheme.Kind, wait: Float = 0 }
 
 /// A corps as a general thinks of it: where it is, how strong, in battalions, and whether it has its hands full. `show`: nobody is really there.
-struct Counter { let side: Int, corps: Int, at: SIMD2<Float>, square: Int; var strength: Float, horse: Bool, show: Bool, busy = false }
+/// `spent`: it is in the thick of it and has lost heart, or half its men.
+struct Counter { let side: Int, corps: Int, at: SIMD2<Float>, square: Int; var strength: Float, horse: Bool, show: Bool, busy = false, spent = false }
 
 /// A general's council of war. It lists what could be done, and has it fought out on the staff's table, by the same officers against the same enemy, before a
 /// man moves. It counts on nothing but what it is told, and comes out the same every time.
@@ -216,33 +217,63 @@ package final class Council {
         }
     }
 
-    /// Whether one side should change something in the midst of it. He holds to his plan: what he tries is to send one corps elsewhere, a few such changes, each against
-    /// the same few things the enemy may be up to. Nil if none is clearly better than going on.
-    func again(_ side: Int, _ all: [Counter], going now: [[Leg]], idea: Idea?, at time: Float, hands: Int = 3, _ dice: inout Dice, fight: (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> Choice? {
-        let changes = errands(side, all, now, idea)
-        guard !changes.isEmpty else { return nil }
-        var gain = [Float](repeating: 0, count: changes.count)
-        for n in 0..<hands {
-            let luck = dice.bits32()
-            var hand = (0..<atlas.sides).map { s -> [[Leg]] in
-                // As he goes, if he goes on so; or anything he might still think of.
-                if s != side, n == 0 { return onward(s, all, against: side) }
-                let list = ideas(s, all, &dice)
-                return s == side || list.isEmpty ? [] : orders(list[0], s, all, now: time)
-            }
-            hand[side] = now
-            let was = fight(hand, luck)[side]
-            for (i, c) in changes.enumerated() {
+    /// Whether one side should change something in the midst of it: send one corps elsewhere, or, for more than that, turn the whole army. Each change is tried against
+    /// a few things the enemy may be up to, and the likeliest again against others, since the best of many tries is mostly lucky. Nil if none is clearly better than going on.
+    func again(_ side: Int, _ all: [Counter], going now: [[Leg]], idea: Idea?, at time: Float, turning: Bool = true, _ dice: inout Dice, fight: (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> Choice? {
+        var changes = errands(side, all, now, idea).map { e in var l = now; l[e.corps] = e.legs; return Choice(idea: idea, legs: l, value: turning ? 0.03 : 0.04) }
+        if turning { changes += turns(side, all, now, idea, at: time, &dice) }
+        /// What each of these is worth more than going on. The enemy goes on as he does, or does anything he might still think of.
+        func gains(_ list: [Int], _ hands: [Bool]) -> [Float] {
+            var gain = [Float](repeating: 0, count: list.count)
+            for on in hands {
+                let luck = dice.bits32()
+                var hand = (0..<atlas.sides).map { s -> [[Leg]] in
+                    if s != side, on { return onward(s, all, against: side) }
+                    let list = ideas(s, all, &dice)
+                    return s == side || list.isEmpty ? [] : orders(list[0], s, all, now: time)
+                }
                 hand[side] = now
-                hand[side][c.corps] = c.legs
-                gain[i] += (fight(hand, luck)[side] - was) / Float(hands)
+                let was = fight(hand, luck)[side]
+                for (n, i) in list.enumerated() { hand[side] = changes[i].legs; gain[n] += (fight(hand, luck)[side] - was) / Float(hands.count) }
+            }
+            return gain
+        }
+        guard !changes.isEmpty else { return nil }
+        let first = gains(Array(changes.indices), turning ? [true, false] : [true, false, false])
+        guard turning else {
+            let i = first.indices.max { first[$0] < first[$1] }!
+            return first[i] > changes[i].value ? Choice(idea: idea, legs: changes[i].legs, value: first[i]) : nil
+        }
+        let best = Array(first.indices.filter { first[$0] > 0 }.sorted { first[$0] - changes[$0].value > first[$1] - changes[$1].value }.prefix(3))
+        guard !best.isEmpty else { return nil }
+        let again = gains(best, [true, true, true, false, false]), i = again.indices.max { again[$0] - changes[best[$0]].value < again[$1] - changes[best[$1]].value }!
+        guard again[i] > changes[best[i]].value else { return nil }
+        return Choice(idea: changes[best[i]].idea, legs: changes[best[i]].legs, value: again[i])
+    }
+
+    /// What the whole army might do instead, and as `value` what that must be worth: stand together about its seat; let them come; one or two other plans; or go on, but
+    /// with a corps that has had enough taken out of the line.
+    private func turns(_ side: Int, _ all: [Counter], _ now: [[Leg]], _ idea: Idea?, at time: Float, _ dice: inout Dice) -> [Choice] {
+        let mine = all.filter { $0.side == side && !$0.show && $0.corps < now.count }, home = [Leg(spot: Int32(side), kind: .strike)]
+        guard let foe = idea?.foe, foe != side, !mine.isEmpty else { return [] }
+        var stand = now
+        for c in mine { stand[c.corps] = home }
+        var out = [Choice(idea: idea, legs: stand, value: 0.05)]
+        let k = atlas.approaches(of: side, to: foe).count
+        if k > 0 {
+            let wait = Idea(kind: .counter, foe: foe, main: dice.below(k), hour: 12, feint: 0)
+            for i in [wait] + ideas(side, all, &dice).prefix(2) where i != idea {
+                var legs = orders(i, side, all, now: time)
+                while legs.count < now.count { legs.append([]) }
+                out.append(Choice(idea: i, legs: legs, value: 0.05))
             }
         }
-        let i = gain.indices.max { gain[$0] < gain[$1] }!
-        guard gain[i] > 0.04 else { return nil }
-        var legs = now
-        legs[changes[i].corps] = changes[i].legs
-        return Choice(idea: idea, legs: legs, value: gain[i])
+        for c in mine.filter({ $0.spent }).sorted(by: { $0.strength < $1.strength }).prefix(2) where now[c.corps] != home {
+            var legs = now
+            legs[c.corps] = home
+            out.append(Choice(idea: idea, legs: legs, value: 0.03))
+        }
+        return out
     }
 
     /// A new plan in the midst of it, for whoever has beaten the enemy his last one was against.

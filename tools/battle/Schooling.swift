@@ -88,7 +88,7 @@ func council() {
 
 /// What it is worth to think: the same minds under a general who plans in one way against the same under one who plans in another.
 func wits() {
-    let ways: [String: Wit] = ["none": .none, "rash": .rash, "quick": .quick, "full": .full], one = ways[a.file] ?? .full, two = ways[a.rival] ?? .none, n = Int(a.set["battles"] ?? 60), minds = Minds(League().houses[1].genome)
+    let ways: [String: Wit] = ["none": .none, "rash": .rash, "quick": .quick, "full": .full, "old": .old], one = ways[a.file] ?? .full, two = ways[a.rival] ?? .none, n = Int(a.set["battles"] ?? 60), minds = Minds(League().houses[1].genome)
     let lock = NSLock(), start = CACurrentMediaTime()
     var won = 0, open = 0, margin: Float = 0, seconds: Float = 0, how: [String: Int] = [:]
     DispatchQueue.concurrentPerform(iterations: a.threads) { t in

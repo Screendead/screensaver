@@ -3,7 +3,7 @@ import simd
 
 /// How much the generals think. None: every marshal goes where his own judgement sends him. Rash: a plan by temper alone, and no second thoughts. Quick: such a
 /// plan, but he watches what comes of it. Full: a council of war first, and then the same.
-package enum Wit { case none, rash, quick, full }
+package enum Wit { case none, rash, quick, full, old }
 
 /// A general's second thoughts, worked out on another thread. They are heard at a set moment, however long they took, so that a battle is
 /// always the same battle.
@@ -43,15 +43,16 @@ extension Command {
         let all = parade(), tempers = houses.map(Temper.init)
         echelon(all)
         var choices = council.whims(all, tempers, &dice)
-        if wits.contains(.full) {
+        if wits.contains(.full) || wits.contains(.old) {
             let (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
             let weighed = council.openings(all, tempers, &dice) { orders, luck in
                 Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: 60)
             }
-            choices = zip(wits, zip(choices, weighed)).map { $0 == .full ? $1.1 : $1.0 }
+            choices = zip(wits, zip(choices, weighed)).map { $0 == .full || $0 == .old ? $1.1 : $1.0 }
         }
         for (s, choice) in zip(staffs, choices) where wits[s.side] != .none {
             take(s, choice)
+            s.old = wits[s.side] == .old
             if wits[s.side] != .rash { s.ponders = 5 + 5 * Float(s.side) / Float(sides) }
         }
     }
@@ -189,6 +190,7 @@ extension Command {
                     guard corps.strength > 0.3 || corps.phantom && corps.units.contains(where: { units[$0].report.men >= 1 }) else { continue }
                     var me = counter(s.side, c, at: corps.strength > 0 ? corps.at : corps.standard, strength: corps.strength, horse: corps.horse, show: corps.phantom)
                     me.busy = corps.engaged > 0.05
+                    me.spent = me.busy && (corps.nerve < 0.75 || corps.strength < 0.5 * corps.whole)
                     all.append(me)
                     continue
                 }
@@ -229,9 +231,10 @@ extension Command {
         let (all, now) = belief(s), going = s.corps.map(\.ahead), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
         let done = idea.map { beaten[$0.foe] } ?? true
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
+        let turning = !s.old
         s.thought = Thought(due: at + 3) {
             func fight(_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float> { Command(field: field, imagined: now, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
-            return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, &dice, fight: fight)
+            return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, turning: turning, &dice, fight: fight)
         }
     }
 
