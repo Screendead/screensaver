@@ -41,8 +41,8 @@ package struct Field {
         package var at: SIMD2<Float>, face: SIMD2<Float>
         /// Along its front and back from it.
         package var width: Float, depth: Float
-        /// What the army has at its back and fights to keep.
-        package var seat: SIMD2<Float> { at - face * depth * 0.42 }
+        /// What the army has at its back and fights to keep: firm open ground, clear all round, as far from the enemy as the land allows.
+        package var seat = SIMD2<Float>()
         /// The way its width runs.
         package var along: SIMD2<Float> { SIMD2(-face.y, face.x) }
         /// How far outside its ground a place is, below 0 inside.

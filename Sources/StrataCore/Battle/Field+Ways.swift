@@ -29,7 +29,7 @@ extension Maker {
 
     /// How fast men cross each cell. Nothing small stands in their way, no gap is too narrow for a body of them, and with `last`, no ground is left that they cannot come to.
     func judge(last: Bool = false) {
-        let h = h, going = going, shore = shore, lava = lava, works = works, cover = cover, bog = bog, wide = grid.x, high = grid.y, n = wide * high
+        let h = h, going = going, shore = shore, lava = lava, works = works, cover = cover, bog = bog, bars = bars, wide = grid.x, high = grid.y, n = wide * high
         for y in 0..<high { for x in 0..<wide {
             let c = y * wide + x, w = works[c]
             let dx = h[x < wide - 1 ? c + 1 : c] - h[x > 0 ? c - 1 : c], dy = h[y < high - 1 ? c + wide : c] - h[y > 0 ? c - wide : c]
@@ -42,13 +42,13 @@ extension Maker {
             case Work.road: v = max(climb * 1.2, 0.5)
             default:
                 if w == Work.ruin { v *= 0.7 }
-                if shore[c] > 0 { v = shore[c] < 3.4 && h[c] > sea && small(c) ? 0.5 : 0 }
+                if shore[c] > 0 { v = h[c] > sea && (bars[c] < 0 || shore[c] < 3.4 && small(c)) ? 0.5 : 0 }
             }
             if lava[c] > -1, w != Work.road { v = 0 }
             going[c] = v
         } }
-        let (bar, bars) = pieces { going[$0] <= 0 }
-        for c in 0..<n where bar[c] > 0 && bars[Int(bar[c])] < 110 { going[c] = 0.32 }
+        let (lump, lumps) = pieces { going[$0] <= 0 }
+        for c in 0..<n where lump[c] > 0 && lumps[Int(lump[c])] < 110 { going[c] = 0.32 }
         let near = Maker.room(grid) { going[$0] <= 0 }, open = Maker.room(grid) { near[$0] >= Maker.gate }
         for c in 0..<n where open[c] >= Maker.gate { going[c] = 0 }
         if last {
@@ -110,42 +110,41 @@ extension Maker {
     /// How far apart two ways must be to count as two.
     static func apart(_ size: SIMD2<Int>) -> Float { 96 * min(Float(min(size.x, size.y)) / 1120, 1) }
 
-    /// Roads from the first camp to the second, over, across or through whatever is in their way, and then what else it takes for every camp to have
-    /// two ways to every other.
+    /// Roads from one seat to the other, through the battle's middle and round a wing, over, across or through whatever is in their way; the other way
+    /// round is left to the woods. Then what else it takes for every army to have two ways to every other.
     func connect() {
-        let camps = plan.camps, apart = Maker.apart(size)
+        let camps = Array(plan.camps.prefix(plan.sides)), apart = Maker.apart(size), u = extent.x / 1728
         var d = Dice(seed, 13)
         func forced() -> Ways {
             Ways(size: size, grid: grid, going: (0..<going.count).map { c in
                 going[c] > 0 ? (free[c] >= Maker.gate ? going[c] : 0.1) : works[c] == Work.solid ? 0.012 : lava[c] > -1 ? 0.015 : shore[c] > 0 ? (h[c] <= sea ? 0.045 : 0.03) : 0.05
             })
         }
-        let lanes: [Float] = [[-0.3, 0.3], [-0.36, 0, 0.36], [0.05, -0.38, 0.38], [-0.42, -0.14, 0.14, 0.42]][d.below(4)], over = forced()
-        var shut = [Bool](repeating: false, count: over.stand.count)
-        for lane in lanes {
-            let a = camps[0].at + camps[0].along * (lane * camps[0].width), b = camps[1].at - camps[1].along * (lane * camps[1].width)
-            let way = over.way(from: a, down: over.distances(to: [b], shut: shut))
-            guard way.count > 2 else { continue }
-            for (i, s) in over.shut(near: way, apart * 1.5, but: [camps[0], camps[1]], door: 0).enumerated() where s { shut[i] = true }
-            carve([a] + way, road: true, &d)
+        let over = forced()
+        func road(_ stops: [SIMD2<Float>]) {
+            var way = [stops[0]]
+            for i in 1..<stops.count { way += over.way(from: way.last!, down: over.distances(to: [stops[i]])) }
+            if way.count > 4 { carve(way, road: true, &d) }
         }
-        // And on, from behind the camps to the edge of the field.
-        for c in camps.prefix(plan.sides) {
-            let from = c.at + c.along * (d.uniform(-0.3, 0.3) * c.width), to = simd_clamp(from - c.face * extent.x, SIMD2(4, 4), extent - 4), way = over.way(from: from, down: over.distances(to: [to]))
-            if way.count > 2 { carve([from] + way, road: true, &d) }
+        if plan.sides == 2 {
+            let (a, b) = (camps[0].seat, camps[1].seat)
+            road([a, plan.world(SIMD2(0, simd_dot((a + b) / 2 - plan.mid, plan.cross) + d.uniform(-90, 90) * u)), b])
+            if d.uniform() < 0.8 { road([a] + (simd_dot(plan.rounds[1][0] - a, plan.axis) * simd_dot(b - a, plan.axis) > 0 ? plan.rounds[1] : plan.rounds[1].reversed()) + [b]) }
+        } else {
+            for i in camps.indices { road([camps[i].seat, plan.mid + SIMD2(d.uniform(-40, 40), d.uniform(-40, 40)) * u]) }
         }
         judge()
+        if let hidden = lanes(camps[0].seat, camps[1].seat).filter({ $0.count > 6 }).max(by: { off($0) < off($1) }) { plant(hidden) }
         level()
         for margin: Float in [1.35, 1.15, 1.6, 1.05, 2, 1.25] {
             let ways = Ways(size: size, grid: grid, going: (0..<going.count).map { free[$0] >= Maker.gate ? going[$0] : 0 })
             var missing: [[SIMD2<Float>]] = [], over: Ways?
-            for i in 0..<3 { for j in (i + 1)..<4 {
+            for i in camps.indices { for j in 0..<i {
                 let r = ways.routes(from: camps[i], to: camps[j], apart: apart)
                 guard r.count < 2 else { continue }
                 if over == nil { over = forced() }
                 let shut = r.first.map { ways.shut(near: $0, apart * margin, but: [camps[i], camps[j]], door: apart * 0.3) }
-                var way = over!.way(from: camps[i].at, down: over!.distances(to: [camps[j].at], shut: shut))
-                if way.count < 2 { way = over!.way(from: camps[i].at, down: over!.distances(to: [camps[j].at], shut: r.first.map { ways.shut(near: $0, apart * 1.05, but: [camps[i], camps[j]], door: apart * 0.3) })) }
+                let way = over!.way(from: camps[i].at, down: over!.distances(to: [camps[j].at], shut: shut))
                 if way.count > 1 { missing.append([camps[i].at] + way) }
             } }
             guard !missing.isEmpty else { break }
@@ -154,6 +153,21 @@ extension Maker {
         }
         judge(last: true)
         ways = Ways(size: size, grid: grid, going: going.list)
+    }
+    /// The ways for a corps from one seat to another that lie well apart in the battle's middle.
+    func lanes(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> [[SIMD2<Float>]] { Field.lanes(a, b, size, grid, going: { self.going[$0] }, free: free) }
+    /// How far a way strays from the middle of the field.
+    private func off(_ way: [SIMD2<Float>]) -> Float { way.reduce(0) { max($0, simd_distance($1, extent / 2)) } + 0.5 * simd_distance(way[way.count / 2], extent / 2) }
+    /// Woods along a way, so that what goes along it is not seen: over all of it but its ends.
+    private func plant(_ way: [SIMD2<Float>]) {
+        let u = extent.x / 1728, wide = 84 * u, seats = plan.camps.prefix(plan.sides)
+        for i in stride(from: way.count / 8, to: way.count * 7 / 8, by: 2) {
+            along(way[i], way[min(i + 2, way.count - 1)], wide) { c, d, _ in
+                let p = SIMD2((Float(c % self.grid.x) + 0.5) * 2, (Float(c / self.grid.x) + 0.5) * 2)
+                guard self.shore[c] < -2, self.works[c] == Work.none, seats.allSatisfy({ simd_distance($0.seat, p) > 110 * u && $0.off(p) > 0 }) else { return }
+                self.cover[c] = max(self.cover[c], 0.85 * swell(-0.32, 0.02, self.noise.fractal(p / 46 + 330, 2) - 0.5 * swell(0.6, 1, d / wide)))
+            }
+        }
     }
 
     /// Makes a way passable to a body of men from end to end: a cutting where it climbs too steeply, a bridge or a ford over a river, a causeway through
@@ -298,18 +312,28 @@ extension Maker {
             if over > 6 { tops.append((over, p)) }
         } }
         for (over, p) in tops.sorted(by: { $0.0 > $1.0 }).prefix(24) { found.append(Field.Place(at: p, kind: .height, worth: min(0.35 + over / 60, 0.9))) }
-        let order: [Field.Place.Kind] = [.town, .crossing, .pass, .height]
+        // First the narrowest place of every way, by whatever makes it narrow; then the rest, as they are worth.
+        let u = extent.x / 1728, seats = plan.camps.prefix(plan.sides)
+        var gates: [Field.Place] = []
+        for i in seats.indices { for j in 0..<i { for way in lanes(seats[i].seat, seats[j].seat) {
+            let part = way[(way.count / 4)..<max(way.count * 3 / 4, way.count / 4 + 1)]
+            if gates.contains(where: { g in part.contains { simd_distance($0, g.at) < 100 * u } }) { continue }
+            guard let p = part.min(by: { free[index($0)] < free[index($1)] }) else { continue }
+            if let near = found.filter({ $0.kind != .height }).min(by: { simd_distance($0.at, p) < simd_distance($1.at, p) }), part.contains(where: { simd_distance($0, near.at) < 60 * u }) {
+                gates.append(Field.Place(at: near.at, kind: near.kind, worth: 1))
+            } else { gates.append(Field.Place(at: p, kind: .pass, worth: 0.9)) }
+        } } }
         var kept: [Field.Place] = [], heights = 0
-        for kind in order {
-            for var p in found.filter({ $0.kind == kind }).sorted(by: { $0.worth > $1.worth }) {
+        for (rank, some) in [gates, found.filter { $0.kind != .height }.sorted { $0.worth > $1.worth }, found.filter { $0.kind == .height }.sorted { $0.worth > $1.worth }].enumerated() {
+            for var p in some {
                 let s = ways.footing(p.at)
-                guard kept.count < 28, kind != .height || heights < 6, far[s] < .infinity, simd_distance(stand[s], p.at) < 60 else { continue }
+                guard kept.count < (rank == 1 ? 8 : 10), rank < 2 || heights < 3, far[s] < .infinity, simd_distance(stand[s], p.at) < 60 else { continue }
                 if going[index(p.at)] <= 0 { p.at = stand[s] }
-                guard !kept.contains(where: { simd_distance($0.at, p.at) < ($0.kind == .height || kind == .height ? 120 : 56) * max(reach, 0.6) }) else { continue }
-                let q = plan.local(p.at), inCamp = plan.camps.prefix(plan.sides).contains { $0.off(p.at) < 0 }
-                p.worth = min(max(p.worth * (1.15 - 0.6 * abs(q.x) / (extent.x / 2)) * (inCamp ? 0.5 : 1), 0.1), 1)
+                guard seats.allSatisfy({ simd_distance($0.seat, p.at) > 120 * u }), rank == 0 || !kept.contains(where: { simd_distance($0.at, p.at) < 130 * u }) else { continue }
+                let near = seats.map { simd_distance($0.seat, p.at) }.min()! / (420 * u)
+                p.worth = min(max(p.worth * min(0.4 + 0.6 * near, 1), 0.1), 1)
                 kept.append(p)
-                if kind == .height { heights += 1 }
+                if rank == 2 { heights += 1 }
             }
         }
         places = kept.sorted { $0.worth > $1.worth }
@@ -320,5 +344,45 @@ extension Field {
     /// The ways for a body of men, not only one man, from one camp to another that stay well apart: two of them on any field, the shorter first.
     package func routes(_ i: Int, _ j: Int) -> [[SIMD2<Float>]] {
         Maker.slim(size, grid) { going[$0] }.routes(from: camps[i], to: camps[j], apart: Maker.apart(size))
+    }
+
+    /// The ways for a corps, 130 units wide at the least on a field 1728 across, from one army's seat to another's: up to three that lie 250 units and
+    /// more from each other over the middle third, the shorter first.
+    package func lanes(_ i: Int, _ j: Int) -> [[SIMD2<Float>]] { Field.lanes(camps[i].seat, camps[j].seat, size, grid, going: { going[$0] }, free: Maker.room(grid) { going[$0] <= 0 }) }
+
+    static func lanes(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ size: SIMD2<Int>, _ grid: SIMD2<Int>, going: (Int) -> Float, free: Sheet<UInt16>) -> [[SIMD2<Float>]] {
+        let u = Float(size.x) / 1728, half = Plan.lane / 2 * u, cells = Int(half / Float(cell)), least = UInt16(3 * cells - 1), squares = size / square
+        let ways = Ways(size: size, grid: grid, going: (0..<(grid.x * grid.y)).map { c in
+            let x = c % grid.x, y = c / grid.x
+            return free[c] >= least && x >= cells - 1 && y >= cells - 1 && x <= grid.x - cells && y <= grid.y - cells ? going(c) : 0
+        })
+        let ab = b - a, l = simd_length_squared(ab), over = SIMD2(-ab.y, ab.x) / max(l.squareRoot(), 1), middle = (0..<(squares.x * squares.y)).filter { s in
+            let t = simd_dot((SIMD2(Float(s % squares.x), Float(s / squares.x)) + 0.5) * Float(square) - a, ab) / l
+            return t > 0.333 && t < 0.667
+        }
+        func shut(_ found: [[SIMD2<Float>]]) -> [Bool] {
+            var shut = [Bool](repeating: false, count: ways.stand.count)
+            let near = found.flatMap { $0.filter { let t = simd_dot($0 - a, ab) / l; return t > 0.31 && t < 0.69 } }, far = Plan.apart * u
+            for s in middle { let q = ways.stand[s]; if q.x >= 0, near.contains(where: { simd_distance_squared($0, q) < far * far }) { shut[s] = true } }
+            return shut
+        }
+        let goal = ways.footing(b), free = ways.distances(to: [b])
+        func go(_ far: [Float], from p: SIMD2<Float>, to s: Int) -> [SIMD2<Float>]? { let w = ways.way(from: p, down: far); return w.last.map { ways.square($0) == s } == true ? w : nil }
+        guard let first = go(free, from: a, to: goal) else { return [] }
+        var best: [[SIMD2<Float>]] = []
+        // The shortest way may lie where it leaves no room for two others: then one that leads through a place further to this side or that.
+        for o: Float in [0, 0.001, -190, 190, -380, 380, -520, 520] {
+            var found = [first]
+            if o != 0 {
+                let p = (a + b) / 2 + over * o * u
+                guard p.min() > half, p.x < Float(size.x) - half, p.y < Float(size.y) - half else { continue }
+                guard let there = go(ways.distances(to: [p]), from: a, to: ways.footing(p)), let on = go(free, from: p, to: goal) else { continue }
+                found = [there + on]
+            }
+            while found.count < 3, let next = go(ways.distances(to: [b], shut: shut(found)), from: a, to: goal) { found.append(next) }
+            if found.count > best.count { best = found }
+            if best.count == 3 { break }
+        }
+        return best.sorted { $0.count < $1.count }
     }
 }
