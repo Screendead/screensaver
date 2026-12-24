@@ -29,7 +29,7 @@ package struct Armada: Codable {
         package var at: SIMD2<Float>, was: SIMD2<Float>
         /// Which way it points, now and a tick ago; which way and how fast its captain wants to go; how fast it goes.
         package var head: Float, headed: Float, course: Float, pace: Float = 0, speed: Float
-        /// What is left of it, of those who fight on it and of what drives it, each 1 when whole; how far it burns.
+        /// What is left of it and of those who fight on it, as its rig has them when whole; of what drives it, 1 when whole; how far it burns.
         package var hull: Float = 1, crew: Float = 1, drive: Float = 1, fire: Float = 0
         /// How far it has gone down: 0 afloat, 1 out of sight.
         package var gone: Float = 0
@@ -156,6 +156,7 @@ package struct Armada: Codable {
                 for k in 0..<m.count {
                     let place = squads[q].station(k, of: m.count, rig), p = at + face * place.x + leftOf(face) * place.y
                     var ship = Ship(at: p, was: p, head: bearing(face), headed: bearing(face), course: bearing(face), speed: rig.speed * 0.5, aim: bearing(face), side: UInt8(s), first: UInt8(s), squad: UInt8(q), berth: UInt8(k), rig: UInt8(m.rig), known: p)
+                    (ship.hull, ship.crew) = (rig.hull, rig.crew)
                     ship.beat = dice.uniform()
                     ship.load = SIMD4(dice.uniform(0, 2), dice.uniform(0, 2), dice.uniform(0, 4), dice.uniform(0, 2))
                     ship.wing = Int16(rig.wing)

@@ -141,7 +141,7 @@ package struct Navy {
             let quick = Gun(kind: .quick, range: 190, load: 1.0, shots: 1, speed: 300, spread: 9, power: 0.02)
             return Navy(metre: m, rigs: [Rig(.missileDestroyer, m, 2.2, .screw, speed: 12, turn: 1.7, gather: 4, hull: 2.7, worth: 3, sight: 420, guns: [quick, close, shield, Gun(kind: .missile, range: 900, load: 30, shots: 2, speed: 80, spread: 0, power: 0.45)]),
                                          Rig(.corvette, m, 2.1, .screw, speed: 15, turn: 1.4, gather: 3, hull: 1.4, worth: 2, sight: 360, guns: [quick, close, Gun(kind: .missile, range: 700, load: 34, shots: 2, speed: 80, spread: 0, power: 0.4)]),
-                                         Rig(.seaDrone, m, 9.0, .screw, speed: 27, turn: 1.6, gather: 1.6, hull: 0.05, worth: 0.13, sight: 240, bomb: 0.3),
+                                         Rig(.seaDrone, m, 9.0, .screw, speed: 27, turn: 1.6, gather: 1.6, hull: 0.05, worth: 0.13, sight: 240, bomb: 0.45),
                                          Rig(.landingCraft, m, 4.4, .screw, speed: 13, turn: 1.3, gather: 2.5, hull: 1.2, worth: 1, sight: 300)],
                         fleets: [[Muster(rig: 0, count: 2, duty: .line, form: .ahead, gap: 1.9, name: "DESTROYERS"), Muster(rig: 1, count: 4, duty: .screen, form: .ring, gap: 105, name: "CORVETTES"),
                                   Muster(rig: 3, count: 5, duty: .carriers, form: .abreast, gap: 1.8, name: "TRANSPORTS")],
