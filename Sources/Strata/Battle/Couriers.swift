@@ -144,7 +144,8 @@ final class Couriers {
         }
         func ring(_ at: SIMD2<Float>, _ r: Float, _ wide: Float, _ light: Float) {
             guard r > 1, light > 0.01 else { return }
-            let n = min(max(Int(r / 4), 16), 72)
+            // No chord is further than a quarter of a pixel from the arc.
+            let n = min(max(Int(4.5 * (r * v.out.x / v.span.x).squareRoot()), 20), 180)
             func p(_ k: Int) -> SIMD2<Float> { let a = Float(k) / Float(n) * 2 * .pi; return at + SIMD2(cos(a), sin(a)) * r }
             for k in 0..<n { add(p(k), p(k + 1), wide, wide, light, .line) }
         }
