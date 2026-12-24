@@ -1,0 +1,339 @@
+import Foundation
+import simd
+
+extension Armada {
+    /// The first orders of a side, before anybody has seen anybody: on, slowly, with eyes ahead.
+    mutating func assemble(_ s: Int, _ sea: Sea) {
+        let gate = sea.gates[s], left = leftOf(gate.face), navy = navy
+        admirals[s].flag = squads.first { $0.side == s && ($0.duty == .carriers && era != .drones || $0.duty == .line) }.map { $0.first + ($0.form == .ahead && $0.count > 4 ? 2 : 0) }
+        for q in squads.indices where squads[q].side == s {
+            let at = squads[q].at, sq = squads[q]
+            var o = Order(act: .stand, pace: 0.42)
+            switch sq.duty {
+            case .scouts: o = Order(act: .scout, route: Array(sea.way(at, gate.at + gate.face * sea.size.x * 0.62 + left * dice.uniform(-90, 90)).dropFirst()))
+            case .screen: o = Order(act: .screen)
+            case .hunters: o = Order(act: .lurk, route: Array(sea.way(at, gate.at + gate.face * sea.size.x * 0.5 + left * dice.uniform(-130, 130)).dropFirst()))
+            case .carriers where era == .worldWar || era == .jets: o = Order(act: .course, route: [at + gate.face * 120 + left * 40, at + gate.face * 150 + left * (at.y > sea.size.y / 2 ? -1 : 1) * 300 * (gate.face.x > 0 ? 1 : -1)], pace: 0.55)
+            case .line where sq.form == .ahead && q > 0 && squads[q - 1].side == s && squads[q - 1].duty == .line: o = Order(act: .follow, target: q - 1)
+            default: o.route = Array(sea.way(at, at + gate.face * (navy.radio ? 210 : 170)).dropFirst())
+            }
+            squads[q].order = o
+        }
+        // Those who can fly send somebody to look.
+        if era == .worldWar || era == .drones || era == .jets, let home = squads.first(where: { $0.side == s && ($0.duty == .screen || $0.duty == .line) })?.first {
+            let many = era == .worldWar ? 5 : 2
+            for k in 0..<many {
+                let a = (Float(k) - Float(many - 1) / 2) * 0.34, way = SIMD2(gate.face.x * cos(a) - gate.face.y * sin(a), gate.face.y * cos(a) + gate.face.x * sin(a))
+                send(Sortie(side: s, errand: .search, home: min(home + k, ships.count - 1), fighters: 1, bombers: 0, torpedoes: 0, next: 1 + Float(k) * 0.7, leaves: 0, to: gate.at + way * sea.size.x * (era == .worldWar ? 0.95 : 0.72)))
+            }
+        }
+    }
+
+    /// Where a side believes the other's great ships to be, which way they go, and whether that is more than a guess.
+    private func belief(_ s: Int, _ sea: Sea) -> (at: SIMD2<Float>, face: SIMD2<Float>, sure: Bool) {
+        let seen = ships.indices.filter { Int(ships[$0].side) != s && fights($0) && ships[$0].heard >= 0 && ships[$0].under < 0.5 && squads[Int(ships[$0].squad)].duty != .scouts }, gate = sea.gates[1 - s]
+        guard seen.count > 1 else { return (gate.at + gate.face * 190, gate.face, false) }
+        let at = seen.reduce(SIMD2<Float>()) { $0 + ships[$1].known } / Float(seen.count), face = seen.reduce(SIMD2<Float>()) { $0 + heading(ships[$1].head) }
+        return (at, simd_length(face) > 0.1 ? simd_normalize(face) : gate.face, true)
+    }
+
+    /// All that this admiral could do, as his age went to sea.
+    func options(_ s: Int, _ sea: Sea, opening: Bool) -> [Option] {
+        let foe = belief(s, sea), mine = squads.indices.filter { squads[$0].side == s && squads[$0].left > 0 }, theirs = squads.indices.filter { squads[$0].side != s && squads[$0].left > 0 }
+        func all(_ d: Duty) -> [Int] { mine.filter { squads[$0].duty == d } }
+        guard let main = all(.line).first ?? all(.carriers).first ?? mine.first(where: { squads[$0].duty != .scouts }) ?? mine.first else { return [] }
+        let at = squads[main].at, d = foe.at - at, far = max(simd_length(d), 1), axis = d / far, left = leftOf(axis), now = clock
+        func way(_ q: Int, _ stops: SIMD2<Float>...) -> [SIMD2<Float>] {
+            var out: [SIMD2<Float>] = [], from = squads[q].at
+            for p in stops {
+                var to = simd_clamp(p, SIMD2(70, 70), sea.size - 70)
+                for _ in 0..<30 where sea.depth(at: to) < sea.draught * 1.8 { to += sea.seaward(to) * 12 }
+                out += sea.way(from, to).dropFirst()
+                from = to
+            }
+            return out
+        }
+        let wings = all(.wing), reserve = all(.reserve), scouts = all(.scouts)
+        let l = wings.max { simd_dot(squads[$0].at - at, left) < simd_dot(squads[$1].at - at, left) }, r = wings.filter { $0 != l }.first
+        // Only one of the two can afford to wait to be attacked, or nobody would fight.
+        let waits = s == Int(seed % 2)
+        var out: [Option] = []
+        func add(_ name: String, _ words: String, kind: Scheme.Kind = .strike, main m: Int? = nil, _ orders: [(Int, Order)], fires: Float = 0, sorties: [Sortie] = [], veils: Bool = false) {
+            var o = Option(name: name, words: words, orders: orders.filter { mine.contains($0.0) }.map { Told(squad: $0.0, order: $0.1) }, kind: kind, main: m ?? main, fires: fires, sorties: sorties, veils: veils)
+            let q = o.main, route = o.orders.first { $0.squad == q }?.order.route ?? [], end = o.orders.first { $0.squad == q }?.order
+            // Where aircraft go is what matters of those that send them.
+            if !sorties.isEmpty, q == all(.carriers).first { o.way = [squads[q].at, (squads[q].at + foe.at) / 2 + left * Float(out.count % 3 - 1) * 170, foe.at]; o.sets = sorties.filter { $0.errand == .strike }.map(\.leaves).min() ?? 0; out.append(o); return }
+            o.way = [squads[q].at] + route + (end?.act == .stand || end?.act == .lurk || end?.act == .land || end?.act == .course ? [] : [foe.at])
+            out.append(o)
+        }
+
+        switch era {
+        case .bronze, .antiquity, .medieval:
+            let v = reserve.first, line = far * 0.55
+            func on(_ q: Int?, _ off: Float, _ pace: Float = 0.62, hour: Float = 0) -> [(Int, Order)] {
+                q.map { [($0, Order(act: .charge, route: far > 330 ? way($0, at + axis * line + left * off) : [], hour: hour, pace: min(pace * 1.3, 1)))] } ?? []
+            }
+            func round(_ q: Int?, _ hand: Float, _ wide: Float = 330, hour: Float = 0) -> [(Int, Order)] {
+                q.map { [($0, Order(act: .charge, route: far < 420 ? [] : way($0, at + axis * far * 0.4 + left * hand * wide, foe.at + left * hand * wide * 0.72 - axis * 20), hour: hour, pace: 0.92))] } ?? []
+            }
+            let after = on(v, 0, 0.62, hour: now + 24)
+            add("through", era == .medieval ? "BEAR DOWN ON THEM WITH THE WIND" : "OUT OARS. STRAIGHT THROUGH THEIR LINE", on(main, 0) + on(l, 250) + on(r, -250) + after)
+            add("round left", "HOLD THE CENTRE. ROUND THEM BY THE LEFT", kind: .flank, main: l, on(main, 0, 0.4) + round(l, 1) + on(r, -230, 0.45) + on(v, 180, 0.7, hour: now + 12))
+            add("round right", "HOLD THE CENTRE. ROUND THEM BY THE RIGHT", kind: .flank, main: r, on(main, 0, 0.4) + round(r, -1) + on(l, 230, 0.45) + on(v, -180, 0.7, hour: now + 12))
+            if waits { add("crescent", era == .medieval ? "LASH THE GREAT SHIPS. LET THEM COME" : "BACK WATER IN THE CENTRE. CLOSE THE HORNS", kind: .hold,
+                [(main, Order(act: .stand, route: far > 500 ? way(main, at + axis * 60) : [], pace: 0.4))] + round(l, 1, 250) + round(r, -1, 250) + [(v ?? main, Order(act: v == nil ? .stand : .charge, hour: v == nil ? 0 : now + 34))].filter { $0.0 != main }) }
+            // An island that lies about half way, near the line they must take, hides a squadron.
+            if opening, let v, let isle = sea.isles.filter({ let p = $0.at - at; let x = simd_dot(p, axis); return x > far * 0.2 && x < far * 0.62 && abs(simd_dot(p, left)) < 420 }).min(by: { abs(simd_dot($0.at - at, left)) < abs(simd_dot($1.at - at, left)) }) {
+                let hide = isle.at - axis * (isle.half + 55), side: Float = simd_dot(isle.at - at, left) > 0 ? 1 : -1
+                add("ambush", "LIE BEHIND THE ISLAND UNTIL THEY PASS", kind: .flank, main: v, [(v, Order(act: .lurk, route: way(v, hide), pace: 1))] + [(main, Order(act: .stand, pace: 0.4))] + on(side > 0 ? r : l, -side * 240, 0.4, hour: now + 22) + on(side > 0 ? l : r, side * 200, 0.4, hour: now + 26))
+            }
+        case .powder:
+            let lines = all(.line), foes = theirs.filter { squads[$0].duty == .line }, side: Float = simd_dot(at - foe.at, leftOf(foe.face)) > 0 ? 1 : -1, fire = all(.fire)
+            func t(_ k: Int) -> Int { foes.isEmpty ? -1 : foes[min(k, foes.count - 1)] }
+            let burn = fire.map { ($0, Order(act: .charge, target: t(1), hour: now + 42)) }, frigates = scouts.map { ($0, Order(act: .scout)) }
+            let across = leftOf(simd_normalize(sea.wind)) * (simd_dot(leftOf(sea.wind), axis) > 0 ? 1 : -1)
+            func line(_ lead: Order, _ from: Int = 0) -> [(Int, Order)] { lines.dropFirst(from).enumerated().map { k, q in (q, k == 0 ? lead : Order(act: .follow, target: lines[from + k - 1])) } }
+            let rest = burn + frigates
+            let windward = simd_dot(-sea.wind, d) < 0
+            add("gauge", windward ? "WE HAVE THE WIND. LINE TO LINE" : "LINE TO LINE. FIRE AT THEIR MASTS", line(Order(act: .abeam, target: t(0), range: 88)) + rest)
+            if lines.count > 1 {
+                add("break", "THROUGH THEIR LINE IN TWO COLUMNS", [(lines[0], Order(act: .pierce, target: t(1)))] + line(Order(act: .pierce, target: t(2)), 1) + rest)
+                add("double", "DOUBLE ON THEIR VAN. FIRE FROM BOTH SIDES", kind: .flank, [(lines[0], Order(act: .abeam, target: t(0), range: 84, hand: -side))] + line(Order(act: .abeam, target: t(0), range: 84, hand: side), 1) + rest)
+            }
+            // Whoever has the wind must come down; whoever has not may wait for him.
+            if waits { add("receive", "FORM LINE. LET THEM COME DOWN TO US", kind: .hold, line(Order(act: .course, route: way(main, at + axis * 60 + across * 160, at + axis * 60 + across * 620), pace: 0.55)) + rest) }
+            if !opening { add("chase", "GENERAL CHASE. EVERY SHIP FOR HERSELF", lines.enumerated().map { ($1, Order(act: .charge, target: t($0))) } + burn + frigates) }
+        case .greatWar:
+            let fast = all(.wing), boats = all(.strike), line = theirs.first { squads[$0].duty == .line } ?? -1, wing = theirs.first { squads[$0].duty == .wing } ?? line
+            func dash(_ after: Float) -> [(Int, Order)] { boats.enumerated().map { ($1, Order(act: .dash, target: $0 == 0 ? line : line, range: 150, hand: $0 == 0 ? 1 : -1, hour: now + after + 9 * Float($0))) } }
+            let eyes = scouts.map { ($0, Order(act: .scout)) }
+            add("cross", "CROSS THEIR T", kind: .flank, [(main, Order(act: .cross, target: line, range: 400))] + fast.map { ($0, Order(act: .cross, target: line, range: 330)) } + dash(45) + eyes)
+            add("line", "LINE AHEAD. ENGAGE SHIP FOR SHIP", [(main, Order(act: .abeam, target: line, range: 380))] + fast.map { ($0, Order(act: .abeam, target: wing, range: 350)) } + dash(40) + eyes)
+            add("torpedoes", "FLOTILLAS ATTACK FIRST, UNDER SMOKE", main: boats.first ?? main, [(main, Order(act: .abeam, target: line, range: 450))] + fast.map { ($0, Order(act: .abeam, target: line, range: 400)) } + dash(20) + eyes)
+            if !opening { add("away", "TURN AWAY TOGETHER BEHIND SMOKE", kind: .feint, [(main, Order(act: .course, route: way(main, at - axis * 260 + left * 160, at - axis * 200 - left * 260)))] + dash(0) + eyes, veils: true) }
+        case .worldWar, .jets:
+            let decks = all(.carriers).flatMap { squads[$0].ships.filter { fights($0) } }, target = ships.indices.filter { Int(ships[$0].side) != s && fights($0) && ships[$0].heard >= 0 }.max { rig($0).worth < rig($1).worth } ?? -1, jets = era == .jets
+            func fly(_ share: Float, _ guard_: Float, after: Float = 0) -> [Sortie] {
+                decks.enumerated().compactMap { k, h in
+                    let wing = Float(ships[h].wing), planes = wing * share, escorts = (planes * guard_).rounded()
+                    guard planes >= 3 else { return nil }
+                    let drop = jets ? 0 : ((planes - escorts) * 0.45).rounded()
+                    return Sortie(side: s, errand: .strike, home: h, fighters: Int(escorts), bombers: Int(planes - escorts - drop), torpedoes: Int(drop), next: now + after + Float(k) * 0.12, leaves: now + after + planes * Armada.between + 6, to: foe.at, target: target)
+                }
+            }
+            func patrol(_ share: Float) -> [Sortie] { decks.map { Sortie(side: s, errand: .patrol, home: $0, fighters: Int(Float(ships[$0].wing) * share), bombers: 0, torpedoes: 0, next: now, leaves: 0, to: ships[$0].at) } }
+            let home: [(Int, Order)] = all(.carriers).map { ($0, squads[$0].order) }, ring = all(.screen).map { ($0, Order(act: .screen)) }
+            let subs = all(.hunters).map { ($0, Order(act: .charge, route: way($0, (at + foe.at) / 2), pace: 0.8)) }, group = all(.strike)
+            let away = era == .worldWar ? [(main, Order(act: .screen))] : []
+            let hunters = jets && opening ? all(.screen).flatMap { squads[$0].ships.prefix(3) }.map { Sortie(side: s, errand: .hunt, home: $0, fighters: 0, bombers: 1, torpedoes: 0, next: now + 2, leaves: 0, to: at) } : []
+            func ships_(_ side: Float, _ after: Float = 0) -> [(Int, Order)] { group.map { ($0, Order(act: .abeam, route: way($0, at + axis * far * 0.4 + left * side * 260), range: 230, hour: now + after)) } }
+            let first = all(.carriers).first ?? main
+            if !decks.isEmpty {
+                add("all", jets ? "EVERYTHING AT ONCE. JETS AND MISSILES" : "LAUNCH ALL AIRCRAFT. HIT THEM FIRST", main: first, home + ring + subs + away + ships_(1), fires: now + 14, sorties: patrol(0.12) + fly(0.88, 0.28) + hunters)
+                add("wait", jets ? "HOLD FIRE. LET THEM SHOW THEMSELVES" : "WAIT FOR THE SCOUTS, THEN STRIKE", main: first, home + ring + subs + away + ships_(-1, 12), fires: now + 34, sorties: patrol(0.3) + fly(0.9, 0.3, after: 9) + hunters)
+                add("waves", jets ? "JETS FIRST. MISSILES BEHIND THEM" : "TWO WAVES. KEEP THEM UNDER ATTACK", main: first, home + ring + subs + away + ships_(-1), fires: now + 26, sorties: patrol(0.15) + fly(0.45, 0.35) + fly(0.85, 0.2, after: 24) + hunters)
+                add("guard", "FIGHTERS OVER THE FLEET. BOMBERS ALONE", kind: .feint, main: first, home + ring + subs + away + ships_(1), fires: now + 14, sorties: patrol(0.4) + fly(0.95, 0) + hunters)
+            }
+            if era == .worldWar || decks.isEmpty {
+                let q = all(.line).first ?? group.first ?? main
+                add("guns", decks.isEmpty ? "CLOSE THEM WITH GUNS" : "SEND THE BATTLESHIPS IN", kind: .flank, main: q, home + ring.dropFirst(decks.isEmpty ? 1 : 2) + subs + [(q, Order(act: .abeam, route: far > 700 ? way(q, at + axis * far * 0.45 + left * 230) : [], range: 250))]
+                    + all(.screen).prefix(1).map { ($0, Order(act: .abeam, range: 220)) }, fires: now + 5, sorties: patrol(0.2) + fly(0.9, 0.3))
+            }
+        case .drones:
+            if let convoy = all(.carriers).first {
+                let over = sea.gates[1 - s].at - sea.gates[1 - s].face * 140, guns = all(.line), ring = all(.screen).map { ($0, Order(act: .screen)) }
+                for (hand, words, name) in [(Float(0), "STRAIGHT ACROSS. CLOSE ESCORT", "straight"), (1, sea.gates[s].face.x > 0 ? "KEEP TO THE SOUTH SHORE" : "KEEP TO THE NORTH SHORE", "left"), (-1, sea.gates[s].face.x > 0 ? "KEEP TO THE NORTH SHORE" : "KEEP TO THE SOUTH SHORE", "right")] {
+                    let p = squads[convoy].at, mid = (p + over) / 2 + left * hand * 290
+                    let route = (hand == 0 ? way(convoy, mid) : way(convoy, p + axis * 240 + left * hand * 240, mid)) + [over]
+                    add(name, words, kind: hand == 0 ? .strike : .flank, main: convoy, [(convoy, Order(act: .land, route: route, pace: 0.8))] + ring + guns.map { ($0, Order(act: .screen)) }, fires: now + 4)
+                }
+                add("ahead", "DESTROYERS AHEAD. CLEAR THE WAY", main: guns.first ?? convoy, [(convoy, Order(act: .land, route: way(convoy, (squads[convoy].at + over) / 2) + [over], pace: 0.55))] + ring + guns.map { ($0, Order(act: .course, route: way($0, (squads[convoy].at + over) / 2, over))) }, fires: now)
+            } else {
+                let boats = all(.strike) + reserve, guns = all(.line)
+                func swarm(_ q: Int, _ hand: Float, _ after: Float) -> (Int, Order) { (q, Order(act: .charge, route: hand == 0 ? [] : way(q, at + axis * far * 0.45 + left * hand * 330, foe.at + left * hand * 210), hour: now + after, pace: 0.8)) }
+                let hold = guns.map { ($0, Order(act: .course, route: way($0, at + left * 200, at - left * 200), pace: 0.5)) }
+                func each(_ hands: [Float], _ hours: [Float]) -> [(Int, Order)] { boats.enumerated().map { swarm($1, hands[$0 % hands.count], hours[$0 % hours.count]) } }
+                let b = boats.first ?? main
+                add("sides", "ALL SWARMS TOGETHER, FROM THREE SIDES", kind: .flank, main: b, each([1, 0, -1, 0], [0, 14, 0, 60]) + hold, fires: now + 9)
+                add("waves", "ONE SWARM AFTER ANOTHER. WEAR THEM DOWN", main: b, each([0, 0.4, -0.4, 0], [0, 24, 48, 72]) + hold, fires: now + 22)
+                add("missiles", "MISSILES FIRST. BOATS THROUGH THE SMOKE", main: b, each([0.5, 0, -0.5, 0], [16, 30, 16, 60]) + hold, fires: now)
+                add("one side", "ALL OF THEM, FROM ONE SIDE", kind: .flank, main: b, each([1, 1, 0.6, 1], [0, 10, 36, 60]) + hold, fires: now + 9)
+            }
+        }
+        return out
+    }
+    static let between: Float = 0.34
+
+    /// Does what an option says, at once and to the letter: for a fight in somebody's head.
+    private mutating func obey(_ o: Option, _ s: Int) {
+        for t in o.orders { squads[t.squad].next = t.order; squads[t.squad].reads = 0 }
+        admirals[s].fires = o.fires
+        if o.veils { admirals[s].veils = clock + 25 }
+        for k in sorties.indices where sorties[k].side == s { (sorties[k].fighters, sorties[k].bombers, sorties[k].torpedoes) = (0, 0, 0) }
+        sorties += o.sorties
+    }
+    /// How an option turns out if the enemy does this or that, as this admiral believes things to stand.
+    private func outcome(_ s: Int, _ o: Option, _ luck: UInt32, _ sea: Sea) -> Float {
+        var d = self
+        (d.dream, d.bangs, d.puffs, d.washes, d.pending, d.musings, d.dispatches, d.sketches) = (true, [], [], [], [], [nil, nil], [], [])
+        d.dice = Dice(luck, 73)
+        // What nobody has seen might be somewhere else.
+        for q in d.squads.indices where d.squads[q].side != s && d.squads[q].ships.allSatisfy({ d.ships[$0].heard < 0 }) {
+            let off = SIMD2(d.dice.uniform(-90, 90), d.dice.uniform(-190, 190))
+            for i in d.squads[q].ships where sea.depth(at: d.ships[i].at + off) > sea.draught * 1.5 { d.ships[i].at += off }
+        }
+        d.obey(o, s)
+        let theirs = d.options(1 - s, sea, opening: false)
+        if admirals[1 - s].broken == nil, !theirs.isEmpty { d.obey(theirs[d.dice.below(theirs.count)], 1 - s) }
+        let end = clock + (met == nil ? 190 : 80)
+        while d.clock < end, d.victor == nil { d.step(sea, 0.22) }
+        func left(_ x: Int) -> Float { d.strength(x) / max(admirals[x].began, 0.01) + d.admirals[x].landed * 0.12 }
+        return left(s) - left(1 - s) + (d.victor.map { $0 == s ? 0.25 : -0.25 } ?? 0)
+    }
+    /// Every option fought through a few times, against whatever the enemy might do.
+    private func weigh(_ s: Int, _ all: [Option], _ sea: Sea) -> Musing {
+        let me = self, seed = seed &+ UInt32(n) &* 31 &+ UInt32(s), lucks = 3
+        return Musing(due: 0) {
+            var values = [Float](repeating: 0, count: all.count * lucks)
+            values.withUnsafeMutableBufferPointer { v in
+                let v = UncheckedBox(v), next = Ticket(all.count * lucks)
+                DispatchQueue.concurrentPerform(iterations: 3) { _ in while let k = next.take() { v.value[k] = me.outcome(s, all[k / lucks], seed &+ UInt32(k % lucks), sea) } }
+            }
+            return all.indices.map { i in values[(i * lucks)..<((i + 1) * lucks)].reduce(0, +) / Float(lucks) }
+        }
+    }
+
+    /// The admirals: what they see, weigh, decide and signal.
+    mutating func command(_ sea: Sea) {
+        dispatches.removeAll { n - $0.comes > 300 }
+        let moment = time
+        sketches.removeAll { $0.ends > 0 && moment - $0.ends > 1.7 }
+        for s in 0..<2 where admirals[s].broken == nil && victor == nil {
+            sight(s, sea)
+            let start = 110 + 50 * s
+            if n == start || admirals[s].ponders == n, pending.allSatisfy({ $0.side != s }) {
+                let opening = n == start, all = options(s, sea, opening: opening)
+                guard !all.isEmpty else { continue }
+                // What he weighs before the fight is laid out on the chart, one after another; later it is a matter of a few seconds.
+                let due = n + (opening ? 42 * all.count + 90 : 110)
+                pending.append(Pending(side: s, due: due, opening: opening, options: all, values: nil))
+                musings[s] = weigh(s, all, sea)
+                if opening { for (k, o) in all.enumerated() { sketches.append(Sketch(side: s, kind: o.kind, way: o.way, great: false, wide: 11, made: time + 0.2 + 1.4 * Float(k), sets: 0, squad: -1, bold: false)) } }
+            }
+            if let k = pending.firstIndex(where: { $0.side == s && $0.due == n }) {
+                let p = pending.remove(at: k), values = p.values ?? musings[s]?.found ?? []
+                musings[s] = nil
+                decide(s, p, values, sea)
+            }
+        }
+        // The great arrow follows those who carry it out.
+        for k in sketches.indices where sketches[k].bold && sketches[k].ends == 0 {
+            let q = squads[sketches[k].squad]
+            guard q.left > 0, admirals[q.side].broken == nil, victor == nil else { sketches[k].ends = time; continue }
+            if q.duty == .carriers, era == .worldWar || era == .jets, let e = squads.first(where: { $0.side != q.side && $0.duty == .carriers && $0.left > 0 }) ?? rival(sketches[k].squad).map({ squads[$0] }) {
+                // It lasts as long as those it stands for are on their way out.
+                if sketches[k].flies > 0, clock > sketches[k].flies + 4, !runners.contains(where: { $0.kind.rawValue >= Runner.Kind.fighter.rawValue && $0.kind != .spy && Int($0.side) == q.side && ($0.phase == .goes || $0.phase == .attacks || $0.phase == .forms) }) { sketches[k].ends = time; continue }
+                let mid = sketches[k].way.count > 2 ? sketches[k].way[1] : (q.at + e.at) / 2
+                sketches[k].way = [q.at, mid, clock - ships[e.lead].heard < 30 ? e.at : sketches[k].way.last!]
+                continue
+            }
+            var way = [q.at] + (q.loose ? [] : Array(q.order.route.dropFirst(q.leg)))
+            switch q.order.act {
+            case .stand, .lurk, .land: break
+            case .course: way = [q.at, q.at + heading(q.face) * 170]
+            default: if let e = rival(sketches[k].squad), clock - ships[squads[e].lead].heard < 30 || met != nil { way.append(squads[e].at) } else if way.count < 2 { way.append(q.at + heading(q.face) * 200) }
+            }
+            if way.count < 2 { way.append(q.at + heading(q.face) * 60) }
+            sketches[k].way = way
+        }
+    }
+
+    /// The great arrow of what will be done.
+    private mutating func draw(_ o: Option, _ s: Int, after: Float) {
+        sketches.append(Sketch(side: s, kind: o.kind, way: o.way, great: true, wide: 17, made: time + after, sets: o.sets > clock ? time + (o.sets - clock) / haste : 0, squad: o.main, bold: true, flies: o.sets))
+    }
+    private mutating func decide(_ s: Int, _ p: Pending, _ values: [Float], _ sea: Sea) {
+        admirals[s].ponders = n + (p.opening ? 30 * 34 : 30 * 28) + s * 60
+        guard values.count == p.options.count, let best = values.indices.max(by: { values[$0] < values[$1] }) else { return }
+        admirals[s].weighed = zip(p.options, values).map { String(format: "%@ %+.2f", $0.name, $1) }
+        let was = p.options.firstIndex { $0.name == admirals[s].plan }
+        // A change of mind in the middle of a fight has to be worth its confusion.
+        if !p.opening, let was, best == was || values[best] < values[was] + 0.25 {
+            // Aircraft that have come home go out again, whatever else is changed.
+            let o = p.options[was]
+            if !o.sorties.isEmpty { sorties += o.sorties; admirals[s].fires = min(admirals[s].fires, o.fires); if o.sets > 0, !sketches.contains(where: { $0.side == s && $0.ends == 0 }) { draw(o, s, after: 0.2) } }
+            return
+        }
+        let o = p.options[best]
+        admirals[s].plan = o.name
+        for k in sketches.indices where sketches[k].side == s && sketches[k].ends == 0 { sketches[k].ends = time + (p.opening && !sketches[k].bold ? 0.35 * Float(values.filter { $0 < values[best] }.count) * dice.uniform(0.2, 1) : 0) }
+        draw(o, s, after: p.opening ? 1.4 : 0.2)
+        admirals[s].fires = o.fires
+        if o.veils { admirals[s].veils = clock + 30 }
+        sorties += o.sorties
+        let flag = admirals[s].flag.flatMap { fights($0) ? $0 : nil } ?? squads[o.main].lead
+        admirals[s].flag = flag
+        for (k, t) in o.orders.enumerated() where fights(squads[t.squad].lead) { signal(s, flag, t.squad, t.order, t.squad == o.main ? o.words : words(t.order, squads[t.squad]), main: t.squad == o.main, after: (p.opening ? 40 : 0) + 16 * k, sea) }
+    }
+
+    /// An order goes up at the yard, or out by wireless; a captain who cannot see it, or does not look, gets it late.
+    private mutating func signal(_ s: Int, _ flag: Int, _ q: Int, _ order: Order, _ words: String, main: Bool, after: Int, _ sea: Sea) {
+        let from = ships[flag].at, to = ships[squads[q].lead].at, far = simd_distance(from, to), radio = navy.radio && era != .greatWar || era == .greatWar && far > 260
+        let lost = far > navy.hail || dice.uniform() < navy.deaf, sent = n + after, takes = radio ? 26 : 34 + Int(far / 14)
+        dispatches.append(Dispatch(from: from, to: lost ? simd_mix(from, to, SIMD2(repeating: 0.6)) : to, side: s, rank: main ? 0 : 1, sent: sent, comes: sent + takes, manner: radio ? .radio : .signal, words: words))
+        squads[q].next = order
+        squads[q].reads = sent + takes + (lost ? 150 : 0)
+        if lost { dispatches.append(Dispatch(from: from, to: to, side: s, rank: 1, sent: sent + takes + 110, comes: sent + takes * 2 + 110, manner: radio ? .radio : .signal, words: "")) }
+        if after < 40 || q == 0 { hear(radio ? .radio : navy.rigs[0].drive == .oars ? .trumpet : .bell, from, sea, 0.6) }
+    }
+
+    /// What has been seen goes to the flag.
+    private mutating func sight(_ s: Int, _ sea: Sea) {
+        let seen = ships.indices.filter { Int(ships[$0].side) != s && ships[$0].heard >= 0 && squads[Int(ships[$0].squad)].duty != .scouts }
+        guard !admirals[s].sighted, seen.count > 2, let flag = admirals[s].flag, fights(flag), let first = seen.first else { return }
+        admirals[s].sighted = true
+        let at = ships[first].at, eye = ships.indices.filter { Int(ships[$0].side) == s && fights($0) }.min { simd_distance(ships[$0].at, at) < simd_distance(ships[$1].at, at) } ?? flag
+        let flier = runners.first { Int($0.side) == s && $0.kind == .spy && simd_distance($0.at, at) < 240 }
+        report(s, from: flier?.at ?? ships[eye].at, "ENEMY IN SIGHT TO THE \(quarter(at - ships[flag].at)). \(era == .powder || era == .medieval ? "MANY SAIL" : era == .bronze || era == .antiquity ? "MANY OARS" : "STEERING \(quarter(heading(ships[first].head)))")", sea)
+    }
+    mutating func report(_ s: Int, from: SIMD2<Float>, _ words: String, _ sea: Sea) {
+        guard !dream, let flag = admirals[s].flag else { return }
+        let far = simd_distance(from, ships[flag].at)
+        dispatches.append(Dispatch(from: from, to: ships[flag].at, side: s, rank: 0, up: true, sent: n, comes: n + (navy.radio ? 26 : 34 + Int(far / 14)), manner: navy.radio ? .radio : .signal, words: words))
+        hear(navy.radio ? .radio : .horn, from, sea, 0.6)
+    }
+    mutating func proclaim(_ s: Int, _ sea: Sea) {
+        guard let lead = squads.first(where: { $0.side == s && $0.left > 0 })?.lead else { return }
+        dispatches.append(Dispatch(from: ships[admirals[s].flag ?? lead].at, to: ships[lead].at + SIMD2(1, 1), side: s, rank: 0, sent: n + 10, comes: n + 60, manner: navy.radio ? .radio : .signal, words: navy.radio ? "BREAK OFF. ALL SHIPS WITHDRAW" : "SAVE YOURSELVES. MAKE FOR HOME"))
+        report(1 - s, from: ships[squads.first { $0.side != s && $0.left > 0 }?.lead ?? lead].at, navy.radio ? "ENEMY IS WITHDRAWING" : "THEY RUN. THE SEA IS OURS", sea)
+    }
+    private func quarter(_ d: SIMD2<Float>) -> String { ["EAST", "SOUTH EAST", "SOUTH", "SOUTH WEST", "WEST", "NORTH WEST", "NORTH", "NORTH EAST"][(Int((bearing(d) / (.pi / 4)).rounded()) + 8) % 8] }
+    private func words(_ o: Order, _ q: Squad) -> String {
+        let late = o.hour > clock + 5 ? " ON MY SIGNAL" : ""
+        switch o.act {
+        case .charge: return q.duty == .fire ? "FIRESHIP: AWAY WITH THE WIND" + late : "\(q.name): ATTACK" + late
+        case .abeam: return "\(q.name): LIE ALONGSIDE THEIR LINE"
+        case .pierce: return "\(q.name): BREAK THROUGH"
+        case .cross: return "\(q.name): GET AHEAD OF THEM"
+        case .dash: return "\(q.name): TORPEDO ATTACK" + late
+        case .stand: return "\(q.name): STAND FAST"
+        case .lurk: return "\(q.name): LIE IN WAIT"
+        case .screen, .scout, .follow, .course: return ""
+        case .land: return "\(q.name): GO ACROSS"
+        case .run: return "\(q.name): WITHDRAW"
+        }
+    }
+    /// Before it is put away: the councils are heard out, and what they found is kept until it is due.
+    package mutating func hush() {
+        for k in pending.indices where pending[k].values == nil { pending[k].values = musings[pending[k].side]?.found }
+    }
+}
+
+/// Numbers handed out one by one to whoever asks first.
+final class Ticket {
+    private let lock = NSLock(), count: Int
+    private var next = 0
+    init(_ count: Int) { self.count = count }
+    func take() -> Int? { lock.lock(); defer { lock.unlock() }; next += 1; return next <= count ? next - 1 : nil }
+}
+struct UncheckedBox<T>: @unchecked Sendable { let value: T; init(_ v: T) { value = v } }
