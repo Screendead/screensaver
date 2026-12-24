@@ -9,7 +9,7 @@ import simd
 let rows: [(String, [Craft])] = [
     ("Muscle", [.chariot, .elephant, .wagon, .ram, .siegeTower, .ladder, .ballista, .onager, .trebuchet, .bombard, .fieldGun, .mortar]),
     ("Wheels and tracks", [.rhomboid, .lightTank, .mediumTank, .heavyTank, .halftrack, .truck, .howitzer, .flak, .jeep, .car]),
-    ("Later ones", [.battleTank, .troopCarrier, .fightingVehicle, .rocketTruck, .missileTruck, .robot, .bus]),
+    ("Later ones", [.battleTank, .cagedTank, .selfPropelledGun, .troopCarrier, .fightingVehicle, .rocketTruck, .missileTruck, .robot, .bus]),
     ("Wings", [.balloon, .biplane, .fighter, .diveBomber, .transport, .heavyBomber, .jet, .strikeJet, .strategicBomber]),
     ("Rotors and drones", [.gunship, .liftHelicopter, .spyDrone, .quadcopter, .loiterer, .missile]),
     ("Sail and oar", [.galley, .longship, .cog, .galleon, .frigate, .shipOfTheLine, .dinghy, .landingCraft, .seaDrone, .torpedoBoat]),
@@ -26,12 +26,12 @@ private func plan(_ t: Float, _ width: Float) -> (pieces: [Piece], names: [(Stri
         let most = all.map { max($0.size.x, $0.size.y) }.max()!, shown = all.map { pow(max($0.size.x, $0.size.y) / most, a.set["even"] ?? 0.45) }, room = width * 0.97 / shown.reduce(0) { $0 + $1 + 0.12 }
         let size = min(room, a.set["most"] ?? 400)
         var x = (width - size * shown.reduce(0) { $0 + $1 + 0.12 }) / 2
-        let tall = zip(all, shown).map { c, s in a.set["turn"] != nil ? size * s : max(size * s * c.size.y / max(c.size.x, c.size.y), 12) * 1.12 }.max()!
+        let tall = zip(all, shown).map { c, s in a.set["turn"] != nil ? size * s : max(size * s * (c.size.y / max(c.size.x, c.size.y)) * 1.25, 12) }.max()!
         for (c, s) in zip(all, shown) {
             let w = size * (s + 0.12), scale = size * s / max(c.size.x, c.size.y), turn = (a.set["turn"] ?? 0) + t * (a.set["spin"] ?? 0), head = SIMD2(cos(turn), sin(turn))
             let swing = turn + (a.set["aim"] ?? 0) + (a.set["sweep"] ?? 0) * sin(t * 0.9)
             var p = Piece(c, side: a.set["side"].map { Int($0) } ?? k % 8, at: [x + w / 2, y + tall / 2], head: head, aim: SIMD2(cos(swing), sin(swing)), lift: (a.set["lift"] ?? 0) * scale, scale: scale)
-            (p.heat, p.beat, p.harm, p.flags) = (a.set["heat"] ?? 0.5, t * (a.set["beat"] ?? 1), min(max((a.set["harm"] ?? 0) + t * (a.set["dies"] ?? 0), 0), 1), UInt32(k))
+            (p.heat, p.beat, p.harm, p.flags) = (a.set["heat"] ?? 0.5, (a.set["at"] ?? 0) + t * (a.set["beat"] ?? 1), min(max((a.set["harm"] ?? 0) + t * (a.set["dies"] ?? 0), 0), 1), UInt32(k))
             pieces.append(p)
             names.append(("\(c)", [x + w / 2, y + tall + 7]))
             x += w
@@ -42,7 +42,7 @@ private func plan(_ t: Float, _ width: Float) -> (pieces: [Piece], names: [(Stri
     return (pieces, names, y)
 }
 
-/// `--scene chariot,jet` picks some of them, large; `--set turn=,aim=,heat=,beat=,harm=,lift=,sun=,side=,names=0` holds them so, and in a clip spin=, sweep= and dies= turn, aim and wreck them.
+/// `bench` in place of a file: the GPU's time for --count of them. `--scene chariot,jet` picks some of them, large; `--set turn=,aim=,heat=,beat=,harm=,lift=,sun=,side=,names=0` holds them so, and in a clip spin=, sweep= and dies= turn, aim and wreck them.
 func craftSheet() {
     guard let device, let gpu = GPU(device: device, library: "Battle") else { print("no GPU, or no Battle.metallib beside me"); exit(1) }
     // In points of a 1728-point screen, from the top left.
@@ -64,6 +64,23 @@ func craftSheet() {
             }
         }
         return px
+    }
+    if a.file == "bench" {
+        // A field of a mass battle, 2.5 pixels to a metre, with --count of them on it at twice their size.
+        let some = a.scene.isEmpty ? rows[1].1 + rows[2].1 : a.scene.split(separator: ",").compactMap { s in Craft.allCases.first { "\($0)" == s } }
+        var dice = Dice(1, 1)
+        let span = Float(a.span ?? 691), all = (0..<a.count).map { i -> Piece in let t = dice.uniform(0, 6.28); return Piece(some[i % some.count], side: i % 2, at: [dice.uniform(0, span), dice.uniform(0, span * 0.646)], head: [cos(t), sin(t)], scale: a.set["scale"] ?? 2, heat: 0.5, beat: t) }
+        for optic in Optic.allCases { for some in [all, []] {
+            let times = (0..<40).map { i -> Double in
+                let cb = queue.makeCommandBuffer()!
+                CraftSheet.draw(cb, gpu, some, center: [span / 2, span * 0.323], span: span, into: out, optic: optic, sun: 0.62, time: Float(i) / 60)
+                cb.commit()
+                cb.waitUntilCompleted()
+                return (cb.gpuEndTime - cb.gpuStartTime) * 1000
+            }.sorted()
+            print(String(format: "%@, %d craft: median %.2f ms, p95 %.2f", optic.rawValue, some.count, times[20], times[37]))
+        } }
+        return
     }
     guard a.file.hasSuffix(".mp4") else { png(picture(a.times == [30] ? 0 : Float(a.times[0])), a.size, a.file); return }
     let film = Film(a.file, a.size, fps: a.fps)

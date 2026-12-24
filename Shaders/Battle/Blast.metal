@@ -71,6 +71,33 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
     return c;
 }
 
+// A burst as a camera sees it: a flash that is over at once, earth thrown out in a ragged star and falling back, and smoke that turns grey as the fire in it goes out. What is left
+// of it hangs in the air (Reek.metal) and lies on the ground.
+fragment float4 craterFragment(Blast in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float px = pixelsPerUnit(v), far = length(in.from);
+    const float3 own = rand3(uint3(in.seed, 3, 5));
+    const float2 dir = in.from / max(far, 1e-3);
+    const bool fiery = in.kind == 2;
+    const float open = 1 - exp(-in.age * 7), jets = lattice(dir * 3.4 + own.zx * 60, in.seed + 2), fine = lattice(dir * 11 + own.yx * 60, in.seed + 4);
+    const float2 p = in.from / (2.2 + 0.05 * in.size) * (1 - 0.3 * in.x) + own.yz * 40;
+    const float rough = 0.5 * lattice(p, in.seed) + 0.3 * lattice(p * 2.1 + float2(0, in.age * 2), in.seed + 1) + 0.2 * lattice(p * 4.3, in.seed + 3);
+    const float3 sky = skylight(v), sun = sunlight(v);
+    float4 c = 0;
+    // Earth.
+    const float reach = in.size * open * (0.45 + 1.5 * jets * jets + 0.5 * fine), earth = saturate((reach - far) * px * 0.5) * smoothstep(0.32, 0.62, rough + 0.45 * (1 - far / max(reach, 0.1))) * smoothstep(1.0, 0.45, in.x);
+    if (earth > 0) c = float4(seen(v, 0, float3(0.075, 0.055, 0.038) * (0.6 + 0.8 * rough) * (sky + sun * flatOf(v)), mix(0.8, 0.24, saturate(in.age * 2.5))), 1) * earth;
+    // Smoke, and the fire in it.
+    const float ball = in.size * (0.35 + 0.75 * open) * (0.75 + 0.5 * lattice(dir * 2.6 + own.xy * 50, in.seed + 7)), dense = saturate((ball - far) / max(ball * 0.35, 0.5) + 1.3 * (rough - 0.5)) * smoothstep(1.0, 0.35, in.x);
+    const float hot = (fiery ? 1.35 : 0.95) - in.x * (fiery ? 1.9 : 5.5) - 0.8 * far / max(ball, 0.1) + 1.2 * (rough - 0.5);
+    const float lit = saturate(0.6 - 0.5 * dot(in.from, SUNWARD) / max(ball, 0.1) + 1.4 * (rough - 0.5));
+    const float3 smoke = mix(float3(0.10, 0.092, 0.085), float3(0.32, 0.30, 0.28), saturate(in.x * 1.5)) * (fiery ? 0.5 : 1.0) * (sky * 1.1 + sun * (0.2 + 0.8 * lit) * 0.8);
+    const float3 fire = mix(float3(0.9, 0.16, 0.02), float3(3.2, 1.7, 0.45), smoothstep(0.1, 0.8, hot)) / exposureOf(v);
+    const float burns = smoothstep(0.0, 0.18, hot);
+    c = mix(c, float4(seen(v, 0, mix(smoke, fire, burns), mix(0.32, 1.1 + 1.3 * saturate(hot), burns)), 1), dense * (v.optic == THERMAL ? max(burns, 0.45) : 1.0));
+    if (in.age < 0.075) c = mix(c, float4(seen(v, 0, float3(4.0, 3.3, 2.2) / exposureOf(v), 2.6), 1), saturate((in.size * (0.35 + 0.5 * fine) * (0.6 + 0.4 * smoothstep(0.0, 0.03, in.age)) - far) * px * 0.7 + 0.5));
+    return c;
+}
+
 // How far the picture is pushed aside there, in its own pixels.
 struct Bend { float4 at [[position]]; float2 from; float ring [[flat]]; float wide [[flat]]; float push [[flat]]; float heave [[flat]]; float size [[flat]]; };
 vertex Bend bendVertex(const device Burst* bursts [[buffer(0)]], constant Look& v [[buffer(1)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
