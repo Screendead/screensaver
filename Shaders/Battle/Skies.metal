@@ -158,3 +158,10 @@ fragment float4 netFragment(Netted in [[stage_in]], constant Look& v [[buffer(0)
     const float a = max(mesh * 0.45, rim * 0.6) * smoothstep(0.3, 0.7, v.dawn) * (1 - smoothstep(0.4, 0.9, v.dusk));
     return float4(seen(v, in.own * 0.8, daylight(v, 0.8) * float3(0.10, 0.12, 0.07), 0.24) * a, a);
 }
+// The shadow of what falls, for the pass that gathers all shadows by daylight.
+fragment float fallUmbraFragment(Fallen in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float px = pixelsPerUnit(v);
+    if (in.kind == 2) return saturate((in.half_.x - length(in.from)) * px + 0.5) * 0.75;
+    const float2 d = in.half_ - abs(in.from);
+    return saturate(min(d.x, d.y) * px + 0.5) * 0.8;
+}

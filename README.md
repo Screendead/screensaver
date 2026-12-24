@@ -138,7 +138,7 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   - `World/`: the 1-voxel map (`World`: async double-buffered regeneration in pieces, landing a finished map), the LOD rings (`Clipmap`), towers and the giants' strands.
   - `Render/`: `Renderer` (simulation and frame setup) and its passes: bakes, scene, resolve and post, lamps, shadows, clouds, far heights, display.
   - `Microscope/`: the cultures (`Culture` and its three kinds, on a `Lab`), the `Dish` every display shares, what it is seen as (`Specks`, `Water`, and a `Plate` of trails for each display), `Kept`, a world put away, and `Microscope`, one display's look at it.
-  - `Battle/`: `Battle`, the soldiers on the GPU; `Theatre`, the battles one after another, which every display shares; `Board`, a display's picture of them, and the `Ground` under it; `Truce`, a battle put away; and `Battlefield`, one display's view.
+  - `Battle/`: `Battle`, the soldiers on the GPU; `Theatre`, the battles one after another, which every display shares; `Board`, a display's picture of them, and the `Ground` under it; `Truce`, a battle put away; and `Battlefield`, one display's view. `Craft+*.swift` draw every vehicle, siege engine, beast, aircraft and ship from straight above, in metres, with `CraftPen`, and `Pieces` puts them on the picture of any fight.
   - `Snapshot/`: `--screenshot` runs and their test modes (poses, listings, the VR_FLIGHT soak, VR_PATH replay, PNG).
   - `App/`: the idle agent, power and lock probes, fullscreen windows, dismissal, what is put away between showings (`Resume`), prefs and the menu bar item. `BugReport/`: the B-key report. `Server/`: `--serve`.
 - `Sources/voxelreverie/main.swift`: the executable's entry point.

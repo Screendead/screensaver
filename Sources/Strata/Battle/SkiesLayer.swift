@@ -99,34 +99,58 @@ final class SkiesLayer: Layer {
             let p = Pose.between(f.was, f.now, look.part)
             return Wisp(a: f.mark, b: p.at, lift: SIMD2(0, p.lift), born: look.time, life: 0, size: 0.4, kind: 99, side: UInt32(f.side))
         })
-        let falls = skies.drops.compactMap { d -> Fall? in
+        let falls = falls(skies, look)
+        // By daylight all shadows were gathered before (shade).
+        let day = look.optic == Optic.satellite.number
+        if !day { list("fallShadeVertex", "fallFragment", falls) }
+        Pieces.draw(e, gpu, skies.pieces(look.part), look, inks, shadows: !day)
+        list("fallVertex", "fallFragment", falls)
+        strips("blastVertex", look.optic == Optic.strategic.number ? "blastFragment" : "craterFragment", fires, SkiesLayer.pops)
+    }
+    private func falls(_ skies: Skies, _ look: Look) -> [Fall] {
+        skies.drops.compactMap { d -> Fall? in
             let x = (Float(skies.ticks - 1 - d.born) + look.part) / Float(d.lands - d.born)
             guard x > 0, x < 1 else { return nil }
             // A bomb falls faster and faster and goes on more and more slowly; a parachute sinks.
             let chute = d.kind == .chute, down = chute ? x : x * x, on = chute ? x : 1 - (1 - x) * (1 - x) * 0.5 - (1 - x) * 0.5, way = d.to - d.from, long = simd_length(way)
             return Fall(at: d.from + way * on, head: long > 1 ? way / long : SIMD2(0, 1), lift: d.lift * (1 - down), down: x, size: d.size, kind: UInt32(d.kind.rawValue), side: UInt32(d.side), seed: UInt32(truncatingIfNeeded: d.born &* 31 &+ Int(d.to.x * 8)))
         }
-        list("fallShadeVertex", "fallFragment", falls)
-        Pieces.draw(e, gpu, skies.pieces(look.part), look, inks)
-        list("fallVertex", "fallFragment", falls)
-        strips("blastVertex", "blastFragment", fires, SkiesLayer.pops)
+    }
+    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
+        guard let skies = battle.command.skies else { return }
+        Pieces.shade(e, gpu, skies.pieces(look.part), look)
+        let falls = falls(skies, look), inks = battle.command.houses.map(\.ink)
+        guard !falls.isEmpty, let b = falls.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
+        var look = look
+        e.setRenderPipelineState(gpu.shape("fallShadeVertex", "fallUmbraFragment", .r8Unorm, .most))
+        e.setVertexBuffer(b, offset: 0, index: 0)
+        e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
+        inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
+        e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: falls.count)
     }
 }
 
 /// The batteries that shoot at them, and what is left of those that came down.
 final class ShieldLayer: Layer {
     let depth = Depth.men
-    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
-        guard let skies = battle.command.skies else { return }
+    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
+        if let skies = battle.command.skies { Pieces.shade(e, gpu, pieces(skies, look, battle.engagement.era), look) }
+    }
+    private func pieces(_ skies: Skies, _ look: Look, _ era: Era) -> [Piece] {
         var all: [Piece] = skies.wrecks.map { w in
             let age = (Float(skies.ticks - w.born) + look.part) * Skies.dt, m = skies.drawn(w.craft, 0), last = Float(Skies.lies(w.craft)) * Skies.dt
             return Piece(w.craft, side: w.side, at: w.at, head: SIMD2(cos(w.head), sin(w.head)), scale: m * 0.8 * (1 - simd_smoothstep(last - 6, last, age)), heat: 1.6 * exp(-age / 14), harm: 1)
         }
         all += skies.batteries.map { b in
-            Piece(b.craft(battle.engagement.era), side: b.side, at: b.at, head: b.aim, aim: b.aim, scale: 1.25, heat: b.heat, harm: b.alive ? 0 : 1)
+            Piece(b.craft(era), side: b.side, at: b.at, head: b.aim, aim: b.aim, scale: 1.25, heat: b.heat, harm: b.alive ? 0 : 1)
         }
+        return all
+    }
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
+        guard let skies = battle.command.skies else { return }
         let inks = battle.command.houses.map(\.ink)
-        Pieces.draw(e, gpu, all, look, inks)
+        Pieces.draw(e, gpu, pieces(skies, look, battle.engagement.era), look, inks, shadows: look.optic != Optic.satellite.number)
         // Over what the small ones hunt hangs a net.
         let nets = skies.batteries.filter(\.netted).map { SIMD4($0.at.x, $0.at.y, Float($0.side), Float($0.host)) }
         guard !nets.isEmpty else { return }
