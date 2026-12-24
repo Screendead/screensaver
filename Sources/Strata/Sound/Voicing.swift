@@ -547,6 +547,32 @@ extension Synth {
     func begin(_ c: Cue) {
         var l = Luck(c.seed)
         let v = c.voice.rawValue, era = Int(c.era)
+        if c.take >= 0, let bank, Int(c.take) < bank.count {
+            let t = bank.takes[Int(c.take)]
+            if c.key < 0 {
+                // The free one, or else the one nearest its end.
+                var i = 0, least = Int.max
+                for k in 0..<(thrifty ? Synth.clipCount / 2 : Synth.clipCount) {
+                    if !clips[k].on { i = k; break }
+                    if clips[k].end - clips[k].at < least { (least, i) = (clips[k].end - clips[k].at, k) }
+                }
+                (clips[i].on, clips[i].at, clips[i].part, clips[i].end, clips[i].step, clips[i].scale) = (true, t.first, 0, t.first + t.frames, c.pitch, t.scale)
+                // The place answers it as it would the synthesizer's own.
+                var m = Manner(wet: c.voice == .radio ? 0.15 : 0.8)
+                if v < Voice.horn.rawValue { scratch.pointee.clear(c.seed); m = scratch.pointee.make(c.voice, era: era, power: c.power, &l); scratch.pointee.on = false }
+                place(c, wet: m.wet, crack: m.echo, over: m.over, into: &clips[i].place)
+                settle(m, c)
+            } else {
+                guard let i = bed(c, Synth.reelCount, { reels[$0].bed }) else { return }
+                if !reels[i].bed.on {
+                    (reels[i].first, reels[i].frames, reels[i].at, reels[i].part, reels[i].scale) = (t.first, t.frames, min(Int(c.start * Float(t.frames)), t.frames - 1), 0, t.scale)
+                    (reels[i].pitch, reels[i].step, reels[i].loud, reels[i].law, reels[i].reference, reels[i].bend) = (c.pitch, c.pitch, 0, Reel.law(c.voice), Reel.reference(c.voice), 1)
+                }
+                reels[i].toBend = reels[i].law == 2 ? c.bend : 1
+                keep(c, &reels[i].bed, wet: 0.7)
+            }
+            return
+        }
         if v < Voice.horn.rawValue {
             let i = spare()
             hits[i].clear(c.seed)

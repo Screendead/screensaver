@@ -243,14 +243,11 @@ vertex FlareOut flareVertex(const device FrontFlare* flares [[buffer(0)]], const
 // How many times lighter the ground is in its light.
 fragment float4 flareLight(FlareOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float d = length(in.on), a = saturate((in.r - d) * in.px + 0.5), gone = 1 - smoothstep(0.8, 1.0, in.lit);
-    return float4(float3(1) + a * gone * (v.optic == STRATEGIC ? float3(1.1) : v.optic == SATELLITE ? 5.0 * float3(1.0, 0.97, 0.88) * pow(saturate(1 - d / max(in.r, 0.1)), 0.8) : float3(0)), 1);
+    return float4(float3(1) + a * gone * (v.optic == SATELLITE ? 5.0 * float3(1.0, 0.97, 0.88) * pow(saturate(1 - d / max(in.r, 0.1)), 0.8) : float3(0)), 1);
 }
 fragment float4 flareStar(FlareOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float d = length(in.on) * in.px / v.line, a = saturate(1.05 - d + 0.15 * sin(v.time * 31 + in.lit * 60)) * (1 - smoothstep(0.9, 1.0, in.lit));
-    const float2 q = abs(in.on) * in.px / v.line;
-    const float rays = saturate(1 - min(q.x, q.y) * 3) * saturate(1 - max(q.x, q.y) / 4.2) * 0.8 * (1 - smoothstep(0.7, 1.0, in.lit));
-    const float all = max(a, rays);
-    return float4(seen(v, float3(4.0, 3.9, 3.4), float3(6, 5.8, 5.0), 4) * all, all);
+    return float4(seen(v, float3(4.0, 3.9, 3.4), float3(6, 5.8, 5.0), 4) * a, a);
 }
 // The gallery sappers have driven under the enemy: broken, for nobody up there knows of it.
 struct FrontGallery { float2 from, to; float part; uint side; };
