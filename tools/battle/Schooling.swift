@@ -79,6 +79,37 @@ func market() {
     }
 }
 
+/// Whether the generals foresee what comes of their plans, and with `--set fit=200` what odds would make them see further.
+func foresee() {
+    let f = Foresight(), start = CACurrentMediaTime()
+    f.fight(Int(a.set["battles"] ?? 150), genome: League().houses[1].genome, seed: a.seed &* 1000, threads: a.threads)
+    print(String(format: "foretold and came go together %.2f (%.0f s)", f.truth(), CACurrentMediaTime() - start))
+    guard let fit = a.set["fit"] else { return }
+    print(f.fit(Int(fit), seed: a.seed))
+    let other = Foresight(), was = f.truth()
+    other.fight(Int(a.set["battles"] ?? 150), genome: League().houses[1].genome, seed: a.seed &* 1000 &+ 500_000, threads: a.threads)
+    print(String(format: "now %.2f; on battles it has not seen %.2f", was, other.truth()))
+}
+
+/// What it is worth to think: the same minds under a general who plans in one way against the same under one who plans in another.
+func wits() {
+    let ways: [String: Wit] = ["none": .none, "rash": .rash, "quick": .quick, "full": .full], one = ways[a.file] ?? .full, two = ways[a.rival] ?? .none, n = Int(a.set["battles"] ?? 60), minds = Minds(League().houses[1].genome)
+    let lock = NSLock(), start = CACurrentMediaTime()
+    var won = 0, open = 0, margin: Float = 0, seconds: Float = 0, how: [String: Int] = [:]
+    DispatchQueue.concurrentPerform(iterations: a.threads) { t in
+        for i in stride(from: t, to: n, by: a.threads) {
+            let side = i % 2, o = Table(a.seed &* 1000 &+ UInt32(i / 2)).play([minds, minds], seed: a.seed &+ UInt32(i), wits: side == 0 ? [one, two] : [two, one])
+            lock.lock()
+            if o.victor == side { won += 1 } else if o.victor == nil { open += 1 }
+            margin += o.score(side) / Float(n)
+            seconds += o.seconds / Float(n)
+            how[o.how, default: 0] += 1
+            lock.unlock()
+        }
+    }
+    print(String(format: "%@ beat %@ %d times of %d, %d open, margin %+.2f, %.0f s a battle; %.0f ms of work each", a.file, a.rival, won, n, open, margin, seconds, (CACurrentMediaTime() - start) * 1000 * Double(a.threads) / Double(n)), how)
+}
+
 /// Writes the source that ships each house's genome, from a folder with a file for each: Rosalind.genome and so on.
 func graduate() {
     let lines = League().houses.compactMap { h -> String? in

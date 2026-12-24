@@ -87,6 +87,8 @@ final class Maker {
     let shore: Sheet<Float>, lava: Sheet<Float>, cover: Sheet<Float>, bog: Sheet<Float>, works: Sheet<UInt8>, going: Sheet<Float>
     /// How far each cell is from ground nobody can cross, in thirds of a cell.
     var free = Sheet<UInt16>(1, 0)
+    /// How far inside a barrier each cell is, below 0 outside: nothing that stops men lies anywhere else.
+    let bars: Sheet<Float>
     /// The height of standing water, below which land is flooded.
     var sea: Float = -.infinity
     var molten = false, wind = SIMD2<Float>(1, 0)
@@ -99,10 +101,10 @@ final class Maker {
         noise = Noise(seed: seed &* 0x9E37_79B1 ^ 0x5BD1_E995)
         reach = Float(min(size.x, size.y)) / 1120
         dice = Dice(seed, 3)
-        plan = Plan(size: extent, sides: min(max(sides, 2), 4), wide: [.ranges, .volcano, .fortress, .city, .fjords, .delta].contains(landform), dice: &dice)
+        plan = Plan(size: extent, sides: min(max(sides, 2), 4), landform, dice: &dice)
         let n = grid.x * grid.y
         (g, cell, h) = (grid, Float(Field.cell), Sheet(1, 0))
-        (shore, lava, cover, bog, works, going) = (Sheet(n, -64), Sheet(n, -64), Sheet(n, 0), Sheet(n, 0), Sheet(n, 0), Sheet(n, 0))
+        (shore, lava, cover, bog, works, going, bars) = (Sheet(n, -64), Sheet(n, -64), Sheet(n, 0), Sheet(n, 0), Sheet(n, 0), Sheet(n, 0), Sheet(n, 0))
         let a = dice.uniform(0, 2 * .pi)
         wind = SIMD2(cos(a), sin(a))
     }
@@ -174,7 +176,9 @@ final class Maker {
     // MARK: all of it
 
     func make() {
+        broad(bars, block)
         shape()
+        tame()
         flood()
         judge()
         plan.settle(on: self)
@@ -222,6 +226,6 @@ extension Field {
         (height, going, cover, water, shore) = (none, open, none, none, [Float](repeating: -64, count: n))
         ways = Ways(size: size, grid: grid, going: open)
         let s = SIMD2<Float>(size)
-        camps = [(0.25, 0.5, SIMD2<Float>(1, 0)), (0.75, 0.5, SIMD2(-1, 0)), (0.5, 0.2, SIMD2(0, 1)), (0.5, 0.8, SIMD2(0, -1))].map { Camp(at: s * SIMD2($0.0, $0.1), face: $0.2, width: s.y * 0.6, depth: s.x * 0.2) }
+        camps = [(0.25, 0.5, SIMD2<Float>(1, 0)), (0.75, 0.5, SIMD2(-1, 0)), (0.5, 0.2, SIMD2(0, 1)), (0.5, 0.8, SIMD2(0, -1))].map { Camp(at: s * SIMD2($0.0, $0.1), face: $0.2, width: s.y * 0.6, depth: s.x * 0.2, seat: s * SIMD2($0.0, $0.1) - $0.2 * s.x * 0.084) }
     }
 }

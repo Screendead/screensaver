@@ -23,6 +23,8 @@ let usage = """
                                    trials of units on made-up ground: with no scene, the table of who beats whom (tools/battle/Duel.swift)
   lesson <a.genome> --against <b.genome> --house Rosalind --secs 230 --threads 2   what a beaten house learns while the next battle is on,
                                    and whether it holds (no GPU)
+  wits full --against none --set battles=60   what it is worth to have a general who plans: full, quick, rash or none (no GPU)
+  foresee --set battles=150,fit=0  whether the generals' exercise foretells what comes of their plans; fit: tries at better odds for it (no GPU)
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
   reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
@@ -89,12 +91,22 @@ struct Arguments {
 let a = Arguments(CommandLine.arguments)
 setvbuf(stdout, nil, _IOLBF, 0)
 
+/// What each general means to do, whenever one has changed his mind.
+nonisolated(unsafe) var told: [Float] = []
+func plans(_ c: Command) {
+    for (s, p) in c.schemes.enumerated() where told.count <= s || told[s] != p.made {
+        if told.count <= s { told.append(p.made) } else { told[s] = p.made }
+        print(String(format: "      %5.1f s  %@: %@", p.made, c.houses[s].name, c.intent(s)))
+    }
+}
+
 switch a.verb {
 case "still":
     let t = theatre(), out = target(a.size)
     for s in a.times.sorted() {
         t.picture(at: s, into: out, headroom: a.headroom, fixed: fixed)
         png(pixels(out), a.size, a.times.count == 1 ? a.file : a.file.replacingOccurrences(of: ".png", with: "_\(Int(s)).png"))
+        plans(t.battle.command)
         print(measure(t.battle.command))
     }
 case "clip":
@@ -112,6 +124,7 @@ case "play":
     while s < a.secs {
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
+        plans(t.battle.command)
         print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness), a.marks ? astray(t.battle) + "; " + trembling(t) : "")
         s += a.every
     }
@@ -183,6 +196,8 @@ case "reckon": reckon()
 case "tricks": tricks()
 case "lesson": lesson()
 case "market": market()
+case "wits": wits()
+case "foresee": foresee()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map":
     let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform, sides: a.sides), g = field.grid

@@ -24,6 +24,8 @@ struct Corps: Codable {
     var plan = SIMD8<Float>(), orders = SIMD4<Float>()
     /// Until when no one gives its orders, its marshal having fallen.
     var silent: Float = 0
+    /// What the general's plan has it do, which of that it is at, and whether it has set out for it.
+    var legs: [Leg] = [], leg = 0, sent = false
     /// Its units taken together, as they last reported.
     var at = SIMD2<Float>(), strength: Float = 0, whole: Float = 1, nerve: Float = 1, engaged: Float = 0, spread: Float = 0
 }
@@ -51,6 +53,8 @@ final class Staff {
     var rockets: Float = 0
     /// Until when the army has no general, its last having fallen.
     var quiet: Float = 0
+    /// The general's plan in outline, what he is thinking over, and when he next will.
+    var idea: Idea?, thought: Thought?, ponders: Float = .infinity
     /// Its army: the middle of it, its strength in battalions now and at first; and what it believes of all its enemies.
     var at = SIMD2<Float>(), strength: Float = 0, whole: Float = 1, foes: Float = 0, mostFoes: Float = 0.1, foesAt = SIMD2<Float>(), foesSpread: Float = 0, held: Float = 0
     private let squares: Int
@@ -74,11 +78,13 @@ final class Staff {
     /// they are now.
     struct Kept: Codable {
         var corps: [Corps], raids: [Raid], mines: [Mine], sightings: [Sighting], known: [Known], own: [Own], map: Data, mood: SIMD2<Float>, rockets: Float, quiet: Float
+        var idea: Idea?, ponders: Float, due: Float?, choice: Strategist.Choice?
         var at: SIMD2<Float>, strength: Float, whole: Float, foes: Float, mostFoes: Float, foesAt: SIMD2<Float>, foesSpread: Float, held: Float
     }
     var kept: Kept {
         get {
             Kept(corps: corps, raids: raids, mines: mines, sightings: Array(sightings), known: known, own: own, map: chart.data, mood: mood, rockets: rockets, quiet: quiet,
+                 idea: idea, ponders: ponders, due: thought?.due, choice: thought?.choice,
                  at: at, strength: strength, whole: whole, foes: foes, mostFoes: mostFoes, foesAt: foesAt, foesSpread: foesSpread, held: held)
         }
         set {
@@ -89,6 +95,7 @@ final class Staff {
             (mood, rockets, quiet) = (newValue.mood, newValue.rockets, newValue.quiet)
             (at, strength, whole, foes, mostFoes) = (newValue.at, newValue.strength, newValue.whole, newValue.foes, newValue.mostFoes)
             (foesAt, foesSpread, held) = (newValue.foesAt, newValue.foesSpread, newValue.held)
+            (idea, ponders, thought) = (newValue.idea, newValue.ponders, newValue.due.map { Thought(due: $0, was: newValue.choice) })
         }
     }
 }

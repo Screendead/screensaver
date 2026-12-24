@@ -100,13 +100,14 @@ package final class Ground {
     }
 
     /// All of the picture that no one moves, over the whole target.
-    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Board.Look, _ rules: Battle.Rules) {
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Board.Look, _ rules: Battle.Rules, sway: MTLTexture, inks: [SIMD4<Float>]) {
         var look = look, rules = rules, tint = tint
         e.setRenderPipelineState(gpu.shape("wholeVertex", "groundFragment", Board.light))
         e.setFragmentBytes(&look, length: MemoryLayout<Board.Look>.stride, index: 0)
         e.setFragmentBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
         e.setFragmentBytes(&tint, length: MemoryLayout<Tint>.stride, index: 2)
-        e.setFragmentTextures([relief, wet], range: 0..<2)
+        inks.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
+        e.setFragmentTextures([relief, wet, sway], range: 0..<3)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         func lay(_ vertex: String, _ fragment: String, _ things: MTLBuffer?, _ count: Int, points: Bool = false, _ more: MTLBuffer? = nil) {
             guard let things, count > 0 else { return }
@@ -117,6 +118,8 @@ package final class Ground {
             if let more { e.setVertexBuffer(more, offset: 0, index: 3) }
             if points { e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count) } else { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) }
         }
+        inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 3) }
+        e.setVertexTexture(sway, index: 0)
         lay("treeVertex", "speckFragment", trees, treeCount, points: true)
         lay("currentVertex", "markFragment", motes, moteCount, course)
         lay("markVertex", "markFragment", marks, markCount)
@@ -139,6 +142,11 @@ package final class Ground {
                               time: Float(seconds), dawn: 1, dusk: 0, headroom: 1, encoded: out.pixelFormat == .rgba16Float ? 0 : 1, n: 0)
         let rules = Battle.Rules(size: SIMD2<Float>(field.size), cells: SIMD2(1, 1), seed: 0, shots: 0, bursts: 0, units: 0, fear: 0, calm: 0, dread: 0, shove: 0, blast: 0, wrath: 0, shock: 0,
                                  squares: SIMD2(1, 1), goals: SIMD2(1, 1), open: 1)
+        let level = lab.texture(.rg16Float, SIMD2(1, 1), drawn: true), clear = MTLRenderPassDescriptor(), first = queue.makeCommandBuffer()!
+        clear.colorAttachments[0].texture = level
+        clear.colorAttachments[0].loadAction = .clear
+        first.makeRenderCommandEncoder(descriptor: clear)!.endEncoding()
+        first.commit()
         var least = Double.infinity
         for _ in 0..<times {
             let cb = queue.makeCommandBuffer()!, d = MTLRenderPassDescriptor()
@@ -146,17 +154,13 @@ package final class Ground {
             d.colorAttachments[0].loadAction = .dontCare
             d.colorAttachments[0].storeAction = .store
             let e = cb.makeRenderCommandEncoder(descriptor: d)!
-            ground.draw(e, gpu, look, rules)
+            ground.draw(e, gpu, look, rules, sway: level, inks: Array(repeating: .zero, count: 4))
             e.endEncoding()
             cb.commit()
             cb.waitUntilCompleted()
             least = min(least, (cb.gpuEndTime - cb.gpuStartTime) * 1000)
         }
-        let cb = queue.makeCommandBuffer()!, level = lab.texture(.rg16Float, SIMD2(1, 1), drawn: true), clear = MTLRenderPassDescriptor()
-        clear.colorAttachments[0].texture = level
-        clear.colorAttachments[0].loadAction = .clear
-        cb.makeRenderCommandEncoder(descriptor: clear)!.endEncoding()
-        let e = cb.makeComputeCommandEncoder()!
+        let cb = queue.makeCommandBuffer()!, e = cb.makeComputeCommandEncoder()!
         e.setComputePipelineState(gpu.pipeline("present")!)
         e.setTextures([light, out, level], range: 0..<3)
         e.setBytes(&look, length: MemoryLayout<Board.Look>.stride, index: 0)

@@ -85,7 +85,7 @@ extension Command {
         let lean = usual.indices.map { exp(0.6 * minds.trait($0)) }
         let dear = zip(usual, lean).map { $0.share * $0.price * $1 }.reduce(0, +) / usual.map { $0.share * $0.price }.reduce(0, +)
         let n = zip(usual, lean).map { max(1, Int((budget * $0.share * $1 / dear / ($0.arm.worth * $0.arm.drill.men)).rounded())) }
-        let corps = min(max(Int((budget / 13000).rounded()), 2), 5), wings = n[2] >= 6 ? 2 : 1
+        let corps = min(max(Int((budget / 4700).rounded()), 2), 5), wings = n[2] >= 4 ? 2 : 1
         var units: [Unit] = [], parts: [(units: Range<Int>, horse: Bool, phantom: Bool)] = []
         func raise(_ arm: Arm, _ count: Int, _ c: Int, phantom: Bool = false) {
             for _ in 0..<count {
@@ -136,7 +136,9 @@ extension Command {
                 for (i, v) in [2 * x, 2 * abs(x), line == 0 ? 0 : 1, beside, near, simd_distance(p, foe) / 1000, g[0], g[1], g[2], g[3], g[4], g[5], g[6], g[7], lie.height[lie.square(p)] / 60].enumerated() {
                     net.add(w, v, 7 + i, &sum)
                 }
-                let y = net.finish(w, sum)
+                var y = net.finish(w, sum)
+                // Near the way his plan sends it.
+                if let b = berth(s, c) { y[0] -= 7 * abs(2 * x - b.across) + (b.behind == (line == 1) ? 0 : 3) }
                 if y[0] > best.value { best = Stand(corps: c, x: x * camp.width, wide: min(max((size * 2 * exp(0.7 * tanh(y[1]))).squareRoot(), 90), camp.width), line: line, value: y[0]) }
             } }
             stands.append(best)

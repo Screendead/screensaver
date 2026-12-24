@@ -38,6 +38,10 @@ package struct Unit: Codable {
     package var seen: Bool { seenBy != 0 }
     /// The side whose colours it wears.
     package var colours: Int
+    /// Seconds since the enemy came between it and its seat.
+    package var cut: Float = 0
+    /// Whether it feels it: horse and light troops live off the land for longer.
+    package var lost: Bool { cut > (arm == .horse || arm == .rangers ? 18 : 6) }
 
     package var drill: Drill { arm.drill }
     package var fights: Bool { report.men >= 1 && !phantom }
