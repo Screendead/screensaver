@@ -7,7 +7,7 @@ package final class Battle {
     struct Rules {
         var size: SIMD2<Float>, cells: SIMD2<Int32>
         var n: UInt32 = 0, seed: UInt32, shots: UInt32, bursts: UInt32, units: UInt32
-        var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float, shock: Float = 0
+        var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float, shock: Float = 0, cut: Float = 0
         var squares = SIMD2<Int32>(), goals = SIMD2<Int32>(), open: UInt32 = 1, spare: UInt32 = 0
     }
     static let soldier = 48, figure = 16, sense = 32, shot = 32, burst = 32, grave = 16, burstTicks = 64, fallen = 1024
@@ -27,7 +27,7 @@ package final class Battle {
     private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer
     private let senses: MTLBuffer, wounds: MTLBuffer
     let shots: MTLBuffer, bursts: MTLBuffer, graves: MTLBuffer, heads: MTLBuffer
-    private let fallen: MTLBuffer, drills: MTLBuffer, unitOf: MTLBuffer, places: MTLBuffer, ranks: MTLBuffer, dressed: MTLBuffer
+    private let fallen: MTLBuffer, drills: MTLBuffer, unitOf: MTLBuffer, places: MTLBuffer, ranks: MTLBuffer, dressed: MTLBuffer, hosts: MTLBuffer
     /// How many men each unit had in hand when it last dressed its ranks.
     let numbers: MTLBuffer
     private let paths: Paths, flights: MTLBuffer
@@ -47,8 +47,8 @@ package final class Battle {
         count = command.soldiers
         paths = Paths(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
-                      fear: lab.number("fear", 0.05), calm: lab.number("calm", 0.08), dread: lab.number("dread", 1.1),
-                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.05), shock: lab.number("shock", 0.22),
+                      fear: lab.number("fear", 0.04), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.5),
+                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22), cut: lab.number("cut", 0.028),
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0)
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
@@ -60,6 +60,7 @@ package final class Battle {
         places = lab.buffer(count * 8)
         ranks = lab.buffer(count * 8)
         dressed = lab.buffer(count * 4)
+        hosts = lab.buffer(Int((rules.cells.x + 1) / 2 * ((rules.cells.y + 1) / 2)) * 16)
         fallen = lab.buffer(Battle.fallen * Battle.burst)
         tallies = lab.buffer(cells * 4)
         rows = lab.buffer(Int(rules.cells.y + 1) * 4)
@@ -100,7 +101,7 @@ package final class Battle {
             let dress = n == 0 || p.shape != old.shape || abs(p.gap - old.gap) > 0.01 || (n + i * 7) % (wheels ? 8 : 32) == 0
             if !dress { (p.files, p.gap) = (old.files, old.gap) }
             let lost = UInt32(max(1 - (r.men + r.broken) / men, 0) * 127), runs = UInt32(min(r.broken / men, 1) * 127)
-            p.orders = (dress ? 1 : 0) | lost << 1 | runs << 8 | UInt32((u.target ?? -1) + 1) << 15
+            p.orders = (dress ? 1 : 0) | lost << 1 | runs << 8 | UInt32((u.target ?? -1) + 1) << 15 | UInt32(min(r.engaged, 1) * 127) << 25
             p.flags |= also[i] ?? 0
             // Those behind press on after a front that gains ground.
             if u.charges, r.engaged > 0.02, u.arm != .horse { p.at += p.face * min(max(simd_dot(r.at - u.middle, p.face), 0) + 4, 60) }
@@ -161,13 +162,16 @@ package final class Battle {
         p.run("place", all, buffers: [men, order, tallies, start, posts[slot], dressed], rules)
         p.run("settle", SIMD2(cells, 1), buffers: [order, start, tallies])
         p.run("gather", all, buffers: [men, order, sorted, figures, wounds, start, posts[slot]], rules)
+        p.run("wipe", SIMD2(hosts.length / 4, 1), buffers: [hosts])
+        p.run("host", all, buffers: [figures, start, hosts], rules)
         p.run("newTick", SIMD2(Int(rules.bursts), 1), buffers: [heads, bursts], rules)
         launch(p)
         p.run("fight", all, textures: [ground.relief], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot]], rules)
         p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, figures, start, drills, wounds, fallen, heads], rules)
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
         p.run("move", all, textures: [ground.land, paths.shore],
-              buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands], rules)
+              buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
+                        posts[(slot + posts.count - 1) % posts.count], hosts], rules)
         havoc.tick(p, self)
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()

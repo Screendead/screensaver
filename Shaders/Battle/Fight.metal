@@ -41,7 +41,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
             const uint his = armIn(b.tag);
             const bool hostile = against(a.tag, b.tag);
             const float2 to = far > 0.01 ? d / far : float2(i < j ? 1 : -1, 0);
-            const float over = body[his] + (hostile ? 0.4 : 0.0) - far;
+            const float over = body[his] + (hostile ? 0.25 : 0.0) - far;
             if (over > 0) { push -= to * over * heft[his]; pressed += over > 0.05; }
             if (hostile) {
                 const bool runs = b.tag & RUNS;
@@ -53,7 +53,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                     const float2 v = float2(b.speed);
                     const float ride = length(v);
                     // Ridden down: out of the horse's way, and on with it.
-                    if (his == HORSE && arm != HORSE && ride > GALLOP && dot(v, to) < 0) thrown += (v * 0.45 - to * ride * 0.55) * (a.tag & BRACED ? 0.12 : 1.0) / drills[arm].weight;
+                    if (his == HORSE && arm != HORSE && ride > GALLOP && dot(v, to) < 0) thrown += (v * 0.3 - to * ride * 0.36) * (a.tag & BRACED ? 0.12 : 1.0) / drills[arm].weight;
                 }
             } else {
                 friends++;
@@ -86,20 +86,21 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                 const bool ring = q.shape == RING, runs = men[mark].tag & RUNS;
                 float blow = d.blow * VERSUS[arm][his] * (0.5 + luck.x);
                 // From the side and from behind; with the weight of a charge, or against it; from above.
-                const float behind = ring ? 0 : runs ? 1 : smoothstep(-0.35, 0.75, dot(q.face, to));
+                // Once a unit is in the thick of it, no way is its front.
+                const float behind = ring ? 0 : runs ? 1 : smoothstep(-0.35, 0.75, dot(q.face, to)) * (1 - 0.9 * smoothstep(0.2, 0.75, engagedOf(q.orders)));
                 blow *= 1 + 1.2 * behind;
-                if (arm == HORSE) blow *= 1 + (ring ? 0 : r.wrath) * max(dot(speed, to) - 16, 0.0);
+                if (arm == HORSE) blow *= 1 + (ring ? 0 : r.wrath) * max(dot(speed, to) - 24, 0.0);
                 if (his == HORSE && p.shape == RING) blow *= 2.4;
                 else if (his == HORSE && length_squared(float2(men[mark].speed)) > GALLOP * GALLOP) blow *= 0.4;
                 // A man in close order fights to his front.
-                if (p.shape != RING && p.shape != LOOSE && arm != HORSE) blow *= mix(0.45, 1.0, smoothstep(-0.5, 0.3, dot(p.face, to)));
+                if (p.shape != RING && p.shape != LOOSE && arm != HORSE) blow *= mix(mix(0.45, 1.0, smoothstep(0.15, 0.6, engagedOf(p.orders))), 1.0, smoothstep(-0.5, 0.3, dot(p.face, to)));
                 blow *= clamp(1 + 0.2 * (relief.sample(ground, a.at / r.size, level(0)).r - relief.sample(ground, men[mark].at / r.size, level(0)).r), 0.6, 1.5);
-                atomic_fetch_add_explicit(&wounds[mark], wound(blow, 0.25 * behind * (arm == HORSE ? 3 : 1)), memory_order_relaxed);
+                atomic_fetch_add_explicit(&wounds[mark], wound(blow, 0.4 * behind * (arm == HORSE ? 2 : 1)), memory_order_relaxed);
                 s.did = 1;
             }
         } else if (d.range > 0 && p.aim.x >= 0 && !(p.flags & HOLD_FIRE) && best > 5) {
             // A volley runs along the line, a rank at a time; guns and men in open order fire as each is ready.
-            const uint load = uint(d.load), files = max(uint(p.files), 1u);
+            const uint load = uint(d.load) * (p.flags & CUT ? 2 : 1), files = max(uint(p.files), 1u);
             const uint phase = p.shape == LOOSE || arm == GUNS ? pcg3(uint3(p.first, rank, 5)).x : p.first * 37 + load * 4 - (rank % files) / 3 + (rank / files) * (load - load / 4);
             if ((r.n + phase) % load == 0 && rand3(uint3(who, r.n, r.seed)).y < 0.9) {
                 const float2 g = gauss2(uint3(rank, unitIn(a.tag), r.n + 77)), h = gauss2(uint3(unitIn(a.tag), rank, r.n + 78));

@@ -1,7 +1,7 @@
 // Where a man goes: to his place in the ranks, at a foe within reach, or, once his nerve has gone, off the field.
 
 // How quickly he changes his pace, in units a second each second: horse in full career turn wide.
-constant float LIMBER[6] = { 55, 55, 34, 14, 70, 70 };
+constant float LIMBER[6] = { 110, 100, 85, 30, 140, 140 };
 
 static inline float going(texture2d<float> land, float2 at, constant Rules& r) { return land.sample(ground, at / r.size, level(0)).r * 1.25; }
 // How far it is to the nearest place no man can stand, below 0 in it, and the way from there.
@@ -53,17 +53,48 @@ static inline uint goalOf(float2 at, constant Rules& r) {
     return g.y * r.goals.x + g.x;
 }
 
+// Where to look for a foe further off than he sees: near, with few friends about it already, so that a fight spreads round its ends and into
+// its gaps, and, for some moments, wherever everyone else is going: so knots form.
+static inline float2 prey(const device uint* hosts, texture2d<float> shore, float2 at, uint side, uint3 who, int wide, constant Rules& r) {
+    const int2 c = int2(at / HOST), most = (r.cells + 1) / 2 - 1;
+    float best = 0;
+    float2 to = 0;
+    for (int y = max(c.y - wide, 0); y <= min(c.y + wide, most.y); y++) for (int x = max(c.x - wide, 0); x <= min(c.x + wide, most.x); x++) {
+        const device uint* h = hosts + hostOf(int2(x, y), r);
+        const uint foes = h[0] + h[1] + h[2] + h[3] - h[side];
+        if (!foes) continue;
+        const float3 luck = rand3(uint3(who.x, who.y, y << 12 | x) + who.z), rumour = rand3(uint3(x, y, who.z));
+        const float2 o = (float2(x, y) + luck.yz) * HOST - at;
+        const float worth = min(float(foes), 8.0) / (1 + 0.5 * h[side]) / (length(o) + 6) * (0.4 + luck.x) * (0.3 + 1.7 * rumour.x * rumour.x);
+        if (worth > best) { best = worth; to = o; }
+    }
+    return best > 0 && (r.open || walk(shore, at, at + to, 0.1, r) >= 1) ? to : 0;
+}
+// How unevenly men keep their places on the move: the body ripples, each man has a gait of his own, and some fall behind and catch up.
+static inline float2 ragged(float2 o, uint self, uint unit, float gap, constant Rules& r) {
+    const float t = r.n * DT, turn = unit * 1.7;
+    const float3 u = rand3(uint3(self, unit, 21));
+    const float2 wave = float2(sin(o.y * 0.31 + t * 1.3 + turn) + 0.7 * sin(o.x * 0.17 - t * 0.9 + 2 * turn),
+                               1.4 * sin(o.x * 0.12 + t * 1.7 + turn) + 0.9 * sin(o.x * 0.37 - t * 2.3 + 3 * turn) + 0.6 * sin(o.y * 0.23 + t * 1.1));
+    const uint k = r.n + self * 5, beat = k / 45;
+    const float2 own = mix(gauss2(uint3(self, unit, beat)), gauss2(uint3(self, unit, beat + 1)), smoothstep(0.0, 1.0, (k % 45) / 45.0));
+    const float behind = u.x < 0.12 ? (5 + 26 * u.y) * (0.5 + 0.5 * sin(t * 0.5 + 6.2831853 * u.z)) : 0;
+    return (wave * float2(0.9, 1.5) + clamp(own, -2.0, 2.0) * 0.8) * gap + float2(0, behind);
+}
+
 // What a man remembers of his way, beside the ticks until he can strike: whether he must go round, which way, how far out towards his
-// place in the ranks his unit's ground lets him go, and that he has run once and come back, and is not so easily carried off again.
-constant uint ROUND = 1 << 8, RALLIED = 1 << 24;
-static inline uint headed(float2 o) { return ROUND | (uint(atan2(o.y, o.x) / (2 * M_PI_F) * 256 + 256.5) & 255) << 9; }
+// place in the ranks his unit's ground lets him go, that he has run once and come back, and is not so easily
+// carried off again; that he makes for foes further off than he sees; and, from bit 26, how long he still runs from where a shell came down.
+constant uint ROUND = 1 << 8, HEADING = 0x1fe00, REACH = 0xfe0000, RALLIED = 1 << 24, HUNTS = 1 << 25, SCARED = 26;
+static inline uint headed(float2 o) { return (uint(atan2(o.y, o.x) / (2 * M_PI_F) * 256 + 256.5) & 255) << 9; }
 static inline float2 headingOf(uint wait) { const float a = float((wait >> 9) & 255) * (2 * M_PI_F / 256); return float2(cos(a), sin(a)); }
 
 kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men [[buffer(1)]], const device uint* start [[buffer(2)]], constant Post* posts [[buffer(3)]],
                  constant Drill* drills [[buffer(4)]], const device Sense* senses [[buffer(5)]], const device uint* wounds [[buffer(6)]], const device Burst* bursts [[buffer(7)]],
                  constant float2* trails [[buffer(8)]], constant float2* flights [[buffer(9)]], device atomic_int* musters [[buffer(10)]], const device uint* numbers [[buffer(11)]],
                  device Grave* graves [[buffer(12)]], device atomic_uint* heads [[buffer(13)]], const device ushort* roads [[buffer(14)]], const device float2* stands [[buffer(15)]],
-                 constant Rules& r [[buffer(16)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], uint i [[thread_position_in_grid]]) {
+                 constant Post* before [[buffer(16)]], const device uint* hosts [[buffer(17)]],
+                 constant Rules& r [[buffer(18)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], uint i [[thread_position_in_grid]]) {
     if (i >= start[r.cells.x * r.cells.y]) { men[i].mood = 0; return; }
     Soldier a = sorted[i];
     const Sense s = senses[i];
@@ -72,10 +103,10 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     constant Drill& d = drills[arm];
     const float shelter = 1 - 0.5 * land.sample(ground, a.at / r.size, level(0)).g;
     float hurt = (wounds[i] & 0xffff) / 1024.0 / d.health, shock = (wounds[i] >> 16) / 1024.0;
-    float2 thrown = float2(s.thrown);
+    float2 thrown = float2(s.thrown), fled = 0;
     // Trodden down by horse.
-    hurt += length(thrown) * 0.003 / d.health;
-    shock += length(thrown) * 0.0015;
+    hurt += length(thrown) * 0.0011 / d.health;
+    shock += length(thrown) * 0.0012;
     for (uint k = 0; k < r.bursts; k++) {
         const device Burst& b = bursts[(r.n % BURST_TICKS) * r.bursts + k];
         if (b.size <= 0) break;
@@ -85,6 +116,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         hurt += b.hurt * max(1 - far * far, 0.0) * shelter / d.health;
         thrown += (far > 0.01 ? o / (far * b.size) : float2(1, 0)) * r.blast * max(1.3 - far, 0.0) / d.weight;
         shock += r.shock * (1 - far / 3);
+        fled = o;
     }
     if (p.flags & PHANTOM && (hurt > 0 || s.near < 2.8)) hurt = 9;
     a.health -= hurt;
@@ -105,7 +137,10 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     float drain = hurt * 0.4 + shock * (1 + 3 * lost) + DT * r.dread * max(rout - 0.08, 0.0) * (broken ? 0 : proven ? 0.1 : 1);
     if (s.foes > 0) drain += DT * r.fear * (max(s.foes / crowd - 1, 0.0) + 4 * smoothstep(0.12, 0.55, lost));
     drain += DT * r.fear * smoothstep(0.25, 0.8, running) * (broken ? 0 : 1);
-    a.nerve = min(a.nerve - drain / grit + (s.foes == 0 && (broken || rout < 0.4) ? DT * r.calm : 0), 1.0);
+    // Cut off from home, a man has no quiet to come back in.
+    const bool cut = p.flags & CUT;
+    if (cut && !broken) drain += DT * r.cut;
+    a.nerve = min(a.nerve - drain / grit + (s.foes == 0 && !cut && (broken || rout < 0.4) ? DT * r.calm * (broken ? 1.4 : 1) : 0), 1.0);
     if (!broken && a.nerve < 0) { broken = true; a.nerve = -0.4; }
     if (broken) {
         a.nerve = max(a.nerve, -1.0);
@@ -116,46 +151,71 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
 
     const float free = r.open ? 99 : room(shore, a.at, r), ease = max(going(land, a.at, r), 0.3);
     const bool looks = ((r.n + self) % 8 == 0 || back) && !r.open;
-    uint way = a.wait & 0xffff00;
+    uint way = a.wait & (ROUND | HEADING | REACH | HUNTS), scared = a.wait >> SCARED;
+    if (length_squared(fled) > 0 && !broken && arm != GUNS) { scared = 14 + self % 24; way = (way & REACH) | headed(fled); }
     float2 want;
+    bool bold = false;
     const bool charging = arm == HORSE && length_squared(a.speed) > GALLOP * GALLOP;
     if (broken) {
-        if (looks) way = headed(seek(shore, roads, stands, a.at, r.goals.x * r.goals.y + side, self, r) - a.at);
+        scared = 0;
+        if (looks) way = ROUND | headed(seek(shore, roads, stands, a.at, r.goals.x * r.goals.y + side, self, r) - a.at);
         want = r.open || !(way & ROUND) ? flights[side] : headingOf(way);
         if (s.near < 6 && !(p.flags & BEATEN && s.near > 3)) { want -= 1.2 * s.foe / max(s.near, 0.1); want /= max(length(want), 0.3); }
         want += 0.45 * gauss2(uint3(a.unit << 8 | self, (r.n + self) / 14, 3));
-        want *= d.pace * (1.2 + 0.4 * unit(pcg3(uint3(self, a.unit, 12)).x));
+        want *= d.pace * (0.95 + 0.4 * unit(pcg3(uint3(self, a.unit, 12)).x));
     } else {
         // His place in the ranks. Those who waver give ground.
         float2 o = station(a.rank, max(numbers[a.unit], 1u), p);
         const float shy = s.foes > 0 || a.nerve < 0.35 ? max(0.45 - a.nerve, 0.0) : 0;
         if (p.shape == RING) o *= 1 - 0.5 * shy; else o.y += 14 * shy;
+        // The faster his unit goes, the looser it gets.
+        const float busy = engagedOf(p.orders);
+        float2 drift = (p.at - before[a.unit].at) / DT;
+        drift = busy > 0.02 ? 0 : drift * min(1.0, p.pace / max(length(drift), 0.01));
+        const float gait = length(drift), loose = arm == GUNS ? 0 : saturate(gait / d.rush) * (p.shape == RING ? 0.4 : 1);
+        if (loose > 0.02) o += ragged(o, self, a.unit, p.gap, r) * loose * (p.shape == COLUMN ? float2(0.6, 1) : 1);
         const Stand stand = standOf(o, p, trails + a.unit * TRAIL);
         const float2 from = stand.from, place = stand.off;
-        if (looks) {
+        if (looks && scared == 0) {
             // Those whose place is over the water crowd in among the others.
             const float some = walk(shore, from, from + place, 0.7, r);
             const uint reach = uint((some < 1 ? some * (0.3 + 0.7 * unit(pcg3(uint3(self, a.rank, 13)).x)) : 1) * 127);
             const float2 there = from + place * (reach / 127.0);
-            way = reach << 17;
+            way = reach << 17 | (way & HUNTS ? way & (HUNTS | HEADING) : 0);
             if (distance(there, a.at) > 5 && walk(shore, a.at, there, 0.1, r) < 1) {
                 const float2 o = seek(shore, roads, stands, a.at, goalOf(there, r), self, r) - a.at;
-                if (length_squared(o) > 1) way |= headed(o);
+                if (length_squared(o) > 1) way = reach << 17 | ROUND | headed(o);
             }
-        } else if (r.open) way = 127 << 17;
+        } else if (r.open) way = 127 << 17 | (way & (HUNTS | HEADING));
         float2 to = from + place * (((way >> 17) & 127) / 127.0);
-        float pace = p.pace;
-        bool melee = false;
-        if (s.near < 6 && did != 2 && (p.flags & CHARGE || s.near < 5) && !(p.flags & PHANTOM) && d.range < 200) {
-            melee = true;
-            // Horse in full career go through whom they meet, not up to him.
-            if (!charging) { to = a.at + s.foe * (1 - min((d.reach + BODY[arm]) * 0.8 / max(s.near, 0.1), 1.0)); way &= ~ROUND; pace = max(pace, d.pace); }
-        }
         want = to - a.at;
-        const float far = length(want);
-        if (!melee && far > 25) pace *= 1.25;
-        if (way & ROUND) want = headingOf(way) * pace;
-        else want *= min(pace, min(sqrt(LIMBER[arm] * far), far * 4)) / max(far, 0.01);
+        const float far = length(want), hurry = p.pace * (0.9 + 0.25 * unit(pcg3(uint3(self, a.unit, 14)).x)) * (far > 25 ? 1.25 : 1);
+        // Once bodies have met, ranks dissolve: every man near the seam goes for a foe of his own, and the bold press on past the first they meet.
+        const bool hand = arm != GUNS && !(p.flags & (PHANTOM | VICTOR)), through = arm == HORSE && (charging || far > 20);
+        // Nor does anyone who fights hand to hand stand and look on while the enemy is close by.
+        const bool eager = busy > (d.range > 0 ? 0.12 : 0.02) || p.flags & CHARGE, brawls = hand && !through && p.shape != RING && far < 70 && (eager || d.range == 0);
+        if (!brawls) way &= ~HUNTS;
+        else if ((r.n + self) % 8 == 0 && scared == 0) {
+            const float2 o = prey(hosts, shore, a.at, side, uint3(self, a.unit, r.n / 40), eager ? 4 : 2, r);
+            if (length_squared(o) > 0) way = (way & REACH) | HUNTS | headed(o); else if (way & HUNTS) way &= REACH;
+        }
+        bold = brawls && way & HUNTS && unit(pcg3(uint3(self, a.unit, (r.n + self) / 50)).x) < 0.12;
+        if (scared > 0) {
+            scared--;
+            want = headingOf(way) * d.rush * 0.7;
+        } else if (hand && !through && s.near < 6 && did != 2 && !bold && (p.flags & CHARGE || s.near < 5)) {
+            const float2 u = s.foe / max(s.near, 0.1);
+            const float gap = s.near - (d.reach + BODY[arm]) * 0.62;
+            // Two who fight go round each other, and so does the knot they are in.
+            const uint2 knot = uint2(a.at / 26 + 0.4 * sin(r.n * 0.006 + a.at.yx * 0.05));
+            want = u * clamp(gap * 6, -d.pace, d.rush) + float2(-u.y, u.x) * (pcg3(uint3(knot, r.seed)).x & 1 ? 9 : -9) * (s.near < 5);
+            way &= ~ROUND;
+        } else if (way & HUNTS) want = headingOf(way) * d.rush * (0.7 + 0.4 * unit(pcg3(uint3(self, a.unit, 14)).x));
+        else if (way & ROUND) want = headingOf(way) * hurry;
+        else {
+            want = drift * (p.shape == COLUMN ? 0.0 : 1.0) + want * min(hurry, min(sqrt(LIMBER[arm] * far), far * 4)) / max(far, 0.01);
+            want *= min(1.0, hurry * 1.1 / max(length(want), 0.01));
+        }
         if (p.flags & VICTOR) want += 7 * gauss2(uint3(a.unit << 8 | self, r.n / 7, 6));
     }
     want *= ease;
@@ -164,10 +224,10 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     a.speed += change * min(1.0, most / max(length(change), 1e-4)) + thrown;
     // No one walks through a foe, and horse lose their impetus on each man they ride down.
     const float crush = s.did >> 2;
-    if (charging) a.speed *= 1 - min(crush * 0.022, 0.6);
-    else if (s.near < 3.0) { const float2 u = s.foe / max(s.near, 0.01); a.speed -= u * max(dot(a.speed, u), 0.0); }
+    if (charging) a.speed *= 1 - min(crush * 0.03, 0.6);
+    else if (s.near < 6 && !bold) { const float2 u = s.foe / max(s.near, 0.01); a.speed -= u * max(dot(a.speed, u) - max(s.near - 2.2, 0.0) * 14, 0.0); }
     float2 step = a.speed * DT + s.push * r.shove;
-    step *= min(1.0, 2.6 / max(length(step), 0.01));
+    step *= min(1.0, 4.0 / max(length(step), 0.01));
     float2 next = a.at + step;
     if (free < 6) {
         const float ahead = room(shore, next, r);
@@ -183,7 +243,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     // A man held up by the press leans on it less.
     const float went = length(a.step) * (1 / DT), meant = length(a.speed);
     if (went < meant && !charging) a.speed *= mix(1.0, went / meant, 0.4);
-    a.wait = (did == 1 ? uint(d.beat) : max(a.wait & 255, 1u) - 1) | way | proven;
+    a.wait = (did == 1 ? uint(d.beat) : max(a.wait & 255, 1u) - 1) | way | proven | scared << SCARED;
     const uint flash = did ? (did == 1 ? 4 : 6) : max(flashOf(a.mood), 1u) - 1, sore = hurt > 0.02 ? 6 : max(hurtOf(a.mood), 1u) - 1;
     a.mood = LIVING | (broken ? BROKEN : 0) | side << 2 | arm << 5 | flash << 8 | sore << 16 | self << 24;
     men[i] = a;
