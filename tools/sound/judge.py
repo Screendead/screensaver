@@ -41,14 +41,22 @@ def character(mono, rate):
     power = np.abs(np.fft.rfft(mono)) ** 2
     f = np.fft.rfftfreq(len(mono), 1 / rate)
     centroid = float((f * power).sum() / (power.sum() + 1e-30))
-    # A sound begins where the loudness of 10 ms stands 8 dB over the loudest of the 60 ms before it, and is no fainter than 30 dB under the loudest of all.
-    hop = rate // 100
-    level = 10 * np.log10((mono[: len(mono) // hop * hop].reshape(-1, hop) ** 2).mean(axis=1) + 1e-12)
-    floor, onsets, last = level.max() - 30, 0, -10
-    for i in range(6, len(level)):
-        if level[i] > floor and level[i] > level[i - 6:i].max() + 8 and i - last > 3:
+    # A sound begins where what there is above 1.5 kHz, a shot's crack or a blow's edge, stands 7 dB over the loudest of the 30 ms before it in a stretch
+    # of 5 ms, is no fainter than 35 dB under the loudest of all, and the last one began at least 40 ms ago.
+    size, hop = 256, 128
+    frames = np.lib.stride_tricks.sliding_window_view(mono, size)[::hop] * np.hanning(size)
+    spectrum = np.abs(np.fft.rfft(frames, axis=1)) ** 2
+    edge = int(1500 / (rate / size))
+    high = 10 * np.log10(spectrum[:, edge:].sum(axis=1) + 1e-12)
+    floor, onsets, last = high.max() - 35, 0, -100
+    for i in range(12, len(high)):
+        if high[i] > floor and high[i] > high[i - 12:i - 1].max() + 7 and i - last > 15:
             onsets, last = onsets + 1, i
-    seconds = [10 * np.log10((mono[k * rate:(k + 1) * rate] ** 2).mean() + 1e-12) for k in range(1, len(mono) // rate - 1)]
+    # Seconds that begin every tenth of a second, the first and the last half second left out: they fade.
+    step = rate // 10
+    squares = np.concatenate([[0], np.cumsum(mono ** 2)])
+    starts = range(rate // 2, len(mono) - rate - rate // 2, step)
+    seconds = [10 * np.log10((squares[k + rate] - squares[k]) / rate + 1e-12) for k in starts]
     return centroid, onsets / (len(mono) / rate), (max(seconds) - min(seconds)) if seconds else 0
 
 

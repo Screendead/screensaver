@@ -556,12 +556,14 @@ extension Synth {
                     if !clips[k].on { i = k; break }
                     if clips[k].end - clips[k].at < least { (least, i) = (clips[k].end - clips[k].at, k) }
                 }
-                (clips[i].on, clips[i].at, clips[i].part, clips[i].end, clips[i].step, clips[i].scale) = (true, t.first, 0, t.first + t.frames, c.pitch, t.scale)
+                (clips[i].on, clips[i].at, clips[i].part, clips[i].end, clips[i].step, clips[i].scale) = (true, t.first + Int(bank.onsets[Int(c.take)]), 0, t.first + t.frames, c.pitch, t.scale)
                 // The place answers it as it would the synthesizer's own.
                 var m = Manner(wet: c.voice == .radio ? 0.15 : 0.8)
                 if v < Voice.horn.rawValue { scratch.pointee.clear(c.seed); m = scratch.pointee.make(c.voice, era: era, power: c.power, &l); scratch.pointee.on = false }
-                // A recording is not ducked, and makes nothing duck: what is in it is all there is to hear of it.
-                place(c, wet: m.wet, crack: m.echo, over: true, into: &clips[i].place)
+                // A burst is the biggest thing there is to hear: nothing ducks it, and for a quarter of a second it makes room for itself among the rest.
+                let burst = c.voice == .blast || c.voice == .bomb || c.voice == .magazine || c.voice == .breach
+                place(c, wet: m.wet, crack: m.echo, over: burst, into: &clips[i].place)
+                if burst { duck(to: c.voice == .blast ? 0.7 : 0.5, for: 0.25) }
                 if m.stun > 0 { stun(m.stun * min(c.gain * 3, 1)) }
             } else {
                 guard let i = bed(c, Synth.reelCount, { reels[$0].bed }) else { return }

@@ -19,6 +19,9 @@ package final class Bank {
     private let map: UnsafeMutableRawPointer, length: Int
     /// The takes, a voice's single ones before its loops; and for each voice where those begin and how many there are.
     let takes: UnsafeMutablePointer<Take>, count: Int
+    /// How many samples into each single take its sound begins: whoever cut it left a little before the shot, and a shot is heard in the frame it is seen
+    /// in. Found as an age's takes are brought into memory.
+    let onsets: UnsafeMutablePointer<Int32>
     private var singles: [Range<Int>], loops: [Range<Int>]
     // The age whose takes are in memory, the one that has been asked for, and the take of each voice that was played last.
     private var lock = os_unfair_lock(), held = -1, wanted = -1, last = [Int](repeating: -1, count: Voice.allCases.count)
@@ -51,6 +54,8 @@ package final class Bank {
         count = found.count
         takes = UnsafeMutablePointer<Take>.allocate(capacity: max(count, 1))
         takes.initialize(from: found, count: count)
+        onsets = UnsafeMutablePointer<Int32>.allocate(capacity: max(count, 1))
+        onsets.initialize(repeating: 0, count: max(count, 1))
         (singles, loops) = (Array(repeating: 0..<0, count: Voice.allCases.count), Array(repeating: 0..<0, count: Voice.allCases.count))
         for v in Voice.allCases {
             let all = found.indices.filter { found[$0].voice == v.rawValue }, once = all.filter { !found[$0].loop }
@@ -61,6 +66,7 @@ package final class Bank {
     deinit {
         munmap(map, length)
         takes.deallocate()
+        onsets.deallocate()
     }
 
     /// The bank the saver plays from: in the app itself, or where its other things are kept; the workbench may name other folders to look in first.
@@ -92,6 +98,12 @@ package final class Bank {
                 for k in stride(from: 0, to: long, by: page) { sum &+= Int(at.load(fromByteOffset: k, as: UInt8.self)) }
                 // Held if the system lets so much be held: if not, it is at least there now.
                 mlock(at, long)
+                // A single take begins half a millisecond before its first sample that is a tenth as loud as its loudest.
+                guard !takes[i].loop else { continue }
+                let t = takes[i]
+                var peak: Int32 = 0
+                for k in t.first..<(t.first + t.frames) { peak = max(peak, abs(Int32(samples[k]))) }
+                for k in 0..<t.frames where abs(Int32(samples[t.first + k])) * 10 > peak { onsets[i] = Int32(max(k - 24, 0)); break }
             }
             os_unfair_lock_lock(&lock)
             let current = wanted == age
@@ -131,7 +143,7 @@ package final class Bank {
         func weight(_ i: Int) -> Float {
             guard takes[i].eras & bit != 0 else { return 0 }
             let octaves = log2(max(far, 1) / takes[i].near)
-            return 1 / (1 + octaves * octaves)
+            return 1 / (1 + 4 * octaves * octaves)
         }
         for i in range where takes[i].eras & bit != 0 { fits += 1 }
         guard fits > 0 else { return nil }

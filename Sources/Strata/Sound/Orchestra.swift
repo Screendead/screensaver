@@ -141,11 +141,11 @@ package final class Orchestra: Ears {
         return out
     }
     /// From here on it is as loud as this, whatever is on and however light it is.
-    /// The synth's clock, in samples; and, once `journal` has been asked for, every big thing given a sound since: the sample it begins at, what it is and
-    /// where on the field, for the workbench to hold against the picture.
+    /// The synth's clock, in samples; and, once `journal` has been asked for, every big thing given a sound since: the sample it begins at, what it is, where
+    /// on the field, and where among the bank's samples its take begins, for the workbench to hold against the picture and against the take itself.
     package var clock: Int { synth.now }
-    package var journal: [(when: Int, voice: String, at: SIMD2<Float>)]? {
-        get { score.journal?.map { ($0.when, "\($0.voice)", $0.at) } }
+    package var journal: [(when: Int, voice: String, at: SIMD2<Float>, take: Int)]? {
+        get { score.journal?.map { ($0.when, "\($0.voice)", $0.at, $0.take >= 0 ? synth.bank?.takes[$0.take].first ?? -1 : -1) } }
         set { score.journal = newValue.map { _ in [] } }
     }
     package func fade(to gain: Float, quick: Bool = false) { held = gain; synth.set(gain: gain, quick: quick) }

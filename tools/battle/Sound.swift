@@ -69,6 +69,7 @@ final class Track: Ears {
 
     /// Written as 24-bit PCM, coming up over the first `rise` seconds and gone by the last sample.
     func write(_ path: String, rise: Double = 0.25, fall: Double = 1.0) {
+        if let journal = orchestra.journal, let origin, !journal.isEmpty { try? heard(journal, origin).write(toFile: path + ".heard.txt", atomically: true, encoding: .utf8) }
         let frames = samples.count / 2, up = Int(rise * 48000), down = Int(fall * 48000)
         var data = Data(capacity: 44 + frames * 6)
         func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
@@ -105,12 +106,14 @@ final class Track: Ears {
         print(String(format: "%@: %.1f s, peak %.1f dB, loudest half second %.1f dB; rendered in %.2f s, %.1f%% of one core; %d sounding at most, %d cues lost%@",
                      what, secs, l.peak, l.loudest, spent, 100 * spent / max(secs, 0.01), load.most, load.dropped, load.faults > 0 ? ", \(load.faults) voices dropped for bad arithmetic, the last of kind \(load.faulty)" : ""))
     }
+    private func heard(_ journal: [(when: Int, voice: String, at: SIMD2<Float>, take: Int)], _ origin: Int) -> String {
+        journal.map { String(format: "%.4f %.4f %.4f %@ %d", Double($0.when - origin) / 48000, $0.at.x, $0.at.y, $0.voice, $0.take) }.joined(separator: "\n") + "\n"
+    }
     /// Puts it into a film that was written without sound.
     func join(_ film: String, into file: String) {
         // Beside the film, when each gun and burst in it is heard and where on the field it is, for tools/sound/sync.py to hold against the frames.
         if let journal = orchestra.journal, let origin {
-            let lines = journal.map { String(format: "%.4f %.4f %.4f %@", Double($0.when - origin) / 48000, $0.at.x, $0.at.y, $0.voice) }
-            try? (lines.joined(separator: "\n") + "\n").write(toFile: file + ".heard.txt", atomically: true, encoding: .utf8)
+            try? heard(journal, origin).write(toFile: file + ".heard.txt", atomically: true, encoding: .utf8)
         }
         let wav = file + ".wav"
         write(wav, rise: 0.4)
@@ -176,7 +179,8 @@ func alone(_ sound: Din.Sound, on track: Track, many: Float? = nil, power: Float
     let s = venue(), at = a.center.map { SIMD2<Float>($0) } ?? [0.5, 0.6], ticks = Int((seconds ?? a.secs) * 30), goes = sound.lasts || sound == .automatic || many != nil || a.count != 200
     for k in 0..<ticks {
         var d = Din()
-        if goes ? k >= 6 && k < 126 : k == 6 { d.add(sound, at: at, power: power ?? a.power, many: many ?? Float(a.count == 200 ? 1 : a.count), whose: Int(a.seed) % 8) }
+        // A single one a second in, when the engine has come up.
+        if goes ? k >= 6 && k < 126 : k == 30 { d.add(sound, at: at, power: power ?? a.power, many: many ?? Float(a.count == 200 ? 1 : a.count), whose: Int(a.seed) % 8) }
         track.orchestra.hear(d, on: s, air: false)
         track.play(30)
     }

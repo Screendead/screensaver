@@ -268,7 +268,8 @@ final class Synth {
         let pan = min(max(c.pan, -1), 1), turn = (pan * 0.86 + 1) * (.pi / 4), far = max(c.far, 1)
         (p.toLeft, p.toRight) = (cos(turn) * c.gain, sin(turn) * c.gain)
         // The air takes the top off: at 60 m what is above 6 kHz is half gone, at 500 m what is above 1300.
-        p.toDull = 1 - exp(-2 * .pi * min(13000 * 60 / (60 + far), 13000) / Synth.rate)
+        // And nothing at all from what is as near as can be: a recording that has its own distance in it is given whole.
+        p.toDull = far <= 1 ? 1 : 1 - exp(-2 * .pi * min(13000 * 60 / (60 + far), 13000) / Synth.rate)
         let depth = (0.25 + 0.75 * far / (far + 160)) * c.gain
         (p.send, p.slap, p.over, p.voice) = (wet * c.wet * depth * 0.5, crack * c.echo * c.gain, over, c.voice.rawValue)
         // A tenth of what a head's width would make it: more, and the two speakers of a laptop, which reach both ears, turn whatever moves into a flanger.
@@ -377,7 +378,8 @@ struct Space {
 
 /// The last of it: what is loudest makes the rest duck; a stun grenade leaves the ears ringing; nothing leaves louder than the ceiling, and nothing begins or ends with a click.
 struct Master {
-    private static let ahead = 240
+    /// How many samples everything comes out late by, for the limiter to have seen it coming.
+    static let ahead = 240
     var gain: Float = 0, toGain: Float = 0, quick = false
     private var ducked: Float = 1, duckTo: Float = 1, duckFor = 0
     var stun: Float = 0
@@ -413,8 +415,8 @@ struct Master {
                 (a, b) = (deafL + tone, deafR + tone * 0.92)
             }
             a += ol[i]; b += or[i]
-            // Nothing below 25 Hz: it only takes room.
-            hpL += 0.0033 * (a - hpL); hpR += 0.0033 * (b - hpR)
+            // Nothing that stands still: but a gun's weight, which lies from 30 Hz up, is left whole.
+            hpL += 0.0008 * (a - hpL); hpR += 0.0008 * (b - hpR)
             a = (a - hpL) * gain; b = (b - hpR) * gain
             // The limiter looks 5 ms ahead, so that it has turned down by the time a peak comes.
             let peak = max(abs(a), abs(b)), want = peak > Master.ceiling ? Master.ceiling / peak : 1
