@@ -48,21 +48,35 @@ func trial() {
                  (CACurrentMediaTime() - start) * 1000 * Double(a.threads) / Double(n)))
 }
 
-/// What a beaten house does at the table, as the saver has it done: sittings of 45 s on two threads, its draft tried when that is due.
+/// What a beaten house does at the table while the next battle is on: the saver's own sittings, on as many threads as you like where it has two.
 func lesson() {
     var league = League()
-    league.houses[0].genome = genome(a.file)
-    let master = genome(a.rival), end = CACurrentMediaTime() + a.secs, old = league.houses[0].genome
-    var sat: UInt32 = 0
+    let h = league.houses.firstIndex { $0.name == a.bent } ?? 0, master = genome(a.rival), end = CACurrentMediaTime() + a.secs, old = genome(a.file)
+    league.houses[h].genome = old
+    let lesson = Lesson(league.houses[h], master: master, seed: a.seed)
+    func arms(_ g: [Float]) -> String { g[Minds.arms].map { String(format: "%+.2f", $0) }.joined(separator: " ") }
+    print("\(league.houses[h].name) brings \(arms(old))")
     while CACurrentMediaTime() < end {
-        sat += 1
         let stop = min(CACurrentMediaTime() + 45, end)
-        guard let l = Lesson(league.houses[0], master: master, seed: a.seed &+ sat).learn(threads: 2, until: { CACurrentMediaTime() > stop }) else { break }
-        league.taught(0, line: 1, l)
-        print("sitting \(sat): \(l.terms) terms, draft of \(league.houses[0].drafted)" + (l.gain.map { String(format: ", tried: %+.2f, ", $0) + (l.proved ? "taken up" : "not yet") } ?? ""))
+        guard let s = lesson.learn(threads: a.threads, until: { CACurrentMediaTime() > stop }) else { break }
+        league.taught(h, line: 1, s)
+        print("\(s.terms) terms, would bring \(arms(s.genome))" + (s.gain.map { String(format: "; tried: %+.2f, ", $0) + (s.proved ? "taken up" : "not yet") } ?? ""))
     }
-    let t = [old, league.houses[0].draft ?? league.houses[0].genome].map { School.trial($0, master, battles: 100, seed: a.seed &+ 77_777, threads: a.threads) }
-    print(String(format: "on a hundred other fields against the master: %+.2f and won %d; before, %+.2f and won %d", t[1].margin, t[1].won, t[0].margin, t[0].won))
+    let t = [old, league.houses[h].genome, league.houses[h].draft].compactMap { $0 }.map { School.trial($0, master, battles: 240, seed: 424_242, threads: a.threads) }
+    print("on 240 other fields against the master: " + zip(["as it was", "now", "its draft"], t).map { String(format: "%@ %+.2f, won %.0f%%", $0, $1.margin, Double($1.won) / 2.4) }.joined(separator: "; "))
+}
+
+/// What each arm is worth to an army at the prices `Command.army` has: the same minds with much of it against the same with little.
+func market() {
+    let g = genome(a.file), n = Int(a.set["battles"] ?? 200)
+    for (k, arm) in ["foot", "rifles", "horse", "guns", "light troops"].enumerated() {
+        var more = g
+        more.replaceSubrange(Minds.arms, with: [0, 0, 0, 0, 0])
+        var less = more
+        (more[Minds.arms.lowerBound + k], less[Minds.arms.lowerBound + k]) = (1.4, -1.4)
+        let t = School.trial(more, less, battles: n, seed: a.seed &* 31_337, threads: a.threads)
+        print(String(format: "more %@ beat less %.0f%% of the time, margin %+.2f", arm, 100 * Double(t.won) / Double(n), t.margin))
+    }
 }
 
 /// Writes the source that ships each house's genome, from a folder with a file for each: Rosalind.genome and so on.

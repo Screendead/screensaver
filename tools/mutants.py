@@ -55,6 +55,7 @@ MUTANTS = [
     ('MicroscopeTests/testTheSlideChangesAtTheEndOfAWorld', C + 'Microscope/Dish.swift', 'n >= lifetime { change() }', 'n > lifetime + 40 { change() }'),
     # The battlefield.
     ('CommandTests/testABattlePutAwayGoesOnAsIfItHadStayed', S + 'Battle/Command.swift', 'will: will, bled: bled,', 'will: will, bled: will,'),
+    ('CommandTests/testAHouseKeepsItsArmsWhenItsLineDiesOut', S + 'Battle/House.swift', 'child.replaceSubrange(Minds.arms, with: houses[h].genome[Minds.arms])', '_ = child'),
     ('CommandTests/testTheRouterFindsTheShortestWays', S + 'Battle/Router.swift', 'let e = d + min(c, 4000)', 'let e = d + min(c, 24)'),
     ('BattleTests/testLayoutsMatchTheShader', C + 'Battle/Battle.swift', 'soldier = 48', 'soldier = 64'),
     ('BattleTests/testABattlePutAwayGoesOnAsIfItHadStayed', C + 'Battle/Battle+Kept.swift', 'heads, numbers, ground.relief', 'heads, ground.relief'),

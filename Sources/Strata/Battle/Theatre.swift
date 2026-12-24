@@ -107,7 +107,7 @@ package final class Theatre {
             settled?(league)
         }
     }
-    private var late: [(Int, Int, Lesson.Learnt)] = []
+    private var late: [(Int, Int, Lesson.Sitting)] = []
 
     /// Command calls a battle once one side alone stands. If none does in nine minutes, or none is left, it goes to the most men in hand.
     private func judge() {
@@ -169,16 +169,13 @@ private final class Study {
     func stop() { lock.lock(); over = true; lock.unlock() }
 
     /// `learnt` is called on the main thread after every sitting, the last one too, however short.
-    init(_ league: League, _ pupils: [Int], of master: Int, seed: UInt32, learnt: @escaping (Int, Int, Lesson.Learnt) -> Void) {
+    init(_ league: League, _ pupils: [Int], of master: Int, seed: UInt32, learnt: @escaping (Int, Int, Lesson.Sitting) -> Void) {
         DispatchQueue.global(qos: .background).async { [self] in
-            var league = league, sat: UInt32 = 0
-            while going { for h in pupils where going {
-                sat += 1
-                let line = league.houses[h].line, end = CACurrentMediaTime() + Study.sitting
-                let lesson = Lesson(league.houses[h], master: league.houses[master].genome, seed: seed &+ sat &* 7919 &+ UInt32(h))
-                guard let l = lesson.learn(threads: 2, until: { !self.going || CACurrentMediaTime() > end }, trying: { self.going }) else { continue }
-                league.taught(h, line: line, l)
-                DispatchQueue.main.async { learnt(h, line, l) }
+            let lessons = pupils.map { ($0, league.houses[$0].line, Lesson(league.houses[$0], master: league.houses[master].genome, seed: seed &+ UInt32($0))) }
+            while going { for (h, line, lesson) in lessons where going {
+                let end = CACurrentMediaTime() + Study.sitting
+                guard let s = lesson.learn(threads: 2, until: { !self.going || CACurrentMediaTime() > end }, trying: { self.going }) else { continue }
+                DispatchQueue.main.async { learnt(h, line, s) }
             } }
         }
     }

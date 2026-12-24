@@ -63,7 +63,8 @@ package struct League: Codable, Equatable {
         }
         return chosen
     }
-    /// What a battle changes: the victor is champion, and whoever has lost `patience` in a row is succeeded by a child of the champion's.
+    /// What a battle changes: the victor is champion, and whoever has lost `patience` in a row is succeeded by a child of the champion's. It
+    /// has the champion's minds, a little mistaken, but its own house's arms: else in time all eight would bring one army.
     package mutating func settle(_ contenders: [Int], victor: Int, seed: UInt32, patience: Int = 4) {
         battles += 1
         champion = contenders[victor]
@@ -73,41 +74,67 @@ package struct League: Codable, Equatable {
             guard i != victor else { houses[h].won += 1; houses[h].lost = 0; continue }
             houses[h].lost += 1
             guard houses[h].lost >= patience else { continue }
-            houses[h] = House(name: houses[h].name, hue: houses[h].hue, genome: houses[contenders[victor]].genome.map { $0 + 0.06 * dice.normal() }, line: houses[h].line + 1)
+            var child = houses[contenders[victor]].genome.map { $0 + 0.06 * dice.normal() }
+            child.replaceSubrange(Minds.arms, with: houses[h].genome[Minds.arms])
+            houses[h] = House(name: houses[h].name, hue: houses[h].hue, genome: child, line: houses[h].line + 1)
         }
     }
-    /// What a lesson has made of house `h`, unless it has changed hands since.
-    package mutating func taught(_ h: Int, line: Int, _ lesson: Lesson.Learnt) {
-        guard houses[h].line == line else { return }
-        houses[h].terms += lesson.terms
-        if lesson.proved { houses[h].genome = lesson.genome }
-        // A draft that does clearly worse was a wrong road.
-        let done = lesson.proved || lesson.gain ?? 0 < -Lesson.clear
-        (houses[h].draft, houses[h].drafted) = done ? (nil, 0) : (lesson.genome, lesson.gain == nil ? houses[h].drafted + lesson.terms : 0)
+    /// What a sitting has made of house `h`, unless it has changed hands since.
+    package mutating func taught(_ h: Int, line: Int, _ sitting: Lesson.Sitting) {
+        if houses[h].line == line { houses[h].learn(sitting) }
     }
 }
 
-/// A beaten house at the table with the minds that beat it. It works on a draft of its own minds, from one lesson to the next, and takes it up
-/// only when it does clearly better against them: one battle says little, and a few dozen not much more.
+extension House {
+    mutating func learn(_ s: Lesson.Sitting) {
+        terms += s.terms
+        if s.proved { genome = s.genome }
+        // A draft that does clearly worse was a wrong road.
+        let done = s.proved || s.gain ?? 0 < -Lesson.clear
+        (draft, drafted) = done ? (nil, 0) : (s.genome, s.gain == nil ? drafted + s.terms : 0)
+    }
+}
+
+/// A beaten house at the table with the minds that beat it, for as long as the next battle lasts. It works on a draft of its own, and takes it up only
+/// when it does clearly better against them: one battle says little, and a few dozen not much more. For the same reason it asks only what few
+/// numbers decide, and leaves the rest of its minds to its children: a thousand battles, spread over four thousand weights, teach none of them anything.
 package final class Lesson {
     /// `gain`: by how much the draft did better than the old minds, if it was tried.
-    package struct Learnt { package var genome: [Float], terms: Int, gain: Float?, proved: Bool }
+    package struct Sitting { package var genome: [Float], terms: Int, gain: Float?, proved: Bool }
     /// Terms a draft has had before it is tried, the battles that takes, and how much better is clearly better.
     static let due = 20, battles = 60, clear: Float = 0.1
-    private let house: House, school: School, master: [Float], seed: UInt32
+    /// The weights a lesson is about, and how far a house's arms may go from what it is known for.
+    static let about = Array(Minds.arms) + Array(Minds.likings), leeway: Float = 0.6
+
+    private var house: House, school: School
+    private let master: [Float], seed: UInt32
 
     package init(_ house: House, master: [Float], seed: UInt32) {
         (self.house, self.master, self.seed) = (house, master, seed)
-        school = School(house.draft ?? house.genome, seed: seed, master: master, holdsArms: true)
-        school.pace = 0.012
+        school = Lesson.school(house, master, seed)
     }
-    /// Goes on until told to stop, and then tries the draft if that is due and there is time for `trying`; nil if there was none for anything.
-    package func learn(threads: Int, until done: () -> Bool, trying: () -> Bool = { true }) -> Learnt? {
-        while !done() { _ = school.term(pairs: 32, fields: 8, threads: threads) }
-        guard school.generation > 0 else { return nil }
-        guard house.drafted + school.generation >= Lesson.due, trying() else { return Learnt(genome: school.genome, terms: school.generation, gain: nil, proved: false) }
-        func margin(_ genome: [Float]) -> Float { School.trial(genome, master, battles: Lesson.battles, seed: seed ^ 0x5EED, threads: threads).margin }
-        let gain = margin(school.genome) - margin(house.genome)
-        return Learnt(genome: school.genome, terms: school.generation, gain: gain, proved: gain > Lesson.clear)
+    private static func school(_ house: House, _ master: [Float], _ seed: UInt32) -> School {
+        let s = School(house.draft ?? house.genome, seed: seed &+ UInt32(house.terms), master: master, bent: Bent.of[house.name], leeway: leeway, only: about)
+        (s.spread, s.pace) = (0.4, 0.06)
+        return s
+    }
+
+    /// Goes on from the last sitting until told to stop, and then tries the draft if that is due and there is time for `trying`; nil if there was none for anything.
+    package func learn(threads: Int, until done: () -> Bool, trying: () -> Bool = { true }) -> Sitting? {
+        var s = Sitting(genome: [], terms: 0, gain: nil, proved: false)
+        while !done() {
+            _ = school.term(pairs: 32, fields: 8, threads: threads)
+            s.terms += 1
+        }
+        guard s.terms > 0 else { return nil }
+        s.genome = school.genome
+        if house.drafted + s.terms >= Lesson.due, trying() {
+            func margin(_ genome: [Float]) -> Float { School.trial(genome, master, battles: Lesson.battles, seed: seed ^ UInt32(house.terms), threads: threads).margin }
+            let gain = margin(s.genome) - margin(house.genome)
+            (s.gain, s.proved) = (gain, gain > Lesson.clear)
+        }
+        house.learn(s)
+        if house.draft == nil, !s.proved { school = Lesson.school(house, master, seed) }
+        return s
     }
 }

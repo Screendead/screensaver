@@ -24,6 +24,18 @@ final class CommandTests: XCTestCase {
         }
     }
 
+    // Nobody would see this go wrong until weeks later, when all eight houses brought one army.
+    func testAHouseKeepsItsArmsWhenItsLineDiesOut() {
+        var league = League()
+        let was = league.houses[0], champion = league.houses[4]
+        for seed in 1...4 { league.settle([0, 4], victor: 1, seed: UInt32(seed)) }
+        let heir = league.houses[0]
+        XCTAssertEqual(heir.line, 2)
+        XCTAssertEqual(heir.genome[Minds.arms], was.genome[Minds.arms])
+        func apart(_ a: House) -> Float { zip(heir.genome, a.genome).map { abs($0 - $1) }.reduce(0, +) }
+        XCTAssertLessThan(apart(champion), apart(was), "not the champion's child")
+    }
+
     // The router's buckets against the plain search over the same ways.
     func testTheRouterFindsTheShortestWays() {
         let field = Field(seed: 3, size: SIMD2(864, 560)), router = Router(field.ways), n = field.ways.stand.count

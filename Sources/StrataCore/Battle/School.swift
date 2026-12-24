@@ -47,19 +47,22 @@ package final class School {
     private let seed: UInt32
     package var spread: Float = 0.08, pace: Float = 0.02
 
-    /// Someone else to learn from: half of all pairs then try themselves against him.
+    /// Someone to learn to beat: every pair then tries itself against him.
     private let master: [Float]?
-    /// Weights that are not for changing: what a house is known for.
-    private let held: Set<Int>
+    /// The weights that may change, and the arms a house may bring.
+    private let free: [Int], arms: [ClosedRange<Float>]?
 
-    package init(_ genome: [Float], seed: UInt32, master: [Float]? = nil, bent: Bent? = nil, holdsArms: Bool = false) {
-        self.genome = genome
-        self.seed = seed
-        self.master = master
-        held = Set(bent != nil || holdsArms ? (0..<5).map { Minds.trait + $0 } : [])
-        if let bent { for (i, x) in bent.arms.enumerated() { self.genome[Minds.trait + i] = x } }
+    /// A house keeps to its `bent`, give or take `leeway`. `only`: the weights this is about, if not all.
+    package init(_ genome: [Float], seed: UInt32, master: [Float]? = nil, bent: Bent? = nil, leeway: Float = 0, only: [Int]? = nil) {
+        (self.genome, self.seed, self.master) = (genome, seed, master)
+        free = (only ?? Array(genome.indices)).filter { bent == nil || leeway > 0 || !Minds.arms.contains($0) }
+        arms = bent?.arms.map { $0 - leeway...$0 + leeway }
         m = Array(repeating: 0, count: genome.count)
         v = m
+        muster()
+    }
+    private func muster() {
+        for (i, r) in zip(Minds.arms, arms ?? []) { genome[i] = min(max(genome[i], r.lowerBound), r.upperBound) }
     }
 
     package struct Term { package var margin: Float, seconds: Float, decided: Float, step: Float }
@@ -74,12 +77,13 @@ package final class School {
             var mine = [Float](repeating: 0, count: count), total: Float = 0, time: Float = 0, done: Float = 0
             for p in stride(from: t, to: pairs, by: threads) {
                 var d = Dice(base, UInt32(p) &+ 1000)
-                let e = (0..<count).map { let x = d.normal(); return self.held.contains($0) ? 0 : x }
+                var e = [Float](repeating: 0, count: count)
+                for i in self.free { e[i] = d.normal() }
                 let more = Minds(zip(now, e).map { $0 + self.spread * $1 }), less = Minds(zip(now, e).map { $0 - self.spread * $1 })
                 let table = tables[p % fields], s = d.bits32()
                 var margin: Float = 0
                 func note(_ o: Outcome) { time += o.seconds; done += o.victor == nil ? 0 : 1 }
-                if let other = master != nil && p % 2 == 1 ? master : p % 4 == 3 && !old.isEmpty ? old[Int(s % UInt32(old.count))] : nil {
+                if let other = master ?? (p % 4 == 3 && !old.isEmpty ? old[Int(s % UInt32(old.count))] : nil) {
                     // Against someone else, or a former self: the two in turn, and from the same camp.
                     let rival = Minds(other), side = Int(s >> 16) & 1
                     let a = table.play(side == 0 ? [more, rival] : [rival, more], seed: s), b = table.play(side == 0 ? [less, rival] : [rival, less], seed: s)
@@ -96,7 +100,7 @@ package final class School {
                     note(a); note(b)
                 }
                 total += abs(margin)
-                for i in 0..<count { mine[i] += margin * e[i] }
+                for i in self.free { mine[i] += margin * e[i] }
             }
             lock.lock()
             for i in 0..<count { change[i] += mine[i] }
@@ -107,15 +111,15 @@ package final class School {
         generation += 1
         let b1: Float = 0.9, b2: Float = 0.99, c1 = 1 - pow(b1, Float(generation)), c2 = 1 - pow(b2, Float(generation))
         var moved: Float = 0
-        for i in 0..<count {
+        for i in free {
             let g = change[i] / (Float(pairs) * spread)
             m[i] = b1 * m[i] + (1 - b1) * g
             v[i] = b2 * v[i] + (1 - b2) * g * g
-            guard !held.contains(i) else { continue }
             let step = pace * (m[i] / c1) / ((v[i] / c2).squareRoot() + 1e-6) - pace * 0.002 * genome[i]
             genome[i] += step
             moved += step * step
         }
+        muster()
         if generation % 10 == 1 { past.append(genome); if past.count > 24 { past.remove(at: 1 + Int(base) % (past.count - 2)) } }
         return Term(margin: sum / Float(pairs), seconds: seconds / Float(2 * pairs), decided: decided / Float(2 * pairs), step: moved.squareRoot())
     }
