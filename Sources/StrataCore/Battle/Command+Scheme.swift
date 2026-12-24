@@ -70,7 +70,8 @@ extension Command {
 
     /// Draws every side's plan again from where its troops are now.
     func sketch() {
-        for s in staffs where !beaten[s.side] { schemes[s.side].bodies = bodies(s, schemes[s.side]) }
+        // While a side's orders are still on their way half of it does one thing and half another, and that is nobody's plan.
+        for s in staffs where !beaten[s.side] && !s.corps.contains(where: { $0.mail.contains { $0.legs != nil && !$0.lost && ticks < $0.comes } }) { schemes[s.side].bodies = bodies(s, schemes[s.side]) }
         // Arrows that go the same way along the same road lie side by side.
         var laid: [Scheme.Body] = []
         for s in schemes.indices { for b in schemes[s].bodies.indices where schemes[s].bodies[b].great {

@@ -18,6 +18,19 @@ package struct Idea: Codable, Equatable {
     /// Where the phantoms make their show.
     var feint: Int
 
+    /// In as few words as a general notes it on his map, of `ways` sectors.
+    func title(_ ways: Int) -> String {
+        func way(_ k: Int) -> String { ways == 1 ? "THE FRONT" : k == 0 ? "THE LEFT" : k == ways - 1 ? "THE RIGHT" : "THE CENTRE" }
+        switch kind {
+        case .through: return "BREAK THROUGH \(way(main))"
+        case .hook: return "ROUND THEIR \(main == 0 ? "RIGHT" : "LEFT")"
+        case .pincers: return "ROUND BOTH THEIR FLANKS"
+        case .oblique: return "CRUSH \(way(main)), ROLL THEM UP"
+        case .feint: return "A SHOW, THEN STRIKE \(way(main))"
+        case .counter: return "LET THEM COME, THEN STRIKE"
+        case .storm: return "STORM THE WHOLE FRONT"
+        }
+    }
     /// In words, of `ways` sectors.
     func words(_ ways: Int) -> String {
         func way(_ k: Int) -> String { ways == 1 ? "the front" : k == 0 ? "the left" : k == ways - 1 ? "the right" : 2 * k == ways - 1 ? "the centre" : 2 * k < ways - 1 ? "the centre left" : "the centre right" }

@@ -99,6 +99,7 @@ package final class Battle: Fight {
         musters = (0...Battle.late).map { _ in lab.buffer(units * 32, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
+        layers = [Mail(self)]
         if command.night > 0 { layers += Night(self).parts }
 
         tell(0)
@@ -164,6 +165,7 @@ package final class Battle: Fight {
     /// A tick of battle. Each needs a command buffer that is committed before the next `late` are asked for.
     package func tick(_ cb: MTLCommandBuffer) {
         hear()
+        command.tempo = pace
         command.advance(by: 1 / Float(Battle.rate), reports)
         let slot = n % posts.count
         tell(slot)

@@ -2,14 +2,13 @@ import Metal
 import simd
 import StrataCore
 
-/// What the fighting does beside killing: burning woods, everything small that flies, orders on their way, and the news of a fall.
+/// What the fighting does beside killing: burning woods, everything small that flies, and the news of a fall.
 /// The battle's own, whichever displays look on (Shaders/Battle/Cinders.metal, Blaze.metal and Banner.metal, whose records this mirrors).
 final class Havoc {
     struct Officer { var at: SIMD2<Float>, side: UInt32, rank: UInt32 }
-    struct Order { var from: SIMD2<Float>, to: SIMD2<Float>, born: Float, side: UInt32, rank: UInt32, spare: UInt32 = 0 }
     struct Fall { var at = SIMD2<Float>(), born: Float = 0, side: UInt32 = 0, rank: UInt32 = 0, spare: (UInt32, UInt32, UInt32) = (0, 0, 0) }
     struct Tale { var heart = SIMD2<Float>(), wind = SIMD2<Float>(), falls = (Fall(), Fall(), Fall(), Fall()) }
-    static let cinder = 32, cinders = 65536, hearth = 8, bursting = 700, orderSteps = 13
+    static let cinder = 32, cinders = 65536, hearth = 8, bursting = 700
 
     /// Of each cell of 8 units: how hot it burns, 0 to 1, in red; what is left to burn; ash.
     var blaze: MTLTexture { fires[0] }
@@ -21,7 +20,7 @@ final class Havoc {
     let wind: SIMD2<Float>
     private let head: MTLBuffer
     private(set) var atlas: Atlas!
-    private(set) var orders: [Order] = [], tale = Tale()
+    private(set) var tale = Tale()
     /// The officers at the last tick and the one before it.
     private var officers: [StrataCore.Officer] = [], before: [StrataCore.Officer] = [], fallen = 0
 
@@ -68,8 +67,6 @@ final class Havoc {
         fires.swapAt(0, 1)
 
         let c = battle.command, now = battle.seconds
-        orders.removeAll { now - $0.born > 3.5 }
-        orders += c.signals.map { Order(from: $0.from, to: $0.to, born: now, side: UInt32($0.side), rank: UInt32($0.rank)) }
         before = officers.count == c.officers.count ? officers : c.officers
         // With a side fall all its standards, and the general's is heard.
         officers = c.officers.map { var o = $0; o.alive = o.alive && !c.beaten[o.side]; return o }

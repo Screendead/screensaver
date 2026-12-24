@@ -135,7 +135,6 @@ final class Board: Easel {
         lay(.air, e)
         list(e, "citadelVertex", "citadelFragment", atlas.citadels.map { var c = $0; c.beat -= (1 - part) * c.haste / battle.pace; return c })
         list(e, "knellVertex", "knellFragment", [tale], each: 4)
-        list(e, "orderVertex", "strokeFragment", havoc.orders, each: Havoc.orderSteps)
         list(e, "bannerVertex", "bannerFragment", havoc.officers(part))
         lay(.chart, e)
         e.endEncoding()

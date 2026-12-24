@@ -28,6 +28,7 @@ final class Night {
     private let camps: MTLBuffer, fires: MTLBuffer, fates: MTLBuffer, count: Int
     /// Of each of the staff's squares, the moment of the battle's clock at which somebody's scouts first saw it.
     private let opens: MTLTexture
+    private let letters: Lettering
 
     init(_ battle: Battle) {
         let c = battle.command, eve = c.eve!, device = battle.lab.gpu.device
@@ -37,7 +38,7 @@ final class Night {
         (fires, count) = (filled(all), all.count)
         fates = battle.lab.buffer(c.units.count * MemoryLayout<Fate>.stride, shared: true)
         let squares = c.field.ways.squares, d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r32Float, width: squares.x, height: squares.y, mipmapped: false)
-        opens = device.makeTexture(descriptor: d)!
+        (opens, letters) = (device.makeTexture(descriptor: d)!, Lettering(device, c.era))
         eve.opens.withUnsafeBytes { opens.replace(region: MTLRegionMake2D(0, 0, squares.x, squares.y), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: squares.x * 4) }
         tick(c)
     }
@@ -59,6 +60,7 @@ final class Night {
             e.setVertexBuffer(b, offset: 0, index: 0)
             e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: marks.count)
+            letters.draw(e, gpu, look)
             return
         }
         e.setRenderPipelineState(gpu.shape("wholeVertex", "eveDarkFragment", Board.light, .veil))
@@ -76,7 +78,7 @@ final class Night {
         }
     }
 
-    /// What the night writes on the map at a moment of the battle's clock: the scouts, what they have found, and the plans each general weighs.
+    /// What the night writes on the map at a moment of the battle's clock: what the scouts have found, and the plans each general weighs.
     private func marks(_ c: Command, _ now: Float) -> [Stroke] {
         guard let eve = c.eve else { return [] }
         let inks = c.houses.map { SIMD3($0.ink.x, $0.ink.y, $0.ink.z) }
@@ -86,17 +88,6 @@ final class Night {
             for k in 0..<Int(Float(n) * part) where k % every == 0 {
                 let a = Float(k) / Float(n) * 2 * .pi, b = Float(k + 1) / Float(n) * 2 * .pi
                 out.append(Stroke(a: at + SIMD2(cos(a), sin(a)) * reach, b: at + SIMD2(cos(b), sin(b)) * reach, ink: ink, wide: 0.4))
-            }
-        }
-        // A party of scouts: a few riders one behind another, and a thread where they have just been, which thins out behind them.
-        for s in eve.scouts where now > s.sets {
-            let q = min((now - s.sets) * Eve.gallop / Eve.joint, Float(s.way.count - 1)), head = Int(q)
-            for j in max(head - 40, 0)..<min(head, s.way.count - 1) where now < s.there + 3 {
-                out.append(Stroke(a: s.way[j], b: s.way[j + 1], ink: inks[s.side] * 0.6 * (1 - Float(head - j) / 40) * min((s.there + 3 - now) / 3, 1), wide: 0.4))
-            }
-            for k in 0..<5 {
-                guard let a = s.at(now - Float(k) * 0.11 - 0.06), let b = s.at(now - Float(k) * 0.11) else { continue }
-                out.append(Stroke(a: simd_distance(a, b) > 0.5 ? a : b + SIMD2(Float(k) * 3 - 6, Float(k * 7 % 5) * 2 - 4), b: simd_distance(a, b) > 0.5 ? b : b + SIMD2(Float(k) * 3 - 5, Float(k * 7 % 5) * 2 - 4), ink: inks[s.side] * 3, wide: 1.1))
             }
         }
         // What they found: each camp of the enemy's marked in their own general's ink, as the word of it comes home.
@@ -127,6 +118,11 @@ final class Night {
                 if went < k.got { out.append(Stroke(a: at - SIMD2(2.5, 0), b: at + SIMD2(2.5, 0), ink: ink * 4 * fade, wide: 4)) }
                 else if k.broke { for e: Float in [-1, 1] { out.append(Stroke(a: at + SIMD2(-9, -9 * e), b: at + SIMD2(9, 9 * e), ink: SIMD3(repeating: 2.6) * fade, wide: 1)) } }
                 else { ring(at, 8, ink * 2.6 * fade, part: 1) }
+            }
+            // What it is, written beside its tail as it is laid down and taken away as it goes.
+            if !k.words.isEmpty {
+                let at = k.way[min(n / 5, n)], lies = aside(min(n / 5, n)) / half
+                letters.write(k.words, at: at + lies * (lies.y > 0 ? 18 : -18), ink: c.houses[k.side].ink, size: 10, much: gone > 0 ? 1 + gone : min(age / 1.6, 1), light: 1.8)
             }
             // Struck out: a stroke across its middle.
             if gone > -0.5, k.struck.isFinite {

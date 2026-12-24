@@ -33,12 +33,6 @@ package struct Eve: Codable {
         package var side: Int, way: [SIMD2<Float>], sets: Float, found = 0
         /// When it comes to the end of its way.
         package var there: Float { sets + Float(way.count - 1) * Eve.joint / Eve.gallop }
-        /// Where it is; nil before it has set out. It stays out and watches.
-        package func at(_ time: Float) -> SIMD2<Float>? {
-            guard time > sets else { return nil }
-            let q = min((time - sets) * Eve.gallop / Eve.joint, Float(way.count - 1)), k = min(Int(q), way.count - 2)
-            return simd_mix(way[k], way[k + 1], SIMD2(repeating: q - Float(k)))
-        }
     }
     /// What scouts found, as their general learns of it: the camp of an enemy's corps, how far it reaches, and when the word of it comes home.
     package struct Find: Codable { package var side: Int, foe: Int, corps: Int, at: SIMD2<Float>, reach: Float, since: Float }
@@ -46,10 +40,13 @@ package struct Eve: Codable {
     /// it the body got on the table, 0 to 1, and whether it broke there; when it is laid on the map and when it is struck out, which the one he takes never is.
     package struct Sketch: Codable {
         package var side: Int, way: [SIMD2<Float>], secret: Bool, got: Float, broke: Bool, laid: Float, struck: Float
-        /// In words.
+        /// What it is, in a few words; nothing for the second body of a plan that has two.
         package var words: String
     }
     package internal(set) var scouts: [Scout] = [], finds: [Find] = [], sketches: [Sketch] = []
+    /// A marshal who has his orders, and when: then he passes them on to his captains.
+    struct Bidden: Codable { var side: Int, corps: Int, at: Float }
+    var bidden: [Bidden] = []
 
     init(units: Int, wits: [Wit], men: Int) {
         (told, left, come, dark) = (Array(repeating: .infinity, count: units), Array(repeating: .infinity, count: units), Array(repeating: false, count: units), Array(repeating: false, count: units))
@@ -84,18 +81,6 @@ final class Sitting {
     private var found: (choices: [Choice], weighed: [[Weighed]]) = ([], [])
     init(_ sit: @escaping () -> (choices: [Choice], weighed: [[Weighed]])) { DispatchQueue.global(qos: .userInitiated).async(group: made) { self.found = sit() } }
     var verdict: (choices: [Choice], weighed: [[Weighed]]) { made.wait(); return found }
-}
-
-extension Era {
-    /// How a general's word reaches those under him, and how fast it goes, in units a second.
-    var word: (manner: Dispatch.Manner, pace: Float) {
-        switch self {
-        case .bronze: return (.runner, 36)
-        case .antiquity, .medieval, .powder: return (.rider, 75)
-        case .greatWar: return (.wire, 3000)
-        case .worldWar, .jets, .drones: return (.radio, 3000)
-        }
-    }
 }
 
 extension Command {
@@ -223,7 +208,7 @@ extension Command {
                 let way = field.ways.way(from: tent, down: field.ways.distances(to: [to]))
                 guard way.count > 6 else { continue }
                 var scout = Eve.Scout(side: s.side, way: Eve.eased([tent] + way), sets: 2 - night + 0.7 * Float(k) + 0.5 * Float(s.side))
-                let sees = scout.way[scout.way.count - 1], home = scout.there + 1 + simd_distance(sees, tent) / Eve.gallop
+                let sees = scout.way[scout.way.count - 1], home = 2 * scout.there - scout.sets + 1
                 for c in foe.corps.indices where !foe.corps[c].units.isEmpty {
                     let lies = foe.corps[c].units.map { e.bivouacs[$0].at }, at = lies.reduce(.zero, +) / Float(lies.count), reach = lies.map { simd_distance($0, at) }.max()! + 40
                     guard simd_distance(at, sees) < 460 + reach else { continue }
@@ -264,7 +249,7 @@ extension Command {
                 let joints = Eve.eased(way), end = b.lead.corps < w.ends.count ? w.ends[b.lead.corps] : SIMD3(way[0].x, way[0].y, 1)
                 let near = joints.indices.min { simd_distance_squared(joints[$0], SIMD2(end.x, end.y)) < simd_distance_squared(joints[$1], SIMD2(end.x, end.y)) }!
                 out.append(Eve.Sketch(side: s.side, way: joints, secret: b.secret, got: Float(near) / Float(joints.count - 1), broke: end.z < 0.5, laid: laid,
-                                      struck: i == best ? .infinity : poor.contains(i) ? laid + 0.92 * slot : Eve.heard - 2.5 + 0.4 * Float(n), words: w.idea.words(ways)))
+                                      struck: i == best ? .infinity : poor.contains(i) ? laid + 0.92 * slot : Eve.heard - 2.5 + 0.4 * Float(n), words: k == 0 ? w.idea.title(ways) : ""))
             }
         }
         return out
@@ -273,10 +258,16 @@ extension Command {
     /// A tick of the night.
     func vigil(_ was: Float) {
         func due(_ every: Float, _ phase: Int) -> Bool { let p = Float(phase) * 0.618; return ((time / every + p).rounded(.down)) != ((was / every + p).rounded(.down)) }
-        // What the scouts find goes home, and then their general knows it.
-        for scout in eve!.scouts where was < scout.there + 1 && time >= scout.there + 1 && scout.found > 0 {
-            let sees = scout.way[scout.way.count - 1], tent = seats[scout.side].at
-            send(Dispatch(from: sees, to: tent, side: scout.side, rank: 0, up: true, sent: ticks, comes: ticks + Int(simd_distance(sees, tent) / Eve.gallop * 30), manner: era.word.manner, words: "\(scout.found) camps by their fires"))
+        // The scouts are told where to look as they set out, and what they find goes home the way they came; then their general knows it.
+        for scout in eve!.scouts {
+            let s = staffs.first { $0.side == scout.side }!, sees = scout.way[scout.way.count - 1], tent = seats[scout.side].at, takes = Int((scout.there - scout.sets) * 30)
+            if was < scout.sets, time >= scout.sets {
+                send(Dispatch(from: tent, to: sees, side: scout.side, rank: 0, sent: ticks, comes: ticks + takes, manner: Command.manner(era, small: false), words: Word.scout(whereabouts(s, sees)).said(era), weight: 2, way: scout.way))
+            }
+            if was < scout.there + 1, time >= scout.there + 1 {
+                let word = scout.found > 0 ? Word.fires(whereabouts(s, sees)) : .nobody(whereabouts(s, sees))
+                send(Dispatch(from: sees, to: tent, side: scout.side, rank: 0, up: true, sent: ticks, comes: ticks + takes, manner: Command.manner(era, small: false), words: word.said(era), weight: 3, way: scout.way.reversed()))
+            }
         }
         for f in eve!.finds where was < f.since && time >= f.since {
             let s = staffs.first { $0.side == f.side }!, foe = staffs.first { $0.side == f.foe }!
@@ -289,7 +280,11 @@ extension Command {
             for s in staffs where s.side < verdict.weighed.count { eve!.sketches += sketches(s, verdict.weighed[s.side], taken: verdict.choices[s.side].idea) }
         }
         if was < Eve.heard, time >= Eve.heard { hear() }
-        for d in dispatches where d.sent == ticks { signals.append(Signal(from: d.from, to: d.to, side: d.side, rank: d.rank)) }
+        // A marshal who has his orders passes them on, and whoever has his falls in.
+        for b in eve!.bidden where was < b.at && time >= b.at {
+            let s = staffs.first { $0.side == b.side }!, from = officers[s.corps[b.corps].marshal].at
+            for i in s.corps[b.corps].units { eve!.told[i] = Float(send(side: b.side, rank: 1, from: from, to: units[i].at).comes) / 30 - night }
+        }
         for s in staffs {
             if due(0.5, s.side) { look(s); gather(s); chart(s) }
             for i in units.indices where units[i].side == s.side && eve!.told[i] <= time && !eve!.come[i] {
@@ -320,38 +315,16 @@ extension Command {
         for s in staffs { order(s) }
     }
 
-    /// The general's word goes to each marshal, and theirs to each captain. Nobody moves before it has reached him.
+    /// The general's word goes to each marshal, who passes it on when he has it. Nobody moves before it has reached him.
     private func order(_ s: Staff) {
-        let word = era.word, tent = seats[s.side].at
-        func takes(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Int { Int(simd_distance(a, b) / word.pace * 30) + 2 }
-        func tell(_ i: Int, from: SIMD2<Float>, rank: Int, sent: Int) {
-            let comes = sent + takes(from, units[i].at)
-            send(Dispatch(from: from, to: units[i].at, side: s.side, rank: rank, sent: sent, comes: comes, manner: word.manner))
-            eve!.told[i] = Float(comes) / 30 - night
-        }
-        // Whoever has longest to march is told first.
-        func hours(_ i: Int) -> Float { simd_distance(units[i].at, units[i].station) / units[i].drill.pace }
-        var n = 0
-        for c in s.corps.indices.filter({ !s.corps[$0].units.isEmpty }).sorted(by: { a, b in (s.corps[a].units.map(hours).max()!, b) > (s.corps[b].units.map(hours).max()!, a) }) {
-            let k = s.corps[c], marshal = officers[k.marshal].at, sent = ticks + 10 * n, comes = sent + takes(tent, marshal)
-            send(Dispatch(from: tent, to: marshal, side: s.side, rank: 0, sent: sent, comes: comes, manner: word.manner, words: bidding(k)))
-            for (m, i) in k.units.sorted(by: { hours($0) > hours($1) }).enumerated() { tell(i, from: marshal, rank: 1, sent: comes + 3 + 2 * m) }
-            n += 1
+        let tent = seats[s.side].at
+        for c in s.corps.indices where !s.corps[c].units.isEmpty {
+            let k = s.corps[c], word = k.legs.isEmpty ? Word.march : word(s, c, k.legs, idea: s.idea) ?? .march
+            let comes = send(word.said(era, c), weight: k.phantom ? 1 : 3, side: s.side, rank: 0, from: tent, to: officers[k.marshal].at).comes
+            eve!.bidden.append(Eve.Bidden(side: s.side, corps: c, at: Float(comes) / 30 - night))
         }
         // The saboteurs have no marshal: the general tells them himself.
-        for i in units.indices where units[i].side == s.side && eve!.told[i] == .infinity { tell(i, from: tent, rank: 0, sent: ticks + 10 * n) }
-    }
-    /// What a marshal is told, in few words.
-    private func bidding(_ k: Corps) -> String {
-        guard let leg = k.legs.first else { return "Draw up, and hold" }
-        switch leg.kind {
-        case .strike: return k.legs.contains { $0.wait > 0 } ? "Form for the attack, and wait for the hour" : "Form for the attack at sunrise"
-        case .hold: return "Hold your ground, and dig in"
-        case .feint: return "Make a show of strength"
-        case .flank: return "Go round by night, unseen"
-        case .reserve: return "Stand in reserve"
-        case .lure: return "Draw them on"
-        }
+        for i in units.indices where units[i].side == s.side && units[i].corps >= s.corps.count { eve!.told[i] = Float(send(side: s.side, rank: 0, from: tent, to: units[i].at).comes) / 30 - night }
     }
 
     /// A unit on its way from its fires to its place: by the roads until it can see its way, then straight there, in column. Come there, it draws up.

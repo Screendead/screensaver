@@ -34,6 +34,8 @@ let usage = """
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
+  mail --seed 5 --secs 200         every message of a battle on the staff's table, and what became of it (no GPU)
+  letters <out.png>                the lettering of every age
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
         --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
         --eve 0                    a battle begins at sunrise, every man in his place, and not in camp the night before
@@ -211,6 +213,12 @@ case "map": map()
 case "survey": survey()
 case "camps": camps()
 case "sheet", "land": lands()
+case "mail": mail()
+case "letters":
+    guard let device, let gpu = GPU(device: device, library: "Battle"), let queue = device.makeCommandQueue() else { exit(1) }
+    let out = target(a.size)
+    specimen(gpu, queue, into: out, optic: a.optic, headroom: a.headroom)
+    png(pixels(out), a.size, a.file)
 case "ground": groundBench()
 default:
     print(usage)
