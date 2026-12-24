@@ -17,7 +17,7 @@ struct Stuff {
     }
 }
 enum Made: UInt32, CaseIterable {
-    case oak, plank, tarred, canvas, hide, coat, mane, crew, bronze, iron, steel, olive, green, sand, dun, grey, navy, deck, teak, tarmac, rubber, track, glass, cloth, tunic, badge, leather, rope, silver, white, red, soot, hole, engine, barrel, straw, ivory, dark, lamp, sea
+    case oak, plank, tarred, canvas, hide, coat, mane, crew, bronze, iron, steel, olive, green, sand, dun, grey, navy, deck, teak, tarmac, rubber, track, glass, cloth, tunic, badge, leather, rope, silver, white, red, soot, hole, engine, barrel, straw, ivory, dark, lamp, sea, paint
 
     var stuff: Stuff {
         switch self {
@@ -60,6 +60,7 @@ enum Made: UInt32, CaseIterable {
         case .ivory: return Stuff(0.66, 0.60, 0.46, gloss: 0.4, warmth: 0.3)
         case .dark: return Stuff(0.034, 0.036, 0.036)
         case .lamp: return Stuff(0.9, 0.62, 0.25, gloss: 0.5, heat: 0.4)
+        case .paint: return Stuff(0.3, 0.3, 0.3, gloss: 1.2, coat: 2)
         case .sea: return Stuff(0.75, 0.80, 0.82)
         }
     }

@@ -53,8 +53,8 @@ enum Pieces {
         e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         func lay(_ r: Run, _ range: Range<Int>, shades: UInt32 = 0) {
             guard r.count > 0, !range.isEmpty else { return }
-            var asked = SIMD2(r.craft.rawValue, 4 + shades)
-            e.setVertexBytes(&asked, length: 8, index: 8)
+            var asked = SIMD3(r.craft.rawValue, 4 + shades, UInt32(inks.count))
+            e.setVertexBytes(&asked, length: 16, index: 8)
             e.drawIndexedPrimitives(type: .triangle, indexCount: range.count, indexType: .uint32, indexBuffer: all.indices, indexBufferOffset: range.lowerBound * 4, instanceCount: r.count, baseVertex: 0, baseInstance: r.first)
         }
         if sunlit { for pass: UInt32 in day == nil ? [0] : [1, 2] { for r in runs { lay(r, all.ranges[Int(r.craft.rawValue)].ground, shades: pass) } } }

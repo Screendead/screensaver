@@ -9,7 +9,7 @@ import simd
 let rows: [(String, [Craft])] = [
     ("Muscle", [.chariot, .elephant, .wagon, .ram, .siegeTower, .ladder, .ballista, .onager, .trebuchet, .bombard, .fieldGun, .mortar]),
     ("Wheels and tracks", [.rhomboid, .lightTank, .mediumTank, .heavyTank, .halftrack, .truck, .howitzer, .flak, .jeep, .car]),
-    ("Later ones", [.battleTank, .troopCarrier, .fightingVehicle, .rocketTruck, .missileTruck, .robot, .bus]),
+    ("Later ones", [.battleTank, .cagedTank, .selfPropelledGun, .troopCarrier, .fightingVehicle, .rocketTruck, .missileTruck, .robot, .bus]),
     ("Wings", [.balloon, .biplane, .fighter, .diveBomber, .transport, .heavyBomber, .jet, .strikeJet, .strategicBomber]),
     ("Rotors and drones", [.gunship, .liftHelicopter, .spyDrone, .quadcopter, .loiterer, .missile]),
     ("Sail and oar", [.galley, .longship, .cog, .galleon, .frigate, .shipOfTheLine, .dinghy, .landingCraft, .seaDrone, .torpedoBoat]),

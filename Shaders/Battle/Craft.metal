@@ -28,7 +28,7 @@ static inline float craftHurled(float beat) { const float f = fract(beat); retur
 
 vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const device Piece* before [[buffer(1)]], constant Look& v [[buffer(2)]], constant float4* inks [[buffer(3)]],
                              const device CraftPoint* points [[buffer(4)]], const device CraftPart* parts [[buffer(5)]], const device CraftNode* nodes [[buffer(6)]], constant CraftStuff* stuffs [[buffer(7)]],
-                             constant uint2& asked [[buffer(8)]], uint k [[vertex_id]], uint i [[instance_id]]) {
+                             constant uint3& asked [[buffer(8)]], uint k [[vertex_id]], uint i [[instance_id]]) {
     const CraftPoint q = points[k];
     const CraftPart part = parts[q.part];
     if (!(part.mask >> v.optic & 1)) return craftUnseen();
@@ -122,10 +122,14 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
     }
 
     CraftSeen o = { 0, slope, q.across, 0, 0, stuff.gloss, 1 };
-    const float3 ink = inkOf(p.side, inks);
+    // A side that is not in the fight is nobody's: its craft are grey.
+    const float3 ink = p.side < asked.z ? inkOf(p.side, inks) : float3(0.16, 0.18, 0.22);
     const float hot = stuff.heat * p.heat;
     float3 skin = stuff.skin;
-    if (stuff.coat > 0) {
+    if (stuff.coat > 1) {
+        const float3 paints[7] = { float3(0.46, 0.46, 0.45), float3(0.030, 0.032, 0.036), float3(0.20, 0.21, 0.22), float3(0.23, 0.032, 0.026), float3(0.045, 0.085, 0.17), float3(0.33, 0.31, 0.26), float3(0.60, 0.60, 0.58) };
+        skin = paints[uint(7 * unit(pcg3(uint3(who, 11, 5)).x))];
+    } else if (stuff.coat > 0) {
         const float3 coats[5] = { float3(0.125, 0.058, 0.028), float3(0.21, 0.095, 0.035), float3(0.055, 0.032, 0.022), float3(0.40, 0.375, 0.34), float3(0.026, 0.022, 0.021) };
         skin = coats[uint(5 * unit(pcg3(uint3(who, uint(int(round(part.anchor.y * 1.6)) + 40), 5)).x))];
     }
