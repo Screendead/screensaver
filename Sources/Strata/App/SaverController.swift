@@ -98,6 +98,7 @@ final class SaverController {
             theatre = gpu.flatMap { Theatre(gpu: $0, seed: base, aspect: aspect, wish: wish,
                                             league: settings.league.flatMap { League(contentsOf: URL(fileURLWithPath: $0)) } ?? Resume.league, truce: goesOn ? Resume.truce : nil, curtain: true) }
             theatre?.optic = settings.optic ?? Prefs.optic
+            theatre?.warm()
             if settings.seed == 0, settings.league == nil { theatre?.settled = { Resume.keep($0) } }
             sessionSeed = theatre?.seed ?? base
         }
@@ -117,6 +118,7 @@ final class SaverController {
             window.onInput = { [weak self] in self?.inputReceived() }
             window.onBugKey = { [weak self] in self?.reportBug() }
             window.onShotKey = { [weak self] in self?.screenshot() }
+            window.onViewKey = { [weak self] in self?.changeView() ?? false }
 
             // A screen whose renderer can't start still gets covered, in black.
             if let gpu {
@@ -183,17 +185,18 @@ final class SaverController {
             let age = SaverController.now - self.shownAt
             // Any physical input after the moment we appeared, including during the fade-in.
             let idle = SystemState.idleSeconds()
-            let shotHeld = CGEventSource.keyState(.hidSystemState, key: SaverController.shotKey)
+            let shotHeld = CGEventSource.keyState(.hidSystemState, key: SaverController.shotKey), viewHeld = self.hasViews && CGEventSource.keyState(.hidSystemState, key: SaverController.viewKey)
             if idle < SaverController.now - self.inputFloor - 0.15 {
-                // The key event itself may not arrive (macOS can refuse to activate the agent), so B and S are read from the HID state.
+                // The key event itself may not arrive (macOS can refuse to activate the agent), so B, S and V are read from the HID state.
                 if CGEventSource.keyState(.hidSystemState, key: BugReport.key) { self.reportBug(); return }
                 if shotHeld { self.screenshot(); return }
+                if viewHeld { _ = self.changeView(); return }
                 BugLog.note(String(format: "input detected: idle %.2f s, shown %.1f s", idle, age))
                 self.dismiss()
                 return
             }
-            // While S is held its autorepeat and release are not input.
-            if shotHeld { self.inputFloor = SaverController.now }
+            // While S or V is held its autorepeat and release are not input.
+            if shotHeld || viewHeld { self.inputFloor = SaverController.now }
             if self.settings.previewDuration > 0 && age > self.settings.previewDuration { self.dismiss(); return }
             if SaverController.now - lastPowerCheck > 5 {
                 lastPowerCheck = SaverController.now
@@ -210,12 +213,13 @@ final class SaverController {
     }
 
     static let shotKey: CGKeyCode = 1 // kVK_ANSI_S
+    static let viewKey: CGKeyCode = 9 // kVK_ANSI_V
     static var shotFolder: URL {
         FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)[0].appendingPathComponent("STRATA", isDirectory: true)
     }
     // Input older than this is not a reason to dismiss.
     private var inputFloor: TimeInterval = 0
-    private var lastShot: TimeInterval = -1
+    private var lastShot: TimeInterval = -1, lastView: TimeInterval = -1
 
     // S: saves the first screen's next frame and keeps the saver showing.
     private func screenshot() {
@@ -228,6 +232,20 @@ final class SaverController {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         show.shotPath = dir.appendingPathComponent("STRATA \(f.string(from: Date())).png").path
+    }
+
+    /// Whether there is another way to see what is showing.
+    private var hasViews: Bool { theatre != nil && Optic.ready.count > 1 }
+    // V: the same fight through the next optic, which it is seen through from then on.
+    private func changeView() -> Bool {
+        guard hasViews, isShowing, !dismissing, let theatre else { return false }
+        let now = SaverController.now
+        inputFloor = now
+        guard now - lastView > 0.25 else { return true }
+        lastView = now
+        theatre.optic = theatre.optic.next
+        if settings.optic == nil { Prefs.set("view", theatre.optic.rawValue) }
+        return true
     }
 
     // B: writes the report's state now, finishes the clip in the background, and asks for a note once the saver is gone.

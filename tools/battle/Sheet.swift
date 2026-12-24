@@ -1,5 +1,6 @@
 import AppKit
 import Metal
+import QuartzCore
 import Strata
 import StrataCore
 import simd
@@ -42,14 +43,17 @@ private func plan(_ t: Float, _ width: Float) -> (pieces: [Piece], names: [(Stri
     return (pieces, names, y)
 }
 
-/// `bench` in place of a file: the GPU's time for --count of them. `--scene chariot,jet` picks some of them, large; `--set turn=,aim=,heat=,beat=,harm=,lift=,sun=,side=,names=0` holds them so, and in a clip spin=, sweep= and dies= turn, aim and wreck them.
+/// `bench` in place of a file: the GPU's time for --count of them. `--zoom chariot,jet` picks some of them, large; `--set turn=,aim=,heat=,at=,harm=,lift=,sun=,side=,names=0` holds them so, and in a clip beat= times a second, spin=, sweep= and dies= move, turn, aim and wreck them; apart=1 lays their shadows in a pass of their own.
 func craftSheet() {
     guard let device, let gpu = GPU(device: device, library: "Battle") else { print("no GPU, or no Battle.metallib beside me"); exit(1) }
+    let start = CACurrentMediaTime()
+    CraftSheet.ready()
+    print(String(format: "all of them drawn as triangles in %.0f ms", (CACurrentMediaTime() - start) * 1000))
     // In points of a 1728-point screen, from the top left.
     let width: Float = 1728, k = Float(a.size.x) / width, queue = device.makeCommandQueue()!, out = target(a.size)
     func picture(_ t: Float) -> [UInt8] {
         let p = plan(t, width), cb = queue.makeCommandBuffer()!
-        CraftSheet.draw(cb, gpu, p.pieces, center: [width / 2, Float(a.size.y) / k / 2 - max(Float(a.size.y) / k - p.height, 0) / 2], span: width, into: out, optic: a.optic, sun: a.set["sun"] ?? 0.62, time: t, headroom: a.headroom)
+        CraftSheet.draw(cb, gpu, p.pieces, center: [width / 2, Float(a.size.y) / k / 2 - max(Float(a.size.y) / k - p.height, 0) / 2], span: width, into: out, optic: a.optic, sun: a.set["sun"] ?? 0.62, time: t, apart: a.set["apart"] == 1, headroom: a.headroom)
         cb.commit()
         cb.waitUntilCompleted()
         var px = pixels(out)

@@ -267,6 +267,8 @@ final class Pen {
     func box(_ x0: Float, _ x1: Float, _ y0: Float, _ y1: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, tilt: Spot = .zero, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes? = nil, when: CraftPart.When = .always) {
         fill([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], made, ink: ink, glow: glow, bevel: bevel, tilt: tilt, tall: tall, stands: stands, fine: fine, alpha: alpha, for: eyes, when: when)
     }
+    /// A bright spot on the map in place of something `fine` metres small, until that can be drawn.
+    func mark(_ x: Float, _ y: Float, _ r: Float, fine: Float, glow: Float = 0.9) { disc(x, y, r, .badge, ink: 0, glow: glow, fine: -fine, for: .map) }
     /// Lines side by side between two others: planks, slats, treads.
     func hatch(_ count: Int, from a: (Spot, Spot), to b: (Spot, Spot), _ made: Made = .dark, ink: Float = 0, wide: Float = 0, fine: Float, for eyes: Eyes = .day, alpha: Float = 0.5) {
         for i in 0..<count { let t = SIMD2<Float>(repeating: (Float(i) + 0.5) / Float(count)); line([simd_mix(a.0, b.0, t), simd_mix(a.1, b.1, t)], made, ink: ink, wide: wide, fine: fine, for: eyes, alpha: alpha) }
@@ -292,6 +294,11 @@ final class Pen {
         }
         if scorches { blot(ragged((lo + hi) / 2, (hi - lo) * 0.62), .scar, seed: 0.80); body.insert(body.removeLast(), at: 0) }
         if smokes { for i in 0..<18 { blot(oval(0, 0, 1, 1, 14), .smoke, seed: (Float(i) + 0.5) / 18, wide: broad, anchor: lo + (hi - lo) * (0.38 + 0.24 * Spot(dice.uniform(), dice.uniform()))) } }
+    }
+    /// How far from its middle it goes, with its turrets, yards and wreckage, and how high; an arm that is thrown up as high as it is long.
+    var reach: SIMD2<Float> {
+        let far = points.reduce(0) { max($0, simd_length($1.at)) }
+        return [1.3 * far, parts.reduce(0) { max($0, $1.high) } + (nodes.contains { $0.kind == Joint.Kind.hurl.rawValue } ? far : 0)]
     }
     private func blot(_ o: [Spot], _ kind: CraftPart.Kind, seed: Float, wide: Float = 0, anchor: Spot? = nil) {
         parts.append(CraftPart(node: 0, stuff: Made.soot.rawValue, kind: kind.rawValue, mask: Eyes.all.rawValue, ink: 0, glow: 0, wide: wide, thick: 2 * abs(area(o)) / girth(o), fine: .infinity, when: 0, anchor: anchor ?? middle(o), alpha: 1, seed: seed))
@@ -320,7 +327,7 @@ func whole(_ h: [Float], smooth: Int = 0) -> [Spot] {
 }
 func spots(_ v: [Float]) -> [Spot] { stride(from: 0, to: v.count - 1, by: 2).map { Spot(v[$0], v[$0 + 1]) } }
 func oval(_ x: Float, _ y: Float, _ a: Float, _ b: Float, _ n: Int? = nil) -> [Spot] {
-    let n = n ?? min(max(Int(12 + 5 * max(a, b)), 14), 56)
+    let n = n ?? min(20 + Int(4 * max(a, b)), 56)
     return (0..<n).map { let t = Float($0) / Float(n) * 2 * .pi; return Spot(x + a * cos(t), y + b * sin(t)) }
 }
 /// A closed curve through these; a point named twice is a corner.

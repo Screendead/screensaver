@@ -16,6 +16,7 @@ let usage = """
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
   live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
+        --turn 3                   and goes on to the next view every so many seconds, as the V key does
   school <out.genome> --secs 600   schools a genome against itself on the staff's table, from --against or from noise (no GPU)
         --house Rosalind           within that house's leaning among the arms
   graduate <House+Schooled.swift> --against <folder>   writes the houses' genomes into the source that ships them (no GPU)
@@ -35,20 +36,21 @@ let usage = """
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
-  craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --scene chariot,jet: those alone, large;
+  craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
         --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
         --curtain 1                as the saver shows it: the armies have marched up to each other before the light comes up (live, always)
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
+        --set sun=0.1              the hour, for a mass battle and for land and sheet: 1 noon, 0 the horizon, -0.3 night
 """
 
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
     var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, curtain = false
-    var era: Era?, action: Action?, optic = Optic.strategic
+    var era: Era?, action: Action?, optic = Optic.strategic, turn: Double?
     /// How many armies a field alone is made for.
     var sides: Int { armies ?? 2 }
 
@@ -71,12 +73,13 @@ struct Arguments {
             case "--house": bent = next()
             case "--minds": minds = next().split(separator: ",").map(String.init)
             case "--every": every = Double(next()) ?? 10
-            case "--scene": scene = next()
+            case "--scene", "--zoom": scene = next()
             case "--away": away = Double(next())
             case "--terrain", "--landform": landform = Landform(rawValue: next())
             case "--armies": armies = Int(next())
             case "--era": era = Era(rawValue: next())
             case "--action": action = Action(rawValue: next())
+            case "--turn": turn = Double(next())
             case "--view": optic = Optic(rawValue: next()) ?? .strategic
             case "--league":
                 let file = next()
@@ -158,17 +161,19 @@ case "live":
     let asked = CACurrentMediaTime(), t = theatre(), out = target(a.size), start = CACurrentMediaTime(), room = DispatchSemaphore(value: 3), slot = 1000 / Double(a.fps)
     var fought = t.seed, kinds: [String: [Double]] = [:]
     print(String(format: "made ready in %.1f s, at tick %d", start - asked, t.fight.n))
+    t.warm()
     for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         Thread.sleep(forTimeInterval: max(start + Double(f) / Double(a.fps) - CACurrentMediaTime(), 0))
         room.wait()
-        let began = CACurrentMediaTime(), n = t.fight.n, making = t.preparing
+        let began = CACurrentMediaTime(), n = t.fight.n, making = t.preparing, turns = a.turn.map { f > 0 && f % Int($0 * Double(a.fps)) == 0 } ?? false
+        if turns { t.optic = t.optic.next }
         t.advance(to: began)
         let cb = t.queue.makeCommandBuffer()!
         t.draw(cb, display: 0, into: out, headroom: a.headroom, fixed: fixed)
         cb.addCompletedHandler { _ in room.signal() }
         cb.commit()
         let took = (CACurrentMediaTime() - began) * 1000
-        let kind = t.seed != fought ? "the change of battles" : t.fight.n == n ? "no tick" : making ? "a tick, the next battle being made" : t.preparing ? "the verdict" : "a tick"
+        let kind = turns ? "a new view" : t.seed != fought ? "the change of battles" : t.fight.n == n ? "no tick" : making ? "a tick, the next battle being made" : t.preparing ? "the verdict" : "a tick"
         kinds[kind, default: []].append(took)
         if t.seed != fought { fought = t.seed; print(String(format: "%5.1f s: the next battle, seed \(fought)", began - start)) }
     } }

@@ -9,7 +9,7 @@ extension Pen {
     private func track(_ x0: Float, _ x1: Float, _ y: Float, _ w: Float, step: Float = 0.30, ink: Float = 0.7) {
         fill([[x0 + 0.10, y - w / 2], [x1 - 0.10, y - w / 2], [x1, y - w / 2 + 0.06], [x1, y + w / 2 - 0.06], [x1 - 0.10, y + w / 2], [x0 + 0.10, y + w / 2], [x0, y + w / 2 - 0.06], [x0, y - w / 2 + 0.06]], .track, ink: ink, fine: 1.1)
         let n = Int((x1 - x0 - 0.1) / step)
-        for i in 0..<n { on(.crawl, x0 + 0.05, y, a: x1 - x0 - 0.1, b: -1 / (x1 - x0) * 2) { let x = x0 + 0.05 + step * (Float(i) + 0.5) * (x1 - x0 - 0.1) / (step * Float(n)); line([[x, y - w / 2 + 0.03], [x, y + w / 2 - 0.03]], .iron, ink: 0.35, wide: 0.07, fine: step * 0.75) } }
+        for i in 0..<n { on(.crawl, x0 + 0.05, y, a: x1 - x0 - 0.1, b: -2) { let x = x0 + 0.05 + step * (Float(i) + 0.5) * (x1 - x0 - 0.1) / (step * Float(n)); line([[x, y - w / 2 + 0.03], [x, y + w / 2 - 0.03]], .iron, ink: 0.35, wide: 0.07, fine: step * 0.75) } }
     }
     private func hatch(_ x: Float, _ y: Float, _ r: Float = 0.27, _ made: Made, ink: Float = 0.45) {
         disc(x, y, r, made, ink: ink, tall: 0.08, fine: r * 1.7)
@@ -470,10 +470,12 @@ extension Pen {
 
     func bus() {
         shadow([[-5.9, -1.22], [5.9, -1.22], [5.9, 1.22], [-5.9, 1.22]], to: 3.0)
-        both { tyre(3.7, 1.10, 0.50, 0.30); tyre(-3.0, 1.10, 0.50, 0.30) }
+        both { tyre(3.7, 1.16, 0.50, 0.30); tyre(-3.0, 1.16, 0.50, 0.30) }
         fill(whole([6.0, 0.85, 5.75, 1.25, -5.85, 1.25, -6.0, 1.05]), .paint, ink: 1.0, bevel: 0.16, fine: 9)
-        fill(whole([5.96, 0.85, 5.62, 1.05, 5.62, 1.05]), .glass, ink: 0.4, tilt: [2, 0], fine: 0.6)
+        fill(whole([5.96, 0.85, 5.62, 1.05, 5.62, 1.05]), .glass, ink: 0.4, glow: 1.1, tilt: [2, 0], fine: 2)
+        both { bar([5.8, 1.2], [6.15, 1.45], 0.07, 0.16, .dark, ink: 0.7, fine: 0.8) }
         both { line([[5.4, 1.21], [-5.6, 1.21]], .glass, ink: 0.3, wide: 0.09, fine: 0.5) }
+        both { line([[5.5, 0.98], [-5.7, 0.98]], ink: 0.4, fine: 1.2, for: .map); for i in 0..<9 { let x = -5.2 + 1.3 * Float(i); line([[x, 0.98], [x, 1.24]], ink: 0.8, fine: 1.2, for: .map) } }
         box(1.4, 3.6, -0.62, 0.62, .white, ink: 0.5, bevel: 0.10, tall: 0.3, fine: 1.4); box(-3.4, -1.4, -0.62, 0.62, .white, ink: 0.5, bevel: 0.10, tall: 0.3, fine: 1.4)
         both { disc(2.0, 0.3, 0.20, .dark, ink: 0.2, fine: 0.4); disc(-2.0, 0.3, 0.20, .dark, ink: 0.2, fine: 0.4); hatch(2, from: ([-0.9, 0.35], [-0.2, 0.35]), to: ([-0.9, 0.6], [-0.2, 0.6]), .dark, fine: 0.3) }
         box(0.1, 0.9, -0.35, 0.35, .paint, ink: 0.35, bevel: 0.05, tall: 0.08, fine: 0.8); box(4.3, 5.0, -0.35, 0.35, .paint, ink: 0.35, bevel: 0.05, tall: 0.08, fine: 0.8)
