@@ -52,7 +52,9 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
     // Pixels in one of its metres; and whether this part is large enough on the screen to be told.
     const float px = pixelsPerUnit(v), u = px * v.metre * p.scale, wreck = smoothstep(0.82, 1.0, p.harm);
     const bool chart = v.optic == STRATEGIC;
-    float there = part.alpha * (chart ? smoothstep(2.2, 4.6, part.fine * u / v.line) : smoothstep(0.35, 1.1, part.fine * u));
+    // A part with a negative `fine` stands for one of that fineness while it is too small to be told.
+    const float told = smoothstep(2.2, 4.6, abs(part.fine) * u / v.line);
+    float there = part.alpha * (chart ? (part.fine < 0 ? 1 - told : told) : smoothstep(0.35, 1.1, part.fine * u));
     there *= smoothstep(0.15, 0.6, v.dawn) * (1 - smoothstep(0.45, 0.95, v.dusk));
     if (there <= 0) return craftUnseen();
     const uint who = p.flags & 255;
@@ -221,6 +223,15 @@ fragment float4 craftDayFragment(CraftSeen in [[stage_in]], float4 under [[color
     }
     const float4 c = craftLight(in, v);
     return c.a >= 0.999 ? float4(c.rgb, 1) : craftVeiled(mix(there, c.rgb, c.a), veil, v);
+}
+// Over all that a piece and its shadow may cover. reach: how far from its middle it goes, and how high, in metres.
+vertex Whole craftCoverVertex(const device Piece* pieces [[buffer(0)]], const device Piece* before [[buffer(1)]], constant Look& v [[buffer(2)]], constant uint3& asked [[buffer(8)]], constant float2& reach [[buffer(9)]],
+                              uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const Piece p = pieces[i];
+    if (p.craft != asked.x || p.scale <= 0) return { float4(0, 0, -9, 1) };
+    const float r = reach.x * v.metre * p.scale + 2 / pixelsPerUnit(v) + (v.part < 1 ? distance(before[i].at, p.at) : 0.0);
+    const float2 far = shadowOf(v) * (reach.y * v.metre * p.scale + p.lift);
+    return { float4(onScreen(p.at + mix(-r, far + r, float2(corner & 1, corner >> 1)), v), 0, 1) };
 }
 fragment float4 craftUnveiled(Whole in [[stage_in]], float4 under [[color(0)]], constant Look& v [[buffer(0)]]) { return float4(under.rgb / craftVeiling(craftVeil(under.rgb), v), 1); }
 // Where they let no sun through, for a fight that gathers its shadows in a pass of their own.
