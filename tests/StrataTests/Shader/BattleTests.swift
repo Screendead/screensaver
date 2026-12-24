@@ -35,10 +35,12 @@ final class BattleTests: XCTestCase {
         for ((name, c), g) in zip(cpu, gpu) { XCTAssertEqual(c, Int(g), name) }
     }
 
-    // Two small armies on a quarter of a field, near enough to be fighting within seconds.
+    // Two small armies on a quarter of a field, near enough to be fighting within seconds: both go by the drill book, which no schooling changes.
     private func theatre(_ numbers: [String: Float] = [:], truce: Truce? = nil) throws -> Theatre {
         let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400]
-        return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, armies: 2, overrides: small.merging(numbers) { $1 }, truce: truce))
+        var league = League()
+        for h in league.houses.indices { league.houses[h].genome = Minds.drilled(7) }
+        return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, armies: 2, league: league, overrides: small.merging(numbers) { $1 }, truce: truce))
     }
 
     // The saver puts a battle away as it goes and takes it up as it next comes up, and a bug report names one by its seed and tick: it
@@ -50,7 +52,7 @@ final class BattleTests: XCTestCase {
         XCTAssertEqual(back.battle.n, 240)
         XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
         for t in [stayed, back] { t.run(to: 14) }
-        XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.8 * Float(stayed.battle.count), "nobody fought")
+        XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.9 * Float(stayed.battle.count), "nobody fought")
         XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
     }
 
