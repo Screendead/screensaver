@@ -230,3 +230,40 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
     const float warm = mix(0.19 + 0.12 * saturate(v.sun) * (0.6 + 0.4 * dot(n, sun)) + 0.03 * stain, 0.23 + 0.05 * fine, open) + 0.05 * saturate(1 - edge * 0.6);
     return float4(seen(v, 0, lit, warm), 1) * inside;
 }
+
+// A star shell under its parachute: what it lights, with an edge to it, and itself. `lit`: 0 as it bursts to 1 as it goes out.
+struct FrontFlare { float2 at, from; float lit, r; uint side, spare; };
+struct FlareOut { float4 at [[position]]; float2 on; float r [[flat]]; float px [[flat]]; float lit [[flat]]; };
+vertex FlareOut flareVertex(const device FrontFlare* flares [[buffer(0)]], constant Look& v [[buffer(1)]], constant uint& star [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const FrontFlare f = flares[i];
+    const float px = pixelsPerUnit(v), r = star ? 5 * v.line / px : f.r * smoothstep(0.0, 0.07, f.lit) * (1 - 0.72 * smoothstep(0.35, 1.0, f.lit)), reach = r + 2 / px;
+    const float2 on = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
+    return { float4(onScreen(f.at + on, v), 0, 1), on, r, px, f.lit };
+}
+// How many times lighter the ground is in its light.
+fragment float4 flareLight(FlareOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float d = length(in.on), a = saturate((in.r - d) * in.px + 0.5), gone = 1 - smoothstep(0.8, 1.0, in.lit);
+    return float4(float3(1) + a * gone * (v.optic == STRATEGIC ? float3(1.1) : v.optic == SATELLITE ? 5.0 * float3(1.0, 0.97, 0.88) * pow(saturate(1 - d / max(in.r, 0.1)), 0.8) : float3(0)), 1);
+}
+fragment float4 flareStar(FlareOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float d = length(in.on) * in.px / v.line, a = saturate(1.05 - d + 0.15 * sin(v.time * 31 + in.lit * 60)) * (1 - smoothstep(0.9, 1.0, in.lit));
+    const float2 q = abs(in.on) * in.px / v.line;
+    const float rays = saturate(1 - min(q.x, q.y) * 3) * saturate(1 - max(q.x, q.y) / 4.2) * 0.8 * (1 - smoothstep(0.7, 1.0, in.lit));
+    const float all = max(a, rays);
+    return float4(seen(v, float3(4.0, 3.9, 3.4), float3(6, 5.8, 5.0), 4) * all, all);
+}
+// The gallery sappers have driven under the enemy: broken, for nobody up there knows of it.
+struct FrontGallery { float2 from, to; float part; uint side; };
+struct GalleryOut { float4 at [[position]]; float2 on; float far [[flat]]; float px [[flat]]; float3 ink [[flat]]; };
+vertex GalleryOut galleryVertex(const device FrontGallery* all [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const FrontGallery g = all[i];
+    const float px = pixelsPerUnit(v), far = max(distance(g.from, g.to), 0.1);
+    const float2 way = (g.to - g.from) / far, on = float2(corner & 2 ? far * g.part + 8 : -8, corner & 1 ? 8 : -8);
+    return { float4(onScreen(g.from + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on, far * g.part, px, inks[g.side].rgb };
+}
+fragment float4 galleryFragment(GalleryOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float x = in.on.x, y = in.on.y, line = inked(y * in.px, v.line * 0.45) * step(0.0, x) * step(x, in.far) * step(fract(x / 6), 0.55);
+    // At its head, where they dig.
+    const float head = inked((abs(x - in.far) + abs(y) - 4.5) * in.px * 0.7, v.line * 0.4), a = max(line, head);
+    return float4(marked(v, in.ink * 1.9), 1) * a;
+}

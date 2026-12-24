@@ -257,9 +257,10 @@ package final class Command {
         let held = (0..<sides).map { beaten[$0] ? 0 : holds($0) }, most = held.max() ?? 0, late = 0.00002 * max(time - 150, 0)
         for s in 0..<sides where !beaten[s] {
             let part = left[s] / max(began[s], 1)
-            if staffed { bled[s] += dt * (0.0012 * (most - held[s]) + late) }
-            // They fight for all they have: to the last tenth of them, or until their seat is taken.
-            will[s] = max(1 - 1.08 * (1 - part) - bled[s], 0)
+            if staffed { bled[s] += dt * ((streets ? 0.0036 : 0.0012) * (most - held[s]) + late) }
+            // They fight for all they have: to the last tenth of them, or until their seat is taken. In trenches and in streets three in ten who are left hold nothing any more,
+            // and whose the square, the station and the bridges are weighs more.
+            will[s] = max(1 - (field.setting == nil ? 1.08 : 1.45) * (1 - part) - bled[s], 0)
             if will[s] <= 0 { rout(s) }
         }
         let standing = (0..<sides).filter { !beaten[$0] }

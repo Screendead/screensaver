@@ -164,3 +164,45 @@ final class Fronts: Layer {
         return t
     }
 }
+
+/// What hangs over the trenches by night: star shells, and on the map, where sappers are at work under them.
+final class Flares: Layer {
+    struct Flare { var at: SIMD2<Float>, from: SIMD2<Float>, lit: Float, r: Float, side: UInt32, spare: UInt32 = 0 }
+    struct Gallery { var from: SIMD2<Float>, to: SIMD2<Float>, part: Float, side: UInt32 }
+    let depth = Depth.air
+    /// Seconds of battle that one burns, and that pass from one to the next.
+    private static let burns: Float = 3.4, every: Float = 0.8
+    private let trace: [[[SIMD2<Float>]]], seed: UInt32, wind: SIMD2<Float>
+
+    init?(_ field: Field) {
+        guard let t = field.setting?.trace, !t.isEmpty else { return nil }
+        (trace, seed, wind) = (t, field.seed, field.wind)
+    }
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
+        let time = battle.command.time + look.part / Float(Battle.rate), last = Int(16 / Flares.every)
+        var all: [Flare] = []
+        for k in max(Int((time - Flares.burns) / Flares.every), 0)...max(Int(time / Flares.every), 0) where k < last {
+            var d = StrataCore.Dice(seed, UInt32(9000 + k))
+            let born = (Float(k) + d.uniform(0, 0.8)) * Flares.every, lit = (time - born) / Flares.burns, s = d.below(2)
+            guard lit > 0, lit < 1, d.uniform() < 0.8 else { continue }
+            let from = trace[s][0][d.below(trace[s][0].count)], to = trace[1 - s][0].min { simd_distance_squared($0, from) < simd_distance_squared($1, from) }!
+            all.append(Flare(at: simd_mix(from, to, SIMD2(repeating: d.uniform(0.35, 0.7))) + wind * 26 * lit, from: from, lit: lit, r: d.uniform(80, 120), side: UInt32(s)))
+        }
+        var look = look
+        let inks = battle.command.houses.map(\.ink)
+        func lay<T>(_ list: [T], _ vertex: String, _ fragment: String, _ star: UInt32, _ laying: GPU.Laying = .over) {
+            guard !list.isEmpty, let b = list.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
+            var star = star
+            e.setRenderPipelineState(gpu.shape(vertex, fragment, Board.light, laying))
+            e.setVertexBuffer(b, offset: 0, index: 0)
+            e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
+            inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
+            e.setVertexBytes(&star, length: 4, index: 3)
+            e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: list.count)
+        }
+        lay(all, "flareVertex", "flareLight", 0, .veil)
+        lay(all, "flareVertex", "flareStar", 1)
+        lay(battle.command.galleries.map { Gallery(from: $0.from, to: $0.to, part: $0.part, side: UInt32($0.side)) }, "galleryVertex", "galleryFragment", 0)
+    }
+}

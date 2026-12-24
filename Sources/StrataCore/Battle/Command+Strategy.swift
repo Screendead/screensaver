@@ -228,7 +228,7 @@ extension Command {
                 sketch()
             }
         }
-        guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
+        guard s.thought == nil, time >= s.ponders, !waits(s), officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
         let (all, now) = belief(s), going = s.corps.map(\.ahead), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
         let done = idea.map { beaten[$0.foe] } ?? true
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))

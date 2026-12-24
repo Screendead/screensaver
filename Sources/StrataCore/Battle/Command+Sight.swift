@@ -4,6 +4,7 @@ import simd
 extension Command {
     /// Whether the country between two places leaves one in view of the other, by squares of the staff's map.
     private func view(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+        if field.setting != nil { return field.unwalled(a, b) }
         let n = Int(simd_distance(a, b) / Float(Field.square))
         guard n > 1 else { return true }
         let from = lie.height[lie.square(a)] + 4, to = lie.height[lie.square(b)] + 4

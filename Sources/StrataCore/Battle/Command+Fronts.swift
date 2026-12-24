@@ -69,8 +69,8 @@ extension Command {
         }
         let deep = all.filter { !front.contains($0) }
         for c in deep {
-            let x = across(c) * camp.width / 2, f = Front(centre: camp.at - camp.face * (camp.depth / 2 + (s.corps[c].horse ? 70 : 20)) + right * x, face: camp.face, width: 300, offsets: [0])
-            set(s, c, f, 300)
+            let x = across(c) * camp.width / 2, f = Front(centre: camp.at - camp.face * (camp.depth / 2 + (s.corps[c].horse ? 70 : 20)) + right * x, face: camp.face, width: 460, offsets: [0])
+            set(s, c, f, 460)
         }
         // The batteries, each to a row of pits; what cannot reach that far behind the second trench; whoever has none, beside them.
         let pits = field.works.filter { $0.kind == .pit && $0.side == s.side && $0.width > 11 }.map { ($0.a + $0.b) / 2 }, guns = units.indices.filter { units[$0].side == s.side && units[$0].arm == .guns }
@@ -115,6 +115,8 @@ extension Command {
         (s.corps[c].standard, s.corps[c].there) = (s.corps[c].objective, true)
         for i in s.corps[c].units { (units[i].station, units[i].front) = (units[i].post, units[i].facing) }
     }
+    /// Until when he does not go over his plan again: not before he has seen what came of the first assault.
+    func waits(_ s: Staff) -> Bool { dugIn && time < (hour(s) ?? -20) + 16 }
     /// Until when a general lets what he has begun take its course: an assault needs its bombardment, and then time to tell.
     func lull(_ s: Staff) -> Float { max(s.turned + 45, s.corps.flatMap(\.legs).map { $0.wait > 0 ? $0.wait + 40 : 0 }.max() ?? 0) }
 
@@ -230,7 +232,7 @@ extension Command {
         // The mine goes up as the whistles go.
         for k in s.mines.indices where !s.mines[k].spent && left <= 0.4 { s.mines[k].spent = true; strikes.append(Strike(from: s.mines[k].at, to: s.mines[k].at, delay: 0.1, size: 52, side: s.side, kind: .mine)) }
         // Shells a second from each gun.
-        let rate: Float = left > 14 ? 0.05 : left > 0 ? 0.42 : 0.32
+        let rate: Float = left > 14 ? 0.05 : left > 0 ? 0.95 : 0.7
         var due = guns.reduce(Float(0)) { $0 + units[$1].report.men } * rate * dt
         while due > 0 {
             defer { due -= 1 }
@@ -241,8 +243,80 @@ extension Command {
             // Before the hour on the wire and the trench; after it, on and on into their lines, at the pace of the men.
             let on = left > 14 ? dice.uniform(-60, 30) : left > 0 ? dice.normal() * 13 : -120 - left * 21 + dice.uniform(-16, 22)
             let to = simd_clamp(p + camp.face * on + right * dice.normal() * 5, SIMD2(6, 6), SIMD2<Float>(field.size) - 6), i = guns[dice.below(guns.count)], from = units[i].report.at + right * dice.uniform(-50, 50)
-            strikes.append(Strike(from: from, to: to, delay: simd_distance(from, to) / 900, size: dice.uniform(7, 12), side: s.side, kind: .shell))
+            strikes.append(Strike(from: from, to: to, delay: simd_distance(from, to) / 900, size: dice.uniform(5, 9), side: s.side, kind: .shell))
         }
+    }
+}
+
+extension Field {
+    /// Whether no house stands between two places, but for the one that either is in.
+    package func unwalled(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+        guard !built.isEmpty else { return true }
+        let far = simd_distance(a, b), way = (b - a) / max(far, 0.01)
+        var x: Float = 16
+        while x < far - 16 { if built[index(a + way * x)].x > 140 { return false }; x += 7 }
+        return true
+    }
+}
+
+// MARK: In streets
+extension Command {
+    /// From house to house. A squad goes to the next house on its way while others cover it, and from there looks for the next; one that sees an enemy close by goes in after him;
+    /// one that is fired on stays behind its walls and fires back. Machine guns and missiles take a window and keep the street; whatever drives keeps to the streets, and behind those
+    /// who go on foot.
+    func prowl(_ s: Staff, _ c: Int, _ i: Int) {
+        let u = units[i], k = c < s.corps.count ? s.corps[c] : s.corps[0], here = u.report.at
+        var foe = -1, close = Float.infinity, beside: Float = .infinity
+        for g in s.known where time - g.time < 6 && units[g.unit].report.men >= 1 { let far = simd_distance(g.at, here); if far < close { close = far; foe = g.unit } }
+        for f in s.own where f.unit != i && units[f.unit].arm == .foot { beside = min(beside, simd_distance_squared(f.at, here)) }
+        let at = foe >= 0 ? s.sightings[foe].at : .zero, to = foe >= 0 ? simd_normalize(at - here + 0.01) : u.front, pouring = pours(k), rides = u.arm == .horse
+        (units[i].foe, units[i].holdsFire, units[i].charges) = (.infinity, false, false)
+        units[i].look = close < 700 ? to : u.front
+        units[i].shape = u.drill.knows(.loose) ? .loose : u.drill.knows(.line) ? .line : u.shape
+        guard u.arm != .guns || u.drill.range < 1000 else { units[i].way = simd_distance(u.at, u.station) > 20 ? [u.station] : []; return }
+        // He has come where he was going, or it is time to look round again.
+        let there = u.way.isEmpty, spot = Int(k.legs.isEmpty ? Int32(s.side) : k.legs[k.leg].spot)
+        if rides {
+            // No further ahead of the foot than a street's width when the enemy is near; and those who have him before their gun stand and fire.
+            let sees = u.target != nil && close < u.drill.range * 0.8
+            guard !sees, pouring || !there, close > 330 || beside < 130 * 130 else { units[i].way = []; return }
+            guard let ways = atlas?.streets, let far = atlas?.byStreet[spot], pouring || simd_distance(u.at, u.station) > 60 else { units[i].way = []; return }
+            units[i].way = ways.down(from: u.at, far, reach: 190)
+            if let next = units[i].way.first { units[i].look = close < 500 ? to : simd_normalize(next - u.at + 0.01) }
+            return
+        }
+        // Into the house next door, if they are in it.
+        if close < 58, u.arm != .rifles, u.report.nerve > 0.45 { units[i].way = [at]; units[i].charges = true; return }
+        guard there || simd_distance(u.at, here) > 60 else { return }
+        if !pouring {
+            units[i].way = simd_distance(u.at, house(near: u.station, for: i, s)) > 9 ? [house(near: u.station, for: i, s)] : []
+            return
+        }
+        // Half of them move while the others cover them; and nobody moves whom the enemy has well in sight, unless he is close enough to be stormed.
+        let turn = (Int(time / 2.6) + i) % 2 == 0, pinned = u.target != nil && (u.report.nerve < 0.7 || u.arm == .rifles)
+        guard turn, !pinned || (i * 7 + Int(time / 5)) % 4 == 0 else { return }
+        let route = router.way(from: here, down: s.far[c], reach: u.arm == .rifles ? 60 : close < 300 ? 60 : 110)
+        guard let next = route.last else { return }
+        units[i].way = [house(near: next, for: i, s)]
+    }
+    /// The best house within reach of a place for a squad to go to: near, still standing, and not full; or the place itself.
+    private func house(near p: SIMD2<Float>, for i: Int, _ s: Staff) -> SIMD2<Float> {
+        let set = field.setting!
+        var best: Float = 74, at = p
+        for (n, b) in set.buildings.enumerated() where abs(b.at.x - p.x) < 80 && abs(b.at.y - p.y) < 80 {
+            var cost = simd_distance(b.at, p) + (works[set.first + n].stands < 0.4 ? 22 : 0)
+            for f in s.own where f.unit != i && simd_distance_squared(units[f.unit].way.last ?? units[f.unit].at, b.at) < 18 * 18 { cost += 26 }
+            if cost < best { (best, at) = (cost, b.at) }
+        }
+        return at
+    }
+}
+extension Ways {
+    /// The next few places from `p` down a map of distances.
+    func down(from p: SIMD2<Float>, _ far: UnsafePointer<Float>, reach: Float) -> Route {
+        var q = footing(p), route = Route(), gone: Float = 0, at = p
+        while gone < reach, far[q] > 0, case let next = onward(q, far), next != q { q = next; gone += simd_distance(at, stand[q]); at = stand[q]; route.append(at) }
+        return route
     }
 }
 
