@@ -54,9 +54,14 @@ enum Pieces {
             let u = look.out.x / look.span.x * look.metre * r.scale, least = look.optic == Optic.strategic.number ? 2.2 * look.line / u : 0.35 / u
             lay(e, r, all.ranges[Int(r.craft.rawValue)].body[max((Drawings.cuts.firstIndex { $0 > least } ?? Drawings.cuts.count) - 1, 0)], inks.count)
         }
-        guard day != nil, let last = seeing("wholeVertex", "craftUnveiled") else { return }
+        guard day != nil, let last = seeing("craftCoverVertex", "craftUnveiled") else { return }
         e.setRenderPipelineState(last)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        for r in runs where r.count > 0 {
+            var asked = SIMD3(r.craft.rawValue, 0, 0), reach = all.ranges[Int(r.craft.rawValue)].reach
+            e.setVertexBytes(&asked, length: 16, index: 8)
+            e.setVertexBytes(&reach, length: 8, index: 9)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: r.count, baseInstance: r.first)
+        }
     }
 
     /// Their shadows on the ground alone, for a fight that gathers all its shadows in a pass of their own: one channel, 1 where they let no sun through.
@@ -95,10 +100,11 @@ private struct Drawings {
     /// For each of these, what is left of a craft without what is finer, in metres.
     static let cuts: [Float] = [0, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6]
     let points: MTLBuffer, parts: MTLBuffer, nodes: MTLBuffer, stuffs: MTLBuffer, indices: MTLBuffer
-    let ranges: [(ground: Range<Int>, body: [Range<Int>])]
+    /// reach: how far from its middle each goes, turrets, yards and wreckage and all, and how high.
+    let ranges: [(ground: Range<Int>, body: [Range<Int>], reach: SIMD2<Float>)]
 
     init(_ device: MTLDevice) {
-        var points: [CraftPoint] = [], parts: [CraftPart] = [], nodes: [Joint] = [], indices: [UInt32] = [], ranges: [(Range<Int>, [Range<Int>])] = []
+        var points: [CraftPoint] = [], parts: [CraftPart] = [], nodes: [Joint] = [], indices: [UInt32] = [], ranges: [(Range<Int>, [Range<Int>], SIMD2<Float>)] = []
         for craft in Craft.allCases {
             let pen = Pen()
             pen.draw(craft)
@@ -109,7 +115,7 @@ private struct Drawings {
                 return start..<indices.count
             }
             let ground = add(pen.ground)
-            ranges.append((ground, Drawings.cuts.map { c in add(pen.body.filter { pen.parts[Int(pen.points[Int($0[0])].part)].fine >= c }) }))
+            ranges.append((ground, Drawings.cuts.map { c in add(pen.body.filter { let f = pen.parts[Int(pen.points[Int($0[0])].part)].fine; return f >= c || f < 0 }) }, [1.3 * pen.points.reduce(0) { max($0, simd_length($1.at)) }, pen.parts.reduce(0) { max($0, $1.high) }]))
             points += pen.points.map { var x = $0; x.part += q; return x }
             parts += pen.parts.map { var x = $0; x.node += j; return x }
             nodes += pen.nodes.map { var x = $0; x.parent += j; return x }
