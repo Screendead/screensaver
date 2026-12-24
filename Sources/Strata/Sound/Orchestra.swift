@@ -1,0 +1,108 @@
+import AVFoundation
+import StrataCore
+
+/// The sound of the fights. It hears each tick of whichever is on and plays it through whatever the Mac plays sound through, coming up and going down with the
+/// picture; or renders it, for the workbench. It makes no sound of its own accord, changes nothing of the Mac's sound, and leaves other apps' alone.
+package final class Orchestra: Ears {
+    private let synth = Synth(), score: Score
+    private var engine: AVAudioEngine?, watch: NSObjectProtocol?, format = AVAudioFormat(standardFormatWithSampleRate: Double(Synth.rate), channels: 2)!
+    private var playing = false, light: Float = 1, fight: ObjectIdentifier?, turn = 0
+    /// 0 to 1.
+    package var volume: Float = 0.7 { didSet { synth.set(gain: playing ? volume * light : 0) } }
+    /// On battery: half the voices at once.
+    package var thrifty = false { didSet { synth.thrifty = thrifty } }
+
+    /// `rehearsed`: it plays nowhere, and `render` pulls it through the same engine it would play through.
+    package init(rehearsed: Bool = false) {
+        score = Score(synth)
+        if rehearsed {
+            let e = AVAudioEngine()
+            guard (try? e.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4096)) != nil, wire(e) else { return }
+            (playing, engine) = (true, e)
+            synth.set(gain: volume)
+        }
+    }
+    deinit { if let watch { NotificationCenter.default.removeObserver(watch) } }
+
+    /// The synth as a source of the engine, which mixes it into whatever the output's own format is.
+    private func wire(_ e: AVAudioEngine) -> Bool {
+        let synth = synth
+        let node = AVAudioSourceNode(format: format) { _, _, frames, list in
+            let b = UnsafeMutableAudioBufferListPointer(list)
+            guard b.count > 1, let l = b[0].mData, let r = b[1].mData else { return noErr }
+            synth.fill(l.assumingMemoryBound(to: Float.self), r.assumingMemoryBound(to: Float.self), Int(frames))
+            return noErr
+        }
+        e.attach(node)
+        e.connect(node, to: e.mainMixerNode, format: format)
+        return (try? e.start()) != nil
+    }
+
+    /// Begins to play: silent until the first tick is heard, then up over a second.
+    package func start() {
+        guard !playing else { return }
+        (playing, turn) = (true, turn + 1)
+        if engine == nil { rewire() }
+        synth.set(gain: volume * light)
+    }
+    /// Goes down over a second, then lets the output go.
+    package func stop() {
+        guard playing else { return }
+        (playing, turn) = (false, turn + 1)
+        synth.set(gain: 0)
+        let now = turn
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { [weak self] in
+            guard let self, turn == now else { return }
+            engine?.stop()
+            engine = nil
+        }
+    }
+    /// A new engine for whatever the Mac plays through now: at the start, and whenever headphones are pulled out or another output is chosen, which stops the old one.
+    private func rewire() {
+        if let watch { NotificationCenter.default.removeObserver(watch) }
+        engine?.stop()
+        let e = AVAudioEngine()
+        engine = wire(e) ? e : nil
+        watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: .main) { [weak self] _ in
+            guard let self, playing else { return }
+            rewire()
+        }
+    }
+
+    package func hear(_ fight: any Fight, light: Float) {
+        let id = ObjectIdentifier(fight)
+        if id != self.fight { (self.fight, self.light) = (id, 0); score.reset(seed: fight.lab.seed) }
+        // By the square, so that it comes out of the dark after the picture and has gone before it.
+        self.light = light * light
+        let venue = Venue(fight)
+        synth.set(ground: venue.ground, gain: playing ? volume * self.light : 0)
+        score.hear(fight.din, on: venue)
+    }
+
+    // For the workbench, which has no fight for some of what it wants to hear.
+
+    package func begin(seed: UInt32, trims: [String: Float] = [:]) { score.reset(seed: seed); score.trims = trims }
+    package func hear(_ din: Din, on venue: Venue, air: Bool = true) {
+        synth.set(ground: venue.ground)
+        score.hear(din, on: venue, air: air)
+    }
+    /// The next `frames` samples, left and right by turns. Not rehearsed, it comes straight from the synth, whatever `volume` is until `fade` is called.
+    package func render(_ frames: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: frames * 2)
+        if let engine, engine.isInManualRenderingMode, let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: 4096) {
+            var done = 0
+            while done < frames, (try? engine.renderOffline(AVAudioFrameCount(min(frames - done, 4096)), to: buffer)) == .success, let c = buffer.floatChannelData {
+                for i in 0..<Int(buffer.frameLength) { (out[(done + i) * 2], out[(done + i) * 2 + 1]) = (c[0][i], c[1][i]) }
+                done += Int(buffer.frameLength)
+            }
+            return out
+        }
+        var l = [Float](repeating: 0, count: frames), r = l
+        synth.fill(&l, &r, frames)
+        for i in 0..<frames { (out[i * 2], out[i * 2 + 1]) = (l[i], r[i]) }
+        return out
+    }
+    package func fade(to gain: Float) { synth.set(gain: gain) }
+    /// How many voices and beds sounded at once at most, and how many cues found no room.
+    package var load: (most: Int, dropped: Int) { (synth.most, synth.dropped) }
+}

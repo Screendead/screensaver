@@ -141,7 +141,7 @@ package final class Theatre {
     package func advance(to now: CFTimeInterval) {
         part += min(Float(now - (last ?? now)) * bout.fight.pace, 2)
         last = now
-        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight) }
+        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight, light: dawn * (1 - dusk)) }
     }
 
     /// Seconds since a tick of this battle, for whoever looks on.

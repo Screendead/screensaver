@@ -1,0 +1,148 @@
+import Foundation
+import QuartzCore
+import Strata
+import StrataCore
+import simd
+
+// What the battles sound like, offline: a fight's own din, one sound alone, or a scene played from a script for fights nobody fights yet (Scenes.swift).
+
+/// The sound of whatever the workbench steps through: every tick heard, and as much of it rendered as the tick is seen for.
+final class Track {
+    let orchestra: Orchestra
+    private(set) var samples: [Float] = [], spent = 0.0
+    private var owed = 0.0
+
+    init(seed: UInt32, rehearsed: Bool = false) {
+        orchestra = Orchestra(rehearsed: rehearsed)
+        orchestra.begin(seed: seed, trims: a.set)
+        orchestra.fade(to: 1 / a.headroom)
+    }
+    /// As much sound as a tick at `pace` lasts, kept or thrown away.
+    func play(_ pace: Double, keep: Bool = true) {
+        owed += 48000 / pace
+        let frames = Int(owed), start = CACurrentMediaTime()
+        owed -= Double(frames)
+        let s = orchestra.render(frames)
+        spent += CACurrentMediaTime() - start
+        if keep { samples += s }
+    }
+    /// The theatre's fight on to `seconds` of battle, each tick heard. `speed`: as for a clip.
+    func hear(_ t: Theatre, until seconds: Double, speed: Double = 1, keep: Bool = true) {
+        while Double(t.age + 1) <= seconds * Double(Battle.rate) {
+            t.pass(to: Double(t.age + 1) / Double(Battle.rate))
+            orchestra.hear(t.fight, light: 1)
+            play(Double(t.fight.pace) * speed, keep: keep)
+        }
+    }
+    /// Begins two and a half seconds before `seconds` of battle, so that by then whatever goes on is under way.
+    func warm(_ t: Theatre, until seconds: Double) {
+        t.pass(to: max(seconds - 2.5 * t.speed, 0.04))
+        hear(t, until: seconds, keep: false)
+    }
+
+    /// Written as 24-bit PCM, coming up over the first `rise` seconds and gone by the last sample.
+    func write(_ path: String, rise: Double = 0.25, fall: Double = 1.0) {
+        let frames = samples.count / 2, up = Int(rise * 48000), down = Int(fall * 48000)
+        var data = Data(capacity: 44 + frames * 6)
+        func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
+        data.append(contentsOf: Array("RIFF".utf8)); put(UInt32(36 + frames * 6)); data.append(contentsOf: Array("WAVEfmt ".utf8))
+        put(UInt32(16)); put(UInt16(1)); put(UInt16(2)); put(UInt32(48000)); put(UInt32(48000 * 6)); put(UInt16(6)); put(UInt16(24))
+        data.append(contentsOf: Array("data".utf8)); put(UInt32(frames * 6))
+        for i in 0..<frames {
+            let fade = Float(min(1, Double(i) / Double(max(up, 1)), Double(frames - 1 - i) / Double(max(down, 1))))
+            for c in 0..<2 {
+                let v = Int32((samples[i * 2 + c] * fade * 8_388_607).rounded())
+                data.append(UInt8(truncatingIfNeeded: v)); data.append(UInt8(truncatingIfNeeded: v >> 8)); data.append(UInt8(truncatingIfNeeded: v >> 16))
+            }
+        }
+        try! data.write(to: URL(fileURLWithPath: path))
+    }
+    /// The loudest sample, and the loudest half second, in dB below full scale.
+    var levels: (peak: Float, loudest: Float) {
+        var peak: Float = 0, best: Float = 0, sum: Float = 0
+        let span = 48000
+        for i in samples.indices {
+            peak = max(peak, abs(samples[i]))
+            sum += samples[i] * samples[i]
+            if i >= span { sum -= samples[i - span] * samples[i - span] }
+            best = max(best, sum)
+        }
+        return (20 * log10(max(peak, 1e-9)), 10 * log10(max(best / Float(span), 1e-12)))
+    }
+    func report(_ what: String) {
+        let secs = Double(samples.count) / 96000, l = levels, load = orchestra.load
+        print(String(format: "%@: %.1f s, peak %.1f dB, loudest half second %.1f dB; rendered in %.2f s, %.1f%% of one core; %d sounding at most, %d cues lost",
+                     what, secs, l.peak, l.loudest, spent, 100 * spent / max(secs, 0.01), load.most, load.dropped))
+    }
+    /// Puts it into a film that was written without sound.
+    func join(_ film: String, into file: String) {
+        let wav = file + ".wav"
+        write(wav, rise: 0.4)
+        let ff = Process()
+        ff.executableURL = URL(fileURLWithPath: "/opt/homebrew/bin/ffmpeg")
+        ff.arguments = ["-v", "error", "-y", "-i", film, "-i", wav, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", file]
+        try! ff.run()
+        ff.waitUntilExit()
+        try? FileManager.default.removeItem(atPath: wav)
+        try? FileManager.default.removeItem(atPath: film)
+    }
+}
+
+/// `din <out.wav>`: the fight asked for, from `--from` seconds of battle for `--secs` of listening; `--sound name`: that sound alone; `--scene name`: a scene from
+/// a script; `--sound all`: every sound there is, how loud and how long.
+func din() {
+    if a.sound == "all" { everySound(); return }
+    let track = Track(seed: a.seed, rehearsed: a.marks)
+    if let sound = Din.Sound.allCases.first(where: { "\($0)" == a.sound }) {
+        alone(sound, on: track)
+        track.write(a.file, rise: 0.01, fall: 0.3)
+        track.report("\(sound)")
+    } else if !a.sound.isEmpty {
+        print("no such sound: \(a.sound). There are: " + Din.Sound.allCases.map { "\($0)" }.joined(separator: " "))
+        exit(2)
+    } else if !a.scene.isEmpty {
+        guard let scene = scripts.first(where: { $0.name == a.scene }) else { print("no such scene: \(a.scene). There are: " + scripts.map(\.name).joined(separator: " ")); exit(2) }
+        scene.play(on: track, seconds: a.secs)
+        track.write(a.file)
+        track.report(scene.name)
+    } else {
+        let t = theatre()
+        track.warm(t, until: a.from)
+        track.hear(t, until: a.from + a.secs * t.speed)
+        track.write(a.file)
+        track.report("\(t.fight.engagement.era.rawValue) \(t.fight.engagement.action.rawValue), seed \(a.seed), from \(a.from) s")
+        tell(t.fight)
+    }
+}
+
+/// The venue `--era` and `--action` ask for, with nothing on it.
+func venue(pace: Float = 30) -> Venue { Venue(era: a.era ?? .powder, action: a.action ?? .battle, pace: pace) }
+
+/// One sound by itself, in the middle of the field or at `--center x,y`: said once, or for four seconds if it is one that goes on, or if `--count` says how
+/// many of it there are in every tick, as in a battle.
+func alone(_ sound: Din.Sound, on track: Track, many: Float? = nil, power: Float? = nil, seconds: Double? = nil) {
+    let s = venue(), at = a.center.map { SIMD2<Float>($0) } ?? [0.5, 0.6], ticks = Int((seconds ?? a.secs) * 30), goes = sound.lasts || sound == .automatic || many != nil || a.count != 200
+    for k in 0..<ticks {
+        var d = Din()
+        if goes ? k >= 6 && k < 126 : k == 6 { d.add(sound, at: at, power: power ?? a.power, many: many ?? Float(a.count == 200 ? 1 : a.count), whose: Int(a.seed) % 8) }
+        track.orchestra.hear(d, on: s, air: false)
+        track.play(30)
+    }
+}
+/// Every sound in turn, with nothing else, singly and as many as a battle has of it in one place: how loud its loudest sample and half second are, to set them
+/// against each other. `--headroom 4` renders it four times softer, to see what the limiter would have held down.
+func everySound() {
+    let crowds: [(Din.Sound, Float, Float)] = [
+        (.clash, 20, 1), (.thud, 3, 1), (.arrows, 10, 1), (.stone, 10, 1), (.musket, 10, 1), (.rifle, 10, 1), (.automatic, 6, 0.5), (.crowd, 3000, 0.9), (.crowd, 3000, 0.12), (.cheer, 3000, 1),
+        (.rout, 1500, 1), (.march, 3000, 1), (.digging, 20, 1), (.hooves, 300, 1), (.hooves, 1, 1), (.wheels, 10, 1), (.oars, 60, 1), (.engine, 1, 0.7), (.engine, 12, 0.7), (.tracks, 1, 0.7), (.propeller, 4, 0.8),
+        (.crickets, 3, 1), (.fire, 1, 1), (.siren, 1, 1),
+    ]
+    func line(_ sound: Din.Sound, _ many: Float?, _ power: Float?) {
+        let track = Track(seed: a.seed)
+        alone(sound, on: track, many: many, power: power, seconds: sound == .siren ? 12 : 4)
+        let l = track.levels
+        print(String(format: "%-11@ %@ peak %6.1f dB   loudest half second %6.1f dB", "\(sound)", many.map { String(format: "x%-5.0f p %.2f", $0, power ?? 1) } ?? "              ", l.peak, l.loudest))
+    }
+    for sound in Din.Sound.allCases { line(sound, nil, nil) }
+    for (sound, many, power) in crowds { line(sound, many, power) }
+}
