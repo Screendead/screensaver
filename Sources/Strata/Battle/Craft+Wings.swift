@@ -115,7 +115,7 @@ extension Pen {
 
     /// An engine in its nacelle on a wing, its propeller before it.
     private func nacelle(_ x: Float, _ y: Float, _ long: Float, _ r: Float, _ made: Made, prop: Float, rate: Float = 1) {
-        fill(whole([long * 0.45, r * 0.8, long * 0.36, r, -long * 0.1, r * 0.92, -long * 0.55, r * 0.35]).map { $0 + Spot(x, y) }, made, ink: 0.8, dome: 1.7, tall: 0.3, stands: 1.6, fine: r * 4)
+        fill(whole([long * 0.45, r * 0.8, long * 0.36, r, -long * 0.1, r * 0.92, -long * 0.55, r * 0.35]).map { $0 + Spot(x, y) }, made, ink: 0.8, dome: 1.7, tall: 0.3, stands: 1.6, fine: r * 6.5)
         fill(whole([long * 0.42, r * 0.6, long * 0.3, r * 0.75, 0, r * 0.6]).map { $0 + Spot(x, y) }, .engine, ink: 0, fine: r, alpha: 0.8, for: .heat)
         bar([x + long * 0.12, y + r * 0.8], [x - long * 0.35, y + r * 0.8], r * 0.22, nil, .engine, ink: 0.35, fine: r * 0.8)
         propeller(x + long * 0.48, y, prop, rate: rate, spinner: r * 0.34)

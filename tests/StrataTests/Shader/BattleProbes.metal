@@ -15,13 +15,15 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(Shot), AT(Shot, to), AT(Shot, born), AT(Shot, lands), AT(Shot, side), AT(Shot, burst),
         SIZE(Tree), AT(Tree, size), AT(Tree, shade),
         SIZE(Piece), AT(Piece, head), AT(Piece, aim), AT(Piece, lift), AT(Piece, harm), AT(Piece, craft), AT(Piece, flags),
+        SIZE(CraftPoint), AT(CraftPoint, across), SIZE(CraftPart), AT(CraftPart, ink), AT(CraftPart, low), AT(CraftPart, anchor), AT(CraftPart, seed), SIZE(CraftNode), AT(CraftNode, pivot), AT(CraftNode, shift), AT(CraftNode, hangs), SIZE(CraftStuff),
+        SIZE(Country), AT(Country, roof), AT(Country, farms), AT(Country, fir), AT(Country, scrub), AT(Country, bottom), AT(Country, paved), SIZE(Roof), AT(Roof, half_), AT(Roof, high), SIZE(Mark), AT(Mark, width), AT(Mark, kind),
+        SIZE(Letter), AT(Letter, from), AT(Letter, ink),
+        SIZE(Trace), AT(Trace, ink), AT(Trace, wide), AT(Trace, kind),
         SIZE(RaidView), AT(RaidView, survey), AT(RaidView, goal), AT(RaidView, prize),
         SIZE(RaidLine), AT(RaidLine, found), AT(RaidLine, kind), AT(RaidLine, ink),
         SIZE(RaidMan), AT(RaidMan, stride), AT(RaidMan, notice), AT(RaidMan, side), AT(RaidMan, flags),
         SIZE(RaidPoint), AT(RaidPoint, ink), SIZE(RaidTrace), AT(RaidTrace, kind), AT(RaidTrace, spare),
         SIZE(Burst), AT(Burst, size), AT(Burst, born), AT(Burst, kind),
-        SIZE(Letter), AT(Letter, from), AT(Letter, ink),
-        SIZE(Trace), AT(Trace, ink), AT(Trace, wide), AT(Trace, kind),
         SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), int(TRAIL), int(BURST_TICKS),
     };
     for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];

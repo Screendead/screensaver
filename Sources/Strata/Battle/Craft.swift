@@ -48,15 +48,20 @@ enum Pieces {
         let day = sunlit && gpu.device.supportsFamily(.apple7) ? seeing("craftVertex", "craftDayFragment") : nil
         e.setRenderPipelineState(day ?? gpu.shape("craftVertex", "craftFragment", into))
         bind(e, pieces, before, look, inks)
-        if sunlit, shadows { for r in runs { lay(e, r, all.ranges[Int(r.craft.rawValue)].ground, inks.count) } }
+        if sunlit, shadows || day != nil { for r in runs { lay(e, r, all.ranges[Int(r.craft.rawValue)].ground, inks.count, fallen: !shadows) } }
         for r in runs {
             // The least extent, in metres, that the shader lets anybody see at this size.
             let u = look.out.x / look.span.x * look.metre * r.scale, least = look.optic == Optic.strategic.number ? 2.2 * look.line / u : 0.35 / u
             lay(e, r, all.ranges[Int(r.craft.rawValue)].body[max((Drawings.cuts.firstIndex { $0 > least } ?? Drawings.cuts.count) - 1, 0)], inks.count)
         }
-        guard day != nil, let last = seeing("wholeVertex", "craftUnveiled") else { return }
+        guard day != nil, let last = seeing("craftCoverVertex", "craftUnveiled") else { return }
         e.setRenderPipelineState(last)
-        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        for r in runs where r.count > 0 {
+            var asked = SIMD4(r.craft.rawValue, 0, 0, 0), reach = all.ranges[Int(r.craft.rawValue)].reach
+            e.setVertexBytes(&asked, length: 16, index: 8)
+            e.setVertexBytes(&reach, length: 8, index: 9)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: r.count, baseInstance: r.first)
+        }
     }
 
     /// Their shadows on the ground alone, for a fight that gathers all its shadows in a pass of their own: one channel, 1 where they let no sun through.
@@ -78,9 +83,9 @@ enum Pieces {
         e.setVertexBuffers([drawings.points, drawings.parts, drawings.nodes, drawings.stuffs], offsets: [0, 0, 0, 0], range: 4..<8)
         e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
     }
-    private static func lay(_ e: MTLRenderCommandEncoder, _ r: Run, _ range: Range<Int>, _ sides: Int) {
+    private static func lay(_ e: MTLRenderCommandEncoder, _ r: Run, _ range: Range<Int>, _ sides: Int, fallen: Bool = false) {
         guard r.count > 0, !range.isEmpty else { return }
-        var asked = SIMD3(r.craft.rawValue, UInt32(sides), r.craft.floats ? 1 : 0)
+        var asked = SIMD4(r.craft.rawValue, UInt32(sides), r.craft.floats ? 1 : 0, fallen ? 1 : 0)
         e.setVertexBytes(&asked, length: 16, index: 8)
         e.drawIndexedPrimitives(type: .triangle, indexCount: range.count, indexType: .uint32, indexBuffer: drawings.indices, indexBufferOffset: range.lowerBound * 4, instanceCount: r.count, baseVertex: 0, baseInstance: r.first)
     }
@@ -95,10 +100,11 @@ private struct Drawings {
     /// For each of these, what is left of a craft without what is finer, in metres.
     static let cuts: [Float] = [0, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6]
     let points: MTLBuffer, parts: MTLBuffer, nodes: MTLBuffer, stuffs: MTLBuffer, indices: MTLBuffer
-    let ranges: [(ground: Range<Int>, body: [Range<Int>])]
+    /// reach: how far from its middle each goes, turrets, yards and wreckage and all, and how high.
+    let ranges: [(ground: Range<Int>, body: [Range<Int>], reach: SIMD2<Float>)]
 
     init(_ device: MTLDevice) {
-        var points: [CraftPoint] = [], parts: [CraftPart] = [], nodes: [Joint] = [], indices: [UInt32] = [], ranges: [(Range<Int>, [Range<Int>])] = []
+        var points: [CraftPoint] = [], parts: [CraftPart] = [], nodes: [Joint] = [], indices: [UInt32] = [], ranges: [(Range<Int>, [Range<Int>], SIMD2<Float>)] = []
         for craft in Craft.allCases {
             let pen = Pen()
             pen.draw(craft)
@@ -109,7 +115,7 @@ private struct Drawings {
                 return start..<indices.count
             }
             let ground = add(pen.ground)
-            ranges.append((ground, Drawings.cuts.map { c in add(pen.body.filter { pen.parts[Int(pen.points[Int($0[0])].part)].fine >= c }) }))
+            ranges.append((ground, Drawings.cuts.map { c in add(pen.body.filter { let f = pen.parts[Int(pen.points[Int($0[0])].part)].fine; return f >= c || f < 0 }) }, pen.reach))
             points += pen.points.map { var x = $0; x.part += q; return x }
             parts += pen.parts.map { var x = $0; x.node += j; return x }
             nodes += pen.nodes.map { var x = $0; x.parent += j; return x }

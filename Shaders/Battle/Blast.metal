@@ -71,20 +71,21 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
     return c;
 }
 
-// A burst as a camera sees it: a flash that is over at once, earth thrown out in a ragged star and falling back, and smoke that turns grey as the fire in it goes out. What is left
+// A burst as a camera sees it: a flash that is over at once, earth thrown out in clods along rays and falling back, and smoke that turns grey as the fire in it goes out. What is left
 // of it hangs in the air (Reek.metal) and lies on the ground.
 fragment float4 craterFragment(Blast in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float px = pixelsPerUnit(v), far = length(in.from);
     const float3 own = rand3(uint3(in.seed, 3, 5));
     const float2 dir = in.from / max(far, 1e-3);
     const bool fiery = in.kind == 2;
-    const float open = 1 - exp(-in.age * 7), jets = lattice(dir * 3.4 + own.zx * 60, in.seed + 2), fine = lattice(dir * 11 + own.yx * 60, in.seed + 4);
+    const float open = 1 - exp(-in.age * 7), jets = lattice(dir * 2.6 + own.zx * 60, in.seed + 2), fine = lattice(dir * 13 + own.yx * 60, in.seed + 4);
     const float2 p = in.from / (2.2 + 0.05 * in.size) * (1 - 0.3 * in.x) + own.yz * 40;
     const float rough = 0.5 * lattice(p, in.seed) + 0.3 * lattice(p * 2.1 + float2(0, in.age * 2), in.seed + 1) + 0.2 * lattice(p * 4.3, in.seed + 3);
     const float3 sky = skylight(v), sun = sunlight(v);
     float4 c = 0;
     // Earth.
-    const float reach = in.size * open * (0.45 + 1.5 * jets * jets + 0.5 * fine), earth = saturate((reach - far) * px * 0.5) * smoothstep(0.32, 0.62, rough + 0.45 * (1 - far / max(reach, 0.1))) * smoothstep(1.0, 0.45, in.x);
+    const float reach = in.size * open * (0.7 + 0.9 * jets + 0.5 * fine), clods = lattice(in.from / 0.9 + own.xy * 90, in.seed + 8);
+    const float earth = saturate((1.15 - far / max(reach, 0.1) + 0.9 * (fine - 0.5) + 1.1 * (clods - 0.5) + 0.5 * (rough - 0.5) - 0.35) * 5) * smoothstep(1.0, 0.45, in.x) * (0.6 + 0.4 * smoothstep(0.3, 0.6, clods));
     if (earth > 0) c = float4(seen(v, 0, float3(0.075, 0.055, 0.038) * (0.6 + 0.8 * rough) * (sky + sun * flatOf(v)), mix(0.8, 0.24, saturate(in.age * 2.5))), 1) * earth;
     // Smoke, and the fire in it.
     const float ball = in.size * (0.35 + 0.75 * open) * (0.75 + 0.5 * lattice(dir * 2.6 + own.xy * 50, in.seed + 7)), dense = saturate((ball - far) / max(ball * 0.35, 0.5) + 1.3 * (rough - 0.5)) * smoothstep(1.0, 0.35, in.x);
