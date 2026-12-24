@@ -129,8 +129,10 @@ final class FleetChart: Easel {
         if optic == .strategic { list(e, "fleetGrainVertex", "strokeFragment", puffs, each: 3) }
         Pieces.draw(e, gpu, ships.indices.compactMap { i -> Piece? in
             let s = ships[i], r = navy.rigs[Int(s.rig)]
-            guard s.state != .gone, s.gone < 0.86, s.under < 1.5 else { return nil }
-            var p = Piece(r.craft, side: Int(s.side), at: at(s), head: way(s.headed, s.head), aim: SIMD2(cos(s.aim), sin(s.aim)), scale: r.scale * (1 - 0.4 * s.gone * s.gone), heat: s.heat, beat: s.beat, harm: s.gone > 0.02 ? 1 : min(max(1 - s.hull / r.hull, 0), 0.9))
+            guard s.state != .gone, s.gone < 0.92, s.under < 1.5 else { return nil }
+            // The sea closes over her from both ends, under the foam she sends up.
+            let left = min(max((0.92 - s.gone) / 0.5, 0), 1), afloat = left * left * (3 - 2 * left)
+            var p = Piece(r.craft, side: Int(s.side), at: at(s), head: way(s.headed, s.head), aim: SIMD2(cos(s.aim), sin(s.aim)), scale: r.scale * max(afloat, 0.02), heat: s.heat, beat: s.beat, harm: s.gone > 0.02 ? 1 : min(max(1 - s.hull / r.hull, 0), 0.9))
             // Sails are braced to the wind, on whichever side it is.
             if r.drive == .sail { p.aim = FleetChart.brace(p.head, simd_normalize(fleet.sea.wind)) }
             return p
@@ -183,7 +185,7 @@ final class FleetChart: Easel {
     }
 
     /// What is said, set small beside whoever says it: for each side what the admiral means and what his scouts report on one line, other orders on a second. Nothing takes the
-    /// place of words that are still being read.
+    /// place of words that are still being read, and the two sides write above and below, for their ships may lie side by side.
     private func captions(_ a: Armada, _ now: Float, _ look: Look, _ inks: [SIMD4<Float>]) {
         let stays: Float = 4.2, goes: Float = 0.6
         for s in 0..<2 {
@@ -195,7 +197,7 @@ final class FleetChart: Easel {
                 guard age > 0, age < stays + goes else { continue }
                 // No word runs off the edge of the sea.
                 let half = lettering.room(d.words, size: 10.5) / 2 + 12
-                let at = simd_clamp(d.from + SIMD2(0, row == 0 ? -34 : -50), simd_min(half, fleet.sea.size / 2), simd_max(fleet.sea.size - half, fleet.sea.size / 2))
+                let at = simd_clamp(d.from + SIMD2(0, (row == 0 ? 34 : 50) * (s == 0 ? -1 : 1)), simd_min(half, fleet.sea.size / 2), simd_max(fleet.sea.size - half, fleet.sea.size / 2))
                 lettering.write(d.words, at: at, ink: inks[s], size: 10.5, much: age < 0.7 ? age / 0.7 : age > stays ? min(1 + (age - stays) / goes, 1.999) : 1, light: 2.4)
             }
         }
