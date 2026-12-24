@@ -16,18 +16,18 @@ package struct Venue {
     var overhead: Bool { action != .raid && action != .rescue }
 }
 
-/// A taste in mixing: how loud the big things are, how many of them a second are heard singly, how loud the mass of men and small arms is and the place itself,
+/// A taste in mixing, each as loud as the others over a battle at its height: how loud the big things are, how many of them a second are heard singly, how loud the mass of men and small arms is and the place itself,
 /// and how much more air everything is heard through than there is.
 struct Mix {
     var big: Float = 1, bigs: Float = 2, mass: Float = 1, bed: Float = 1, dull: Float = 1
     init(_ taste: Int) {
         switch taste {
         // The mass in front and the guns behind it.
-        case 2: (big, bigs, mass, bed, dull) = (0.6, 2.5, 1.6, 1, 1.6)
+        case 2: (big, bigs, mass, bed, dull) = (0.36, 2.5, 0.95, 1, 1.6)
         // As a drone over a real battle hears it: wind, and everything far below.
         case 3: (big, bigs, mass, bed, dull) = (0.8, 2.5, 0.75, 3.5, 2.6)
         // Sparse and heavy.
-        default: (big, bigs, mass, bed, dull) = (1.25, 1.5, 0.7, 1, 1)
+        default: (big, bigs, mass, bed, dull) = (1.12, 1.5, 0.63, 1, 1)
         }
     }
 }
@@ -117,9 +117,10 @@ final class Score {
         case .drone: return 0.03
         // Beds of small sounds, when there are as many a second as `Reel.reference` says.
         case .melee: return 0.04
-        case .musketry, .rifles, .rattle, .cannonade: return 0.05
+        case .musketry, .rifles, .rattle: return 0.1
+        case .cannonade: return 0.05
         case .hooves: return 0.09
-        case .march: return 0.03
+        case .march: return 0.015
         // The place itself.
         case .wind: return 0.012
         case .crickets: return 0.012
