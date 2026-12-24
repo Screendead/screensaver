@@ -322,7 +322,7 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     float lies = swims > 0.5 ? min(0.02 + lot / 60, 0.5) : 0;
     // By its warmth: the sun on dry slopes by day; by night stone and roads still give back what they took, wet grass has given all it had, and water is warmer than either.
     const float day = smoothstep(-0.05, 0.6, v.sun), dry_ = saturate(1.1 - damp), sunny = (1 - shade) * max(facingOf(v, slope), 0.0);
-    float warm = mix(0.07 + 0.15 * holds + 0.04 * dry_, 0.12 + 0.09 * holds + 0.17 * sunny * (0.55 + 0.6 * dry_) + 0.05 * dry_, day) + 0.05 * fine + 0.05 * (n1.r - 0.5) + 0.02 * h.x / 100;
+    float warm = mix(0.07 + 0.15 * holds + 0.04 * dry_, 0.11 + 0.09 * holds + 0.15 * sunny * (0.55 + 0.6 * dry_) + 0.05 * dry_, day) + 0.05 * fine + 0.05 * (n1.r - 0.5) + 0.02 * h.x / 100;
     warm = mix(warm, 0.10 + 0.03 * fine, 0.85 * white);
     warm = mix(warm, mix(0.175, 0.11, day) + 0.012 * (n1.r - 0.5), swims) + 0.055 * min(trod.b, 1.2) * (1 - swims) + 0.02 * mud;
     // Hot earth lies in clods, not in a haze.
