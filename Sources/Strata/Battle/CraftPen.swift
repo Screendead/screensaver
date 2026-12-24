@@ -295,6 +295,11 @@ final class Pen {
         if scorches { blot(ragged((lo + hi) / 2, (hi - lo) * 0.62), .scar, seed: 0.80); body.insert(body.removeLast(), at: 0) }
         if smokes { for i in 0..<18 { blot(oval(0, 0, 1, 1, 14), .smoke, seed: (Float(i) + 0.5) / 18, wide: broad, anchor: lo + (hi - lo) * (0.38 + 0.24 * Spot(dice.uniform(), dice.uniform()))) } }
     }
+    /// How far from its middle it goes, with its turrets, yards and wreckage, and how high; an arm that is thrown up as high as it is long.
+    var reach: SIMD2<Float> {
+        let far = points.reduce(0) { max($0, simd_length($1.at)) }
+        return [1.3 * far, parts.reduce(0) { max($0, $1.high) } + (nodes.contains { $0.kind == Joint.Kind.hurl.rawValue } ? far : 0)]
+    }
     private func blot(_ o: [Spot], _ kind: CraftPart.Kind, seed: Float, wide: Float = 0, anchor: Spot? = nil) {
         parts.append(CraftPart(node: 0, stuff: Made.soot.rawValue, kind: kind.rawValue, mask: Eyes.all.rawValue, ink: 0, glow: 0, wide: wide, thick: 2 * abs(area(o)) / girth(o), fine: .infinity, when: 0, anchor: anchor ?? middle(o), alpha: 1, seed: seed))
         let first = UInt32(points.count), m = miters(o), n = o.count, p = UInt32(parts.count - 1)
@@ -322,7 +327,7 @@ func whole(_ h: [Float], smooth: Int = 0) -> [Spot] {
 }
 func spots(_ v: [Float]) -> [Spot] { stride(from: 0, to: v.count - 1, by: 2).map { Spot(v[$0], v[$0 + 1]) } }
 func oval(_ x: Float, _ y: Float, _ a: Float, _ b: Float, _ n: Int? = nil) -> [Spot] {
-    let n = n ?? min(max(Int(12 + 5 * max(a, b)), 14), 56)
+    let n = n ?? min(20 + Int(4 * max(a, b)), 56)
     return (0..<n).map { let t = Float($0) / Float(n) * 2 * .pi; return Spot(x + a * cos(t), y + b * sin(t)) }
 }
 /// A closed curve through these; a point named twice is a corner.
