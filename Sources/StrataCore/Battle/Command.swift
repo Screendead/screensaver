@@ -131,7 +131,12 @@ package final class Command {
         (works, laid, surveys.known) = (field.works, field.works.map(\.told), Command.roadworks(field.works))
         schemes = minds.map { _ in Scheme() }
         if let orders { obey(orders) } else if night > 0 { encamp(wits, men: men) } else { plan(wits, men: men) }
-        if night == 0 { for s in staffs { deploy(s) } }
+        if night == 0 { for s in staffs { deploy(s); dispose(s) } }
+        // In a general's head the works of both sides are laid on the ground at one go: nobody draws them, and there are a hundred such battles to a council.
+        if imagined, works.count > laid.count {
+            self.field.lay(works, mended: !works.allSatisfy { !$0.bars && !$0.carries })
+            (laid, router.ways) = (works.map(\.told), self.field.ways)
+        }
         for s in staffs { look(s); gather(s); chart(s) }
         if night > 0 { attend(1e6) } else { rouse() }
         settle()
@@ -255,7 +260,8 @@ package final class Command {
             if units[i].report.men > 0 { march(i, dt) }
             post(i)
         }
-        relay()
+        // In a general's head a bank of earth stands as it stood when he began to think: only what bars the way, or carries men over, is worth laying again.
+        if !imagined || works.contains(where: { $0.bars || $0.carries }) { relay() }
         guard !imagined else { return }
         if due(0.5, 5) { sway.count(units) }
         sway.shift(min(dt * 1.2, 1))

@@ -165,7 +165,7 @@ extension Command {
     }
 
     /// The ways to a place that keep out of the enemy's sight, as far as anyone knows where he is.
-    private func stealthily(_ s: Staff, to at: SIMD2<Float>, into far: UnsafeMutablePointer<Float>) {
+    func stealthily(_ s: Staff, to at: SIMD2<Float>, into far: UnsafeMutablePointer<Float>) {
         let n = field.ways.stand.count
         withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { dread in
             for q in 0..<n {

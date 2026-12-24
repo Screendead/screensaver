@@ -44,6 +44,9 @@ package struct Eve: Codable {
         package var words: String
     }
     package internal(set) var scouts: [Scout] = [], finds: [Find] = [], sketches: [Sketch] = []
+    /// A work that a unit raises once it has come to its place.
+    struct Dig: Codable { var work: Int, unit: Int }
+    var digs: [Dig] = []
     /// A marshal who has his orders, and when: then he passes them on to his captains.
     struct Bidden: Codable { var side: Int, corps: Int, at: Float }
     var bidden: [Bidden] = []
@@ -286,6 +289,8 @@ extension Command {
             let s = staffs.first { $0.side == b.side }!, from = officers[s.corps[b.corps].marshal].at
             for i in s.corps[b.corps].units { eve!.told[i] = Float(send(side: b.side, rank: 1, from: from, to: units[i].at).comes) / 30 - night }
         }
+        // Whoever has come to his place digs, until the day.
+        for d in eve!.digs where eve!.come[d.unit] && works[d.work].stands < 1 { labour(on: d.work, by: 1 / 270) }
         for s in staffs {
             if due(0.5, s.side) { look(s); gather(s); chart(s) }
             for i in units.indices where units[i].side == s.side && eve!.told[i] <= time && !eve!.come[i] {
@@ -309,7 +314,9 @@ extension Command {
         eve!.heard = true
         for s in staffs {
             deploy(s)
-            for c in s.corps.indices { router.distances(to: s.corps[c].objective, into: s.far[c]) }
+            dispose(s)
+            for c in s.corps.indices where !s.corps[c].wary { router.distances(to: s.corps[c].objective, into: s.far[c]) }
+            if !era.lit { for i in units.indices where units[i].side == s.side { eve!.dark[i] = true } }
             schemes[s.side].made = time
         }
         sketch()
@@ -320,10 +327,12 @@ extension Command {
     private func order(_ s: Staff) {
         let tent = seats[s.side].at
         for c in s.corps.indices where !s.corps[c].units.isEmpty {
-            let k = s.corps[c], word = k.legs.isEmpty ? Word.march : word(s, c, k.legs, idea: s.idea) ?? .march
+            let k = s.corps[c], digs = k.legs.first.map { $0.kind == .hold || $0.kind == .lure } ?? false
+            let word = k.wary ? Word.hide(whereabouts(s, k.objective)) : digs ? .dig(whereabouts(s, k.objective, own: true)) : k.legs.isEmpty ? .march : word(s, c, k.legs, idea: s.idea) ?? .march
             let comes = send(word.said(era, c), weight: k.phantom ? 1 : 3, side: s.side, rank: 0, from: tent, to: officers[k.marshal].at).comes
             eve!.bidden.append(Eve.Bidden(side: s.side, corps: c, at: Float(comes) / 30 - night))
         }
+        for m in s.mines { send(Word.mine(whereabouts(s, m.at)).said(era), weight: 2, side: s.side, rank: 0, from: tent, to: m.at) }
         // The saboteurs have no marshal: the general tells them himself.
         for i in units.indices where units[i].side == s.side && units[i].corps >= s.corps.count { eve!.told[i] = Float(send(side: s.side, rank: 0, from: tent, to: units[i].at).comes) / 30 - night }
     }
