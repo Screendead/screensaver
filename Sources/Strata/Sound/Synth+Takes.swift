@@ -1,0 +1,68 @@
+import Foundation
+import simd
+
+/// A recorded take played once, at a pitch of its own.
+struct Clip {
+    var on = false
+    /// Where it has come to among the bank's samples, and where it ends; how far it goes on a sample; what its samples are multiplied by.
+    var at = 0, part: Float = 0, end = 0, step: Float = 1, scale: Float = 0
+    var place: Place
+
+    mutating func render(_ out: UnsafeMutablePointer<Float>, _ n: Int, _ samples: UnsafePointer<Int16>) {
+        for i in 0..<n {
+            // The last two hundred samples fade, in case whoever cut it did not.
+            let left = end - at
+            if left < 2 { out[i] = 0; on = false; continue }
+            let a = Float(samples[at]), s = (a + (Float(samples[at + 1]) - a) * part) * scale
+            out[i] = left < 200 ? s * Float(left) / 200 : s
+            part += step
+            let whole = Int(part)
+            at += whole
+            part -= Float(whole)
+        }
+    }
+}
+
+/// A recorded loop that goes on for as long as it is kept up: a crowd, hooves, an engine. Its level and pitch follow what is said of it as the synthesizer's
+/// own would.
+struct Reel {
+    var bed: Bed
+    /// Where the loop lies among the bank's samples and how long it is; where in it this one has come to.
+    var first = 0, frames = 1, at = 0, part: Float = 0
+    /// What its samples are multiplied by; its own pitch, a little off any other's; and the level and pitch it has now, which glide.
+    var scale: Float = 0, pitch: Float = 1, bend: Float = 1, toBend: Float = 1, loud: Float = 0, step: Float = 1
+    /// How its level and pitch go with how many there are and how hard they work: 0 not at all, 1 as small sounds by the thousand do, 2 as engines do.
+    var law = 0, reference: Float = 1
+
+    /// How many there are of a voice when its level is measured, and the law it follows.
+    static func reference(_ v: Voice) -> Float {
+        switch v {
+        case .melee: return 600
+        case .cannonade: return 8
+        case .hooves: return 3000
+        case .march: return 5000
+        default: return v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue ? 300 : 1
+        }
+    }
+    static func law(_ v: Voice) -> Int { v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue ? 1 : v.rawValue >= Voice.engine.rawValue && v.rawValue < Voice.crickets.rawValue ? 2 : 0 }
+
+    mutating func render(_ out: UnsafeMutablePointer<Float>, _ n: Int, _ samples: UnsafePointer<Int16>) {
+        bend += (toBend - bend) * 0.02
+        // Small sounds by the thousand grow as the root of their number; an engine is louder and higher the harder it works; a crowd a little higher in its fury.
+        let power = min(bed.power, 1.5)
+        let much: Float = law == 1 ? (max(bed.many, 0) / reference).squareRoot() : law == 2 ? (0.5 + 0.5 * power) / 0.85 : 1
+        let to = bed.level * scale * min(much, 8), rate = pitch * bend * (law == 2 ? 0.72 + 0.4 * power : law == 0 ? 0.97 + 0.06 * power : 1)
+        let rise = (to - loud) / Float(n), turn = (rate - step) / Float(n), from = samples + first
+        for i in 0..<n {
+            loud += rise
+            step += turn
+            let a = Float(from[at]), next = at + 1 < frames ? at + 1 : 0
+            out[i] = (a + (Float(from[next]) - a) * part) * loud
+            part += step
+            let whole = Int(part)
+            at += whole
+            part -= Float(whole)
+            if at >= frames { at -= frames }
+        }
+    }
+}
