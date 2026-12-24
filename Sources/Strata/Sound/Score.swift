@@ -105,7 +105,7 @@ final class Score {
         case .horn: return 1
         case .trumpet: return 1.5
         case .whistle: return 2
-        case .shout, .scream: return 0.4
+        case .shout, .scream: return 0.3
         case .cough: return 0.7
         case .dog: return 0.18
         case .neigh: return 0.3
@@ -117,24 +117,24 @@ final class Score {
     /// How loud a bed is: of noise, for each one of the many in it; of small sounds, when there are a hundred a second.
     private func bedLevel(_ v: Voice) -> Float {
         switch v {
-        case .crowd: return 0.011
+        case .crowd: return 0.008
         case .cheer: return 0.004
-        case .rout: return 0.0025
+        case .rout: return 0.0018
         case .wind: return 0.12
         case .sea: return 0.3
         case .water: return 0.1
         case .rain: return 0.3
         case .hiss: return 0.013
         case .blaze: return 0.15
-        case .melee: return 0.32
-        case .musketry: return 1.2
+        case .melee: return 0.22
+        case .musketry: return 0.9
         case .rifles, .rattle: return 0.75
         case .strings: return 0.28
         case .patter: return 0.25
         case .stones: return 0.36
         case .falls: return 0.3
         case .cannonade: return 0.3
-        case .hooves: return 0.15
+        case .hooves: return 0.11
         case .harness: return 0.05
         case .march: return 0.035
         case .digging: return 0.6
