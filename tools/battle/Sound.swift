@@ -32,7 +32,8 @@ final class Track {
     }
     /// The theatre's fight on to `seconds` of battle, each tick heard. `speed`: as for a clip.
     func hear(_ t: Theatre, until seconds: Double, speed: Double = 1, keep: Bool = true) {
-        while Double(t.age + 1) <= seconds * Double(Battle.rate) {
+        // As the theatre itself goes on: the tick a moment is seen in has been made by then.
+        while Double(t.age) < seconds * Double(Battle.rate) {
             t.pass(to: Double(t.age + 1) / Double(Battle.rate))
             orchestra.hear(t.fight, light: 1)
             if keep { for n in t.fight.din.noises { said[n.sound.rawValue] += n.many }; ticks += 1 }
@@ -91,6 +92,7 @@ final class Track {
         ff.arguments = ["-v", "error", "-y", "-i", film, "-i", wav, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", file]
         try! ff.run()
         ff.waitUntilExit()
+        guard ff.terminationStatus == 0 else { print("the film could not be given its sound: it is \(film), its sound \(wav)"); return }
         try? FileManager.default.removeItem(atPath: wav)
         try? FileManager.default.removeItem(atPath: film)
     }
