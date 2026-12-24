@@ -21,8 +21,8 @@ package final class Battle: Fight {
     private let life: Float, haste: Float
     /// The onlooker's seconds at each whole second of the fight so far: when he saw what the battle's clock says was done.
     private var clock: [Float] = []
-    /// `hour`: where a trial has the sun stand, if it is not -9.
-    package var sun: Float { hour > -9 ? hour : command.light ?? command.sun }
+    /// `hour`: where a trial has the sun stand, if it is not -9. A siege has days and nights of its own.
+    package var sun: Float { hour > -9 ? hour : command.besieging?.sun(command.time) ?? command.light ?? command.sun }
     private let hour: Float
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
@@ -130,6 +130,7 @@ package final class Battle: Fight {
 
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         if let f = Flares(field) { layers.append(f) }
+        if command.besieging != nil { layers.append(Leaguer()) }
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
         rigs.harness(self)
@@ -215,7 +216,7 @@ package final class Battle: Fight {
         tell(slot)
         if n % Battle.rate == 0 { clock.append(seconds + 1 / pace) }
         if let roads = works.lay(cb, self) { (paths, rules.squares, rules.goals, rules.open) = (roads, roads.squares, roads.goals, roads.open ? 1 : 0) }
-        rules.works = command.field.built.isEmpty ? 0 : engagement.action == .streets ? 2 : 1
+        rules.works = command.field.built.isEmpty ? 0 : command.besieging != nil ? 3 : engagement.action == .streets ? 2 : 1
         n += 1
         // The pace changes within about half a second of the onlooker's, never at once.
         pace += (wanted - pace) * min(2 / pace, 1)
@@ -270,7 +271,8 @@ package final class Battle: Fight {
 
     /// Ticks a second the onlooker ought to see just now.
     private var wanted: Float {
-        if let c = command.cadence { return c }
+        // A siege's days go by fast, its storm at the pace of men.
+        if let c = command.besieging?.pace(command.time) ?? command.cadence { return c }
         let t = command.time, dawn: Float = 28
         guard command.night > 0, t < 26 else { return life }
         if t < 0 { let x = min(max(1 + t / 6, 0), 1); return haste + (dawn - haste) * x * x * (3 - 2 * x) }
@@ -331,10 +333,11 @@ extension Battle {
     package var leader: Int {
         var men = [Float](repeating: 0, count: command.sides)
         for u in command.units where !u.phantom { men[u.side] += u.report.men }
-        return men.indices.max { men[$0] < men[$1] }!
+        // When night comes on a siege the place is still its garrison's.
+        return command.besieging != nil ? 1 : men.indices.max { men[$0] < men[$1] }!
     }
     /// Its night does not count towards how long it may last.
-    package var longest: Int { Int((lab.number("longest", 240) + command.night) * Float(Battle.rate)) }
+    package var longest: Int { Int((lab.number("longest", command.besieging == nil ? 240 : Siege.dawn + Siege.last + 30) + command.night) * Float(Battle.rate)) }
     package func award(to side: Int) { command.award(to: side) }
     package var plans: [Int?]? { command.kinds }
     package var patient: Bool { get { command.patient } set { command.patient = newValue } }
