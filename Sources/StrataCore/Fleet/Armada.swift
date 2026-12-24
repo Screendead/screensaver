@@ -47,7 +47,8 @@ package struct Armada: Codable {
         /// How hot its guns are; strokes of its oars.
         package var heat: Float = 0, beat: Float = 0
         /// How much way it leaves behind it since its wake was last marked, and where in its wake's ring that is.
-        var trail: Float = 0, mark: UInt16 = 0
+        var trail: Float = 0
+        package var mark: UInt16 = 0
         /// Which way it last put about, against the wind; aircraft it has yet to send up; torpedoes or missiles left.
         var tack: Float = 0, wing: Int16 = 0, stock: Int16 = 0
         package var under: Float = 0
@@ -99,7 +100,8 @@ package struct Armada: Codable {
     /// How near the two fleets are, and when they first met.
     package internal(set) var gap: Float = 9999, met: Float?
     package internal(set) var victor: Int?
-    var dice: Dice, puff = 0
+    var dice: Dice
+    package internal(set) var puff = 0
     package internal(set) var sketches: [Sketch] = []
     var sorties: [Sortie] = [], pending: [Pending] = []
     /// What the councils are at work on just now, side by side; it is put away as what they found.

@@ -15,11 +15,11 @@ package struct Rig {
     /// How many times life size it is drawn, and what it measures then, in units.
     package let scale: Float, long: Float, wide: Float
     /// Units a second flat out; lengths to turn in; seconds to gather way; how fast it turns where it lies.
-    let speed: Float, turn: Float, gather: Float, pivot: Float
+    package let speed: Float, turn: Float, gather: Float, pivot: Float
     /// What it takes to sink it, how many fight on it, and what it is worth to its admiral.
-    let hull: Float, crew: Float, worth: Float
+    package let hull: Float, crew: Float, worth: Float
     /// How far it sees, and whether it goes under, strikes with its bow, takes others by the board, bursts on what it strikes, or bears aircraft.
-    let sight: Float
+    package let sight: Float
     let guns: [Gun], ram: Float, boards: Bool, bomb: Float, wing: Int, dives: Bool
 
     init(_ craft: Craft, _ metre: Float, _ scale: Float, _ drive: Drive, speed: Float, turn: Float, gather: Float = 4, pivot: Float = 0, hull: Float = 1, crew: Float = 1, worth: Float = 1, sight: Float = 520,

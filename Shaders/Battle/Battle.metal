@@ -21,4 +21,6 @@ using namespace metal;
 #include "Veil.metal"
 #include "Craft.metal"
 #include "Board.metal"
+#include "FleetSea.metal"
+#include "Fleet.metal"
 #include "../Passes/Capture.metal"
