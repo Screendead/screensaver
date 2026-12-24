@@ -22,7 +22,9 @@ A row of takes.json:
                              and `dB` and `at`, how loud and how many seconds in
   strew                      the parts are thrown about a loop at random, a great many of them, wherever they fall, so that it has no seam: `seconds` long,
                              `each` of them a second, their `speed`, `dB` and `low` between two bounds (the soft ones are the dull ones: they are far off),
-                             `seed` for another throw of the same
+                             `seed` for another throw of the same. Not in a loop: a volley. The first at once, the most of them soon after it, the last
+                             by `seconds`, and all their tails after that
+  off                        left out of the bank
 """
 import argparse, json, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -76,10 +78,13 @@ def faded(x, row):
 
 def strewn(folder, row):
     s = row["strew"]
+    around = row.get("loop", False)
     dice, size, count = np.random.default_rng(s.get("seed", 1)), round(s["seconds"] * RATE), round(s["seconds"] * s["each"])
     # Every part as loud as the rest: how near each falls is for the dice to say.
     parts = [faded(cut(folder, p), p) for p in row["parts"]]
     parts = [p / rms(p, 0.05) * 10 ** (r.get("dB", 0) / 20) for p, r in zip(parts, row["parts"])]
+    if not around:
+        size += round(max(len(p) for p in parts) / s.get("speed", [1, 1])[0])
     out, order = np.zeros(size), []
     for k in range(count):
         order = order or list(dice.permutation(len(parts)))
@@ -90,8 +95,9 @@ def strewn(folder, row):
             n = len(x) + 2048
             x = np.fft.irfft(np.fft.rfft(x, n) / (1 + (np.fft.rfftfreq(n, 1 / RATE) / (near * (dull / near) ** far)) ** 2), n)[:len(x)]
         x = x * 10 ** ((s["dB"][1] + (s["dB"][0] - s["dB"][1]) * far) / 20)
-        np.add.at(out, (int((k + dice.uniform()) / count * size) + np.arange(len(x))) % size, x)
-    return out
+        when = (k + dice.uniform()) / count * size if around else min(k, 1) * dice.beta(1.3, 2.2) * s["seconds"] * RATE
+        np.add.at(out, (int(when) + np.arange(len(x))) % size, x)
+    return out if around else out[:np.flatnonzero(np.abs(out) > np.abs(out).max() * 3e-4)[-1] + 1]
 
 
 def smooth(x, n, mode):
@@ -156,6 +162,7 @@ def main():
     a.add_argument("--voices", help="only these, with commas between them")
     a = a.parse_args()
     rows = json.loads(Path(__file__).with_name("takes.json").read_text())
+    rows = [r for r in rows if not r.get("off")]
     if a.voices:
         rows = [r for r in rows if r["voice"] in a.voices.split(",")]
     with ThreadPoolExecutor(4) as pool:
