@@ -42,7 +42,7 @@ extension Command {
     }
     /// And by the ways of the field to where its corps is bound.
     private func march(_ s: Staff, _ c: Int, _ i: Int, to goal: SIMD2<Float>, aside: SIMD2<Float> = .zero) {
-        if simd_distance(s.corps[c].objective, goal) > 3 { s.corps[c].objective = goal; router.distances(to: goal, into: s.far[c]) }
+        if simd_distance(s.corps[c].objective, goal) > 3 || found[s.side * 64 + c] != turnings { s.corps[c].objective = goal; found[s.side * 64 + c] = turnings; router.distances(to: goal, into: s.far[c]) }
         let far = s.far[c][field.ways.footing(units[i].at)]
         guard far < .infinity else { units[i].way = []; return }
         units[i].way = far < 34 ? (simd_distance(units[i].at, goal + aside) > 6 ? [goal + aside] : []) : router.way(from: units[i].at, down: s.far[c], reach: 130)

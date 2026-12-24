@@ -44,7 +44,7 @@ final class Works: Layer {
     private func make(_ c: Command, _ roads: [Int]) {
         let made = Made(), done = DispatchGroup(), (lab, field, works, homes) = (lab, c.field, c.works, c.homes)
         making = (done, made)
-        DispatchQueue.global(qos: .userInitiated).async(group: done) { made.paths = Paths(lab, Command.ground(field, works, roads: roads), homes: homes) }
+        DispatchQueue.global(qos: .utility).async(group: done) { made.paths = Paths(lab, Command.ground(field, works, roads: roads), homes: homes) }
     }
 
     /// The cells from `low` to `high` as the field has them now, into the soldiers' textures, of which the ground's own tells them how fast they cross it: in the

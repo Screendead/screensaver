@@ -32,6 +32,8 @@ package final class Command {
     package internal(set) var works: [Work] = [], dispatches: [Dispatch] = []
     /// Each work as the ground was last told of it; the cells laid anew since the last advance; and what the soldiers' roads know of the works.
     var laid: [UInt32] = []
+    /// How often the ways have changed, and at which of those times each corps of a siege last found its way: a siege's corps find theirs again as they next march.
+    var turnings = 0, found: [Int: Int] = [:]
     package internal(set) var relaid: [(SIMD2<Int>, SIMD2<Int>)] = []
     package var surveys = Surveys()
     /// The siege, where the fight is one (Siege.swift): then nobody draws up in the open, and every unit has its orders from there.

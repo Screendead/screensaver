@@ -44,7 +44,8 @@ extension Command {
         let turned = field.lay(works, changed: changed) { relaid.append($0) }
         router.ways = field.ways
         guard turned else { return }
-        for s in staffs { for c in s.corps.indices where !s.corps[c].wary { router.distances(to: s.corps[c].objective, into: s.far[c]) } }
+        turnings += 1
+        if besieging == nil { for s in staffs { for c in s.corps.indices where !s.corps[c].wary { router.distances(to: s.corps[c].objective, into: s.far[c]) } } }
         // Whoever is thinking a plan over keeps the map he began with.
         if !imagined, let old = atlas { atlas = Atlas(old, over: field.ways, router: router); council = atlas.map(Council.init) }
     }
