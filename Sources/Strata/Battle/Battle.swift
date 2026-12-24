@@ -43,6 +43,8 @@ package final class Battle: Fight {
     let numbers: MTLBuffer
     /// The way from each place to the nearest where men can take cover.
     private let lodge: MTLTexture
+    /// Where whatever drives can go in a city, which is not into its houses.
+    private let lanes: MTLTexture?
     /// What is built on the field, and the roads round it, which change when that does.
     let works: Works
     private var paths: Paths
@@ -74,6 +76,7 @@ package final class Battle: Fight {
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
         lodge = Fronts.lodgings(lab, field)
+        lanes = engagement.action == .streets ? Paths.shore(lab, field.grid, field.going.indices.map { field.going[$0] <= 0 || field.built[$0].z > 128 }) : nil
         reek = Reek(lab, field)
         hour = lab.number("sun", -9)
         let cells = Int(rules.cells.x * rules.cells.y)
@@ -209,7 +212,7 @@ package final class Battle: Fight {
         p.run(rigs.plain ? "fight" : "fightRich", all, textures: [ground.relief, works.built], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot], was, versus] + rigs.about(n), rules)
         p.run(rigs.plain ? "land" : "landRich", SIMD2(Int(rules.shots), 1), textures: [ground.land, works.built], buffers: [shots, figures, start, drills, wounds, fallen, heads] + rigs.about(n).prefix(3), rules)
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
-        p.run(rigs.plain ? "move" : "moveRich", all, textures: [ground.land, paths.shore, works.built, lodge],
+        p.run(rigs.plain ? "move" : "moveRich", all, textures: [ground.land, paths.shore, works.built, lodge, lanes ?? paths.shore],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.

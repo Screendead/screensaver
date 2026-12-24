@@ -115,7 +115,7 @@ package final class Command {
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.drill.worth }
         (works, laid, surveys.known) = (field.works, field.works.map(\.told), Command.roadworks(field.works))
         if let orders { obey(orders) } else { plan(wits, men: men) }
-        for s in staffs { if dugIn { digIn(s) } else { deploy(s) } }
+        for s in staffs { if dugIn { digIn(s) } else { deploy(s) }; if streets { billet(s) } }
         // General and marshals make up their minds before the battle begins, while nobody is waiting for a frame.
         for s in staffs { look(s); gather(s); chart(s) }
         for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); if s.corps[c].legs.isEmpty { marshal(s, c) } else { direct(s, c) } } }

@@ -53,7 +53,7 @@ extension Maker {
         finer()
         settle(2)
         plan.camps = [-1, 1].map { (e: Float) in
-            Field.Camp(at: plan.world(SIMD2(e * (far - 285 * u), flip * dice.uniform(-20, 40) * u)), face: plan.axis * -e, width: 700 * u, depth: 360 * u, seat: plan.world(SIMD2(e * (far - 96 * u), dice.uniform(-0.1, 0.1) * extent.y)))
+            Field.Camp(at: plan.world(SIMD2(e * (far - 350 * u), flip * dice.uniform(-20, 40) * u)), face: plan.axis * -e, width: 700 * u, depth: 400 * u, seat: plan.world(SIMD2(e * (far - 96 * u), dice.uniform(-0.1, 0.1) * extent.y)))
         }
         plan.camps += plan.camps
         tame()

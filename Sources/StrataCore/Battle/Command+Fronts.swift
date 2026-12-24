@@ -261,6 +261,23 @@ extension Field {
 
 // MARK: In streets
 extension Command {
+    /// Before it begins: every squad in a house, and whatever drives in a street, nose to tail.
+    func billet(_ s: Staff) {
+        guard let atlas, let ways = atlas.streets, let foe = staffs.first(where: { $0.side != s.side })?.side else { return }
+        var taken: [SIMD2<Float>] = []
+        for i in units.indices where units[i].side == s.side {
+            let u = units[i]
+            if u.arm == .horse {
+                let far = atlas.byStreet[foe], long = 0.5 * Float(u.men) * u.drill.gap
+                let free = ways.stand.filter { p in p.x >= 0 && !taken.contains { simd_distance_squared($0, p) < (long + 26) * (long + 26) } }
+                guard let p = free.min(by: { simd_distance_squared($0, u.at) < simd_distance_squared($1, u.at) }), let next = ways.down(from: p, far, reach: 40).last else { continue }
+                taken.append(p)
+                units[i].shape = .column
+                station(i, p, simd_normalize(next - p + 1e-3), now: true)
+            } else if u.arm != .guns { station(i, house(near: u.at, for: i, s), field.camps[s.side].face, now: true) }
+        }
+        gather(s)
+    }
     /// From house to house. A squad goes to the next house on its way while others cover it, and from there looks for the next; one that sees an enemy close by goes in after him;
     /// one that is fired on stays behind its walls and fires back. Machine guns and missiles take a window and keep the street; whatever drives keeps to the streets, and behind those
     /// who go on foot.
@@ -272,7 +289,7 @@ extension Command {
         let at = foe >= 0 ? s.sightings[foe].at : .zero, to = foe >= 0 ? simd_normalize(at - here + 0.01) : u.front, pouring = pours(k), rides = u.arm == .horse
         (units[i].foe, units[i].holdsFire, units[i].charges) = (.infinity, false, false)
         units[i].look = close < 700 ? to : u.front
-        units[i].shape = u.drill.knows(.loose) ? .loose : u.drill.knows(.line) ? .line : u.shape
+        units[i].shape = rides ? .column : u.drill.knows(.loose) ? .loose : u.drill.knows(.line) ? .line : u.shape
         guard u.arm != .guns || u.drill.range < 1000 else { units[i].way = simd_distance(u.at, u.station) > 20 ? [u.station] : []; return }
         // He has come where he was going, or it is time to look round again.
         let there = u.way.isEmpty, spot = Int(k.legs.isEmpty ? Int32(s.side) : k.legs[k.leg].spot)
@@ -293,9 +310,9 @@ extension Command {
             return
         }
         // Half of them move while the others cover them; and nobody moves whom the enemy has well in sight, unless he is close enough to be stormed.
-        let turn = (Int(time / 2.6) + i) % 2 == 0, pinned = u.target != nil && (u.report.nerve < 0.7 || u.arm == .rifles)
+        let turn = close > 420 || (Int(time / 2.6) + i) % 2 == 0, pinned = u.target != nil && (u.report.nerve < 0.7 || u.arm == .rifles)
         guard turn, !pinned || (i * 7 + Int(time / 5)) % 4 == 0 else { return }
-        let route = router.way(from: here, down: s.far[c], reach: u.arm == .rifles ? 60 : close < 300 ? 60 : 110)
+        let route = router.way(from: here, down: s.far[c], reach: close < 300 ? 60 : 120)
         guard let next = route.last else { return }
         units[i].way = [house(near: next, for: i, s)]
     }
