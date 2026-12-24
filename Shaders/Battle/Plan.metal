@@ -1,69 +1,79 @@
 // What each general means to do, as a campaign atlas has it. An arrow is a ribbon along its road (Atlas.Point): `on` is how far along it a
 // place is, in units, and how far to the side.
 
-struct Turn { float2 at, side; float along, spare; };
-// Atlas.Sweep. wide: half its breadth at the tail; ends: when it was given up, or 0; seconds of the battle, and units.
-struct Sweep { uint kind, side; float long_, wide, made, sets, ends, done, seed; };
+struct Turn { float2 at, side, wasAt, wasSide; float along, wasAlong; };
+// Atlas.Sweep. great: what the whole army is about, or else what one corps does; wide: half its breadth at the tail; ends: when it was given up, or 0; seconds
+// of the onlooker's, and units.
+struct Sweep { uint kind, side, great, seed; float long_, was, wide, made, sets, ends; };
 constant uint STRIKE = 0, HOLD = 1, FEINT = 2, FLANK = 3, RESERVE = 4;
 constant float DRAWS = 2.5, CRUMBLES = 1.5;
 
 struct Ribbon { float4 at [[position]]; float2 on; float3 ink [[flat]]; };
-vertex Ribbon planVertex(const device Turn* bends [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Sweep& w [[buffer(3)]], uint i [[vertex_id]]) {
-    const Turn b = bends[i / 2];
-    const float reach = (w.kind == FLANK ? 8.0 : w.kind == HOLD ? 10.0 : w.kind == RESERVE ? 6.0 : w.wide * 1.2) + 3 * v.line / pixelsPerUnit(v), t = i & 1 ? reach : -reach;
-    return { float4(onScreen(b.at + b.side * t, v), 0, 1), float2(b.along, t), inkOf(w.side, inks) };
+vertex Ribbon planVertex(const device Turn* turns [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Sweep& w [[buffer(3)]], uint i [[vertex_id]]) {
+    const Turn b = turns[i / 2];
+    const float reach = (w.kind == HOLD ? 10.0 : w.kind == RESERVE ? 6.0 : w.wide * 1.2) + 3 * v.line / pixelsPerUnit(v), t = i & 1 ? reach : -reach;
+    return { float4(onScreen(mix(b.wasAt + b.wasSide * t, b.at + b.side * t, v.part), v), 0, 1), float2(mix(b.wasAlong, b.along, v.part), t), inkOf(w.side, inks) };
 }
 // How far p is from the line from a to b.
 static inline float off(float2 p, float2 a, float2 b) {
     const float2 d = b - a, q = p - a;
     return length(q - d * saturate(dot(q, d) / dot(d, d)));
 }
-fragment float4 planFragment(Ribbon in [[stage_in]], constant Look& v [[buffer(0)]], constant Sweep& w [[buffer(1)]]) {
-    const float px = pixelsPerUnit(v), age = v.time - w.made, gone = w.ends > 0 ? (v.time - w.ends) / CRUMBLES : 0;
-    float s = in.on.x, t = in.on.y;
-    const float x = saturate(age / DRAWS), grown = w.long_ * (1 - (1 - x) * (1 - x));
-    if (gone >= 1 || age <= 0) return 0;
-    const float crumb = rand3(uint3(uint(max(s, 0.0) / 4), t > 0 ? 1 : 0, uint(w.seed))).x;
-    if (gone > 0) { if (crumb < gone * 1.05) return 0; t += (crumb - 0.5) * 22 * gone * gone; }
+// A row of dots along a line that p is `far` from, `along` it.
+static inline float dotted(float along, float far, float apart, float size, float px) { return saturate(size * px + 0.5 - length(float2((fract(along / apart) - 0.5) * apart, far)) * px); }
 
-    // It is boldest and brightest when it is new, so that a change of mind is seen, and then no more than a mark on the map.
-    const float settled = smoothstep(DRAWS + 1.2, DRAWS + 3.7, age), bold = v.line * mix(1.35, 0.8, settled), line = 0.42 * bold;
+fragment float4 planFragment(Ribbon in [[stage_in]], constant Look& v [[buffer(0)]], constant Sweep& w [[buffer(1)]]) {
+    const float px = pixelsPerUnit(v), age = v.time - w.made, gone = w.ends > 0 ? (v.time - w.ends) / CRUMBLES : 0, all = mix(w.was, w.long_, v.part);
+    float s = in.on.x, t = in.on.y;
+    const float x = saturate(age / DRAWS), grown = all * (1 - (1 - x) * (1 - x));
+    if (gone >= 1 || age <= 0) return 0;
+    if (gone > 0) {
+        const float crumb = rand3(uint3(uint(max(s, 0.0) / 4), t > 0 ? 1 : 0, w.seed)).x;
+        if (crumb < gone * 1.05) return 0;
+        t += (crumb - 0.5) * 22 * gone * gone;
+    }
+
+    // A great arrow is boldest and brightest when it is new, so that a change of mind is seen, and then lies quiet on the map, over the small ones.
+    const bool great = w.great, waits = v.time < w.sets;
+    const float settled = smoothstep(DRAWS + 1.2, DRAWS + 3.7, age), bold = v.line * (great ? mix(1.45, 1.0, settled) : 0.8), line = 0.42 * bold;
     float a = 0;
     if (w.kind == HOLD) {
         // A line to be held, with teeth towards whoever comes.
-        const float reveal = grown * 0.5 - abs(s - w.long_ * 0.5), saw = 6.5 * (1 - abs(2 * fract(s / 9) - 1));
+        const float reveal = grown * 0.5 - abs(s - all * 0.5), saw = 6.5 * (1 - abs(2 * fract(s / 9) - 1));
         a = max(inked(t * px, 0.75 * bold), inked((t - saw) * 0.57 * px, line) * step(0, t)) * saturate(reveal * px + 0.5);
     } else if (w.kind == RESERVE) {
-        a = max(inked(t * px, line) * step(s, grown), inked((t + 4.5) * px, line) * step(fract(s / w.long_ * 9 + v.time * 0.12), 0.55) * step(s, grown));
+        a = max(inked(t * px, line) * step(s, grown), inked((t + 4.5) * px, line) * step(fract(s / all * 9 + v.time * 0.12), 0.55) * step(s, grown));
     } else {
-        const float y = abs(t), marched = min(w.done * w.long_, w.long_ - 2.6 * w.wide) - 26 * crumb;
-        if (s < marched && w.done > 0) return 0;
+        // Its outline: the sides, the notch it starts from, the barbs, the edges of the head.
+        const float y = abs(t), H = min((great ? 2.5 : 2.2) * w.wide, 0.55 * grown), N = grown - H, head = 1.18 * w.wide, neck = 0.40 * w.wide;
+        const float half_ = mix(w.wide, neck, pow(saturate(s / max(N, 1.0)), 0.75)), notch = 0.8 * (w.wide - y);
+        const float body = s < N ? abs(y - half_) : 1e3, tail = s < w.wide * 1.2 ? off(float2(s, y), float2(0, w.wide), float2(0.8 * w.wide, 0)) : 1e3;
+        const float barb = off(float2(s, y), float2(N, neck), float2(N, head)), edge = off(float2(s, y), float2(N, head), float2(grown, 0));
+        const float d = min(min(s < notch ? 1e3 : body, tail), min(barb, edge)), in_ = s > N ? (grown - s) * head / H - y : -1;
         if (w.kind == FLANK) {
-            const float tip = grown - s;
-            const float dots = length(float2((fract((s - v.time * 15) / 9) - 0.5) * 9, t)) * px - max(1.35 * px, 0.7 * bold);
-            a = tip < 17 ? saturate((tip * 0.36 - y) * px + 0.5) * step(0, tip) : saturate(0.5 - dots);
+            // The secret march is all in dots, and its head is open.
+            const float size = max(great ? 1.5 : 0.9, 0.7 * v.line / px), apart = great ? 7.5 : 6.0;
+            a = great ? max(max(dotted(s - v.time * 10, s < notch ? 1e3 : body, apart, size, px), dotted(s * 1.2, edge, apart, size, px)), max(dotted(y, barb, apart, size, px), dotted(y, tail, apart, size, px)))
+                      : max(dotted(s - v.time * 10, s < N ? y : 1e3, apart, size, px), inked(edge * px, line));
         } else {
-            const float H = min(2.5 * w.wide, 0.6 * grown), N = grown - H, head = 1.18 * w.wide, neck = 0.40 * w.wide, half_ = mix(w.wide, neck, pow(saturate(s / max(N, 1.0)), 0.75));
-            // Its outline: the sides, the notch it starts from, the barbs, the edges of the head.
-            float d = s < N ? abs(y - half_) : 1e3;
-            if (s < w.wide * 1.2) { d = s < 0.8 * (w.wide - y) ? 1e3 : d; d = min(d, off(float2(s, y), float2(0, w.wide), float2(0.8 * w.wide, 0))); }
-            const float edge = min(off(float2(s, y), float2(N, neck), float2(N, head)), off(float2(s, y), float2(N, head), float2(grown, 0)));
-            const float in_ = s > N ? (grown - s) * head / H - y : -1;
-            d = min(d, edge);
             if (w.kind == STRIKE) {
-                const float chevron = (fract((s + 0.8 * y - v.time * 24) / 24) - 0.5) * 24 * 0.78;
-                a = max(inked(d * px, 0.62 * bold), saturate(in_ * px + 0.5) * step(N, s));
-                a = max(a, 0.7 * inked(chevron * px, line) * step(y, half_ - 2.5) * step(1.2 * w.wide, s) * step(s, N - 2));
+                a = inked(d * px, 0.62 * bold);
+                // What waits for its hour is an empty shape.
+                if (!waits) {
+                    const float chevron = (fract((s + 0.8 * y - v.time * 24) / 24) - 0.5) * 24 * 0.78;
+                    a = max(a, saturate(in_ * px + 0.5) * step(N, s));
+                    if (great) a = max(a, 0.8 * inked(chevron * px, line) * step(y, half_ - 2.5) * step(1.2 * w.wide, s) * step(s, N - 2));
+                }
             } else {
                 // A show is broken all along; a lure is whole, but its head is empty.
-                a = inked(d * px, w.kind == FEINT ? line * 1.15 : 0.55 * bold) * (w.kind == FEINT ? step(fract((s + y - v.time * 14) / 17), 0.46) : step(fract((s - v.time * 20) / 30), 0.86));
+                a = inked(d * px, w.kind == FEINT ? line * 1.15 : 0.55 * bold) * (w.kind == FEINT ? step(fract((s + y - v.time * 14) / 11), 0.5) : 1);
             }
         }
     }
-    // A flash runs up it as the corps sets out.
+    // A flash runs up it as its troops set out.
     const float since = v.time - w.sets;
-    float light = mix(3.3, 0.28, settled);
-    if (since > 0 && since < 3) light = max(light, 1.8 * exp(-since * 1.8)) + (abs(s - since * w.long_ / 1.3) < 9 ? 2.0 : 0.0);
+    float light = great ? mix(3.3, w.kind == FLANK ? 1.25 : 0.78, settled) : 0.42;
+    if (great && w.sets > w.made && since > 0 && since < 3) light = max(light, 2.4 * exp(-since * 1.3)) + (abs(s - since * all / 1.3) < 9 ? 2.0 : 0.0);
     light *= smoothstep(0.0, 0.3, v.dawn) * (gone > 0 ? 1.3 : 1.0);
     a *= step(0.01, light) * step(v.dusk, 0.3);
     return float4(in.ink * min(light, BRIGHTEST) * a, a);

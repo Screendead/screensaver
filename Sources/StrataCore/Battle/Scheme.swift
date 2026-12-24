@@ -1,24 +1,32 @@
 import simd
 
-/// What a general means to do with his army, corps by corps. No enemy ever sees it; the board draws it for whoever looks on.
+/// What a general means to do with his army. No enemy ever sees it; the board draws it for whoever looks on.
 package struct Scheme: Codable {
     package enum Kind: UInt32, Codable, CaseIterable {
         /// Break through; stand and hold; make a show of attacking; go round to where nobody looks; wait to be called; give way, to draw them on.
         case strike, hold, feint, flank, reserve, lure
     }
-    package struct Move: Codable {
+    /// Troops with one task between them.
+    package struct Body: Codable {
         package var kind: Kind
-        /// The road it takes, from where it stood when it was told to where it is to be, a point every sixteen units or so.
+        /// Whether this is what the whole army is about, or only what one corps does meanwhile.
+        package var great: Bool
+        /// The same for as long as its orders are.
+        package var key: Int
+        /// The road before it, from the front edge of its troops, a point every sixteen units or so. To hold: that edge, and a place in front of it. To wait: where it stands.
         package var way: [SIMD2<Float>]
-        /// When it sets out, in seconds of the battle, and how far along its way it has come, 0 to 1.
-        package var sets: Float, done: Float = 0
-        /// Its strength, in battalions.
-        package var weight: Float
+        /// Its strength, in battalions; when it may set out, and when it was told, in seconds of the battle.
+        package var weight: Float, sets: Float, made: Float
+        /// How many others go the same way along the same road to the left of it.
+        package var lane = 0
+        /// Of the general's map, those still ahead of it.
+        var spots: [Int32]
     }
-    /// One for each corps, in the army's order.
-    package var moves: [Move] = []
-    /// When he made up his mind to this.
+    package var bodies: [Body] = []
+    /// When he last changed his mind.
     package var made: Float = 0
+    /// Great bodies so far.
+    var serial = 0
 }
 
 /// What a side fights to keep: the enemy who takes it has beaten it.
