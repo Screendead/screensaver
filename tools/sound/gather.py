@@ -14,11 +14,12 @@ A row of takes.json:
   speed                      played slower (below 1) and so deeper: a pistol becomes a cannon
   high, low                  what is cut off below and above, in Hz: 25 and nothing if not said
   fade                       seconds the end of a single sound takes to die away
+  rise                       seconds the beginning of a single sound takes to come up, where it is cut out of the middle of something
   even                       the level is held steady, over about this many seconds
   crest                      dB its peaks may stand above its mean level: what stands higher is turned down, softly, for as long as it does
   cross                      seconds of a loop's seam: 1 if not said
-  parts                      instead of one recording several, laid over each other: each its own file, from, to, channel, speed, high, low and fade, and
-                             `dB` and `at`, how loud and how many seconds in
+  parts                      instead of one recording several, laid over each other: each its own file, from, to, channel, speed, high, low, rise and fade,
+                             and `dB` and `at`, how loud and how many seconds in
   strew                      the parts are thrown about a loop at random, a great many of them, wherever they fall, so that it has no seam: `seconds` long,
                              `each` of them a second, their `speed`, `dB` and `low` between two bounds (the soft ones are the dull ones: they are far off),
                              `seed` for another throw of the same
@@ -40,28 +41,34 @@ def shape(path):
     return [int(v) for v in out.strip().split(",")[:2]]
 
 
-def cut(folder, row, seconds=None):
+def cut(folder, row):
     """A recording as it will be heard: resampled, filtered, one channel."""
-    path, start, speed = folder / row["file"], row["from"], row.get("speed", 1)
-    seconds = seconds or (row["to"] - start) / speed
+    return heard(folder, *[row.get(k) for k in ("file", "channel", "from", "to", "speed", "high", "low")]) * 10 ** (row.get("dB", 0) / 20)
+
+
+# Many of the great throngs are made of the same pieces.
+@lru_cache(300)
+def heard(folder, file, channel, start, end, speed, high, low):
+    path, speed = folder / file, speed or 1
+    seconds = (end - start) / speed
     rate, channels = shape(path)
     lead = min(LEAD, start)
     chain = [f"asetrate={round(rate * speed)}"] if speed != 1 else []
-    chain += [f"aresample={RATE}:filter_size=64:phase_shift=10:cutoff=0.96"] + [f"highpass=f={row.get('high', 25)}"] * 2
-    chain += [f"lowpass=f={row['low']}"] * 2 if "low" in row else []
+    chain += [f"aresample={RATE}:filter_size=64:phase_shift=10:cutoff=0.96"] + [f"highpass=f={high or 25}"] * 2
+    chain += [f"lowpass=f={low}"] * 2 if low else []
     raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start - lead:.4f}", "-t", f"{lead + seconds * speed + 0.05:.4f}", "-i", str(path), "-map", "0:a:0",
                           "-af", ",".join(chain), "-f", "f32le", "-c:a", "pcm_f32le", "-"], capture_output=True, check=True).stdout
     x = np.frombuffer(raw, np.float32).reshape(-1, channels).astype(np.float64)
-    x = x[:, :2].mean(1) if row["channel"] == "mid" else x[:, row["channel"]]
+    x = x[:, :2].mean(1) if channel == "mid" else x[:, channel]
     first, count = round(lead / speed * RATE), round(seconds * RATE)
     if len(x) < first + count - RATE // 10:
         raise ValueError(f"{path.name} ends before {start + seconds * speed:.2f} s")
     x = x[first:first + count]
-    return np.pad(x, (0, count - len(x))) * 10 ** (row.get("dB", 0) / 20)
+    return np.pad(x, (0, count - len(x)))
 
 
-def faded(x, seconds):
-    n, m = min(round(seconds * RATE), len(x)), round(0.0015 * RATE)
+def faded(x, row):
+    n, m = min(round(row.get("fade", 0.1) * RATE), len(x)), min(round(row.get("rise", 0.0015) * RATE), len(x))
     x[:m] *= 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, m))
     x[-n:] *= 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, n))
     return x
@@ -71,7 +78,7 @@ def strewn(folder, row):
     s = row["strew"]
     dice, size, count = np.random.default_rng(s.get("seed", 1)), round(s["seconds"] * RATE), round(s["seconds"] * s["each"])
     # Every part as loud as the rest: how near each falls is for the dice to say.
-    parts = [faded(cut(folder, p), p.get("fade", 0.1)) for p in row["parts"]]
+    parts = [faded(cut(folder, p), p) for p in row["parts"]]
     parts = [p / rms(p, 0.05) * 10 ** (r.get("dB", 0) / 20) for p, r in zip(parts, row["parts"])]
     out, order = np.zeros(size), []
     for k in range(count):
@@ -114,7 +121,7 @@ def take(folder, row):
     elif "parts" in row:
         parts = [(round(p.get("at", 0) * RATE), cut(folder, p)) for p in row["parts"]]
         if not row.get("loop"):
-            parts = [(at, faded(x, p.get("fade", 0.1))) for (at, x), p in zip(parts, row["parts"])]
+            parts = [(at, faded(x, p)) for (at, x), p in zip(parts, row["parts"])]
         size = (min if row.get("loop") else max)(at + len(x) for at, x in parts)
         x = sum(np.pad(x, (at, size))[:size] for at, x in parts)
     else:
@@ -133,7 +140,7 @@ def take(folder, row):
         alike = float((head * tail).sum() / np.sqrt((head ** 2).sum() * (tail ** 2).sum() + 1e-20))
         x = np.concatenate([(head * rise + tail * fall) / np.sqrt(1 + 2 * alike * rise * fall), x[n:-n]])
     elif not row.get("loop"):
-        x = faded(x, row.get("fade", 0.1))
+        x = faded(x, row)
     x *= 10 ** (-1 / 20) / np.abs(x).max()
     return np.round(x * 32767).astype("<i2")
 
