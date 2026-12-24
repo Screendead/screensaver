@@ -113,7 +113,7 @@ final class Atlas {
         let strong = max(b.weight, 0.5).squareRoot()
         return b.great ? min(max(4 * strong, 13), 24) : min(max(2 * strong, 4.5), 8)
     }
-    private static func long(_ line: [SIMD2<Float>]) -> Float { zip(line, line.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } }
+    static func long(_ line: [SIMD2<Float>]) -> Float { zip(line, line.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } }
 
     /// The line a mark is drawn along.
     private func line(_ b: Scheme.Body) -> [SIMD2<Float>]? {
@@ -157,7 +157,7 @@ final class Atlas {
         }
     }
     /// The same line with so many joints, equally far apart.
-    private static func even(_ road: [SIMD2<Float>], _ joints: Int) -> [SIMD2<Float>] {
+    static func even(_ road: [SIMD2<Float>], _ joints: Int) -> [SIMD2<Float>] {
         let step = long(road) / Float(joints - 1)
         var out = [road[0]], gone: Float = 0
         for (a, b) in zip(road, road.dropFirst()) {
@@ -169,6 +169,9 @@ final class Atlas {
         return out
     }
     private func points(_ line: [SIMD2<Float>], _ last: [SIMD2<Float>], _ kind: Scheme.Kind) -> MTLBuffer? {
+        Atlas.points(line, last).withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
+    }
+    static func points(_ line: [SIMD2<Float>], _ last: [SIMD2<Float>]) -> [Point] {
         func sides(_ l: [SIMD2<Float>]) -> [SIMD2<Float>] {
             let ring = simd_distance(l[0], l[l.count - 1]) < 0.5, n = l.count
             return l.indices.map { i in
@@ -182,10 +185,10 @@ final class Atlas {
             if i > 0 { along += simd_distance(line[i - 1], line[i]); was += simd_distance(last[i - 1], last[i]) }
             out.append(Point(at: line[i], side: side[i], wasAt: last[i], wasSide: wasSide[i], along: along, wasAlong: was))
         }
-        return out.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
+        return out
     }
     /// The road in even steps of 6 units, its ends where they were and every corner drawn out into a curve.
-    private static func smooth(_ way: [SIMD2<Float>]) -> [SIMD2<Float>]? {
+    static func smooth(_ way: [SIMD2<Float>]) -> [SIMD2<Float>]? {
         guard way.count > 1 else { return nil }
         var road = [way[0]], left: Float = 6
         for (a, b) in zip(way, way.dropFirst()) {
@@ -198,7 +201,7 @@ final class Atlas {
         relax(&road, 120)
         return road
     }
-    private static func relax(_ road: inout [SIMD2<Float>], _ times: Int) {
+    static func relax(_ road: inout [SIMD2<Float>], _ times: Int) {
         for _ in 0..<times {
             var last = road[0]
             for i in 1..<(road.count - 1) { let here = road[i]; road[i] = 0.25 * last + 0.5 * here + 0.25 * road[i + 1]; last = here }

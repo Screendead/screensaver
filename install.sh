@@ -16,6 +16,11 @@ for l in $LABEL $MENU_LABEL; do
 done
 [[ -e "$DEST" ]] && trash "$DEST"
 cp -R build/VoxelReverie.app "$DEST"
+# The recordings stay when a later build comes from a checkout that has none.
+if [[ -e "$DEST/Contents/Resources/Sounds/bank.pcm" ]]; then
+  mkdir -p "$HOME/Library/Application Support/STRATA/Sounds"
+  cp "$DEST/Contents/Resources/Sounds/"bank.* "$HOME/Library/Application Support/STRATA/Sounds/"
+fi
 agent() {
   local plist=$1 label=$2 keep=$3; shift 3
   cat > "$plist" <<PLIST
