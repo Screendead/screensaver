@@ -33,6 +33,7 @@ let usage = """
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200 [--threads 4] makes that many fields and says which fall short, and how long they take (no GPU)
   fleets --era powder --count 8    that many naval battles fought out without a picture: when they met, who won and what it cost (no GPU)
+        --away 62                  or whether each age's is the same battle twice, and when put away after so many seconds and taken up again (no GPU)
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)

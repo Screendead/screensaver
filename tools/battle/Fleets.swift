@@ -3,8 +3,26 @@ import QuartzCore
 import StrataCore
 import simd
 
+/// Each battle fought three times: straight through, again, and put away and taken up on the way. All that it is lives on the CPU, so its digests say whether it stays the same.
+private func same(_ era: Era, _ seed: UInt32, away: Double) -> Bool {
+    let sea = Sea(seed: seed, size: SIMD2(1728, 1120), era: era)
+    func fought(away: Double?) -> [UInt64] {
+        var f = Armada(sea, era: era, seed: seed, houses: ["A", "B"]), out: [UInt64] = []
+        for n in 1...(30 * 150) {
+            f.step(sea)
+            if let away, n == Int(away * 30) { f.hush(); f = try! PropertyListDecoder().decode(Armada.self, from: PropertyListEncoder().encode(f)) }
+            if n % 750 == 0 { out.append(f.likeness) }
+        }
+        return out
+    }
+    let one = fought(away: nil), other = [fought(away: nil), fought(away: away), fought(away: 6)], fine = Set(one).count == one.count && other.allSatisfy { $0 == one }
+    print("\(era.rawValue) seed \(seed): \(fine ? "the same battle" : "NOT THE SAME") " + one.map { String(format: "%016llx", $0) }.joined(separator: " "))
+    return fine
+}
 /// How naval battles go when nobody looks.
 func fleets() {
+    if let away = a.away { exit((a.era.map { [$0] } ?? Era.allCases).map { same($0, a.seed, away: away) }.allSatisfy { $0 } ? 0 : 1) }
+
     let eras = a.era.map { [$0] } ?? Era.allCases, grid = SIMD2(1728, 1120)
     for era in eras {
         var wins = [0, 0], lengths: [Double] = [], plans: [String: (Int, Int)] = [:]
