@@ -7,7 +7,8 @@ struct Man { float4 at [[position]]; float box [[point_size]]; float reach [[fla
 static inline Man noMan() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0 }; }
 
 // The fallen lie as they fell, small and dark, in their own colour.
-vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint i [[vertex_id]]) {
+// `shown`: how much is to be seen of them; 1, but more where it is they who say what an attack has cost.
+vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& shown_ [[buffer(3)]], uint i [[vertex_id]]) {
     const Grave g = graves[i];
     const float3 u = rand3(uint3(i, g.born, 2));
     if ((v.dusk > 0 && 0.35 + 0.6 * u.x < v.dusk) || 0.5 + 0.5 * u.x > v.dawn) return noMan();
@@ -15,7 +16,7 @@ vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& 
     if (age < 0) return noMan();
     const float2 bar = max(float2(0.62, 0.24) * v.line, 0.5);
     return { float4(onScreen(g.at, v), 0, 1), 2 * length(bar) + 2, length(bar) + 1, turned(6.2831853 * u.y), float4(bar, 0, 0), 0,
-             float4(inkOf(g.side, inks) * mix(0.065 + 0.05 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)), 0 };
+             float4(inkOf(g.side, inks) * mix((0.065 + 0.05 * u.z) * shown_, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)), 0 };
 }
 
 vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],

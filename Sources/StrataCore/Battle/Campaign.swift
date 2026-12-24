@@ -40,7 +40,7 @@ package struct Campaign: Codable {
     /// How fast a wave goes, in units a second of battle, on good ground.
     static let stride: Float = 66
     /// Between waves; and the seconds of his that the lines are quiet.
-    static let apart: Float = 44, quiet: Float = 9
+    static let apart: Float = 44, quiet: Float = 6
     static func shelled(_ h: How) -> Float { switch h { case .short: 7; case .long: 12; case .gas: 9; case .tanks: 4; case .raid: 0; case .counter: 4 } }
 }
 
@@ -67,15 +67,15 @@ extension Campaign {
             }
             let thin = !foot.drill.knows(.line)
             for k in 0..<sectors {
-                for n in 0..<4 { raise(foot, many(wide / 4, thin ? 0.8 : 2.4), 0, .front, k, x: (Float(n) - 1.5) * wide / 4) }
+                for n in 0..<4 { raise(foot, many(wide / 4, thin ? 0.8 : 1.5), 0, .front, k, x: (Float(n) - 1.5) * wide / 4) }
                 for n in 0..<2 { raise(foot, many(wide / 4, thin ? 0.8 : 1.5), 0, .support, k, line: 1, x: (Float(n) - 0.5) * wide / 2) }
                 // Machine guns where one sector meets the next, so that whoever goes for either is fired on from the side.
-                for x in [-0.46, -0.39, -0.32, 0.32, 0.39, 0.46] as [Float] { raise(era.troop(.rifles), thin ? 2 : 7, 0, .gun, k, x: x * wide) }
+                for x in [-0.45, -0.34, 0.34, 0.45] as [Float] { raise(era.troop(.rifles), thin ? 2 : 5, 0, .gun, k, x: x * wide) }
             }
             parts.append((0..<units.count, false, false))
             let first = units.count
-            for n in 0..<56 { raise(foot, many(wide / 4 + gap, thin ? 1 : 3), 1, .reserve, n % sectors, line: 2, x: Float(n % 11 - 5) * wide * 0.27, back: 46 + Float(n / 11) * 30) }
-            for n in 0..<8 { raise(era.troop(.horse), 1, 1, .reserve, 1, line: 2, x: (Float(n) - 3.5) * wide * 0.36, back: 216) }
+            for n in 0..<64 { raise(foot, thin ? many(wide / 4 + gap, 1) : Int(wide / 4 / (gap * Unit.spread.gap) * Unit.spread.deep) + 2, 1, .reserve, n % sectors, line: 2, x: Float(n % 11 - 5) * wide * 0.27, back: 46 + Float(n / 11) * 30) }
+            for n in 0..<(thin ? 12 : 4) { raise(era.troop(.horse), 1, 1, .reserve, 1, line: 2, x: (Float(n) - (thin ? 5.5 : 1.5)) * wide * 0.24, back: 216) }
             for n in 0..<6 { raise(era.troop(.rangers), thin ? 4 : 20, 1, .reserve, 1, line: 2, x: (Float(n) - 2.5) * wide * 0.5, back: 196) }
             parts.append((first..<units.count, false, false))
             out.append((units, parts))
@@ -221,6 +221,7 @@ extension Command {
         for i in units.indices where units[i].report.men >= 1 {
             order(i, a)
             // At a run over the waste, and a line all the way.
+            units[i].spread = campaign!.tasks[i].role == .storm && a.over == nil && units[i].shape == .line && units[i].arm == .foot
             units[i].level = campaign!.tasks[i].role == .storm && time >= a.lifts && !units[i].charges
             units[i].gait = units[i].charges ? max(units[i].drill.rush, 40) : units[i].level ? Campaign.stride : a.over == nil && campaign!.tasks[i].role == .storm ? min(max(1.3 * simd_distance(units[i].at, units[i].station) / max(a.lifts - time, 0.5), 48), 100) : 48
         }
@@ -274,6 +275,15 @@ extension Command {
         guard a.over == nil, time >= a.opens else { return }
         let goal = goal(a.plan), camp = field.camps[a.plan.side], wide = Float(field.size.y) / Float(Campaign.sectors), y = middle(a.plan.sector), after = (time - a.lifts) / Campaign.second
         if a.plan.how == .gas, time - dt < a.opens { for k in -5...5 { clouds.append(Cloud(at: place(a.plan.side, 0, y + Float(k) * wide / 11) + camp.face * 30, wide: 26, born: time)) } }
+        // As soon as they are out, his guns, as far away behind him, lay a curtain across their path.
+        if after > 1.2, a.plan.how != .counter, let first = a.waves.first(where: { $0.contains { units[$0].fights } }) {
+            let foe = field.camps[1 - a.plan.side], fore = first.filter { units[$0].fights }, at = fore.reduce(SIMD2<Float>()) { $0 + units[$1].report.at } / Float(fore.count), far = simd_dot(place(goal.of, goal.line, y) - at, camp.face)
+            if far > 130, dice.uniform() < 2 / Campaign.second * dt {
+                // Where the first of them will be when it comes down, or the next behind them.
+                let to = place(a.plan.side, 0, y + dice.uniform(-0.5, 0.5) * wide), p = to + camp.face * (simd_dot(at - to, camp.face) + 62 - Campaign.apart * Float(dice.below(max(a.waves.count, 1))) + dice.uniform(-10, 10)), from = p - foe.face * 1150 + foe.along * dice.uniform(-240, 240)
+                strikes.append(Strike(from: from, to: simd_clamp(p, SIMD2(6, 6), SIMD2<Float>(field.size) - 6), delay: 1, size: dice.uniform(14, 19), side: 1 - a.plan.side, kind: .shell))
+            }
+        }
         guard after < 9, a.plan.how != .raid, a.plan.how != .counter || after < 0 else { return }
         // A second of whoever looks on.
         var due = (after < 0 ? 9 : 3.5) / Campaign.second * dt
@@ -353,12 +363,12 @@ extension Command {
         switch t.role {
         case .storm: return a.over == nil && time >= a.lifts ? 1.9 : a.over == nil && time >= a.opens - 2 ? 0.4 : -0.4
         case .front, .gun: return a.over == nil && time >= a.opens && t.sector == a.plan.sector && units[i].side != a.plan.side ? 0.9 : -0.3
-        case .support: return -0.55
-        case .reserve, .spent: return -0.72
+        case .support: return -0.75
+        case .reserve, .spent: return -0.9
         }
     }
     /// One arrow: from the trench an attack starts in to the one it is after, from the first shell until it is decided.
-    func outline() {
+    func point() {
         for s in schemes.indices { schemes[s].bodies = [] }
         guard let a = campaign?.attack, a.over == nil, time >= a.opens, !beaten[a.plan.side] else { return }
         let y = middle(a.plan.sector), f = from(a.plan), g = goal(a.plan), b = place(g.of, g.line, y), from = place(f.of, f.line, y), face = simd_normalize(b - from), long = simd_distance(from, b)

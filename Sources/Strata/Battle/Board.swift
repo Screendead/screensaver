@@ -39,7 +39,7 @@ final class Board: Easel {
         // `gone`: thirtieths of the onlooker's seconds since the last picture.
         let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4), gone = Float(ticks) * 30 / battle.pace
         drawn = now
-        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed)
+        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed ?? battle.framed(part, shape: Double(out.width) / Double(out.height)))
         guard optic == .strategic else {
             (picture, camera) = (nil, camera ?? Camera())
             camera!.draw(cb, look, battle, sway: sway, into: out)
@@ -135,6 +135,8 @@ final class Board: Easel {
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: a.count * 2)
         }
         bind(e, "graveVertex", "soldierFragment", [battle.graves], points: true)
+        var shown: Float = battle.command.campaign == nil ? 1 : 6
+        e.setVertexBytes(&shown, length: 4, index: 3)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)
         bind(e, "wholeVertex", "trailFragment", [])
         e.setFragmentTexture(trail, index: 0)
