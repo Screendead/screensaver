@@ -30,6 +30,8 @@ func fleets() {
             let seed = a.seed + UInt32(k), sea = Sea(seed: seed, size: grid, era: era), start = CACurrentMediaTime()
             var f = Armada(sea, era: era, seed: seed, houses: ["A", "B"]), met = -1.0, slow = 0.0, over = -1.0
             while f.n < 30 * 60 * 8, over < 0 {
+                // On the screen a council has its seconds; here it is waited for, and its time is not the tick's.
+                f.hush()
                 let t = CACurrentMediaTime()
                 f.step(sea)
                 slow = max(slow, CACurrentMediaTime() - t)
@@ -39,7 +41,7 @@ func fleets() {
             }
             if a.marks { for s in f.squads { print("      \(s.side) \(s.name): " + s.ships.map { String(format: "%.2f/%.2f%@", f.ships[$0].hull, f.ships[$0].crew, String("\(f.ships[$0].state)".prefix(2))) }.joined(separator: " ")) } }
             func lost(_ s: Int) -> String { let all = f.ships.filter { Int($0.first) == s }; return "\(all.count) ships: \(all.filter { $0.state == .sinks || $0.state == .gone }.count) gone \(all.filter { $0.state == .struck }.count) struck" }
-            print(String(format: "%@ seed %3d %@: met %.0f s, over %.0f s (won by %@), %@ | %@; %@ against %@; %.2f ms a tick, worst %.0f", era.rawValue, seed, "\(sea.lie)", met, over, f.victor.map { "\($0)" } ?? "nobody", lost(0), lost(1), f.admirals[0].plan, f.admirals[1].plan,
+            print(String(format: "%@ seed %3d %@: met %.0f s, over %.0f s (won by %@), %@ | %@; %@ against %@; %.2f ms a tick, worst %.1f", era.rawValue, seed, "\(sea.lie)", met, over, f.victor.map { "\($0)" } ?? "nobody", lost(0), lost(1), f.admirals[0].plan, f.admirals[1].plan,
                          (CACurrentMediaTime() - start) * 1000 / Double(f.n), slow * 1000))
             if let v = f.victor { wins[v] += 1; if f.ships.first(where: { Int($0.first) == v })?.rig == 0 { first += 1 }; for s in 0..<2 { plans[f.admirals[s].plan, default: (0, 0)].0 += s == v ? 1 : 0; plans[f.admirals[s].plan, default: (0, 0)].1 += 1 } }
             lengths.append(over)
