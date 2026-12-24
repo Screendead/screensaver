@@ -369,8 +369,8 @@ final class Score {
                 // Feet keep the drums' time, which comes as late as the drums do.
                 let shift = v == .march ? 1 - (Float(h.delay % Int(Synth.rate * 10)) * 1.9 / Synth.rate).truncatingRemainder(dividingBy: 1) : 0
                 cues.append(Cue(when: cursor + delay, voice: v, seed: seed(), gain: gain, pan: h.pan, far: h.far, power: power, many: f.many, key: Int32(v.rawValue) << 8 | Int32(zone), hold: hold, bend: v == .march ? shift : 1, era: era))
-                // Drums give marching men the step, from the age of powder until there were no more drums.
-                if v == .march, s.era == .powder, f.many > 400, power > 0.5 {
+                // Drums give marching men the step, in the age of powder, by day: nobody beats a drum on a night march.
+                if v == .march, s.era == .powder, s.sun > 0, f.many > 400, power > 0.5 {
                     let beat = Int(Synth.rate / 1.9)
                     var k = (cursor + beat - 1) / beat
                     while k * beat < cursor + window {
