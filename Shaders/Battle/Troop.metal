@@ -72,10 +72,10 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
             LAY(ovalOf(q, b.mount, px), coat, 0.66);
             LAY(ovalOf(q - float2(2.1, 0), float2(0.85, 0.30), px), coat * 0.8, 0.72);
         } else if (px > 3) LAY(barOf(q - float2(0.9, 0.42), float2(1.25, 0.08), px), float3(0.10, 0.085, 0.07), 0.2);
-        LAY(ovalOf(q, b.body, px), in.cloth, 0.58);
+        LAY(ovalOf(q, b.body, px), in.cloth, 0.63);
         // Belts across the shoulders, and a hat.
         if (px > 3) LAY(barOf(float2(q.x, abs(q.y) - 0.36), float2(0.42, 0.07), px), float3(0.55), 0.55);
-        LAY(ovalOf(q - float2(0.06, 0), 0.34, px), in.arm == RANGERS ? float3(0.05, 0.055, 0.03) : float3(0.030, 0.028, 0.028), 0.76);
+        LAY(ovalOf(q - float2(0.06, 0), 0.34, px), in.arm == RANGERS ? float3(0.05, 0.055, 0.03) : float3(0.030, 0.028, 0.028), 0.80);
     }
     float flag = 0;
     if (any(in.flies != 0)) {

@@ -16,7 +16,7 @@ kernel void drift(texture2d<float> old [[texture(0)]], texture2d<float, access::
     for (int k = 0; k < 4; k++) all += old.sample(ground, from + float2(k & 1 ? 1.2 : -1.2, k & 2 ? 1.2 : -1.2) * cell);
     s = mix(s, all / 4, 0.12) * exp(-dt / float4(14, 5, 22, 0.35));
     const float burns = blaze.sample(ground, at / r.size).r;
-    s.b += burns * dt * (0.25 + 1.1 * lattice(at / 9 + seconds * 0.7, 63));
+    s.b += burns * dt * (0.15 + 0.75 * lattice(at / 9 + seconds * 0.7, 63));
     s.a += burns * dt * 1.5;
     reek.write(select(s, float4(0), s < 0.002), id);
 }
