@@ -17,6 +17,9 @@ package final class Battle: Fight {
     /// All that is not a man, a flash, a flag, a falling shell, keeps the onlooker's time. What happens in a tick is seen between the last one and it.
     package private(set) var pace: Float
     package private(set) var seconds: Float
+    /// They meet an hour or two after sunrise, and it is towards noon when the last of them have had enough. `hour`: where a trial has the sun stand, if it is not -9.
+    package var sun: Float { hour > -9 ? hour : 0.36 + 0.5 * (1 - exp(-max(seconds, 0) / 300)) }
+    private let hour: Float
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
     private static let late = 3
@@ -25,15 +28,15 @@ package final class Battle: Fight {
     package let command: Command
     package internal(set) var n = 0
     private(set) var rules: Rules
-    let count: Int, ground: Ground, havoc: Havoc
+    let count: Int, ground: Ground, havoc: Havoc, reek: Reek
     /// What else there is to see, lowest first.
     private(set) var layers: [any Layer] = []
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
     private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer
     private let senses: MTLBuffer, wounds: MTLBuffer
-    let shots: MTLBuffer, bursts: MTLBuffer, graves: MTLBuffer, heads: MTLBuffer
-    private let fallen: MTLBuffer, drills: MTLBuffer, unitOf: MTLBuffer, places: MTLBuffer, ranks: MTLBuffer, dressed: MTLBuffer, hosts: MTLBuffer
+    let drills: MTLBuffer, shots: MTLBuffer, bursts: MTLBuffer, graves: MTLBuffer, heads: MTLBuffer
+    private let fallen: MTLBuffer, unitOf: MTLBuffer, places: MTLBuffer, ranks: MTLBuffer, dressed: MTLBuffer, hosts: MTLBuffer
     /// How many men each unit had in hand when it last dressed its ranks.
     let numbers: MTLBuffer
     /// What is built on the field, and the roads round it, which change when that does.
@@ -65,6 +68,8 @@ package final class Battle: Fight {
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace)
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
+        reek = Reek(lab, field)
+        hour = lab.number("sun", -9)
         let cells = Int(rules.cells.x * rules.cells.y)
         men = lab.buffer(count * Battle.soldier)
         sorted = lab.buffer(count * Battle.soldier)
@@ -200,6 +205,7 @@ package final class Battle: Fight {
         for l in layers { l.tick(p, self) }
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
+        reek.tick(cb, self)
         flying[slot] = cb
     }
 
