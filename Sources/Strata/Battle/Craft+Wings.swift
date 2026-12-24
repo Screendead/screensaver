@@ -23,15 +23,15 @@ extension Pen {
     }
     /// A rotor from above: a faint disc, and blades with a trail of themselves while it turns.
     private func rotor(_ x: Float, _ y: Float, _ r: Float, blades: Int, wide w: Float, rate: Float = 1, high: Float = 1.6, tip: Made = .lamp) {
-        disc(x, y, r, .dark, ink: 0.22, glow: 0.012, fine: 99, alpha: 0.10, for: .real, when: .running)
+        disc(x, y, r, .grey, ink: 0, fine: 99, alpha: 0.09, for: .real, when: .running)
         line(oval(x, y, r, r, 64), ink: 0.20, fine: 99, for: .map, when: .running, closed: true)
         on(.spin, x, y, a: rate, gone: true) { for k in 0..<blades {
             let t = Float(k) / Float(blades) * 2 * .pi
             for g in (0..<7).reversed() { place(x, y, turn: t - 0.055 * Float(g)) {
-                let faint = g == 0 ? Float(1) : 0.30 * (1 - Float(g) / 7), when: CraftPart.When = g == 0 ? .always : .running
-                fill([[r * 0.06, -w * 0.35], [r * 0.18, -w / 2], [r, -w / 2], [r, w / 2], [r * 0.06, w * 0.35]], .dark, ink: 0, glow: 0, fine: r * 0.5, alpha: faint, for: .real, when: when)
+                let faint = g == 0 ? Float(1) : 0.16 * (1 - Float(g) / 7), when: CraftPart.When = g == 0 ? .always : .running
+                fill([[r * 0.06, -w * 0.35], [r * 0.18, -w / 2], [r, -w / 2], [r, w / 2], [r * 0.06, w * 0.35]], .grey, ink: 0, glow: 0, fine: r * 0.5, alpha: faint, for: .real, when: when)
                 line([[r * 0.06, 0], [r, 0]], ink: g == 0 ? 0.95 : 0.5, fine: r * 0.6, for: .map, when: when, alpha: faint)
-                if g == 0 { box(r * 0.93, r, -w / 2, w / 2, tip, ink: 0, fine: w * 2) }
+                if g == 0 { box(r * 0.965, r, -w / 2, w / 2, tip, ink: 0, fine: w * 2) }
             } }
         } }
         disc(x, y, r * 0.055, .iron, ink: 0.8, glow: 0.8, dome: 1.2, fine: r * 0.4)
@@ -66,7 +66,6 @@ extension Pen {
         wings([-2.0, 0.06, -2.15, 1.05, -2.45, 1.35, -2.75, 1.25, -2.85, 0.06], .canvas, ink: 0.8, bevel: 0.05, tall: 0.2, fine: 1.8)
         fill(whole([-2.2, 0.03, -2.95, 0.06, -3.15, 0.02]), .badge, ink: 0.7, glow: 0.8, tall: 0.7, fine: 0.7)
         man(-0.15, 0, .leather, helmet: .leather)
-        fall([[1.95, -4.2], [1.95, 4.2], [0.65, 4.2], [0.65, -4.2]], from: 1.5, to: 1.5)
         both { let o = smoothed([[2.0, 0], [2.0, 0], [2.0, 3.6], [1.75, 4.18], [0.85, 4.22], [0.52, 3.8], [0.55, 0.55], [0.85, 0], [0.85, 0]], 3)
             fill(o, .canvas, ink: 0, bevel: 0.14, stands: 2.5, fine: 9, for: .all); line(o.filter { $0.y > 0.02 }, ink: 1.05, fine: 9, for: .map)
             for i in 0..<9 { let y = 0.45 + 0.42 * Float(i); line([[1.94, y], [0.62, y]], .rope, ink: 0.16, wide: 0.03, fine: 0.38) }
@@ -107,7 +106,7 @@ extension Pen {
         both { line([[-3.7, 1.5], [-2.9, 0.3]], .iron, ink: 0.3, wide: 0.06, fine: 0.8) }
         fill(whole([4.7, 0.36, 4.2, 0.58, 2.6, 0.64, -1.0, 0.56, -3.4, 0.30, -5.2, 0.08, -5.35, 0.03]), .grey, ink: 1.0, dome: 1.9, tall: 0.5, stands: 1.8, fine: 9)
         box(2.4, 4.4, -0.38, 0.38, .engine, ink: 0, fine: 0.7, alpha: 0.75, for: .heat); both { for i in 0..<6 { bar([3.9 - 0.26 * Float(i), 0.55], [3.75 - 0.26 * Float(i), 0.72], 0.12, nil, .engine, ink: 0.3, fine: 0.25) } }
-        fill(whole([-3.7, 0.03, -4.6, 0.08, -5.5, 0.03]), .grey, ink: 0.6, tall: 1.2, fine: 0.8); box(-3.4, -2.9, -0.32, 0.32, .badge, ink: 0, glow: 0.8, fine: 0.8)
+        fill(whole([-3.7, 0.03, -4.6, 0.08, -5.5, 0.03]), .grey, ink: 0.6, tall: 0.6, fine: 0.8); box(-3.4, -2.9, -0.32, 0.32, .badge, ink: 0, glow: 0.8, fine: 0.8)
         canopy(whole([1.9, 0.12, 1.6, 0.34, 0.2, 0.38, -1.4, 0.32, -1.9, 0.12], smooth: 3), frames: [1.4, 0.9, 0.4, -0.1, -0.6, -1.1])
         on(.aim, -1.7, 0, a: 0.8, phase: .pi) { bar([-1.7, 0], [-0.55, 0], 0.06, nil, .barrel, ink: 0.9, aloft: (0.2, 0.2), fine: 0.9) }
         propeller(4.9, 0, 1.7, spinner: 0.34, .badge)
@@ -135,7 +134,7 @@ extension Pen {
         canopy(whole([8.7, 0.35, 8.3, 0.66, 7.0, 0.66, 6.6, 0.3], smooth: 2), frames: [8.2, 7.6, 7.0], fine: 1.8)
         for (x, rest, arc): (Float, Float, Float) in [(5.2, 0, 0), (-1.6, .pi, 2.4)] { disc(x, 0, 0.62, .olive, ink: 0.5, tall: 0.2, fine: 1.2); on(.aim, x, 0, a: arc, phase: rest) { disc(x, 0, 0.50, .glass, ink: 0.7, glow: 0.7, dome: 1.2, tall: 0.3, fine: 1.4); for y: Float in [-0.17, 0.17] { bar([x + 0.2, y], [x + 1.5, y], 0.08, nil, .barrel, ink: 0.8, aloft: (0.3, 0.3), fine: 1.2) } } }
         on(.aim, -10.6, 0, a: 1.0, phase: .pi) { for y: Float in [-0.14, 0.14] { bar([-10.6, y], [-9.4, y], 0.08, nil, .barrel, ink: 0.8, fine: 1.2) } }; disc(-10.9, 0, 0.34, .glass, ink: 0.6, glow: 0.6, dome: 1.2, fine: 1.0)
-        fill(whole([-5.6, 0.05, -8.6, 0.16, -10.6, 0.16, -10.9, 0.05]), .olive, ink: 0.8, tall: 3.2, fine: 1.8); box(-6.9, -5.9, -0.78, 0.78, .badge, ink: 0, glow: 0.8, fine: 1.6)
+        fill(whole([-5.6, 0.05, -8.6, 0.16, -10.6, 0.16, -10.9, 0.05]), .olive, ink: 0.8, tall: 0.6, fine: 1.8); box(-6.9, -5.9, -0.78, 0.78, .badge, ink: 0, glow: 0.8, fine: 1.6)
     }
 
     func transport() {
@@ -148,7 +147,7 @@ extension Pen {
         line([[7.0, 0], [-6.0, 0]], .dark, ink: 0, wide: 0.05, fine: 0.4)
         canopy(whole([8.55, 0.25, 8.25, 0.75, 7.75, 0.82, 7.75, 0.82]), frames: [8.2], fine: 1.6); line([[8.6, 0], [7.8, 0]], .olive, ink: 0.3, wide: 0.08, fine: 0.4)
         disc(6.6, 0, 0.28, .glass, ink: 0.4, fine: 0.6)
-        fill(whole([-5.4, 0.05, -7.8, 0.15, -9.4, 0.12, -9.7, 0.04]), .olive, ink: 0.8, tall: 3.4, fine: 1.8)
+        fill(whole([-5.4, 0.05, -7.8, 0.15, -9.4, 0.12, -9.7, 0.04]), .olive, ink: 0.8, tall: 0.6, fine: 1.8)
         for k: Float in [0, 1, 2] { box(-3.4 - 0.8 * k, -3.0 - 0.8 * k, -1.02 + 0.06 * k, 1.02 - 0.06 * k, k == 1 ? .white : .badge, ink: 0, glow: k == 1 ? 0.25 : 0.9, fine: 1.2) }
     }
 
@@ -156,30 +155,30 @@ extension Pen {
         flame(-6.6, 0, 3.6, 0.8)
         both { bar([1.5, 4.95], [-1.9, 4.95], 0.16, nil, .white, ink: 0.7, fine: 0.9); fill([[-1.1, 4.72], [-1.8, 4.5], [-1.9, 5.4], [-1.5, 5.4]], .white, fine: 0.5) }
         // Strakes that flow into cropped wings.
-        wings([5.6, 0.25, 2.4, 1.05, 1.3, 1.6, -1.35, 4.75, -2.35, 4.75, -2.75, 1.0], .grey, bevel: 0.10)
+        wings([5.6, 0.25, 2.4, 1.05, 1.3, 1.6, -1.35, 4.75, -2.35, 4.75, -2.75, 1.0], .haze, bevel: 0.10)
         seams([([-1.95, 1.1], [-1.85, 3.2]), ([-1.85, 3.2], [-2.6, 3.2]), ([1.1, 1.75], [-1.5, 4.7])], fine: 1.0)
-        both { for (x, y): (Float, Float) in [(0.5, 3.2)] { bar([x + 0.9, y], [x - 2.0, y], 0.2, nil, .white, ink: 0.45, fine: 0.8) }; bar([1.6, 2.1], [-2.1, 2.1], 0.5, 0.3, .grey, ink: 0.4, fine: 1.2) }
-        wings([-4.0, 0.7, -5.6, 2.75, -6.5, 2.75, -6.4, 0.7], .grey, ink: 0.9, bevel: 0.06, fine: 3)
-        fill(whole([7.5, 0, 6.6, 0.22, 5.2, 0.46, 3.0, 0.66, 0, 0.86, -3.5, 0.80, -5.6, 0.62, -5.6, 0.62]), .grey, ink: 1.05, dome: 1.7, tall: 0.5, stands: 2, fine: 9)
+        both { for (x, y): (Float, Float) in [(0.5, 3.2)] { bar([x + 0.9, y], [x - 2.0, y], 0.2, nil, .white, ink: 0.45, fine: 0.8) }; bar([1.6, 2.1], [-2.1, 2.1], 0.5, 0.3, .haze, ink: 0.4, fine: 1.2) }
+        wings([-4.0, 0.7, -5.6, 2.75, -6.5, 2.75, -6.4, 0.7], .haze, ink: 0.9, bevel: 0.06, fine: 3)
+        fill(whole([7.5, 0, 6.6, 0.22, 5.2, 0.46, 3.0, 0.66, 0, 0.86, -3.5, 0.80, -5.6, 0.62, -5.6, 0.62]), .haze, ink: 1.05, dome: 1.7, tall: 0.5, stands: 2, fine: 9)
         fill(whole([-5.5, 0.58, -5.5, 0.58, -6.7, 0.42, -6.7, 0.42]), .engine, ink: 0.8, glow: 0.8, dome: 1.0, fine: 1.4)
-        fill(whole([-3.0, 0.04, -5.2, 0.10, -6.2, 0.04]), .grey, ink: 0.8, tall: 2.4, fine: 1.4); box(-5.7, -5.1, -0.10, 0.10, .badge, ink: 0, glow: 1.4, fine: 0.8)
-        canopy(whole([5.0, 0.05, 4.4, 0.34, 3.2, 0.40, 2.0, 0.22, 1.6, 0.05], smooth: 3), fine: 1.6); line([[3.9, -0.36], [3.9, 0.36]], .grey, ink: 0.3, wide: 0.06, fine: 0.7)
+        fill(whole([-3.0, 0.04, -5.2, 0.10, -6.2, 0.04]), .haze, ink: 0.8, tall: 0.6, fine: 1.4); box(-5.7, -5.1, -0.10, 0.10, .badge, ink: 0, glow: 1.4, fine: 0.8)
+        canopy(whole([5.0, 0.05, 4.4, 0.34, 3.2, 0.40, 2.0, 0.22, 1.6, 0.05], smooth: 3), fine: 1.6); line([[3.9, -0.36], [3.9, 0.36]], .haze, ink: 0.3, wide: 0.06, fine: 0.7)
         both { fill([[-0.4, 2.7], [-0.75, 3.15], [-2.3, 3.0], [-2.3, 2.55]], .badge, ink: 0, glow: 0.8, fine: 1.0) }
         line([[7.5, 0], [8.1, 0]], .iron, ink: 0.7, wide: 0.05, fine: 0.8)
     }
 
     func strikeJet() {
         // Straight wings hung with stores, two engines high behind them, a fin at each end of the tail, the gun in the nose.
-        wings([1.4, 0.6, 1.3, 3.2, 0.7, 8.2, 0.3, 8.75, -0.7, 8.75, -1.2, 8.2, -1.6, 3.2, -1.7, 0.6], .grey, bevel: 0.16)
+        wings([1.4, 0.6, 1.3, 3.2, 0.7, 8.2, 0.3, 8.75, -0.7, 8.75, -1.2, 8.2, -1.6, 3.2, -1.7, 0.6], .haze, bevel: 0.16)
         seams([([-0.75, 0.8], [-0.7, 4.8]), ([-0.7, 4.8], [-0.45, 8.2]), ([-0.7, 4.8], [-1.45, 4.8])], fine: 1.2)
-        both { for y: Float in [2.4, 3.5, 4.7, 5.9] { bar([1.9, y], [-0.6, y], 0.32, 0.18, y < 4 ? .olive : .white, ink: 0.45, fine: 0.9) }; fill(smoothed([[1.9, 2.35], [1.6, 2.65], [-1.0, 2.6], [-1.6, 2.35], [-1.0, 2.1], [1.6, 2.05]], 2), .grey, ink: 0.5, dome: 1.4, fine: 1.1) }
+        both { for y: Float in [2.4, 3.5, 4.7, 5.9] { bar([1.9, y], [-0.6, y], 0.32, 0.18, y < 4 ? .olive : .white, ink: 0.45, fine: 0.9) }; fill(smoothed([[1.9, 2.35], [1.6, 2.65], [-1.0, 2.6], [-1.6, 2.35], [-1.0, 2.1], [1.6, 2.05]], 2), .haze, ink: 0.5, dome: 1.4, fine: 1.1) }
         bands(-1.25, 0.85, 6.9, 0.8)
-        wings([-6.0, 0.2, -6.1, 2.75, -7.5, 2.75, -7.7, 0.2], .grey, ink: 0.85, bevel: 0.08, fine: 3)
-        fill(whole([8.0, 0, 7.6, 0.30, 6.2, 0.55, 3, 0.66, -2, 0.62, -6, 0.40, -7.9, 0.12]), .grey, ink: 1.05, dome: 1.8, tall: 0.6, stands: 2.4, fine: 9)
+        wings([-6.0, 0.2, -6.1, 2.75, -7.5, 2.75, -7.7, 0.2], .haze, ink: 0.85, bevel: 0.08, fine: 3)
+        fill(whole([8.0, 0, 7.6, 0.30, 6.2, 0.55, 3, 0.66, -2, 0.62, -6, 0.40, -7.9, 0.12]), .haze, ink: 1.05, dome: 1.8, tall: 0.6, stands: 2.4, fine: 9)
         both {
-            fill(smoothed([[-2.0, 1.02], [-2.1, 1.72], [-3.6, 1.92], [-5.3, 1.65], [-5.3, 1.05], [-3.6, 0.72]], 3), .grey, ink: 0.95, dome: 1.6, tall: 0.6, stands: 2.6, fine: 2.4)
+            fill(smoothed([[-2.0, 1.02], [-2.1, 1.72], [-3.6, 1.92], [-5.3, 1.65], [-5.3, 1.05], [-3.6, 0.72]], 3), .haze, ink: 0.95, dome: 1.6, tall: 0.6, stands: 2.6, fine: 2.4)
             fill(oval(-2.12, 1.36, 0.10, 0.34, 14), .hole, ink: 0.5, fine: 0.8); fill([[-5.2, 1.08], [-5.2, 1.62], [-5.75, 1.52], [-5.75, 1.18]], .engine, ink: 0.7, glow: 0.8, fine: 1.4)
-            fill([[-5.7, 2.70], [-6.6, 2.62], [-8.0, 2.66], [-8.0, 2.82], [-6.6, 2.86]], .badge, ink: 0.8, glow: 0.6, tall: 1.8, fine: 1.4)
+            fill([[-5.7, 2.70], [-6.6, 2.62], [-8.0, 2.66], [-8.0, 2.82], [-6.6, 2.86]], .badge, ink: 0.8, glow: 0.6, tall: 0.6, fine: 1.4)
         }
         bar([7.6, -0.05], [8.7, -0.05], 0.28, nil, .barrel, ink: 1.2, glow: 0.8, fine: 1.4)
         canopy(whole([6.1, 0.06, 5.6, 0.34, 4.4, 0.42, 3.4, 0.28, 3.0, 0.06], smooth: 3), frames: [5.2], fine: 1.6)
@@ -188,17 +187,17 @@ extension Pen {
     func strategicBomber() {
         // Swept wings from high on a long body, eight engines in pairs under them.
         both { for (x, y): (Float, Float) in [(9.4, 9.6), (1.2, 18.0)] {
-            for d: Float in [-0.62, 0.62] { bar([x + 1.6, y + d], [x - 2.6, y + d], 1.15, 0.85, .grey, ink: 0.8, fine: 3.5); fill(oval(x + 1.6, y + d, 0.18, 0.5, 14), .hole, ink: 0.5, fine: 1.4); fill(oval(x - 2.7, y + d, 0.3, 0.36, 12), .engine, ink: 0, glow: 1.0, fine: 1.4) }
-            bar([x - 0.5, y], [x - 3.8, y - 0.1], 0.35, nil, .grey, ink: 0.4, fine: 1.4)
+            for d: Float in [-0.62, 0.62] { bar([x + 1.6, y + d], [x - 2.6, y + d], 1.15, 0.85, .haze, ink: 0.8, fine: 3.5); fill(oval(x + 1.6, y + d, 0.18, 0.5, 14), .hole, ink: 0.5, fine: 1.4); fill(oval(x - 2.7, y + d, 0.3, 0.36, 12), .engine, ink: 0, glow: 1.0, fine: 1.4) }
+            bar([x - 0.5, y], [x - 3.8, y - 0.1], 0.35, nil, .haze, ink: 0.4, fine: 1.4)
         } }
-        wings([13.6, 1.6, 10.8, 3.6, -7.4, 27.4, -8.6, 28.2, -10.4, 28.2, -10.2, 26.8, -0.6, 12.0, 1.6, 5.0, 1.0, 1.6], .grey, bevel: 0.45)
+        wings([13.6, 1.6, 10.8, 3.6, -7.4, 27.4, -8.6, 28.2, -10.4, 28.2, -10.2, 26.8, -0.6, 12.0, 1.6, 5.0, 1.0, 1.6], .haze, bevel: 0.45)
         seams([([3.2, 5.0], [0.6, 12.0]), ([0.6, 12.0], [-9.6, 27.4]), ([10.0, 3.8], [-7.6, 26.6]), ([5.8, 9.2], [1.0, 9.0]), ([-1.2, 18.2], [-4.9, 18.8])], fine: 2.6)
-        both { bar([-6.6, 24.2], [-10.6, 24.2], 0.7, 0.3, .grey, ink: 0.4, fine: 2); fill([[-2.05, 20.6], [-3.35, 22.3], [-7.3, 22.4], [-6.2, 20.7]], .badge, ink: 0, glow: 0.8, fine: 3) }
-        wings([-15.4, 0.6, -20.4, 7.3, -22.4, 7.9, -23.0, 7.6, -21.6, 0.6], .grey, ink: 0.9, bevel: 0.25, fine: 6)
-        fill(whole([24.2, 0, 23.4, 0.8, 21.0, 1.45, 17, 1.62, -8, 1.62, -16, 1.3, -22.5, 0.6, -24.2, 0.2], smooth: 2), .grey, ink: 1.1, dome: 1.9, tall: 1.0, stands: 3, fine: 9)
+        both { bar([-6.6, 24.2], [-10.6, 24.2], 0.7, 0.3, .haze, ink: 0.4, fine: 2); fill([[-2.05, 20.6], [-3.35, 22.3], [-7.3, 22.4], [-6.2, 20.7]], .badge, ink: 0, glow: 0.8, fine: 3) }
+        wings([-15.4, 0.6, -20.4, 7.3, -22.4, 7.9, -23.0, 7.6, -21.6, 0.6], .haze, ink: 0.9, bevel: 0.25, fine: 6)
+        fill(whole([24.2, 0, 23.4, 0.8, 21.0, 1.45, 17, 1.62, -8, 1.62, -16, 1.3, -22.5, 0.6, -24.2, 0.2], smooth: 2), .haze, ink: 1.1, dome: 1.9, tall: 1.0, stands: 3, fine: 9)
         line([[19, 0], [-14, 0]], .dark, ink: 0.15, wide: 0.08, fine: 0.7); for x: Float in [14, 8, 2, -4, -10] { line([[x, -1.4], [x, 1.4]], .dark, ink: 0.15, wide: 0.06, fine: 0.9) }
-        canopy(whole([22.3, 0.3, 21.7, 1.0, 20.7, 1.2, 20.7, 1.2]), frames: [21.6], fine: 2.4); line([[22.4, 0], [20.7, 0]], .grey, ink: 0.3, wide: 0.12, fine: 0.8)
-        fill(whole([-13.8, 0.10, -18.5, 0.32, -23.2, 0.25, -23.6, 0.08]), .grey, ink: 0.9, tall: 6, fine: 3); box(-21.8, -20.0, -0.32, 0.32, .badge, ink: 0, glow: 1.2, fine: 2.4)
+        canopy(whole([22.3, 0.3, 21.7, 1.0, 20.7, 1.2, 20.7, 1.2]), frames: [21.6], fine: 2.4); line([[22.4, 0], [20.7, 0]], .haze, ink: 0.3, wide: 0.12, fine: 0.8)
+        fill(whole([-13.8, 0.10, -18.5, 0.32, -23.2, 0.25, -23.6, 0.08]), .haze, ink: 0.9, tall: 1.6, fine: 3); box(-21.8, -20.0, -0.32, 0.32, .badge, ink: 0, glow: 1.2, fine: 2.4)
         box(5.0, 7.0, -1.45, 1.45, .badge, ink: 0, glow: 0.6, fine: 3)
     }
 
@@ -209,7 +208,7 @@ extension Pen {
         both { bar([2.1, 1.45], [0.0, 1.45], 0.44, nil, .olive, ink: 0.7, fine: 1.4); fill(oval(2.1, 1.45, 0.07, 0.19, 12), .hole, ink: 0, glow: 1.2, fine: 0.8); for d: Float in [-0.17, 0.17] { bar([1.95, 2.2 + d], [0.2, 2.2 + d], 0.18, nil, .white, ink: 0.55, fine: 0.8) } }
         fill(whole([-1.2, 0.52, -3.0, 0.34, -8.6, 0.16, -8.9, 0.10]), .green, ink: 0.95, dome: 1.6, stands: 2, fine: 4)
         fill(whole([-8.0, 0.1, -8.1, 1.6, -8.8, 1.6, -8.9, 0.1]), .green, ink: 0.7, bevel: 0.05, stands: 2, fine: 2)
-        fill(whole([-7.6, 0.05, -8.6, 0.12, -9.4, 0.04]), .badge, ink: 0.7, glow: 0.8, tall: 1.4, fine: 1.0)
+        fill(whole([-7.6, 0.05, -8.6, 0.12, -9.4, 0.04]), .badge, ink: 0.7, glow: 0.8, tall: 0.6, fine: 1.0)
         on(.roll, -8.7, 0.36) { bar([-8.7 - 1.35, 0.36], [-8.7 + 1.35, 0.36], 0.12, nil, .dark, ink: 0.4, fine: 1.2) }
         bar([-10.0, 0.38], [-7.4, 0.38], 0.10, nil, .dark, ink: 0.6, fine: 1.4, alpha: 0.7)
         fill(whole([5.4, 0.18, 5.1, 0.46, 4.0, 0.60, 2.2, 0.66, 0.4, 0.78, -1.0, 0.72, -1.8, 0.45]), .green, ink: 1.05, dome: 1.6, tall: 0.4, stands: 2.2, fine: 9)
@@ -217,7 +216,7 @@ extension Pen {
         canopy(whole([4.7, 0.10, 4.45, 0.36, 3.4, 0.42, 3.4, 0.42]), frames: [4.1], fine: 1.4); canopy(whole([3.25, 0.40, 3.25, 0.40, 2.1, 0.44, 1.9, 0.25]), frames: [2.7], fine: 1.4)
         on(.aim, 4.9, 0, a: 1.5) { on(.recoil, a: 0.1) { bar([4.9, 0], [6.6, 0], 0.11, nil, .barrel, ink: 1.3, fine: 1.6) }; disc(4.9, 0, 0.24, .dark, ink: 0.5, fine: 0.8) }
         both { fill(oval(5.45, 0.16, 0.14, 0.12, 12), .glass, ink: 0.4, glow: 1.6, fine: 0.7) }
-        rotor(x0, 0, 7.3, blades: 4, wide: 0.53)
+        rotor(x0, 0, 7.3, blades: 4, wide: 0.42)
         disc(x0, 0, 0.32, .grey, ink: 0.5, dome: 1.2, tall: 0.3, fine: 0.9)
     }
 
@@ -225,7 +224,7 @@ extension Pen {
         let x0: Float = 1.6
         fill(whole([-3.2, 0.62, -4.6, 0.42, -9.6, 0.20, -9.9, 0.12]), .olive, ink: 0.95, dome: 1.6, stands: 2.2, fine: 5)
         fill(whole([-9.0, 0.1, -9.1, 2.15, -10.2, 2.15, -10.3, 0.1]), .olive, ink: 0.8, bevel: 0.06, stands: 2.2, fine: 2.4)
-        fill(whole([-8.6, 0.06, -9.8, 0.14, -10.6, 0.05]), .badge, ink: 0.7, glow: 0.8, tall: 1.6, fine: 1.2)
+        fill(whole([-8.6, 0.06, -9.8, 0.14, -10.6, 0.05]), .badge, ink: 0.7, glow: 0.8, tall: 0.6, fine: 1.2)
         on(.roll, -10.0, 0.42) { bar([-11.6, 0.42], [-8.4, 0.42], 0.14, nil, .dark, ink: 0.4, fine: 1.4) }; bar([-11.5, 0.44], [-8.5, 0.44], 0.10, nil, .dark, ink: 0.6, fine: 1.6, alpha: 0.7)
         fill(whole([6.4, 0.30, 6.0, 0.80, 4.6, 1.12, 2.0, 1.20, -2.2, 1.18, -3.6, 0.72]), .olive, ink: 1.05, dome: 1.5, tall: 0.3, stands: 2.4, fine: 9)
         // Open doors, a gunner in each, the men aboard; the stub wings with their tanks.
@@ -235,7 +234,7 @@ extension Pen {
             fill(smoothed([[2.3, 0.18], [2.2, 0.72], [-0.6, 0.78], [-1.9, 0.62], [-1.9, 0.18]], 3), .olive, ink: 0.6, bevel: 0.08, tall: 0.4, fine: 1.6); fill([[-1.3, 0.62], [-1.3, 0.98], [-2.3, 1.05], [-2.3, 0.70]], .engine, ink: 0.6, glow: 0.7, fine: 1.2)
         }
         canopy(whole([5.95, 0.30, 5.6, 0.74, 4.6, 0.92, 4.6, 0.92]), frames: [5.4], fine: 1.8); line([[6.0, 0], [4.6, 0]], .olive, ink: 0.4, wide: 0.12, fine: 0.8)
-        rotor(x0, 0, 8.2, blades: 4, wide: 0.55)
+        rotor(x0, 0, 8.2, blades: 4, wide: 0.44)
         disc(x0, 0, 0.40, .grey, ink: 0.5, dome: 1.2, tall: 0.3, fine: 1.0)
     }
 

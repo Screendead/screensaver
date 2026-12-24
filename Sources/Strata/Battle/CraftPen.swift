@@ -17,14 +17,14 @@ struct Stuff {
     }
 }
 enum Made: UInt32, CaseIterable {
-    case oak, plank, tarred, canvas, hide, coat, mane, crew, bronze, iron, steel, olive, green, sand, dun, grey, navy, deck, teak, tarmac, rubber, track, glass, cloth, tunic, badge, leather, rope, silver, white, red, soot, hole, engine, barrel, straw, ivory, dark, lamp, sea, paint, flame
+    case oak, plank, tarred, canvas, hide, coat, mane, crew, bronze, iron, steel, olive, green, sand, dun, grey, navy, deck, teak, tarmac, rubber, track, glass, cloth, tunic, badge, leather, rope, silver, white, red, soot, hole, haze, engine, barrel, straw, ivory, dark, lamp, sea, paint, flame
 
     var stuff: Stuff {
         switch self {
         case .oak: return Stuff(0.20, 0.115, 0.055)
         case .plank: return Stuff(0.36, 0.245, 0.135)
         case .tarred: return Stuff(0.050, 0.034, 0.024)
-        case .canvas: return Stuff(0.62, 0.55, 0.42)
+        case .canvas: return Stuff(0.70, 0.63, 0.50)
         case .hide: return Stuff(0.165, 0.145, 0.130, warmth: 0.58)
         case .coat: return Stuff(0.125, 0.060, 0.030, gloss: 0.10, warmth: 0.64, coat: 1)
         case .mane: return Stuff(0.022, 0.014, 0.010, warmth: 0.5)
@@ -32,8 +32,8 @@ enum Made: UInt32, CaseIterable {
         case .bronze: return Stuff(0.42, 0.245, 0.075, gloss: 0.9)
         case .iron: return Stuff(0.060, 0.058, 0.060, gloss: 0.5)
         case .steel: return Stuff(0.26, 0.27, 0.29, gloss: 0.9)
-        case .olive: return Stuff(0.088, 0.092, 0.044, gloss: 0.10)
-        case .green: return Stuff(0.050, 0.075, 0.034, gloss: 0.10)
+        case .olive: return Stuff(0.115, 0.118, 0.058, gloss: 0.10)
+        case .green: return Stuff(0.075, 0.105, 0.052, gloss: 0.10)
         case .sand: return Stuff(0.34, 0.265, 0.160, gloss: 0.10)
         case .dun: return Stuff(0.150, 0.115, 0.065, gloss: 0.08)
         case .grey: return Stuff(0.105, 0.115, 0.120, gloss: 0.14)
@@ -54,6 +54,7 @@ enum Made: UInt32, CaseIterable {
         case .red: return Stuff(0.33, 0.030, 0.018)
         case .soot: return Stuff(0.014, 0.012, 0.011)
         case .hole: return Stuff(0.008, 0.008, 0.009)
+        case .haze: return Stuff(0.27, 0.29, 0.31, gloss: 0.3)
         case .engine: return Stuff(0.060, 0.058, 0.052, gloss: 0.1, heat: 0.95)
         case .barrel: return Stuff(0.066, 0.068, 0.062, gloss: 0.4, heat: 0.60)
         case .straw: return Stuff(0.42, 0.31, 0.13)
@@ -148,6 +149,8 @@ final class Pen {
     /// What has neither an outline nor light of its own is not on the map, unless it is asked for to hide what is under it.
     func fill(_ outline: [Spot], _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, tilt: Spot = .zero, dome: Float = 0, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1,
               for eyes: Eyes? = nil, when: CraftPart.When = .always, slopes: [Spot]? = nil) {
+        // What rides on another's deck has its engines off.
+        guard !(riding && when == .running) else { return }
         let eyes = eyes ?? (ink == 0 && glow == 0 ? .real : .all)
         var o = outline.map(put), lean = slopes?.map(turned)
         if area(o) < 0 { o.reverse(); lean?.reverse() }
@@ -191,6 +194,7 @@ final class Pen {
     }
     /// A line: `wide` metres, or as thin as the pen draws.
     func line(_ spots: [Spot], _ made: Made = .dark, ink: Float = 0.4, wide: Float = 0, fine: Float = 0.5, tall: Float = 0, for eyes: Eyes = .all, when: CraftPart.When = .always, alpha: Float = 1, closed: Bool = false) {
+        guard !(riding && when == .running) else { return }
         let o = spots.map(put), eyes = ink == 0 ? eyes.subtracting(.map) : eyes
         trace(o, closed: closed, made, ink: ink, wide: wide * size, thick: wide > 0 ? wide * size : 1, fine: fine * size, for: eyes, when: when, alpha: alpha)
     }

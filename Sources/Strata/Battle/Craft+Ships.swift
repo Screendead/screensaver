@@ -25,8 +25,8 @@ extension Pen {
         let n = 12, back = (0...n).map { i -> Spot in let t = Float(i) / Float(n) * 2 - 1; return [x - 0.02 * wide * (1 - t * t), t * wide / 2] }, front = (0...n).reversed().map { i -> Spot in let t = Float(i) / Float(n) * 2 - 1; return [x + belly * (1 - t * t * t * t) * 0.98 + 0.04, t * wide / 2 * (0.90 + 0.06 * t * t)] }
         let o = back + front
         fall(o, from: low, to: high)
-        fill(o, .canvas, ink: ink, fine: wide * 0.25, slopes: back.map { [-0.35, $0.y / wide * 0.4] } + front.map { [2.4, $0.y / wide * 1.4] })
-        if stripes { for k in 0..<4 { let t = (Float(k) + 0.5) / 4 * 2 - 1, d: Float = 0.11; fill([[x, (t - d) * wide / 2], [x, (t + d) * wide / 2], [x + belly * (1 - pow(t + d, 4)), (t + d) * wide / 2 * 0.95], [x + belly * (1 - pow(t - d, 4)), (t - d) * wide / 2 * 0.95]], .cloth, ink: 0, glow: 0.55, fine: wide * 0.12, slopes: [[-0.2, 0], [-0.2, 0], [2.2, 0], [2.2, 0]]) } }
+        fill(o, .canvas, ink: ink, fine: wide * 0.25, slopes: back.map { [-0.3, $0.y / wide * 0.4] } + front.map { [0.95, $0.y / wide * 0.8] })
+        if stripes { for k in 0..<4 { let t = (Float(k) + 0.5) / 4 * 2 - 1, d: Float = 0.11; fill([[x, (t - d) * wide / 2], [x, (t + d) * wide / 2], [x + belly * (1 - pow(t + d, 4)), (t + d) * wide / 2 * 0.95], [x + belly * (1 - pow(t - d, 4)), (t - d) * wide / 2 * 0.95]], .cloth, ink: 0, glow: 0.55, fine: wide * 0.12, slopes: [[-0.2, 0], [-0.2, 0], [0.9, 0], [0.9, 0]]) } }
         // The seams of its cloths, and the yard it hangs from.
         for i in 1..<9 { let t = Float(i) / 9 * 2 - 1; line([[x, t * wide / 2], [x + belly * (1 - t * t * t * t) * 0.96, t * wide / 2 * 0.94]], .rope, wide: 0.05, fine: wide / 24, for: .day, alpha: 0.5) }
         bar([x - 0.12, -wide / 2 - 0.4], [x - 0.12, wide / 2 + 0.4], max(wide * 0.022, 0.16), nil, .oak, ink: 0.7, fine: wide * 0.2)
@@ -34,7 +34,8 @@ extension Pen {
     private func mast(_ x: Float, _ y: Float = 0, _ r: Float, top: Float) { disc(x, y, r * 3.2, .oak, ink: 0.4, bevel: r * 0.5, fine: r * 5); disc(x, y, r, .plank, ink: 0.5, glow: 0.8, dome: 1.5, fine: r * 3) }
     /// Streaming from a masthead or a staff.
     private func streamer(_ x: Float, _ y: Float, _ long: Float, _ wide: Float) {
-        on(.sway, x, y, a: 0.16, gone: true) { fill(smoothed([[x, y - wide * 0.3], [x, y - wide * 0.3], [x - long * 0.5, y - wide * 0.75], [x - long, y - wide * 0.1], [x - long, y - wide * 0.1], [x - long * 0.5, y + wide * 0.35], [x, y + wide * 0.3], [x, y + wide * 0.3]], 3), .badge, ink: 0, glow: 1.6, tall: 1.5, fine: wide * 2) }
+let l = long * 0.8, w = wide * 0.55
+        on(.sway, x, y, a: 0.14, gone: true) { fill(smoothed([[x, y - w * 0.5], [x, y - w * 0.5], [x - l * 0.35, y - w * 0.85], [x - l * 0.7, y - w * 0.2], [x - l, y - w * 0.55], [x - l, y - w * 0.55], [x - l * 0.86, y + w * 0.05], [x - l * 0.86, y + w * 0.05], [x - l, y + w * 0.45], [x - l, y + w * 0.45], [x - l * 0.7, y + w * 0.65], [x - l * 0.35, y + w * 0.05], [x, y + w * 0.5], [x, y + w * 0.5]], 3), .badge, ink: 0, glow: 1.6, tall: 1.5, fine: wide * 2) }
     }
     /// Oars in a row down either side: a stroke of all of them to every beat.
     private func oars(_ n: Int, from x0: Float, to x1: Float, at y: Float, long: Float, lean: Float = 0, phase: Float = 0, ink: Float = 0.55, fine: Float) {
@@ -408,8 +409,8 @@ extension Pen {
         // Landing area: from the round-down over the port bow.
         let turn: Float = -0.157
         place(-150, 0, turn: turn) {
-            for y: Float in [-12.5, 12.5] { line([[-8, y], [222, y]], .white, ink: 0.5, wide: 0.6, fine: 4) }
-            var x: Float = -4; while x < 215 { box(x, x + 9, -0.5, 0.5, .lamp, ink: 0, glow: 0.55, fine: 3.4); x += 16 }
+            for (y, end): (Float, Float) in [(-12.5, 176), (12.5, 214)] { line([[-8, y], [end, y]], .white, ink: 0.5, wide: 0.6, fine: 4) }
+            var x: Float = -4; while x < 196 { box(x, x + 9, -0.5, 0.5, .lamp, ink: 0, glow: 0.55, fine: 3.4); x += 16 }
             for i in 0..<4 { line([[48 + 11 * Float(i), -15], [48 + 11 * Float(i), 15]], .steel, ink: 0.45, wide: 0.3, fine: 4) }
             for y: Float in [-9, -6, 6, 9] { box(-7, 5, y - 0.6, y + 0.6, .white, ink: 0, glow: 0.4, fine: 2.5) }
         }
@@ -426,7 +427,7 @@ extension Pen {
         fill([[-22.4, 26.4], [-21.6, 26.4], [-21.6, 32.4], [-22.4, 32.4]], .glass, ink: 0.4, fine: 1.4)
         disc(-43, 29.4, 2.6, .white, ink: 0.6, dome: 1.4, tall: 4, fine: 4); disc(-37.5, 30.6, 1.5, .white, ink: 0.5, dome: 1.4, tall: 4, fine: 2.6)
         on(.spin, -30, 29.4, a: 0.18) { bar([-30, 25.4], [-30, 33.4], 1.6, nil, .steel, ink: 0.9, aloft: (6, 6), fine: 3.4) }
-        both { for x: Float in [-128, 104] { tub(x, 27, 2.6, rest: .pi / 2, barrels: 1) } }
+        for (x, y): (Float, Float) in [(-126, 29.5), (-126, -34.5), (103, 26), (103, -32.5)] { tub(x, y, 2.6, rest: y > 0 ? .pi / 2 : -.pi / 2, barrels: 1) }
         // Its aircraft, wing by wing along the edges.
         aboard {
             for i in 0..<6 { place(116 - 17 * Float(i), 15.5 + 0.5 * Float(i), turn: -2.45) { jet() } }
