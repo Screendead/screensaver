@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 /// Somewhere on a field, as those who fight there call it: the north ford, and at, in or on it.
-package struct Spot {
+package struct Spot: Codable {
     package var name: String, how: String
     /// Only a part of the front, which nobody can carry or lose as he can a hill.
     package var loose: Bool

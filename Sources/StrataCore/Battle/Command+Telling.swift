@@ -47,7 +47,7 @@ extension Command {
     }
 
     /// Why a general is about to change his orders, and where that is to be seen; nil if it cannot be said.
-    private func cause(_ s: Staff, _ new: Choice) -> (word: Word, at: SIMD2<Float>)? {
+    private func cause(_ s: Staff, _ new: Choice) -> (word: Word, at: SIMD2<Float>, place: Spot)? {
         guard let atlas, let why = new.why else { return nil }
         let spot = why == .rest ? SIMD2<Float>() : atlas.spots[Int(new.spot)], here = about(spot, 260, s.side)
         switch why {
@@ -55,24 +55,26 @@ extension Command {
             guard here.foes > 1.05 * here.own, here.own > 0.3 else { return nil }
             // A place can only be lost by whoever has it.
             let held = field.places.indices.contains { holders[$0] == s.side && simd_distance(field.places[$0].at, here.at) < 110 }
-            return (.losing(held ? whereabouts(here.at) : part(here.at)), here.at)
+            let place = held ? whereabouts(here.at) : part(here.at)
+            return (.losing(place), here.at, place)
         case .push:
             guard here.own > 1.15 * here.foes, here.foes > 0.2 else { return nil }
-            return (here.runs > 0.15 * here.foes ? .giving(whereabouts(here.foesAt)) : .thin(whereabouts(here.foesAt)), here.foesAt)
-        case .round: return about(spot, 190, s.side).foes < 0.5 ? (.open(part(spot)), spot) : nil
-        case .seat: return about(spot, 200, s.side).foes < 2 ? (.bare, spot) : nil
+            let place = whereabouts(here.foesAt)
+            return (here.runs > 0.15 * here.foes ? .giving(place) : .thin(place), here.foesAt, place)
+        case .round: return about(spot, 190, s.side).foes < 0.5 ? (.open(part(spot)), spot, part(spot)) : nil
+        case .seat: return about(spot, 200, s.side).foes < 2 ? (.bare, spot, part(spot)) : nil
         case .home:
             let near = about(spot, 0.75 * simd_distance(s.at, spot), s.side)
-            return near.foes > 1.5 ? (.behind, near.foesAt) : nil
-        case .rest: let k = s.corps[Int(new.spot)]; return (.spent(whereabouts(k.at)), k.at)
-        case .stand: return s.strength < 0.75 * s.whole ? (.weak, s.at) : nil
-        case .next: return s.idea.map { (.finished(houses[$0.foe].name), seats[$0.foe].at) }
+            return near.foes > 1.5 ? (.behind, near.foesAt, part(near.foesAt)) : nil
+        case .rest: let k = s.corps[Int(new.spot)]; return (.spent(whereabouts(k.at)), k.at, whereabouts(k.at))
+        case .stand: return s.strength < 0.75 * s.whole ? (.weak, s.at, part(s.at)) : nil
+        case .next: return s.idea.map { (.finished(houses[$0.foe].name), seats[$0.foe].at, part(seats[$0.foe].at)) }
         case .turn:
             // Where most of his men are fighting for the old plan.
             guard let main = s.corps.filter({ !$0.phantom && $0.engaged > 0.03 }).max(by: { $0.strength < $1.strength }) else { return nil }
             let there = about(main.at, 240, s.side)
-            if there.foes > 1.15 * there.own { return (.solid(whereabouts(there.foesAt)), there.foesAt) }
-            return (main.strength < 0.7 * main.whole ? .costly(whereabouts(main.at)) : .stuck(whereabouts(there.foesAt)), main.at)
+            if there.foes > 1.15 * there.own { return (.solid(whereabouts(there.foesAt)), there.foesAt, whereabouts(there.foesAt)) }
+            return (main.strength < 0.7 * main.whole ? .costly(whereabouts(main.at)) : .stuck(whereabouts(there.foesAt)), main.at, whereabouts(main.at))
         }
     }
 
@@ -80,24 +82,24 @@ extension Command {
     func foretell(_ s: Staff, _ t: Thought) {
         telling.awaits[s.side] = t.due
         guard telling.met, telling.open == nil, let new = t.choice, new.why != nil, telling.room(new.idea != s.idea ? 9 : 6, at: clock),
-              s.corps.indices.contains(where: { $0 < new.legs.count && !new.legs[$0].isEmpty && new.legs[$0] != bidden(s.corps[$0]) }), let (word, at) = cause(s, new) else { return }
+              s.corps.indices.contains(where: { $0 < new.legs.count && !new.legs[$0].isEmpty && new.legs[$0] != bidden(s.corps[$0]) }), let (word, at, place) = cause(s, new) else { return }
         telling.hush(clock)
         let to = tent(s.side), comes = clock + (simd_distance(at, to) < 30 ? 0 : 1), answers = clock + Telling.ahead
         if comes > clock { telling.passages.append(Telling.Passage(side: s.side, way: [at, to], sent: clock, comes: comes, gone: answers)) }
         telling.marks.append(Telling.Mark(side: s.side, at: at, reach: 46, born: clock, gone: answers + 1.5))
         telling.write(s.side, .hears, word.said(era), row: 0, from: comes, until: answers + 1.5)
-        (telling.open, telling.over) = (Telling.Open(side: s.side, until: answers + 1), answers + 1.5)
+        (telling.open, telling.over) = (Telling.Open(side: s.side, until: answers + 1, place: place), answers + 1.5)
     }
     /// And here he answers: `c` is the corps that his new orders turn on.
     func answer(_ s: Staff, _ new: Choice, _ c: Int) {
-        guard telling.open?.side == s.side, let atlas, let why = new.why else { return }
+        guard let open = telling.open, open.side == s.side, let why = new.why else { return }
         telling.open = nil
-        let who = party(s, c), spot = why == .rest ? s.corps[Int(new.spot)].at : atlas.spots[Int(new.spot)], place = whereabouts(spot)
+        let who = party(s, c), place = open.place
         let words: String
         switch why {
         case .help: words = Word.go(who, place).said(era)
         case .push: words = Word.after(who, place).said(era)
-        case .round: words = Word.round(who, part(spot)).said(era)
+        case .round: words = Word.round(who, place).said(era)
         case .seat: words = Word.seize(who).said(era)
         case .home: words = Word.back(who).said(era)
         case .rest: words = Word.home(place).said(era)

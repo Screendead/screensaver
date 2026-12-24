@@ -29,8 +29,8 @@ package struct Telling: Codable {
     static let ahead: Float = 2.6
     /// When all has been read that was written last, whether the lines have met, and the thought of each side whose cause has been told already.
     var over: Float = 0, met = false, awaits: [Float] = [-1, -1, -1, -1]
-    /// An exchange of which the answer is still to come: whose, and until when it is waited for.
-    struct Open: Codable { var side: Int, until: Float }
+    /// An exchange of which the answer is still to come: whose, until when it is waited for, and the place it is about.
+    struct Open: Codable { var side: Int, until: Float, place: Spot }
     var open: Open?
     /// News that has to wait until there is room for it, and for how long it is worth telling.
     struct News: Codable { var side: Int, words: String, at: SIMD2<Float>, weight: Int, stale: Float }
