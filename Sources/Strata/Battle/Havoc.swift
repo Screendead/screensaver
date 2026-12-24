@@ -20,6 +20,7 @@ final class Havoc {
     /// Units a second.
     let wind: SIMD2<Float>
     private let head: MTLBuffer
+    private(set) var atlas: Atlas!
     private(set) var orders: [Order] = [], tale = Tale()
     /// The officers at the last tick and the one before it.
     private var officers: [StrataCore.Officer] = [], before: [StrataCore.Officer] = [], fallen = 0
@@ -57,6 +58,8 @@ final class Havoc {
     /// The end of a tick, once the men have moved.
     func tick(_ p: Pass, _ battle: Battle) {
         let r = battle.rules
+        if atlas == nil { atlas = Atlas(battle.lab.gpu.device, battle.command) }
+        atlas.tick(battle.command, Float(r.n) / Float(Battle.rate))
         p.run("mourn", SIMD2(battle.count, 1), buffers: [battle.men, battle.latest, cinders, head], r)
         p.run("trail", SIMD2(Int(r.shots), 1), buffers: [battle.shots, cinders, head], r)
         p.run("shatter", SIMD2(Int(r.bursts), Havoc.bursting), buffers: [battle.bursts, cinders, head], r, wind)

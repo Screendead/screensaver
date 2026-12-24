@@ -13,6 +13,8 @@ final class Board {
     static let light = MTLPixelFormat.rg11b10Float
 
     private var trail: MTLTexture!, picture: MTLTexture!, bend: MTLTexture!, drawn: Double?
+    /// Who holds the ground, for each of the frames that may be on their way.
+    private var sways: [MTLTexture] = [], frame = 0
 
     /// The battle `part` of the way from its last tick but one to its last, over the whole of `out`. `dawn` and `dusk`, 0 to 1: how far it
     /// has come up out of the dark, which takes about 3 s, and gone back into it, which takes about 4.
@@ -22,6 +24,18 @@ final class Board {
             trail = lab.texture(Board.light, size, drawn: true)
             picture = lab.texture(Board.light, size, drawn: true)
             bend = lab.texture(.rg16Float, size / 4, drawn: true)
+        }
+        // A battle nobody has begun to fight has nothing to show.
+        guard let atlas = battle.havoc.atlas else { return }
+        if sways.first?.size != atlas.squares {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba32Float, width: atlas.squares.x, height: atlas.squares.y, mipmapped: false)
+            d.storageMode = .shared
+            sways = (0..<4).map { _ in gpu.device.makeTexture(descriptor: d)! }
+        }
+        frame += 1
+        let sway = sways[frame % sways.count]
+        zip(atlas.before, atlas.held).map { simd_mix($0, $1, SIMD4(repeating: part)) }.withUnsafeBytes {
+            sway.replace(region: MTLRegionMake2D(0, 0, sway.width, sway.height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: sway.width * 16)
         }
         let shape = Double(size.x) / Double(size.y), wide = min(field.x, field.y * shape) * 0.985, (center, across) = fixed ?? (field / 2, wide)
         let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4)
@@ -79,7 +93,7 @@ final class Board {
         e.endEncoding()
 
         e = target(cb, picture, .dontCare)
-        battle.ground.draw(e, gpu, look, battle.rules)
+        battle.ground.draw(e, gpu, look, battle.rules, sway: sway, inks: inks)
         if let trees = battle.ground.trees {
             bind(e, "charVertex", "charFragment", [trees], points: true)
             e.setVertexTexture(havoc.blaze, index: 0)
@@ -92,6 +106,13 @@ final class Board {
             e.setFragmentBytes(&tint, length: MemoryLayout<Ground.Tint>.stride, index: 2)
             e.setFragmentTexture(battle.ground.relief, index: 0)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        for a in atlas.arrows {
+            var sweep = a.sweep
+            bind(e, "planVertex", "planFragment", [a.points])
+            e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
+            e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: a.count * 2)
         }
         bind(e, "graveVertex", "soldierFragment", [battle.graves], points: true)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)
