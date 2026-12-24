@@ -59,6 +59,14 @@ extension Field {
         while back <= min(16, far - 3) { stops = max(stops, built[index(to - d / far * back)].x); back += 2 }
         return (1 - Float(stops) / 255) * (1 - Float(built[index(to)].y) / 255)
     }
+    /// How much of a charge of horse comes home: stakes and wire between it and its enemy stop most of it.
+    package func ridden(from: SIMD2<Float>, to: SIMD2<Float>) -> Float {
+        guard !built.isEmpty else { return 1 }
+        let d = to - from, far = simd_length(d)
+        var most: UInt8 = 0, back: Float = 0
+        while back <= min(40, far) { most = max(most, built[index(to - d / max(far, 0.01) * back)].z); back += 2 }
+        return 1 - 0.9 * Float(most) / 255
+    }
     /// How much of a shell that bursts near him does its work on a man.
     package func bared(_ p: SIMD2<Float>) -> Float { built.isEmpty ? 1 : 1 - Float(built[index(p)].y) / 255 }
     /// How high a man stands at a place: the ground, and what is built on it.

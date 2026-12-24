@@ -188,9 +188,11 @@ package final class Battle: Fight {
         p.run("newTick", SIMD2(Int(rules.bursts), 1), buffers: [heads, bursts], rules)
         launch(p)
         p.run("fight", all, textures: [ground.relief, works.built], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot], was], rules)
-        p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land, works.built], buffers: [shots, figures, start, drills, wounds, fallen, heads], rules)
+        if rules.works != 0 { p.run("ward", SIMD2(Int(rules.shots), 1), textures: [works.built], buffers: [shots], rules) }
+        p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, figures, start, drills, wounds, fallen, heads], rules)
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
-        p.run("move", all, textures: [ground.land, paths.shore, works.built],
+        if rules.works != 0 { p.run("shield", all, textures: [works.built, ground.land], buffers: [sorted, start, drills, bursts], rules) }
+        p.run("move", all, textures: [ground.land, paths.shore],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
