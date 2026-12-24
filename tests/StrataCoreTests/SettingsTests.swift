@@ -40,6 +40,18 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(s.scene, .microscope)
         XCTAssertEqual(s.slide, .dividing)
         XCTAssertNil(parse("--scene aquarium").scene)
+        let b = parse("--scene battle --terrain rivers --armies 3")
+        XCTAssertEqual(b.scene, .battle)
+        XCTAssertEqual(b.terrain, .rivers)
+        XCTAssertEqual(b.armies, 3)
+        XCTAssertNil(parse("--armies 9").armies)
+    }
+
+    // Taking turns, every view comes up before any comes up again.
+    func testTheViewsTakeTurns() {
+        XCTAssertEqual(Scene.turns.next(after: .microscope), [.battle, .flight, .microscope])
+        XCTAssertEqual(Scene.turns.next(after: .battle), [.flight, .microscope, .battle])
+        XCTAssertEqual(Scene.battle.next(after: .flight), [.battle])
     }
 
     // The menu's biome by name (any case) or number; anything else is the whole world.

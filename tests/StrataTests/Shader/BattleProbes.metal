@@ -1,0 +1,20 @@
+// The battle's record layouts for BattleTests, built against Shaders/ at test time. Never part of the app's library.
+#include "Battle/Battle.metal"
+
+#define SIZE(T) int(sizeof(T))
+#define AT(T, f) int(__builtin_offsetof(T, f))
+
+// In BattleTests.layouts' order.
+kernel void probeLayouts(device int* out [[buffer(0)]]) {
+    const int v[] = {
+        SIZE(Post), AT(Post, face), AT(Post, aim), AT(Post, around), AT(Post, files), AT(Post, gap), AT(Post, pace), AT(Post, side), AT(Post, arm), AT(Post, shape), AT(Post, flags),
+        AT(Post, men), AT(Post, first), AT(Post, colours), AT(Post, orders),
+        SIZE(Drill), AT(Drill, reach), AT(Drill, range), AT(Drill, flight), AT(Drill, burst), AT(Drill, weight), AT(Drill, gap), AT(Drill, hides),
+        SIZE(Rules), AT(Rules, cells), AT(Rules, n), AT(Rules, seed), AT(Rules, shots), AT(Rules, bursts), AT(Rules, units), AT(Rules, fear), AT(Rules, shove), AT(Rules, wrath), AT(Rules, shock), AT(Rules, squares), AT(Rules, goals), AT(Rules, open),
+        SIZE(Look), AT(Look, span), AT(Look, out), AT(Look, line), AT(Look, part), AT(Look, time), AT(Look, dawn), AT(Look, dusk), AT(Look, headroom), AT(Look, encoded), AT(Look, n),
+        SIZE(Shot), AT(Shot, to), AT(Shot, born), AT(Shot, lands), AT(Shot, side), AT(Shot, burst),
+        SIZE(Tree), AT(Tree, size), AT(Tree, shade),
+        SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), int(TRAIL), int(BURST_TICKS),
+    };
+    for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];
+}

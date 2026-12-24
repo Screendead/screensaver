@@ -1,0 +1,149 @@
+// The men, the ground's record of those who fell, and what they fire; then all of it onto the screen.
+
+// When in the dawn and the dusk a man's light comes and goes: rank by rank.
+static inline float turnOf(uint unit_, uint rank, float files) { return 0.62 * unit(pcg3(uint3(unit_, 6, 6)).x) + 0.30 * saturate(floor(rank / max(files, 1.0)) / 22) + 0.03 * unit(pcg3(uint3(unit_, rank, 6)).x); }
+
+struct Man { float4 at [[position]]; float box [[point_size]]; float reach [[flat]]; float2 along [[flat]]; float4 bar [[flat]]; float round_ [[flat]]; float4 ink [[flat]]; };
+static inline Man noMan() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0 }; }
+// Half as long and half as wide, in points of `line`, either way of two bars that cross; the second is for guns and saboteurs.
+constant float4 BUILD[6] = { float4(0.44, 0.44, 0, 0), float4(0.68, 0.27, 0, 0), float4(1.02, 0.38, 0, 0), float4(2.0, 0.42, 0.42, 1.25), float4(0.46, 0.46, 0, 0), float4(0.78, 0.24, 0.24, 0.78) };
+constant float SOFT[6] = { 0.40, 0, 0.36, 0, 0, 0 };
+
+// The fallen lie as they fell, small and dark, in their own colour.
+vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint i [[vertex_id]]) {
+    const Grave g = graves[i];
+    const float3 u = rand3(uint3(i, g.born, 2));
+    if ((v.dusk > 0 && 0.35 + 0.6 * u.x < v.dusk) || 0.5 + 0.5 * u.x > v.dawn) return noMan();
+    const float age = since(g.born, v) - u.z / v.rate;
+    if (age < 0) return noMan();
+    const float2 bar = max(float2(0.62, 0.24) * v.line, 0.5);
+    return { float4(onScreen(g.at, v), 0, 1), 2 * length(bar) + 2, length(bar) + 1, turned(6.2831853 * u.y), float4(bar, 0, 0), 0,
+             float4(inkOf(g.side, inks) * mix(0.065 + 0.05 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)) };
+}
+
+vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
+                         constant Tale& tale [[buffer(4)]], constant float* stir [[buffer(5)]], uint i [[vertex_id]]) {
+    const Soldier a = men[i];
+    if (!(a.mood & LIVING)) return noMan();
+    constant Post& p = posts[a.unit];
+    const uint arm = armOf(a.mood), flash = flashOf(a.mood), hurt = hurtOf(a.mood);
+    const bool broken = a.mood & BROKEN;
+    const float3 own = rand3(uint3(a.unit, a.rank, 3));
+    const float hue = unit(pcg3(uint3(a.unit, 12, 3)).x);
+    float2 at = a.at - a.step * (1 - v.part), along = p.face;
+    const float pace = length(a.step) * 30;
+    float4 bar = BUILD[arm] * v.line;
+    float light = 1.4 * (0.84 + 0.32 * own.x) * (0.94 + 0.12 * hue), pale = 0;
+    float3 ink = inkOf(p.colours, inks);
+
+    if (broken) { light = 0.8; pale = 0.7; bar *= 0.86; }
+    else light *= mix(0.30, 1.0, smoothstep(0.0, 0.55, a.nerve));
+    if (pace > 3 && (broken || arm == HORSE)) along = a.step * 30 / pace;
+    else if ((arm == GUNS || arm == RIFLES) && p.aim.x >= 0) along = normalize(p.aim - a.at + 1e-3);
+    // One under false colours shows his own for a moment, now and then, as it runs down the ranks.
+    if (p.colours != p.side && fract(v.time / 7 + hue - a.rank * 0.0002) < 0.022) { ink = inkOf(p.side, inks); light = 2.6; }
+    // stir: how much his unit has on its hands. Those who only stand leave the light to those who fight.
+    if (!broken) light *= p.flags & HIDDEN && stir[a.unit] < 0.5 ? 0.45 : mix(0.62, 1.2, stir[a.unit]);
+    if (p.flags & PHANTOM) {
+        // An empty shell: whoever looks on sees that there is nobody inside the ranks.
+        const Row w = rowOf(a.rank, p);
+        const uint file = a.rank - w.start;
+        if (w.row > 0 && (p.shape == RING || (file > 0 && file + 1 < w.full && w.start + w.full < p.men * (1 - lostOf(p.orders))))) return noMan();
+        light *= 0.8;
+    }
+    // Hit; striking; firing, with fire at the muzzle.
+    const float sore = hurt ? (6 - float(hurt) + v.part - own.y) / v.rate : -1;
+    if (sore >= 0) light = max(light, 3.6 * exp(-9 * sore));
+    const bool fires = flash > 8;
+    const float ago = flash ? ((fires ? 12.0 : 4.0) - flash + v.part - own.z) / v.rate : -1;
+    if (ago >= 0 && ago < 0.16) {
+        light = max(light, ago < 0.07 ? 4.0 : 2.4);
+        // Who strikes throws himself at his man.
+        if (!fires) at += normalize(a.speed + p.face) * 1.1 * sin(M_PI_F * ago / 0.16);
+        if (fires && p.aim.x >= 0 && ago < 0.07) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
+    }
+    for (uint k = 0; k < 4; k++) {
+        const Tale::Fall f = tale.falls[k];
+        if (f.born <= 0 || f.side != p.side || v.time > f.born + MOURNED) continue;
+        // The news dims those it has passed, and it passes as a flash.
+        const float d = newsOf(f, v.time) - distance(f.at, a.at);
+        if (d > 0) light *= d < 7 ? 2.2 : mix(0.4, 1.0, smoothstep(0.25, 1.0, (v.time - f.born) / MOURNED));
+    }
+    const float turn = turnOf(a.unit, a.rank, p.files);
+    if (v.dawn < 1) {
+        const float up = (v.dawn - 0.22) / 0.76 - turn;
+        if (up < 0) return noMan();
+        light = mix(4.0, light, smoothstep(0.0, 0.05, up));
+    }
+    if (p.flags & VICTOR) {
+        const float d = distance(a.at, tale.heart) / 150 - v.time * 1.1, crest = 1 - abs(fract(d) - 0.5) * 2;
+        ink = inkOf(p.side, inks);
+        light = 1.1 + 2.9 * smoothstep(0.72, 0.95, crest);
+        if (v.dusk > 0 && (v.dusk - 0.55) / 0.4 > turn) return noMan();
+    } else if (v.dusk > 0) {
+        // The beaten go out as embers do.
+        const float x = v.dusk / 0.62 - 0.9 * own.y;
+        if (x > 0.25) return noMan();
+        if (x > 0) { ink = ember(0.35 + 2.2 * x) / 3; light = 3 * (0.6 + 0.4 * sin(v.time * 30 + own.z * 40)); pale = 0; }
+    }
+
+    float3 c = mix(ink, float3(dot(ink, float3(0.3))), pale) * light;
+    c *= min(1.0, BRIGHTEST / max(max(c.r, max(c.g, c.b)), 1e-3));
+    // What is thinner than the pixels is fainter instead.
+    const float4 drawn = select(max(bar, float4(0.5)), float4(0), bar <= 0);
+    const float thin = bar.x * bar.y / (drawn.x * drawn.y), reach = max(max(length(drawn.xy), length(drawn.zw)), 1.0) + 1;
+    return { float4(onScreen(at, v), 0, 1), 2 * reach, reach, along, drawn, SOFT[arm] * v.line * (broken ? 0.86 : 1.0), float4(c, thin) };
+}
+static inline float inBar(float2 q, float2 half_, float round_) {
+    const float2 d = abs(q) - half_ + round_;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - round_;
+}
+fragment float4 soldierFragment(Man in [[stage_in]], float2 p [[point_coord]]) {
+    const float2 o = (p - 0.5) * 2 * in.reach, q = float2(dot(o, in.along), dot(o, float2(-in.along.y, in.along.x)));
+    float d = inBar(q, in.bar.xy, min(in.round_, in.bar.y));
+    if (in.bar.z > 0) d = min(d, inBar(q, in.bar.zw, 0));
+    const float a = in.ink.a * saturate(0.5 - d);
+    return float4(in.ink.rgb * a, a);
+}
+// What the fast and the fleeing leave behind them. A marching block leaves nothing, or it would fill in.
+vertex Speck wakeVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
+                         constant float* stir [[buffer(5)]], uint i [[vertex_id]]) {
+    const Soldier a = men[i];
+    // A charge on foot leaves one too.
+    const float pace = length(a.step) * 30, fast = posts[a.unit].flags & CHARGE && stir[a.unit] > 0.5 ? smoothstep(13, 26, pace) : smoothstep(24, 46, pace);
+    const bool broken = a.mood & BROKEN;
+    if (!(a.mood & LIVING) || (fast <= 0 && !broken) || pace < 6 || posts[a.unit].flags & (HIDDEN | PHANTOM)) return speckAt(0, 0, 0);
+    const float3 c = inkOf(posts[a.unit].colours, inks);
+    return speckAt(onScreen(a.at - a.step * (1 - v.part), v), 0.34 * v.line, broken ? mix(c, float3(dot(c, float3(0.3))), 0.55) * 0.26 : c * 0.55 * fast);
+}
+
+vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& tail [[buffer(3)]],
+                         uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const Shot s = shots[i];
+    const float lasts = float(s.lands - s.born), t = (since(s.born, v) * v.rate - momentOf(s.side >> 5)) / lasts;
+    if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s)) return noStroke();
+    const bool wake = tail > 1;
+    const float back = max(t - tail / lasts, 0.0);
+    const float3 c = inkOf(s.side & 3, inks);
+    if (s.burst == 0) return strokeAt(mix(s.from, s.to, back), mix(s.from, s.to, t), v.line * 0.42, v.line * (wake ? 0.42 : 0.1), c * (wake ? 0.20 : 3.6), corner, v);
+    if (s.burst >> 10 == 3) return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.4, wake ? float3(0.9, 0.16, 0.02) : float3(4.0, 2.6, 0.8), corner, v);
+    const float up = 4 * t * (1 - t);
+    return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.7 + 1.2 * up), v.line * (wake ? 0.42 : 0.45 + 0.8 * up), c * (wake ? 0.22 : 3.4), corner, v);
+}
+
+// The trails, cooling where they lie.
+fragment float4 coolFragment(Whole in [[stage_in]], constant float& lost [[buffer(0)]]) { return lost; }
+fragment float4 trailFragment(Whole in [[stage_in]], texture2d<float> trail [[texture(0)]]) {
+    const float3 c = trail.read(uint2(in.at.xy)).rgb;
+    return float4(c, saturate(3 * max(c.r, max(c.g, c.b))));
+}
+// Whole pixels are moved, never mixed, so that what is bent stays as sharp as it was.
+kernel void present(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> out [[texture(1)]], texture2d<float> bend [[texture(2)]], constant Look& v [[buffer(0)]],
+                    uint2 id [[thread_position_in_grid]]) {
+    const float2 push = bend.sample(ground, (float2(id) + 0.5) / v.out).xy;
+    float3 c = picture.read(uint2(clamp(int2(id) - int2(round(push)), int2(0), int2(v.out) - 1))).rgb;
+    // `shown` turns what will not fit towards white; the less room there is, the sooner a flash is held down to keep its hue instead.
+    c *= min(1.0, mix(1.9, BRIGHTEST, saturate((v.headroom - 1) / 3)) / max(max(c.r, max(c.g, c.b)), 1e-3));
+    c = shown(c, v.headroom);
+    out.write(float4(v.encoded ? linearToSRGB(saturate(c)) : c, 1), id);
+}

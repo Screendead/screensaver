@@ -23,6 +23,23 @@ Over the slide lies water. What moves displaces it, and its swell bends the ligh
 
 Every display shows the same slide. A world is on show for twenty minutes in all, however many showings that takes; then a new one with its own palette takes its place, on another slide unless the menu pins one. Colour is inherited, drifts and now and then leaps, so a colour spreading is a family winning; in the soup it is also how molecules tell kin from prey.
 
+## The battlefield
+
+A third view: two armies, sometimes three or four, seen from straight above as they fight over a field made for the occasion. There are about a hundred thousand soldiers, and each is his own: a compute shader gives him a place in his unit, a foe to strike or shoot at, wounds, and a nerve that goes when he is hit, outnumbered or among men who run. Units march in column, form line, block, wedge or hollow square, and break; nothing plays back.
+
+- **The field** is made from a seed, so that no battle is fought twice on the same ground. It is drawn as contour lines on black, with its woods and water. Slopes, trees and fords slow men down, hills stop shots and hide what is behind them, and shells dig craters that stay.
+- **The arms** are foot, riflemen, horse, guns and light troops. Pikes stop horse, horse rides down whoever has none, a blow from above or behind tells more, and a gun's shell bursts over everyone near. No arm wins by itself: a house that leans on one gives up others for it, and more of them the more that arm does.
+- **Strategy.** Before a battle each general holds a council of war. He lists the plans there are: break through one sector, hook round an end into the enemy's back, close on him round both ends, crush one wing and roll up the line, make a show and strike elsewhere, let him come and strike back, storm everything. Then he fights about a hundred battles on the staff's table, a reckoning of the battle unit by unit, against an enemy who is thinking just as hard, and settles on one of the best; which one, nobody can know. One corps holds each sector of the front; the others and the horse wait behind it, and are his to spend. During the battle he goes over it again and again, on what he has seen: he tries a dozen changes on the table (a corps to where it goes worst or best, the horse round an end, a spent corps out of the line, another plan for the whole army, and, for whoever is losing, a stand about his seat), tries the best few again, and makes one if it is clearly better. Once he has turned his whole army he gives it time to tell. A general who thinks beats the same army under one who does not at least three times in four.
+- **What you see of it.** Every side's plan is drawn on the map, though none can see another's. Each has one great arrow, from the troops that are to carry it out to what they are after, and it goes with them; dotted, it is a march in secret; empty, it waits for its hour. When a general changes his mind it crumbles and another is drawn. What the other corps are about is marked small beside them: a short arrow, a toothed bar for one that holds, a ring for one in reserve. The ground takes the colour of whoever has the upper hand there, and a bright line runs where the two meet, so that a pocket shows as an island that shrinks.
+- **Winning.** Each side has a seat, a small citadel far behind its front. Whoever loses his seat is beaten, and so is an army that has lost nine men in ten. Troops caught between enemies on two sides break within seconds, and those who can no longer get home but through the enemy lose heart, so going round is worth more than going through.
+- **Officers.** A marshal for each corps and a captain for each unit carry the plan out, about a hundred and seventy officers a side in all, and each is a small neural network. A captain lists the places he could go, and his network scores each on what he knows of it: the ground, who is near, what he was told. The general's network draws the army up and judges the ground for the line. Orders pass down as a few numbers whose meaning nobody chose: they mean what the ranks below have come to make of them. General and marshals stand on the field under their standards, and one who is overrun or murdered leaves his men without new orders for a while.
+- **Knowing and deceiving.** A side knows only what its units can see, over hills and through trees, and remembers for a while what it saw. So deceit works on the generals themselves: each army has a corps of phantoms, which to the enemy looks like five battalions and is gone at a touch (you see them hollow); saboteurs who go round the enemy's strength, put on its colours and blow up a battery or kill a marshal; mines under the places it has to pass; and troops who hold their fire in the woods.
+- **Learning.** The networks were schooled by neuroevolution. A genome of about 3,900 weights plays itself on the staff's table, whose odds are fitted to duels between the real soldiers: a little more one way against a little more the other, on ground neither has seen, and then a step towards whatever won. Eight houses came out of it, each with its own neon, its own leaning among the arms and its own taste in plans. They go on learning. A house comes to trust the kinds of plan that have won for it, and its enemies know it. The winner of a battle stays for the next, and while that is fought the house it beat goes back to the table (on mains only) to find what would have beaten it: which arms to bring, not too far from those it is known for, and what its general should like in tricks and ground. It works on a draft, from one defeat to the next, and takes it up only when that does better in a hundred trial battles. The networks themselves change by descent: a house that loses four in a row dies out, and a child of the champion's takes its place, with the champion's minds, a little mistaken, and the old house's arms.
+
+When a side has won it has the field to itself for eight seconds, the picture goes dark, and the next battle comes up on another field. A battle lasts about five to ten minutes; one that nobody has won after a quarter of an hour goes to the side with most men in hand.
+
+It all happens at the pace of life. A battle is reckoned in steps of a thirtieth of a second but shown at eight steps to a second, at which men jog and run and horse canter and gallop, for the size they are drawn; whatever is not a man (shells, tracers, fire, flags) keeps your own time. The armies march up to each other before the light comes up, or you would wait a minute for the first blow. The steps are drawn at the display's own rate, or at 30 frames a second on battery, where the battle itself is the same. Colours go above white on an HDR screen as the microscope's do. Every display shows the same battle.
+
 ## How it runs
 
 `install.sh` builds the app, copies it to `~/Applications/VoxelReverie.app` and registers a login agent (`com.jacklusher.voxelreverie`). The agent watches HID idle time:
@@ -39,7 +56,10 @@ Every display shows the same slide. A world is on show for twenty minutes in all
 It comes back where it was. As it goes it puts away what it was showing, in `~/Library/Application Support/STRATA/Resume/`, and goes on from there the next time:
 
 - the flight's world, its place in it for each display, its hour and its weather: one flight for each biome the menu can pin, and one for all of them;
-- each slide's living world, which grows on exactly as if it had never been away (13 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules.
+- each slide's living world, which grows on exactly as if it had never been away (13 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules;
+- the battle, which goes on to the same end as if it had never been away (about 6 MB). Any update starts a new one, as does another choice of terrain or armies.
+
+What the houses have learned is kept apart from these, in `~/Library/Application Support/STRATA/League.json`, and outlives updates, unless one changes what the networks are told: then the houses begin again as they left school. It is written whole after each battle and each lesson.
 
 It replaces the system screensaver. If you like, set System Settings › Lock Screen › "Start Screen Saver when inactive" to Never, so the two don't compete.
 
@@ -50,12 +70,13 @@ It replaces the system screensaver. If you like, set System Settings › Lock Sc
 
 ## The menu
 
-The menu bar item says what comes up: Voxel Flight, Microscope, or both by turns. Under that are the settings of that view alone, and none of the other's:
+The menu bar item says what comes up: Voxel Flight, Microscope, Battlefield, or all three by turns. Under that are the settings of that view alone, and none of the others':
 
 - **Voxel Flight:** Biome, Time of Day and Dithering, and Begin a New Flight.
 - **Microscope:** Slide (Any, or one of the three), and Begin a New World.
+- **Battlefield:** Terrain (Any, or one kind of country), Armies (Any, Two, Three or Four), and Begin a New Battle.
 
-Begin a New Flight and Begin a New World start the saver at once, in place of what it had put away. Start Now goes on from it. The rest is when the saver starts, the folders of screenshots and bug reports, and quitting the item.
+Begin a New Flight, World or Battle starts the saver at once, in place of what that view had put away. Start Now goes on from it. The rest is when the saver starts, the folders of screenshots and bug reports, and quitting the item.
 
 ## Flags
 
@@ -70,8 +91,10 @@ Begin a New Flight and Begin a New World start the saver at once, in place of wh
 | `--speed X` | Time multiplier (soak testing). Snapshots honour it too: `--times 60 --speed 20` simulates 1200 s |
 | `--battery` | Force the battery-quality path |
 | `--biome N` | Pin the biome, by number (1 to 9) or name; 0 or unset: the seed's own |
-| `--scene S` | `flight`, `microscope` or `both` (take turns); overrides the menu's choice |
+| `--scene S` | `flight`, `microscope`, `battle` or `both` (all three by turns); overrides the menu's choice |
 | `--slide S` | The microscope's slide: `wild`, `dividing` or `soup`; unset, each world draws one |
+| `--terrain T`, `--armies N` | The battlefield's country, by name, and how many armies (2 to 4); unset, each battle draws them |
+| `--league file` | The houses that fight, from a bug report's `league.json`; unset, a snapshot's are as they left school |
 | `--headroom X` | Snapshots: EDR headroom to render with (default 0, none) |
 | `--serve path` | Serve `--screenshot` jobs on a Unix socket (what `tools/vrr` starts) |
 | `--screenshot out.png --times 10,60 --size WxH --scale S` | Render offscreen PNGs after simulating to each time |
@@ -108,22 +131,26 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   - `World/`: `Terrain` (the shown map's CPU copy and what stands on it), `FarHeights`, the map's table layouts and decoders, `Provinces`, sites, giants and towers.
   - `Islands/`: floating islands' records, bounds and shading table. `Sky/`: the day clock and the key light. `Render/`: scene tiles.
   - `Microscope/`: the slides.
-  - `Config/`: command-line `Settings`, the `Knobs` (every VR_* switch), biomes. `Diagnostics/`: the event log. `Math/`: smoothstep.
+  - `Battle/`: the `Field` and the ways over it, the arms and units, `Command`, which posts the units, the generals' `Council` and the `Scheme` it settles on, and the `League` of houses.
+  - `Config/`: command-line `Settings`, the views (`Scene`), the `Knobs` (every VR_* switch), biomes. `Diagnostics/`: the event log. `Math/`: smoothstep.
 - `Sources/Strata/`: the GPU and the app.
   - `GPU/`: the shader library and pipelines, and the uniform layouts the shader shares (`Frame`, `ShadowBake`, `VineBake`).
   - `World/`: the 1-voxel map (`World`: async double-buffered regeneration in pieces, landing a finished map), the LOD rings (`Clipmap`), towers and the giants' strands.
   - `Render/`: `Renderer` (simulation and frame setup) and its passes: bakes, scene, resolve and post, lamps, shadows, clouds, far heights, display.
   - `Microscope/`: the cultures (`Culture` and its three kinds, on a `Lab`), the `Dish` every display shares, what it is seen as (`Specks`, `Water`, and a `Plate` of trails for each display), `Kept`, a world put away, and `Microscope`, one display's look at it.
+  - `Battle/`: `Battle`, the soldiers on the GPU; `Theatre`, the battles one after another, which every display shares; `Board`, a display's picture of them, and the `Ground` under it; `Truce`, a battle put away; and `Battlefield`, one display's view.
   - `Snapshot/`: `--screenshot` runs and their test modes (poses, listings, the VR_FLIGHT soak, VR_PATH replay, PNG).
   - `App/`: the idle agent, power and lock probes, fullscreen windows, dismissal, what is put away between showings (`Resume`), prefs and the menu bar item. `BugReport/`: the B-key report. `Server/`: `--serve`.
 - `Sources/voxelreverie/main.swift`: the executable's entry point.
-- `Shaders/`: one Metal library. `Saver.metal` is its only translation unit and includes the rest in declaration order:
+- `Shaders/`: the flight's Metal library. `Saver.metal` is its only translation unit and includes the rest in declaration order:
   `Common` (Frame, constants, function constants), `Noise`, `World` (climate, relief, towers, islands, caves), `Life` (trees,
   jungle, giants, vines, birds), `Sites` (hamlets, lamps), `Maps` (coarse rings, mips), `Trace` (the quadtree voxel DDA),
   `Surface`, `Shade`, `Light`, `Sky`, `Atmos` (fog, mist, smoke, sea of cloud), `Water`, and `Passes` (the scene, vine,
   mote, TAA, post and capture entry points).
-- `Shaders/Microscope/`: a second library, `Microscope.metallib`, for the cultures and the specks and water they are seen through, so neither scene's shaders weigh on the other's.
+- `Shaders/Microscope/`: a second library, `Microscope.metallib`, for the cultures and the specks and water they are seen through, so no view's shaders weigh on another's.
+- `Shaders/Battle/`: a third, `Battle.metallib`, for the soldiers and the board they are seen on. `Shaders/Common/Random.metal` and `Light.metal` are what it shares with the microscope.
 - `tests/StrataTests/`: the shader's contracts with the CPU (`Shader/`: probe kernels built against `Shaders/` at test time) and the bug report's `state.json` against `bugclip.sh`.
 - `tools/golden.sh`: output regression check; renders a fixed set and compares sha256s with `tests/golden/manifest.sha256` (`tests/fixtures/golden_path.txt` is its recorded-path replay).
 - `tools/microscope/`: the workbench (`make culture`), which grows the saver's own cultures offline: stills, contact sheets over a number or a seed, clips, hour-long soaks with a census, division counts and frame times.
+- `tools/battle/`: the battlefield's workbench (`make battle`), which fights the saver's own battles offline: stills, clips, battles and whole wars logged side by side, one put away and taken up again, and frame times.
 - `tools/`: `vrgpu` (the shared GPU lock) and `vrr` (the warm render server), the render sets `render.sh` and `golden.sh`, `mutants.py` (shows each unit test bites), `lint.sh` (unused shader code, `make lint`); `perf/` GPU and battery timing (`bench.sh`, `soak.sh`, `powersoak`); `frames/` measures and stacks rendered frame sequences; `sky/` mirrors the sky clock (VR_PATH files, the meteor schedule).

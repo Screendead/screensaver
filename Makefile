@@ -3,9 +3,12 @@ BIN      := $(APP)/Contents/MacOS/voxelreverie
 RES      := $(APP)/Contents/Resources
 SOURCES  := $(shell find Sources -name '*.swift') Package.swift
 SCOPE    := $(shell find Shaders/Microscope -name '*.metal')
-SHADERS  := $(filter-out $(SCOPE),$(shell find Shaders -name '*.metal'))
+WAR      := $(shell find Shaders/Battle -name '*.metal')
+# What the two of them share, with each other and with the flight.
+SHARED   := Shaders/Common/Random.metal Shaders/Common/Light.metal Shaders/Common/Color.metal Shaders/Passes/Capture.metal
+SHADERS  := $(filter-out $(SCOPE) $(WAR) Shaders/Common/Random.metal Shaders/Common/Light.metal,$(shell find Shaders -name '*.metal'))
 
-all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(APP)/Contents/Info.plist
+all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(APP)/Contents/Info.plist
 
 # Copied to a new file and moved over the old: the kernel kills a signed binary rewritten in place.
 $(BIN): $(SOURCES)
@@ -18,10 +21,14 @@ $(RES)/Saver.metallib: $(SHADERS)
 	@mkdir -p "$(RES)"
 	xcrun metal -O3 -std=metal3.1 Shaders/Saver.metal -o "$@"
 
-# With the two files it shares with the flight. The workbench has one of its own: the app's must match the app's binary.
-$(RES)/Microscope.metallib build/microscope/Microscope.metallib: $(SCOPE) Shaders/Common/Color.metal Shaders/Passes/Capture.metal
+# The workbench has one of its own: the app's must match the app's binary.
+$(RES)/Microscope.metallib build/microscope/Microscope.metallib: $(SCOPE) $(SHARED)
 	@mkdir -p "$(dir $@)"
 	xcrun metal -O3 -std=metal3.1 Shaders/Microscope/Microscope.metal -o "$@"
+
+$(RES)/Battle.metallib build/battle/Battle.metallib: $(WAR) $(SHARED)
+	@mkdir -p "$(dir $@)"
+	xcrun metal -O3 -std=metal3.1 Shaders/Battle/Battle.metal -o "$@"
 
 $(APP)/Contents/Info.plist: Info.plist
 	@mkdir -p "$(dir $@)"
@@ -32,6 +39,12 @@ culture: build/microscope/Microscope.metallib
 	swift build -c release --product culture
 	cp "$$(swift build -c release --show-bin-path)/culture" build/microscope/culture.new
 	mv -f build/microscope/culture.new build/microscope/culture
+
+# The battle's, likewise: tools/vrgpu -- build/battle/battle
+battle: build/battle/Battle.metallib
+	swift build -c release --product battle
+	cp "$$(swift build -c release --show-bin-path)/battle" build/battle/battle.new
+	mv -f build/battle/battle.new build/battle/battle
 
 # The unit tests run a few small kernels, so under the GPU lock; golden.sh renders through vrr, which takes it itself.
 test: all
@@ -45,4 +58,4 @@ lint:
 clean:
 	trash build .build
 
-.PHONY: all culture test lint clean
+.PHONY: all culture battle test lint clean
