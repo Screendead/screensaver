@@ -139,17 +139,22 @@ final class Atlas {
             }
             // Nowhere does it turn more sharply than its own breadth allows.
             var rounds = 0
-            while rounds < 24, (1..<(road.count - 1)).contains(where: { simd_length(road[$0 + 1] - 2 * road[$0] + road[$0 - 1]) > 36 / (2.6 * wide) }) { Atlas.relax(&road, 60); rounds += 1 }
+            while rounds < 24, (1..<(road.count - 1)).contains(where: { simd_length(road[$0 + 1] - 2 * road[$0] + road[$0 - 1]) > 36 / (2.6 * wide) }) {
+                Atlas.relax(&road, 60)
+                // Its points crowd together where it turns back on itself, and would hide how sharp the turn is.
+                road = Atlas.even(road, max(Int(Atlas.long(road) / 6), 8))
+                rounds += 1
+            }
             if b.kind == .lure {
                 // Its tail comes round from behind.
                 let to = simd_normalize(road[min(7, road.count - 1)] - road[0] + SIMD2(1e-4, 0)), left = SIMD2(-to.y, to.x), r = 12 + 2 * wide, from = road[0]
                 road = (1...10).reversed().map { let a = Float($0) / 10 * .pi * 1.05; return from + left * r * (1 - cos(a)) - to * r * sin(a) } + road
             }
-            return Atlas.even(road)
+            return Atlas.even(road, Atlas.joints)
         }
     }
-    /// The same line with its joints equally far apart.
-    private static func even(_ road: [SIMD2<Float>]) -> [SIMD2<Float>] {
+    /// The same line with so many joints, equally far apart.
+    private static func even(_ road: [SIMD2<Float>], _ joints: Int) -> [SIMD2<Float>] {
         let step = long(road) / Float(joints - 1)
         var out = [road[0]], gone: Float = 0
         for (a, b) in zip(road, road.dropFirst()) {
