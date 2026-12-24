@@ -95,7 +95,7 @@ final class Score {
         case .squelch: return 0.35
         case .flare: return 0.6
         case .catapult: return 0.8
-        case .crash: return 0.36
+        case .crash: return 0.6
         case .musket, .rifle: return 0.5
         case .round: return 0.35
         case .suppressed: return 0.6
@@ -103,20 +103,20 @@ final class Score {
         case .gun: return 0.42
         case .mortar: return 1.1
         case .launch: return 0.36
-        case .incoming: return 0.8
+        case .incoming: return 0.3
         case .blast: return 0.38
         case .bomb: return 0.66
         case .breach: return 0.5
         case .flashbang: return 0.55
-        case .magazine: return 1.2
-        case .splash: return 0.7
+        case .magazine: return 0.6
+        case .splash: return 0.4
         case .horn: return 1
         case .trumpet: return 1.5
         case .whistle: return 2
-        case .shout, .scream: return 0.3
+        case .shout, .scream: return 0.22
         case .cough: return 0.7
         case .dog: return 0.45
-        case .neigh: return 0.3
+        case .neigh: return 0.15
         case .elephant: return 0.36
         case .radio: return 0.7
         default: return 1
@@ -126,7 +126,7 @@ final class Score {
     private func bedLevel(_ v: Voice) -> Float {
         switch v {
         case .crowd: return 0.008
-        case .cheer: return 0.004
+        case .cheer: return 0.008
         case .rout: return 0.0018
         case .wind: return 0.12
         case .sea: return 0.3
@@ -142,22 +142,22 @@ final class Score {
         case .stones: return 0.36
         case .falls: return 0.3
         case .cannonade: return 0.3
-        case .hooves: return 0.11
+        case .hooves: return 0.3
         case .harness: return 0.05
         case .march: return 0.035
         case .digging: return 1.2
         case .wheels: return 0.12
-        case .windlass, .timber: return 0.3
+        case .windlass, .timber: return 0.9
         case .oars: return 0.3
-        case .clatter: return 2
-        case .squeal: return 1.2
+        case .clatter: return 0.9
+        case .squeal: return 4
         case .crackle: return 0.22
-        case .engine: return 0.22
-        case .propeller: return 0.3
+        case .engine: return 0.07
+        case .propeller: return 0.07
         case .jet: return 4.5
-        case .rotor: return 0.35
-        case .drone: return 0.1
-        case .siren: return 0.75
+        case .rotor: return 0.2
+        case .drone: return 0.16
+        case .siren: return 0.5
         case .crickets: return 1
         default: return 0.2
         }
@@ -353,9 +353,7 @@ final class Score {
                 // Whatever is said to be softer close by is softer: but a crowd's power is its fury, feet's their step and hooves' their gait.
                 if v != .crowd, v != .march, v != .hooves, v != .harness, v.rawValue < Voice.engine.rawValue || v == .crickets { gain *= 0.35 + 0.65 * min(power, 1) }
                 // Horses at a walk are hardly heard; at a gallop the ground shakes.
-                if v == .hooves { gain *= 0.2 + 0.8 * power * power }
-                // Several engines of an aircraft are not much louder than one; many aircraft are.
-                if v == .propeller { gain *= 0.6 }
+                if v == .hooves { gain *= 0.08 + 0.92 * power * power * power }
                 // What would be lost under the rest is not made at all.
                 if gain * (grains ? (f.many / 100).squareRoot() : 1) < 0.003 { continue }
                 // Arrows are heard overhead after the strings, and come down a second and a half after that.

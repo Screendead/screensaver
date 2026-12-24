@@ -160,7 +160,7 @@ let scripts: [Script] = [
     Script(name: "charge", venue: Venue(era: .powder, pace: 20, ground: .open)) { d, b in
         let go = b.along(2.5, 12), at = mix([0.14, 0.76], [0.6, 0.5], go * go), line = SIMD2<Float>(0.64, 0.47)
         if b.at(0.8) { d.add(.trumpet, at: [0.16, 0.78], whose: 6) }
-        d.add(.crowd, at: line, power: 0.12, many: 900)
+        d.add(.crowd, at: line, power: 0.12, many: 2000)
         if b.t < 12.2 {
             d.add(.hooves, at: at, power: b.t < 2.5 ? 0.25 : 0.3 + 0.7 * go, many: 420)
             if b.t > 7 { d.add(.crowd, at: at, power: 0.4 + 0.6 * b.along(7, 11.5), many: 420) }
@@ -169,11 +169,11 @@ let scripts: [Script] = [
         if b.at(9.2) { d.add(.shout, at: line) }
         // One volley, ragged, when they can see the horses' eyes.
         if b.from(10.4, to: 10.9) { for i in 0..<6 { d.add(.musket, at: line + [0.03 * Float(i) - 0.08, 0.01 * Float(i % 2)], many: 9) } }
-        if b.from(10.5, to: 11.6) { d.add(.scream, at: at, many: 0.3); d.add(.thud, at: at, many: 1.5) }
+        if b.from(10.5, to: 11.6) { d.add(.scream, at: at, many: 0.12); d.add(.thud, at: at, many: 1.5) }
         if b.t > 11.8 {
             let on = b.along(11.8, 13)
             d.add(.clash, at: line, many: 28 * on * (1 - 0.7 * b.along(15, 20)))
-            d.add(.crowd, at: line, power: 0.95, many: 900 * (1 - 0.6 * b.along(14, 19)))
+            d.add(.crowd, at: line, power: 0.95, many: 2400 * (1 - 0.6 * b.along(14, 19)))
             d.add(.hooves, at: line, power: 0.45, many: 380)
             if b.t > 13.5 { d.add(.rout, at: mix(line, [0.9, 0.2], b.along(13.5, 20)), many: 700 * b.along(13.5, 16)) }
             if b.t > 17.5 { d.add(.cheer, at: line, many: 350 * b.along(17.5, 19)) }
@@ -181,7 +181,7 @@ let scripts: [Script] = [
     },
     // A walled town besieged: trebuchets wound and let go, the stone's fall, arrows from the walls, the town's bell, the ram at the gate.
     Script(name: "siege", venue: Venue(era: .medieval, action: .siege, pace: 20)) { d, b in
-        d.add(.crowd, at: [0.4, 0.7], power: 0.14 + 0.6 * b.along(13, 17), many: 900)
+        d.add(.crowd, at: [0.4, 0.7], power: 0.14 + 0.6 * b.along(13, 17), many: 2500)
         d.add(.fire, at: [0.7, 0.2], many: 2)
         for (from, engine) in [(0, SIMD2<Float>(0.24, 0.76)), (6.3, [0.42, 0.82]), (12.1, [0.24, 0.76])] as [(Float, SIMD2<Float>)] {
             if b.from(from, to: from + 4.3) { d.add(.windlass, at: engine, many: 1) }
@@ -189,10 +189,10 @@ let scripts: [Script] = [
             if b.at(from + 7.3) { d.add(.crash, at: [0.58 + 0.1 * own(Int(from), 1), 0.3]) }
         }
         for when in [2.9, 9.2, 10.8] as [Float] where b.at(when) { d.add(.catapult, at: [0.5, 0.66], power: 0.3) }
-        for from in [1.8, 8.6, 15.2] as [Float] where b.from(from, to: from + 0.7) { d.add(.arrows, at: [0.6, 0.34], many: 14) }
+        for from in [1.8, 8.6, 15.2] as [Float] where b.from(from, to: from + 0.7) { d.add(.arrows, at: [0.6, 0.34], many: 45) }
         if b.t > 8, b.k % Int(1.35 * b.pace) == 0 { d.add(.bell, at: [0.78, 0.14], power: 1) }
         if b.at(12.9) { d.add(.horn, at: [0.35, 0.78], whose: 4) }
-        if b.t > 14.6, b.k % Int(1.7 * b.pace) == 0 { d.add(.thud, at: [0.55, 0.36], power: 1, many: 2); d.add(.shout, at: [0.54, 0.4]) }
+        if b.t > 14.6, b.k % Int(1.7 * b.pace) == 0 { d.add(.thud, at: [0.55, 0.36], power: 1, many: 2); d.add(.shout, at: [0.54, 0.4], power: 0.6) }
     },
     // A town under the bombers: the siren, engines out of step coming over, the guns, a stick of bombs walking across, fire.
     Script(name: "airraid", venue: Venue(era: .worldWar, action: .streets, pace: 20, sun: -0.3)) { d, b in
