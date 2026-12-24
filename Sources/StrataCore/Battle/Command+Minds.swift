@@ -110,7 +110,7 @@ extension Command {
     func bear(_ s: Staff, _ c: Int, _ dt: Float, look: Bool) {
         let k = s.corps[c]
         guard !k.there else { return }
-        if !k.legs.isEmpty, knobs["flow"] != 0 { flow(s, c, dt, look: look); return }
+        if !k.legs.isEmpty { flow(s, c, dt, look: look); return }
         var lag: Float = 0, count: Float = 0
         // Who fights is not waited for: the rest go on round him or push up behind.
         for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers && units[i].report.engaged < 0.05 { lag += min(simd_distance(units[i].at, units[i].station), 200); count += 1 }
@@ -239,7 +239,7 @@ extension Command {
                 p = d.range > 0 ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : u.arm == .horse ? enemy.at + (enemy.at - here) * (80 / max(close, 40)) : enemy.at
                 if u.arm == .horse, !open(enemy.at, p) { p = enemy.at }
             }
-            guard n == 0 || n == 14 || (strays || simd_distance(p, u.station) < max(leash, away)) && open(here, p) else { continue }
+            guard n == 0 || n == 14 || (strays || pours || simd_distance(p, u.station) < max(leash, away)) && open(here, p) else { continue }
             let q = lie.square(p), v = s.chart.read(p), fromFoe = p - enemy.at, gap = max(simd_length(fromFoe), 1), h = field.height(at: p)
             var crowd: Float = 0
             for f in 0..<count { crowd += max(0, 1 - simd_distance(SIMD2(friends[2 * f], friends[2 * f + 1]), p) / (0.7 * (wide[f] + mine.y) + 8)) }
@@ -298,7 +298,7 @@ extension Command {
 
     /// Units a captain may stray: a reserve keeps together, and so does whoever waits for the hour, marches in secret or only makes a show.
     private func leash(_ k: Corps) -> Float {
-        guard !k.legs.isEmpty, knobs["leash"] != 0 else { return .infinity }
+        guard !k.legs.isEmpty else { return .infinity }
         switch k.legs[k.leg].kind {
         case .strike: return time < k.legs[k.leg].wait || k.leg + 1 < k.legs.count && time < k.legs[k.leg + 1].wait && k.there ? 70 : 280
         case .hold: return 110
@@ -334,7 +334,7 @@ extension Command {
     private func zeal(_ k: Corps) -> Float {
         guard !k.legs.isEmpty else { return 0 }
         switch k.legs[k.leg].kind {
-        case .strike: return knobs["zeal"] ?? 1.2
+        case .strike: return 1.2
         case .flank: return 2
         case .hold, .lure, .feint, .reserve: return 0.5
         }

@@ -1,10 +1,9 @@
 import Foundation
 import simd
 
-/// How much a general thinks: the saver's play their plans out and think again every few seconds; those at school only take the first good plan;
-/// the rash take any; and without one, every marshal goes where his own judgement sends him.
+/// How much the generals think. None: every marshal goes where his own judgement sends him. Rash: a plan by temper alone, and no second thoughts. Quick: such a
+/// plan, but he watches what comes of it. Full: a council of war first, and then the same.
 package enum Wit { case none, rash, quick, full }
-nonisolated(unsafe) package var knobs: [String: Float] = [:]
 
 /// A general's second thoughts, worked out on another thread. They are heard at a set moment, however long they took, so that a battle is
 /// always the same battle.
@@ -46,12 +45,15 @@ extension Command {
         var choices = council.whims(all, tempers, &dice)
         if wits.contains(.full) {
             let (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
-            let weighed = council.openings(all, tempers, threads: Int(knobs["heads"] ?? 6), &dice) { orders, luck in
+            let weighed = council.openings(all, tempers, &dice) { orders, luck in
                 Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: 60)
             }
             choices = zip(wits, zip(choices, weighed)).map { $0 == .full ? $1.1 : $1.0 }
         }
-        for (s, choice) in zip(staffs, choices) where wits[s.side] != .none { take(s, choice); if wits[s.side] == .full, knobs["again"] != 0 { s.ponders = 5 + 5 * Float(s.side) / Float(sides) } }
+        for (s, choice) in zip(staffs, choices) where wits[s.side] != .none {
+            take(s, choice)
+            if wits[s.side] != .rash { s.ponders = 5 + 5 * Float(s.side) / Float(sides) }
+        }
     }
     private func take(_ s: Staff, _ choice: Choice) {
         s.idea = choice.idea
@@ -179,7 +181,7 @@ extension Command {
 
     /// What a general believes: his own corps as they are, and the enemy's where they were last seen, as strong as they looked then.
     private func belief(_ s: Staff) -> (all: [Counter], as: Kept) {
-        var k = snapshot, all: [Counter] = []
+        var k = snapshot(thoughts: false), all: [Counter] = []
         for o in staffs where !beaten[o.side] {
             for c in o.corps.indices {
                 let corps = o.corps[c]
@@ -214,6 +216,7 @@ extension Command {
             s.thought = nil
             s.ponders = time + 4
             if let new = t.choice {
+                s.idea = new.idea
                 // Whoever is told nothing new goes on as he was.
                 for c in s.corps.indices where c < new.legs.count && !new.legs[c].isEmpty && new.legs[c] != s.corps[c].ahead { (s.corps[c].legs, s.corps[c].leg, s.corps[c].sent) = (new.legs[c], 0, false) }
                 if let g = officers.first(where: { $0.side == s.side && $0.rank == 0 }) {
@@ -223,10 +226,12 @@ extension Command {
             }
         }
         guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
-        let (all, now) = belief(s), going = s.corps.map(\.ahead), at = time, side = s.side, idea = s.idea, (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
+        let (all, now) = belief(s), going = s.corps.map(\.ahead), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
+        let done = idea.map { beaten[$0.foe] } ?? true
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
-        s.thought = Thought(due: at + 2) {
-            council.again(side, all, going: going, idea: idea, at: at, &dice) { orders, luck in Command(field: field, imagined: now, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
+        s.thought = Thought(due: at + 3) {
+            func fight(_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float> { Command(field: field, imagined: now, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
+            return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, &dice, fight: fight)
         }
     }
 
@@ -244,18 +249,6 @@ extension Command {
             let kinds = legs.map(\.kind), kind: Scheme.Kind = kinds.contains(.flank) ? .flank : kinds.last == .strike ? .strike : kinds.first ?? .hold
             return Scheme.Move(kind: kind, way: way, sets: hour, weight: k.phantom ? 4 : k.strength)
         }, made: time)
-    }
-
-    /// Every corps of a side, for the workbench: what it is at, how far its men are from their places, and how fast they go.
-    package func muster(_ side: Int) -> String {
-        guard let s = staffs.first(where: { $0.side == side }) else { return "" }
-        return s.corps.enumerated().filter { $1.strength > 0.5 }.map { c, k in
-            let mine = k.units.filter { units[$0].report.men >= 1 }, n = Float(max(mine.count, 1))
-            let away = mine.reduce(Float(0)) { $0 + simd_distance(units[$1].at, units[$1].station) } / n, lag = mine.reduce(Float(0)) { $0 + simd_distance(units[$1].report.at, units[$1].middle) } / n
-            let still = mine.filter { units[$0].way.isEmpty }.count, going = mine.reduce(Float(0)) { $0 + field.going[field.index(units[$1].at)] } / n
-            return String(format: "        %d %@ %@ leg %d/%d there %d  standard (%4.0f,%4.0f) to (%4.0f,%4.0f) face (%.1f,%.1f) wide %3.0f  men (%4.0f,%4.0f)  from place %3.0f, behind post %3.0f, %d of %d still, going %.2f, engaged %.2f", c, k.horse ? "horse" : k.phantom ? "show " : "foot ",
-                          k.legs.isEmpty ? "-" : "\(k.legs[k.leg].kind)", k.leg, k.legs.count, k.there ? 1 : 0, k.standard.x, k.standard.y, k.objective.x, k.objective.y, k.face.x, k.face.y, k.wide, k.at.x, k.at.y, away, lag, still, mine.count, going, k.engaged)
-        }.joined(separator: "\n")
     }
 
     /// The kind of plan each side began with, for the league to remember.

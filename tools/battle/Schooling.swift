@@ -79,42 +79,16 @@ func market() {
     }
 }
 
-/// One battle of a general who plans against one who does not, as it goes.
-func toll() {
-    knobs = a.set
-    let c = Table(a.seed, size: SIMD2(1728, 1120)).duel(Minds(League().houses[1].genome), seed: a.seed), r = Reckoning(c)
-    print(c.intent(0))
-    for t in stride(from: Float(a.every), through: Float(a.secs), by: Float(a.every)) {
-        while c.time < t, c.victor == nil { r.tick() }
-        var line = String(format: "%3.0f s", t)
-        for s in 0..<2 {
-            var left: Float = 0, engaged: Float = 0, charge = 0, shoot = 0, armed = 0, rings = 0, moving = 0, gaps: [Float] = [], crowd: Float = 0
-            for u in c.units where u.side == s && u.fights {
-                left += u.strength
-                engaged += u.strength * u.report.engaged
-                if u.charges { charge += 1 }
-                if u.drill.range > 0 { armed += 1; if u.target != nil { shoot += 1 } }
-                if u.shape == .ring { rings += 1 }
-                if !u.way.isEmpty { moving += 1 }
-                var near: Float = 999
-                for v in c.units where v.fights {
-                    let d = v.report.at - u.report.at, far = (d.x * d.x + d.y * d.y).squareRoot()
-                    if v.side != s { near = min(near, far) } else if far > 0, far < 40 { crowd += 1 }
-                }
-                gaps.append(near)
-            }
-            gaps.sort()
-            line += String(format: "  | %5.1f left, engaged %4.1f, %2d charge, %2d of %2d shoot, %3d of %3d on the way, half within %3.0f, %2d rings, crowd %.1f", left, engaged, charge, shoot, armed, moving, gaps.count, gaps.isEmpty ? 0 : gaps[gaps.count / 2], rings, crowd / Float(max(gaps.count, 1)))
-        }
-        print(line)
-        if a.marks { print(c.muster(0)) }
-    }
+/// What each side's council made of its options before a battle, best first.
+func council() {
+    Council.minutes = { side, idea, worth, tried in print(String(format: "side %d  %+.2f in %2d trials  %@", side, worth, tried, idea)) }
+    let c = Table(a.seed, size: SIMD2(1728, 1120)).command([Minds(League().houses[1].genome), Minds(League().houses[1].genome)], men: 50000, seed: a.seed, wits: [.full, .full])
+    for s in 0..<2 { print("side \(s) settles on: \(c.intent(s))") }
 }
 
 /// What it is worth to think: the same minds under a general who plans in one way against the same under one who plans in another.
 func wits() {
     let ways: [String: Wit] = ["none": .none, "rash": .rash, "quick": .quick, "full": .full], one = ways[a.file] ?? .full, two = ways[a.rival] ?? .none, n = Int(a.set["battles"] ?? 60), minds = Minds(League().houses[1].genome)
-    knobs = a.set
     let lock = NSLock(), start = CACurrentMediaTime()
     var won = 0, open = 0, margin: Float = 0, seconds: Float = 0, how: [String: Int] = [:]
     DispatchQueue.concurrentPerform(iterations: a.threads) { t in

@@ -125,11 +125,12 @@ package final class Command {
     package var kept: Data? {
         let e = PropertyListEncoder()
         e.outputFormat = .binary
-        return try? e.encode(snapshot)
+        return try? e.encode(snapshot(thoughts: true))
     }
-    var snapshot: Kept {
+    /// `thoughts`: with what the generals are thinking over, once they have done so.
+    func snapshot(thoughts: Bool) -> Kept {
         Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
-             staffs: staffs.map(\.kept), will: will, bled: bled, holders: holders, schemes: schemes, seats: seats)
+             staffs: staffs.map { $0.kept(thoughts: thoughts) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats)
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.
@@ -160,7 +161,7 @@ package final class Command {
         posts = Array(repeating: Post(), count: k.units.count)
         staffs = zip(k.houses, k.staffs).enumerated().map { s, h in
             let staff = Staff(side: s, minds: minds?[s] ?? Minds(h.0.genome), field: field, units: k.units.count)
-            staff.kept = h.1
+            staff.take(up: h.1)
             return staff
         }
         for s in staffs { for c in s.corps.indices where !s.corps[c].wary { router.distances(to: s.corps[c].objective, into: s.far[c]) } }

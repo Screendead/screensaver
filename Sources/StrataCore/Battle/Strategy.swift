@@ -24,7 +24,7 @@ package struct Idea: Codable, Equatable {
         let when = hour > 0 ? " at \(Int(hour)) s" : ""
         switch kind {
         case .through: return "break through \(way(main))\(when) and on to their seat"
-        case .hook: return "hook round \(way(main)) into their back"
+        case .hook: return "hook round \(main == 0 ? "the left" : "the right") into their back"
         case .pincers: return "close on them round both ends"
         case .oblique: return "crush \(way(main)) and roll them up, the other wing refused"
         case .feint: return "a show on \(way(feint)), then strike \(way(main))\(when)"
@@ -60,9 +60,11 @@ struct Counter { let side: Int, corps: Int, at: SIMD2<Float>, square: Int; var s
 
 /// A general's council of war. It lists what could be done, and has it fought out on the staff's table, by the same officers against the same enemy, before a
 /// man moves. It counts on nothing but what it is told, and comes out the same every time.
-final class Council {
+package final class Council {
     let atlas: Atlas
     init(_ atlas: Atlas) { self.atlas = atlas }
+    /// Told what each side thought of, what came of it on the table and how often it was tried, for the workbench.
+    nonisolated(unsafe) package static var minutes: ((_ side: Int, _ idea: String, _ worth: Float, _ tried: Int) -> Void)?
 
     // MARK: From an idea to orders
 
@@ -155,8 +157,10 @@ final class Council {
                 out.append(Idea(kind: .through, foe: foe, main: main, feint: far))
                 out.append(Idea(kind: .feint, foe: foe, main: main, hour: 12, feint: far))
                 out.append(Idea(kind: .counter, foe: foe, main: main, hour: 16, feint: main))
-                if main == 0 || main == k - 1 { out.append(Idea(kind: .hook, foe: foe, main: main, feint: far)); out.append(Idea(kind: .oblique, foe: foe, main: main, feint: far)) }
+                if k > 1, main == 0 || main == k - 1 { out.append(Idea(kind: .oblique, foe: foe, main: main, feint: far)) }
             }
+            // Round the left end, or the right.
+            for end in 0...1 { out.append(Idea(kind: .hook, foe: foe, main: end == 0 ? 0 : max(k - 1, 1), feint: end == 0 ? k - 1 : 0)) }
             out.append(Idea(kind: .pincers, foe: foe, main: 0, feint: k / 2))
             out.append(Idea(kind: .storm, foe: foe, main: dice.below(k), feint: 0))
         }
@@ -182,13 +186,13 @@ final class Council {
 
     /// Every side's opening. Each idea of each is tried against several of all the others', at first any of them and then those that have done well; so each
     /// general reckons with an enemy who thinks as well as he does. `fight`: what each side makes of a battle in which they go by these orders.
-    func openings(_ all: [Counter], _ tempers: [Temper], rounds: [Int]? = nil, threads: Int, _ dice: inout Dice, fight: @escaping (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> [Choice] {
+    func openings(_ all: [Counter], _ tempers: [Temper], rounds: [Int] = [3, 2, 2], _ dice: inout Dice, fight: @escaping (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> [Choice] {
         let sides = atlas.sides, lists = (0..<sides).map { ideas($0, all, &dice) }, plans = lists.enumerated().map { s, l in l.map { orders($0, s, all, now: 0) } }
         guard lists.allSatisfy({ !$0.isEmpty }) else { return whims(all, tempers, &dice) }
         var sum = lists.map { $0.map { _ in Float(0) } }, tried = lists.map { $0.map { _ in Float(0) } }
         /// Few trials say little: what has been tried less counts for nearer to nothing.
         func worth(_ s: Int) -> [Float] { lists[s].indices.map { sum[s][$0] / (tried[s][$0] + 0.7) + tempers[s].fancy(lists[s][$0]) } }
-        for (r, each) in (rounds ?? (knobs["flat"].map { [Int($0)] } ?? [3, 2, 2])).enumerated() {
+        for (r, each) in rounds.enumerated() {
             var hands: [[Int]] = []
             for _ in 0..<(each * lists.map(\.count).max()!) {
                 // The first time round every idea has its turn.
@@ -196,13 +200,15 @@ final class Council {
             }
             let came = UnsafeMutablePointer<SIMD4<Float>>.allocate(capacity: hands.count), luck = dice.bits32(), list = hands
             defer { came.deallocate() }
-            DispatchQueue.concurrentPerform(iterations: threads) { t in
-                for h in stride(from: t, to: list.count, by: threads) { came[h] = fight((0..<sides).map { plans[$0][list[h][$0]] }, luck &+ UInt32(h)) }
+            // Whoever is at work on the Mac keeps half of it.
+            let heads = max(ProcessInfo.processInfo.activeProcessorCount / 2, 2)
+            DispatchQueue.concurrentPerform(iterations: heads) { t in
+                for h in stride(from: t, to: list.count, by: heads) { came[h] = fight((0..<sides).map { plans[$0][list[h][$0]] }, luck &+ UInt32(h)) }
             }
             for (h, hand) in hands.enumerated() { for s in 0..<sides { sum[s][hand[s]] += came[h][s]; tried[s][hand[s]] += 1 } }
         }
-        if knobs["tell"] == 1 { for s in 0..<sides { for i in lists[s].indices.sorted(by: { worth(s)[$0] > worth(s)[$1] }) {
-            print(String(format: "  side %d  %+.2f of %2.0f  ", s, sum[s][i] / max(tried[s][i], 1), tried[s][i]) + lists[s][i].words(atlas.approaches(of: s, to: lists[s][i].foe).count))
+        if let minutes = Council.minutes { for s in 0..<sides { let v = worth(s); for i in v.indices.sorted(by: { v[$0] > v[$1] }) {
+            minutes(s, lists[s][i].words(atlas.approaches(of: s, to: lists[s][i].foe).count), sum[s][i] / max(tried[s][i], 1), Int(tried[s][i]))
         } } }
         return (0..<sides).map { s in
             let v = worth(s), i = most(v, heat: 0.03, &dice)
@@ -233,10 +239,19 @@ final class Council {
             }
         }
         let i = gain.indices.max { gain[$0] < gain[$1] }!
-        guard gain[i] > (knobs["sure"] ?? 0.04) else { return nil }
+        guard gain[i] > 0.04 else { return nil }
         var legs = now
         legs[changes[i].corps] = changes[i].legs
         return Choice(idea: idea, legs: legs, value: gain[i])
+    }
+
+    /// A new plan in the midst of it, for whoever has beaten the enemy his last one was against.
+    func anew(_ side: Int, _ all: [Counter], _ temper: Temper, at time: Float, _ dice: inout Dice, fight: (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> Choice? {
+        let list = Array(ideas(side, all, &dice).prefix(10)), luck = dice.bits32()
+        guard !list.isEmpty else { return nil }
+        var hand = (0..<atlas.sides).map { $0 == side ? [] : onward($0, all, against: side) }
+        let plans = list.map { orders($0, side, all, now: time) }, v = list.indices.map { i in hand[side] = plans[i]; return fight(hand, luck)[side] + temper.fancy(list[i]) }, i = v.indices.max { v[$0] < v[$1] }!
+        return Choice(idea: list[i], legs: plans[i], value: v[i])
     }
 
     /// Every corps of a side straight on from where it is seen.
@@ -253,7 +268,7 @@ final class Council {
     /// What a corps that has its hands free might do instead of what it was told, the likeliest few: help where it goes worst, push where it goes best, meet whoever
     /// has come round, go for their seat, or come back to its own.
     private func errands(_ side: Int, _ all: [Counter], _ now: [[Leg]], _ idea: Idea?) -> [(corps: Int, legs: [Leg])] {
-        let foes = Set(all.filter { $0.side != side }.map(\.side)), foe = foes.contains(idea?.foe ?? -1) ? idea!.foe : foes.first ?? side
+        let foe = idea?.foe ?? side
         let ways = atlas.approaches(of: side, to: foe), free = all.filter { $0.side == side && !$0.show && !$0.busy && $0.corps < now.count }
         guard foe != side, !ways.isEmpty, !free.isEmpty else { return [] }
         func leg(_ spot: Int, _ kind: Scheme.Kind) -> Leg { Leg(spot: Int32(spot), kind: kind) }

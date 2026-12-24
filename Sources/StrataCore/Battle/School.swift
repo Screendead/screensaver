@@ -23,12 +23,11 @@ package struct Table {
     }
     /// Fights a battle through between these minds, the first in the first camp, for at most `limit` seconds.
     package func play(_ minds: [Minds], men: Int = 11000, seed: UInt32, limit: Float = 240, wits: [Wit]? = nil) -> Outcome {
-        let c = command(minds, men: men, seed: seed, wits: wits ?? minds.map { _ in .quick }), r = Reckoning(c)
+        let c = command(minds, men: men, seed: seed, wits: wits ?? minds.map { _ in .rash }), r = Reckoning(c)
         while c.time < limit, c.victor == nil { r.tick() }
         return Outcome(will: c.will, victor: c.victor, seconds: c.time, how: c.victor == nil ? "open" : c.seats.contains { $0.fell != nil } ? "seat" : "army")
     }
-    package func duel(_ minds: Minds, seed: UInt32) -> Command { command([minds, minds], men: 50000, seed: seed, wits: [.full, .none]) }
-    func command(_ minds: [Minds], men: Int = 11000, seed: UInt32, wits: [Wit]) -> Command {
+    package func command(_ minds: [Minds], men: Int = 11000, seed: UInt32, wits: [Wit]) -> Command {
         Command(field: field, houses: minds.map { _ in House(name: "", hue: 0, genome: []) }, minds: minds, men: men, seed: seed, units: nil, lie: lie, router: Router(field.ways), wits: wits, atlas: minds.count == 2 ? atlas : nil)
     }
 }

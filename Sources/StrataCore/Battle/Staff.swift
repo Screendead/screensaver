@@ -86,23 +86,20 @@ final class Staff {
         var idea: Idea?, ponders: Float, due: Float?, choice: Choice?, ways: [Data]
         var at: SIMD2<Float>, strength: Float, whole: Float, foes: Float, mostFoes: Float, foesAt: SIMD2<Float>, foesSpread: Float, held: Float
     }
-    var kept: Kept {
-        get {
-            Kept(corps: corps, raids: raids, mines: mines, sightings: Array(sightings), known: known, own: own, map: chart.data, mood: mood, rockets: rockets, quiet: quiet,
-                 idea: idea, ponders: ponders, due: thought?.due, choice: thought?.choice,
-                 ways: far.indices.map { corps[$0].wary ? Data(bytes: far[$0], count: squares * 4) : Data() },
-                 at: at, strength: strength, whole: whole, foes: foes, mostFoes: mostFoes, foesAt: foesAt, foesSpread: foesSpread, held: held)
-        }
-        set {
-            for c in newValue.corps { raise(c) }
-            for (f, w) in zip(far, newValue.ways) where w.count == squares * 4 { _ = w.copyBytes(to: UnsafeMutableRawBufferPointer(start: f, count: w.count)) }
-            _ = sightings.update(from: newValue.sightings)
-            chart.data = newValue.map
-            (raids, mines, known, own) = (newValue.raids, newValue.mines, newValue.known, newValue.own)
-            (mood, rockets, quiet) = (newValue.mood, newValue.rockets, newValue.quiet)
-            (at, strength, whole, foes, mostFoes) = (newValue.at, newValue.strength, newValue.whole, newValue.foes, newValue.mostFoes)
-            (foesAt, foesSpread, held) = (newValue.foesAt, newValue.foesSpread, newValue.held)
-            (idea, ponders, thought) = (newValue.idea, newValue.ponders, newValue.due.map { Thought(due: $0, was: newValue.choice) })
-        }
+    /// `thoughts`: with what the general is thinking over, once he has done so.
+    func kept(thoughts: Bool) -> Kept {
+        Kept(corps: corps, raids: raids, mines: mines, sightings: Array(sightings), known: known, own: own, map: chart.data, mood: mood, rockets: rockets, quiet: quiet,
+             idea: idea, ponders: ponders, due: thoughts ? thought?.due : nil, choice: thoughts ? thought?.choice : nil,
+             ways: far.indices.map { corps[$0].wary ? Data(bytes: far[$0], count: squares * 4) : Data() },
+             at: at, strength: strength, whole: whole, foes: foes, mostFoes: mostFoes, foesAt: foesAt, foesSpread: foesSpread, held: held)
+    }
+    func take(up k: Kept) {
+        for c in k.corps { raise(c) }
+        for (f, w) in zip(far, k.ways) where w.count == squares * 4 { _ = w.copyBytes(to: UnsafeMutableRawBufferPointer(start: f, count: w.count)) }
+        _ = sightings.update(from: k.sightings)
+        chart.data = k.map
+        (raids, mines, known, own, mood, rockets, quiet) = (k.raids, k.mines, k.known, k.own, k.mood, k.rockets, k.quiet)
+        (at, strength, whole, foes, mostFoes, foesAt, foesSpread, held) = (k.at, k.strength, k.whole, k.foes, k.mostFoes, k.foesAt, k.foesSpread, k.held)
+        (idea, ponders, thought) = (k.idea, k.ponders, k.due.map { Thought(due: $0, was: k.choice) })
     }
 }

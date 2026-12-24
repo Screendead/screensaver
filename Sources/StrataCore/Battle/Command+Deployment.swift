@@ -138,7 +138,7 @@ extension Command {
                 }
                 var y = net.finish(w, sum)
                 // Near the way his plan sends it.
-                if knobs["berth"] != 0, let b = berth(s, c) { y[0] -= 7 * abs(2 * x - b.across) + (b.behind == (line == 1) ? 0 : 3) }
+                if let b = berth(s, c) { y[0] -= 7 * abs(2 * x - b.across) + (b.behind == (line == 1) ? 0 : 3) }
                 if y[0] > best.value { best = Stand(corps: c, x: x * camp.width, wide: min(max((size * 2 * exp(0.7 * tanh(y[1]))).squareRoot(), 90), camp.width), line: line, value: y[0]) }
             } }
             stands.append(best)
