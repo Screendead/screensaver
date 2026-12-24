@@ -42,10 +42,10 @@ vertex Stroke wispVertex(const device Wisp* wisps [[buffer(0)]], constant Look& 
             break;
         }
         case PLUME: {
-            const float2 drift = float2(4, 3) * age + (u.xy - 0.5) * 5 * x;
-            a += drift; b += drift;
-            broad = tip = wide * (0.8 + 0.9 * x);
-            there = (1 - x) * (1 - 0.3 * x);
+            const float2 drift = float2(4, 3) * age + (u.xy - 0.5) * 2 * x, on = (b - a) * 0.12;
+            a += drift - on; b += drift + on;
+            broad = tip = wide * (0.8 + (v.optic == SATELLITE ? 2.6 : 0.9) * x);
+            there = (1 - x) * (1 - 0.3 * x) * (v.optic == SATELLITE ? 0.6 : 1.0);
             ink = x < 0.05 ? float3(4, 3, 1.4) : mix(float3(0.62, 0.55, 0.60), own * 0.22, saturate(x * 1.7));
             skin = x < 0.04 ? float3(3, 2.4, 1.4) : daylight(v, 0.95) * 0.9; warm = mix(2.8, 0.42, saturate(x * 6));
             break;
@@ -141,4 +141,20 @@ fragment float4 fallFragment(Fallen in [[stage_in]], constant Look& v [[buffer(0
     const float wide = q.x > 0.35 ? sqrt(saturate(1 - pow((q.x - 0.35) / 0.65, 2))) : q.x < -0.62 ? 1.0 : 0.72 + 0.28 * smoothstep(-0.6, 0.1, q.x), a = saturate((wide - abs(q.y)) * in.half_.y * px + 0.5) * saturate((1 - abs(q.x)) * in.half_.x * px + 0.5);
     if (in.shade) return float4(seen(v, in.own * 0.45, float3(0.015), 0.2) * a, a) * (v.optic == THERMAL ? 0.0 : v.optic == SATELLITE ? 0.6 : 1.0);
     return float4(seen(v, mix(in.own, 1, 0.35) * 2.2, daylight(v, 0.5) * 0.16, 0.45) * a, a);
+}
+
+// A net on poles over a gun, that small drones run into: a mesh that sags between its corners.
+struct Netted { float4 at [[position]]; float2 on; float3 own [[flat]]; };
+vertex Netted netVertex(constant float4* nets [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1), way = turned(nets[i].w * 1.7);
+    return { float4(onScreen(nets[i].xy + (way * o.x + float2(-way.y, way.x) * o.y) * 15, v), 0, 1), o, inkOf(uint(nets[i].z), inks) };
+}
+fragment float4 netFragment(Netted in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float px = pixelsPerUnit(v) * 15, sag = 0.12;
+    const float2 q = in.on * (1 + sag * (1 - in.on.yx * in.on.yx) * abs(in.on)), edge = 1 - abs(in.on) - sag * 0.6 * (1 - in.on.yx * in.on.yx);
+    if (min(edge.x, edge.y) < 0) return 0;
+    const float2 f = abs(fract(q * 4 + 0.5) - 0.5) / 4 * px;
+    const float mesh = saturate(0.5 * v.line * 0.5 + 0.5 - min(f.x, f.y)) * smoothstep(9.0, 26.0, px), rim = saturate(v.line * 0.5 + 0.5 - min(edge.x, edge.y) * px);
+    const float a = max(mesh * 0.45, rim * 0.6) * smoothstep(0.3, 0.7, v.dawn) * (1 - smoothstep(0.4, 0.9, v.dusk));
+    return float4(seen(v, in.own * 0.8, daylight(v, 0.8) * float3(0.10, 0.12, 0.07), 0.24) * a, a);
 }

@@ -91,7 +91,7 @@ struct Flight: Codable {
 package struct Battery: Codable {
     package enum Kind: Int, Codable { case archie, missiles, jammer }
     package let kind: Kind, side: Int, host: Int
-    package var at: SIMD2<Float>, aim: SIMD2<Float>, off: SIMD2<Float>, alive = true, load: Float, heat: Float = 0
+    package var at: SIMD2<Float>, aim: SIMD2<Float>, off: SIMD2<Float>, alive = true, netted = false, load: Float, heat: Float = 0
     /// How far it reaches, over the ground.
     var reach: Float { switch kind { case .archie: return 430; case .missiles: return 780; case .jammer: return 170 } }
     package func craft(_ e: Era) -> Craft { switch kind { case .archie: return e == .greatWar ? .fieldGun : .flak; case .missiles: return .missileTruck; case .jammer: return .jeep } }
@@ -156,6 +156,8 @@ package final class Skies {
     package var wrecks: [Wreck] { s.wrecks }
     package var ticks: Int { s.ticks }
 
+    /// Ticks for which the wreck of one lies where it fell.
+    package static func lies(_ c: Craft) -> Int { c == .quadcopter || c == .loiterer ? 140 : 480 }
     static func turn(_ a: Float) -> Float { a - 2 * .pi * ((a + .pi) / (2 * .pi)).rounded(.down) }
     func index(_ id: Int) -> Int? {
         var a = 0, b = s.flyers.count

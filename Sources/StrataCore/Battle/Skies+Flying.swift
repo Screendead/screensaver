@@ -181,7 +181,7 @@ extension Skies {
             let danger = s.flyers.contains { $0.side != f.side && $0.flies && simd_distance_squared($0.now.at, f.now.at) < 330 * 330 }
             f.now.rise(danger || c.beaten[f.side] ? 4 : m.lift * (1 + 0.04 * sin(f.clock * 0.7)), m)
             // It rides head to the wind on its cable.
-            let lean = (c.field.wind * 30 + SIMD2(sin(f.clock * 0.31 + f.luck * 9), cos(f.clock * 0.23)) * 5) * min(f.now.lift / 130, 1)
+            let lean = (c.field.wind * 62 + SIMD2(sin(f.clock * 0.31 + f.luck * 9), cos(f.clock * 0.23)) * 5) * min(f.now.lift / 130, 1)
             f.now.go = (g.post + lean - f.now.at) * 0.6
             f.now.at += f.now.go * dt
             let wind = atan2(-c.field.wind.y, -c.field.wind.x) + 0.12 * sin(f.clock * 0.4)
@@ -389,8 +389,7 @@ extension Skies {
             if !small, !out(c, f.now.at, by: -6) { let at = f.now.at; c.strikes.append(Strike(from: at, to: at, delay: 0.07, size: f.craft == .heavyBomber ? 20 : f.craft == .balloon ? 9 : 12, side: 1 - min(f.side, 1), kind: .magazine)) }
             if !out(c, f.now.at, by: 0), f.craft != .balloon { s.wrecks.append(Wreck(craft: f.craft, side: f.side, at: f.now.at, head: f.now.head, born: s.ticks)) }
         }
-        s.wrecks.removeAll { [.quadcopter, .loiterer].contains($0.craft) && now - $0.born > 150 }
-        if s.wrecks.count > 60 { s.wrecks.removeFirst(s.wrecks.count - 60) }
+        s.wrecks.removeAll { now - $0.born > Skies.lies($0.craft) }
         s.flyers.removeAll { f in f.state == .gone || (f.state == .fall ? f.now.lift <= 0 : f.craft == .missile ? f.fuel < 0 : f.state == .home && out(c, f.now.at, by: 90)) }
         let up = Set(s.flyers.map(\.flight))
         s.flights.removeAll { !up.contains($0.id) }
@@ -500,6 +499,8 @@ extension Skies {
         warn(c, f.mark, f.side, 24)
         if far < (quad ? 11 : 22) || f.clock > 7 {
             let to = inside(c, far < 40 ? f.mark : f.now.at)
+            // A net takes most of those that come for what lies under it.
+            if quad, f.luck < 0.65, s.batteries.contains(where: { $0.netted && $0.alive && $0.side != f.side && simd_distance($0.at, to) < 15 }) { (f.state, f.foe) = (.gone, nil); puffs.append(Puff(kind: .lost, a: to, b: .zero, side: f.side)); return }
             if c.victor == nil { c.strikes.append(Strike(from: to, to: to, delay: 0.07, size: size, side: f.side, kind: .shell)) }
             for b in s.batteries.indices where s.batteries[b].alive && s.batteries[b].side != f.side && simd_distance(s.batteries[b].at, to) < 14 { lose(b) }
             (f.state, f.foe) = (.gone, nil)
@@ -529,7 +530,7 @@ extension Skies {
             guard !hosts.isEmpty else { continue }
             for (n, kind) in Skies.shield(c.era).enumerated() {
                 let host = hosts[(n &* 3 + n / hosts.count) % hosts.count], u = c.units[host], off = SIMD2(Float(n % 2 == 0 ? 26 : -26), 24 + Float(n % 3) * 7)
-                s.batteries.append(Battery(kind: kind, side: k, host: host, at: inside(c, stand(u, off)), aim: u.face, off: off, load: s.dice.uniform(0, 2)))
+                s.batteries.append(Battery(kind: kind, side: k, host: host, at: inside(c, stand(u, off)), aim: u.face, off: off, netted: c.era == .drones && kind != .jammer, load: s.dice.uniform(0, 2)))
             }
         }
     }
@@ -544,7 +545,7 @@ extension Skies {
         defer { s.batteries[k] = b }
         let dt = Skies.dt, u = c.units[b.host]
         if c.beaten[b.side] { b.alive = false; return }
-        if u.report.men < 1 { if let next = c.units.indices.filter({ c.units[$0].side == b.side && c.units[$0].report.men >= 1 && !c.units[$0].phantom && c.units[$0].arm != .raiders }).min(by: { simd_distance_squared(c.units[$0].report.at, b.at) < simd_distance_squared(c.units[$1].report.at, b.at) }) { b = Battery(kind: b.kind, side: b.side, host: next, at: b.at, aim: b.aim, off: b.off, load: b.load, heat: b.heat) } else { b.alive = false; return } }
+        if u.report.men < 1 { if let next = c.units.indices.filter({ c.units[$0].side == b.side && c.units[$0].report.men >= 1 && !c.units[$0].phantom && c.units[$0].arm != .raiders }).min(by: { simd_distance_squared(c.units[$0].report.at, b.at) < simd_distance_squared(c.units[$1].report.at, b.at) }) { b = Battery(kind: b.kind, side: b.side, host: next, at: b.at, aim: b.aim, off: b.off, netted: b.netted, load: b.load, heat: b.heat) } else { b.alive = false; return } }
         // It follows the unit it goes with, on ground that bears it.
         let to = inside(c, stand(c.units[b.host], b.off)) - b.at, far = simd_length(to)
         if far > 12 { let next = b.at + to / far * min(far, 7 * dt); if c.field.going[c.field.index(next)] > 0 { b.at = next } else { let round = b.at + (u.report.at - b.at) * 0.02; if c.field.going[c.field.index(round)] > 0 || far > 160 { b.at = round } } }

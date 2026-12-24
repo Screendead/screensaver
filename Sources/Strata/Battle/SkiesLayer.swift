@@ -119,13 +119,24 @@ final class ShieldLayer: Layer {
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
         guard let skies = battle.command.skies else { return }
         var all: [Piece] = skies.wrecks.map { w in
-            let age = Float(skies.ticks - w.born) * Skies.dt, small = w.craft == .quadcopter || w.craft == .loiterer, m = skies.drawn(w.craft, 0)
-            return Piece(w.craft, side: w.side, at: w.at, head: SIMD2(cos(w.head), sin(w.head)), scale: m * (small ? 1 - simd_smoothstep(14, 18, age) : 1), heat: 1.6 * exp(-age / 14), harm: 1)
+            let age = (Float(skies.ticks - w.born) + look.part) * Skies.dt, m = skies.drawn(w.craft, 0), last = Float(Skies.lies(w.craft)) * Skies.dt
+            return Piece(w.craft, side: w.side, at: w.at, head: SIMD2(cos(w.head), sin(w.head)), scale: m * 0.8 * (1 - simd_smoothstep(last - 6, last, age)), heat: 1.6 * exp(-age / 14), harm: 1)
         }
         all += skies.batteries.map { b in
             Piece(b.craft(battle.engagement.era), side: b.side, at: b.at, head: b.aim, aim: b.aim, scale: 1.25, heat: b.heat, harm: b.alive ? 0 : 1)
         }
-        Pieces.draw(e, gpu, all, look, battle.command.houses.map(\.ink))
+        let inks = battle.command.houses.map(\.ink)
+        Pieces.draw(e, gpu, all, look, inks)
+        // Over what the small ones hunt hangs a net.
+        let nets = skies.batteries.filter(\.netted).map { SIMD4($0.at.x, $0.at.y, Float($0.side), Float($0.host)) }
+        guard !nets.isEmpty else { return }
+        var look = look
+        e.setRenderPipelineState(gpu.shape("netVertex", "netFragment", Board.light))
+        e.setVertexBytes(nets, length: nets.count * 16, index: 0)
+        e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
+        inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
+        e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: nets.count)
     }
 }
 
