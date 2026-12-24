@@ -209,7 +209,12 @@ final class Mail: Layer {
         // Clear of the heads of the great arrows, of the seats, and of whoever stands under a standard.
         let heads = (battle.havoc.atlas?.heads ?? []).map { Couriers.Shy(at: $0, reach: 34) }
         let shy = heads + c.seats.map { Couriers.Shy(at: $0.at, reach: 30) } + c.officers.filter(\.alive).map { Couriers.Shy(at: $0.at - SIMD2(0, 9), reach: $0.rank == 0 ? 20 : 12) }
-        couriers.tick(c.dispatches, n: battle.n, now: battle.seconds, shy: shy) { p in c.units.reduce(Float(0)) { $1.fights && simd_distance_squared($1.report.at, p) < 50 * 50 ? $0 + $1.strength * (1 + 5 * $1.report.engaged) : $0 } }
+        // Asked for only when there are words to be set, and then a hundred times.
+        var there: [SIMD3<Float>]?
+        couriers.tick(c.dispatches, n: battle.n, now: battle.seconds, shy: shy) { p in
+            if there == nil { there = c.units.filter(\.fights).map { SIMD3($0.report.at, $0.strength * (1 + 5 * $0.report.engaged)) } }
+            return there!.reduce(Float(0)) { simd_distance_squared(SIMD2($1.x, $1.y), p) < 50 * 50 ? $0 + $1.z : $0 }
+        }
     }
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { couriers.draw(e, gpu, look) }
 }

@@ -151,14 +151,16 @@ extension Command {
             if d.manner.ridden, d.rank == 0 || d.up {
                 let at = d.place(d.gone(Float(ticks)))
                 var foe = false, friend = false
-                for u in units where u.report.men >= 12 && !u.phantom {
-                    let near = simd_distance_squared(u.report.at, at)
-                    if u.side == s.side { friend = friend || near < 40 * 40 } else if near < 26 * 26, !beaten[u.side] { foe = true }
+                for j in units.indices {
+                    let near = simd_distance_squared(units[j].report.at, at)
+                    guard near < 40 * 40, units[j].report.men >= 12, !units[j].phantom else { continue }
+                    if units[j].side == s.side { friend = true; break } else if near < 26 * 26, !beaten[units[j].side] { foe = true }
                 }
                 gone = foe && !friend
             } else if d.manner == .wire {
-                let shelled = units.filter { $0.side != s.side && $0.arm == .guns && $0.report.men >= 3 }.compactMap { $0.target.map { units[$0].report.at } }
-                gone = shelled.contains { p in stride(from: Float(0.1), through: 0.9, by: 0.1).contains { simd_distance_squared(d.place($0), p) < 34 * 34 } } && (ticks &* 31 &+ d.id &* 17) % 29 == 0
+                guard (ticks &* 31 &+ d.id &* 17) % 29 == 0 else { continue }
+                let shelled = units.indices.filter { units[$0].side != s.side && units[$0].arm == .guns && units[$0].report.men >= 3 }.compactMap { units[$0].target.map { units[$0].report.at } }
+                gone = shelled.contains { p in stride(from: Float(0.1), through: 0.9, by: 0.1).contains { simd_distance_squared(d.place($0), p) < 34 * 34 } }
             }
             guard gone else { continue }
             dispatches[i].lost = ticks
