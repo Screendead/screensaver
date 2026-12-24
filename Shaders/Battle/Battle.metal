@@ -33,4 +33,5 @@ using namespace metal;
 #include "FleetSea.metal"
 #include "Fleet.metal"
 #include "Eve.metal"
+#include "Raid.metal"
 #include "../Passes/Capture.metal"

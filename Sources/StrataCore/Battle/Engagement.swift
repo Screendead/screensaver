@@ -47,6 +47,8 @@ package enum Action: String, CaseIterable, Codable {
     package var ready: [Era] {
         switch self {
         case .battle: return [.bronze, .antiquity, .medieval, .powder, .worldWar, .jets, .drones]
+        case .raid: return [.worldWar, .jets, .drones]
+        case .rescue: return [.jets, .drones]
         case .sea: return Era.allCases
         default: return []
         }

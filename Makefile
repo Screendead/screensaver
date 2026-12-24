@@ -8,7 +8,15 @@ WAR      := $(shell find Shaders/Battle -name '*.metal')
 SHARED   := Shaders/Common/Random.metal Shaders/Common/Light.metal Shaders/Common/Color.metal Shaders/Passes/Capture.metal
 SHADERS  := $(filter-out $(SCOPE) $(WAR) Shaders/Common/Random.metal Shaders/Common/Light.metal,$(shell find Shaders -name '*.metal'))
 
-all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(APP)/Contents/Info.plist
+# Recordings of the sounds of war, where tools/sound/gather.py has made a bank of them. They may be used but not published, so they are never in git, and without
+# them the battles are heard as the synthesizer makes them.
+SOUNDS   := $(patsubst build/sounds/%,$(RES)/Sounds/%,$(wildcard build/sounds/bank.*))
+
+all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(APP)/Contents/Info.plist $(SOUNDS)
+
+$(RES)/Sounds/%: build/sounds/%
+	@mkdir -p "$(dir $@)"
+	cp "$<" "$@"
 
 # Copied to a new file and moved over the old: the kernel kills a signed binary rewritten in place.
 $(BIN): $(SOURCES)

@@ -24,6 +24,11 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(CraftPoint), AT(CraftPoint, across), SIZE(CraftPart), AT(CraftPart, ink), AT(CraftPart, low), AT(CraftPart, anchor), AT(CraftPart, seed), SIZE(CraftNode), AT(CraftNode, pivot), AT(CraftNode, shift), AT(CraftNode, hangs), SIZE(CraftStuff),
         SIZE(Country), AT(Country, roof), AT(Country, farms), AT(Country, fir), AT(Country, scrub), AT(Country, bottom), AT(Country, paved), SIZE(Roof), AT(Roof, half_), AT(Roof, high), SIZE(Mark), AT(Mark, width), AT(Mark, kind),
         SIZE(EveHour), AT(EveHour, now), SIZE(EveFate), AT(EveFate, torch), SIZE(EveStroke), AT(EveStroke, ink), int(CAMPFIRE), int(CAMPED),
+        SIZE(RaidView), AT(RaidView, survey), AT(RaidView, goal), AT(RaidView, prize),
+        SIZE(RaidLine), AT(RaidLine, found), AT(RaidLine, kind), AT(RaidLine, ink),
+        SIZE(RaidMan), AT(RaidMan, stride), AT(RaidMan, notice), AT(RaidMan, side), AT(RaidMan, flags),
+        SIZE(RaidPoint), AT(RaidPoint, ink), SIZE(RaidTrace), AT(RaidTrace, kind), AT(RaidTrace, spare),
+        SIZE(Burst), AT(Burst, size), AT(Burst, born), AT(Burst, kind),
         SIZE(Rig), SIZE(Crew), SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), int(TRAIL), int(BURST_TICKS),
         int(DIN_ACROSS), int(DIN_DOWN), int(DIN_COUNTS), int(DIN_FIRED), int(DIN_MOVING), int(DIN_SPEED), int(DIN_HAND), int(DIN_BURSTS),
     };
