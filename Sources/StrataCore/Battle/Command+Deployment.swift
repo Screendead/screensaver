@@ -75,45 +75,6 @@ extension Command {
     /// How many men each of so many armies brings: as many in all as the field has room to draw up.
     package static func men(_ sides: Int) -> Int { [100_000, 84_000, 68_000][min(max(sides, 2), 4) - 2] / max(sides, 1) }
 
-    /// What a side brings: about as many men as it is given, in the arms its house favours; corps of foot with rifles, guns and light troops,
-    /// horse in one corps or two, a corps of phantoms, and the saboteurs, who belong to none.
-    static func army(_ side: Int, _ minds: Minds, men: Int) -> ([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)]) {
-        let budget = Float(men) * 1.28, large = budget > 30000
-        // The usual army, by its strength, and what more of an arm costs a house in all the others. The prices were found at the table, so that none
-        // of the five wins by itself (`market`), and go with the soldiers' odds: guns do far more than they count for, horse and rifles less.
-        let usual: [(arm: Arm, share: Float, price: Float)] = [(.foot, 0.515, 0.88), (.rifles, 0.186, 0.76), (.horse, 0.186, 0.9), (.guns, 0.082, 1.85), (.rangers, 0.031, 3.4)]
-        let lean = usual.indices.map { exp(0.6 * minds.trait($0)) }
-        let costs = usual.map { $0.share * $0.price }, dear = zip(costs, lean).map { $0 * $1 }.reduce(0, +) / costs.reduce(0, +)
-        let n = zip(usual, lean).map { usual, lean in
-            let share = budget * usual.share * lean / dear, unit = usual.arm.worth * usual.arm.drill.men
-            return max(1, Int((share / unit).rounded()))
-        }
-        let corps = min(max(Int((budget / 4700).rounded()), 2), 5), wings = n[2] >= 4 ? 2 : 1
-        var units: [Unit] = [], parts: [(units: Range<Int>, horse: Bool, phantom: Bool)] = []
-        func raise(_ arm: Arm, _ count: Int, _ c: Int, phantom: Bool = false) {
-            for _ in 0..<count {
-                var u = Unit(side: side, corps: c, arm: arm, men: Int(arm.drill.men), first: 0, at: .zero, face: SIMD2(1, 0), shape: arm == .rangers || arm == .raiders ? .loose : .line)
-                u.phantom = phantom
-                units.append(u)
-            }
-        }
-        for c in 0..<corps {
-            let first = units.count
-            for (k, arm) in [(4, Arm.rangers), (1, .rifles), (0, .foot), (3, .guns)] { raise(arm, n[k] / corps + (c < n[k] % corps ? 1 : 0), c) }
-            parts.append((first..<units.count, false, false))
-        }
-        for w in 0..<wings {
-            let first = units.count
-            raise(.horse, n[2] / wings + (w < n[2] % wings ? 1 : 0), corps + w)
-            parts.append((first..<units.count, true, false))
-        }
-        let first = units.count
-        raise(.foot, large ? 5 : 2, corps + wings, phantom: true)
-        parts.append((first..<units.count, false, true))
-        raise(.raiders, large ? 5 : 2, corps + wings + 1)
-        return (units, parts)
-    }
-
     /// The general draws his army up in its camp. For each corps he weighs every stretch of the front, in the first line and behind it; his staff
     /// only sees to it that no two stand in the same place.
     func deploy(_ s: Staff) {
@@ -258,6 +219,7 @@ extension Command {
     /// guns behind the first of it; horse in lines of its own. How far back that reaches.
     /// If it would reach further than `room`, its lines close up on each other.
     @discardableResult func arrange(_ s: Staff, _ c: Int, on f: Front, middle: Float = 0, wide width: Float? = nil, back: Float = 0, room: Float = .infinity, now: Bool = false) -> Float {
+        if dugIn { man(s, c, on: f, middle: middle, wide: width ?? f.width, now: now); return back }
         let mine = s.corps[c].units.filter { units[$0].report.men >= 1 && !(now && units[$0].arm == .rangers) }, most = width ?? f.width
         func of(_ arm: Arm) -> [Int] { mine.filter { units[$0].arm == arm } }
         func size(_ i: Int) -> SIMD2<Float> {

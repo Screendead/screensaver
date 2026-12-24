@@ -47,8 +47,11 @@ extension Field {
                 firm[k] = to > 0 ? (bare[k] > 0 ? bare[k] : to) : 0
                 built[k] = SIMD4<UInt8>(simd_clamp(most[i], .zero, .one) * 255, rounding: .toNearestOrAwayFromZero)
             } }
-            // The ways know only where men can go at all: what merely hinders them leaves the ways as they were.
-            if turned, mended { ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, firm, bare); any = true }
+            // Round a place under siege the ways know only where men can go at all, and what merely hinders them leaves the ways as they were; elsewhere they
+            // are found again wherever the ground has changed.
+            if stronghold != nil { if turned, mended { ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, firm, bare, built, bars: true, passable: true) } }
+            else if mended { ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, going, bare, built, bars: setting == nil) }
+            if turned { any = true }
             boxes((low, high))
         }
         return any
@@ -62,12 +65,12 @@ extension Field {
         while back <= min(16, far - 3) { stops = max(stops, built[index(to - d / far * back)].x); back += 2 }
         return (1 - Float(stops) / 255) * (1 - Float(built[index(to)].y) / 255)
     }
-    /// How much of a charge of horse comes home: stakes and wire before its enemy stop most of it, also once it is in among them.
+    /// How much of a charge of horse comes home: stakes and wire between it and its enemy stop most of it.
     package func ridden(from: SIMD2<Float>, to: SIMD2<Float>) -> Float {
         guard !built.isEmpty else { return 1 }
         let d = to - from, far = simd_length(d)
         var most: UInt8 = 0, back: Float = 0
-        while back <= 40 { most = max(most, built[index(to - d / max(far, 0.01) * back)].z); back += 2 }
+        while back <= min(40, far) { most = max(most, built[index(to - d / max(far, 0.01) * back)].z); back += 2 }
         return 1 - 0.9 * Float(most) / 255
     }
     /// What stands between two bodies of men that would come to blows: 0 nothing, 1 a wall with a ladder or a bridge on it near by, 2 a wall and no way over.
@@ -125,18 +128,19 @@ extension Ways {
             return far[cell(b)]
         }
     }
-    /// Finds the ways again through the squares `low` to `high`, where men can now go and could not, or the other way round. Near such a place a way is whatever leads from
-    /// square to square; elsewhere it is the straight one, as on a field as it was made.
-    mutating func mend(_ low: SIMD2<Int>, _ high: SIMD2<Int>, _ grid: SIMD2<Int>, _ going: [Float], _ bare: [Float]) {
+    /// Finds the ways again through the squares `low` to `high`, where the ground has changed. Near anything built, a way is whatever leads from square to square; elsewhere
+    /// it is the straight one, as on a field as it was made. `bars`: whether anything there stops men altogether, as nothing does in trenches or in a city's houses.
+    /// `passable`: only what changes where men can go at all counts as built.
+    mutating func mend(_ low: SIMD2<Int>, _ high: SIMD2<Int>, _ grid: SIMD2<Int>, _ going: [Float], _ bare: [Float], _ built: [SIMD4<UInt8>], bars: Bool, passable: Bool = false) {
         let first = simd_max(low &- 2, .zero), last = simd_min(high &+ 2, squares &- 1), k = Field.square / Field.cell
         // Whether what is built in a square changes where men can go, for those about to be looked at and the next ones out.
         let from = first &- 2, across = last.x - from.x + 3
         var worked = [Bool](repeating: false, count: across * (last.y - from.y + 3))
         for y in max(from.y, 0)...min(last.y + 2, squares.y - 1) { for x in max(from.x, 0)...min(last.x + 2, squares.x - 1) {
-            search: for v in (y * k)..<(y * k + k) { for u in (x * k)..<(x * k + k) where (going[v * grid.x + u] > 0) != (bare[v * grid.x + u] > 0) {
+            if bars { search: for v in (y * k)..<(y * k + k) { for u in (x * k)..<(x * k + k) where passable ? (going[v * grid.x + u] > 0) != (bare[v * grid.x + u] > 0) : built[v * grid.x + u] != .zero || going[v * grid.x + u] != bare[v * grid.x + u] {
                 worked[(y - from.y) * across + x - from.x] = true
                 break search
-            } }
+            } } }
         } }
         func near(_ s: SIMD2<Int>) -> Bool { let i = (s.y - from.y) * across + s.x - from.x; return (-1...1).contains { y in (-1...1).contains { x in worked[i + y * across + x] } } }
         going.withUnsafeBufferPointer { going in
@@ -157,6 +161,6 @@ extension Ways {
                 }
             } }
         }
-        reach()
+        if bars { reach() }
     }
 }

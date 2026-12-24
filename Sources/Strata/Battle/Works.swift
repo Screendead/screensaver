@@ -17,6 +17,8 @@ final class Works: Layer {
     let worn: [MTLBuffer]
     private let laid: MTLBuffer, lab: Lab
     private var count = 0
+    /// So many of the first are drawn by somebody else (Fronts).
+    var others = 0
     /// The roads being made, and whoever waits for them.
     private var making: (done: DispatchGroup, made: Made)?
     private final class Made { var paths: Paths? }
@@ -78,7 +80,7 @@ final class Works: Layer {
         let w = laid.contents().bindMemory(to: Laid.self, capacity: Works.most)
         for i in 0..<count {
             let k = c.works[i]
-            w[i] = Laid(a: k.a, b: k.b, half: max(k.width / 2, 1.5), stands: k.stands, kind: k.kind.rawValue | (k.open ? 256 : 0) | (k.fallen ? 512 : 0) | (k.carries ? 1024 : 0), side: UInt32(truncatingIfNeeded: k.side))
+            w[i] = Laid(a: k.a, b: k.b, half: max(k.width / 2, 1.5), stands: k.stands, kind: k.kind.rawValue | (k.open ? 256 : 0) | (k.fallen ? 512 : 0) | (k.carries ? 1024 : 0) | (i < others ? 2048 : 0), side: UInt32(truncatingIfNeeded: k.side))
         }
         var new: Paths?
         if let next = c.surveys.next, battle.n >= c.surveys.due, let m = making {

@@ -39,7 +39,7 @@ extension Work {
     var half: Float { max(width / 2, 1.5) * (fallen ? 1.3 : 1) }
 
     package var worth: Worth {
-        if fallen { return Worth(stops: 0.3, slows: kind == .gate ? 0.3 : 0.68, horse: 0.85, tough: .infinity) }
+        if fallen { return Worth(stops: 0.3, shelters: 0.3, slows: kind == .gate ? 0.3 : 0.5, horse: 0.85, tough: .infinity) }
         let s = Float(rank) / 8
         switch kind {
         case .parapet: return Worth(stops: 0.6 * s, slows: 0.3 * s, horse: 0.5 * s, tough: 60)

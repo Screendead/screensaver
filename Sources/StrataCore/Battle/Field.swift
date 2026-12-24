@@ -21,6 +21,8 @@ package struct Field {
     package var wind = SIMD2<Float>(1, 0)
     /// Where each side draws up. There are always four, the first two farthest apart.
     package var camps: [Camp] = []
+    /// What a front or a city is made of beside its works.
+    package var setting: Setting?
     package var ways: Ways
     /// What men have built on it from the first. And once anything is built (Field+Built.swift): the ground's own going, and of each cell, each of 255, how much of what is
     /// shot across it the works there stop, how they shelter whoever stands in it, how they hinder horse, and how high men stand on them, of 4 units.
@@ -45,6 +47,8 @@ package struct Field {
         package var at: SIMD2<Float>, kind: Kind
         /// 0 to 1: how much it commands.
         package var worth: Float
+        /// What it is called, if its kind does not say it, and how one is there.
+        package var name: (String, String)?
     }
     package struct Camp {
         package var at: SIMD2<Float>, face: SIMD2<Float>
@@ -73,6 +77,7 @@ package struct Field {
     }
     /// Whether a shot flies straight from one place to the other, from a man's height to a man's height.
     package func clear(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+        guard setting == nil || unwalled(a, b) else { return false }
         let n = Int(simd_distance(a, b) / 12), from = height(at: a) + 2, to = height(at: b) + 2
         guard n > 1 else { return true }
         return (1..<n).allSatisfy { let t = Float($0) / Float(n); return height(at: simd_mix(a, b, SIMD2(repeating: t))) < simd_mix(from, to, t) }

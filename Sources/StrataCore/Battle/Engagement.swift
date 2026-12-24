@@ -47,8 +47,9 @@ package enum Action: String, CaseIterable, Codable {
     /// Those of them that are made and fit to be seen: the menu offers these, and only these are drawn. Whoever finishes one adds it.
     package var ready: [Era] {
         switch self {
-        case .battle: return [.powder]
-        // The places of the earlier ages are built, and wait for their own men.
+        case .battle: return [.bronze, .antiquity, .medieval, .powder, .worldWar, .jets, .drones]
+        case .trenches, .streets: return eras
+        // The places of the earlier ages are built; they are offered once they have been seen fought by their own men.
         case .siege: return [.powder]
         case .raid: return [.worldWar, .jets, .drones]
         case .rescue: return [.jets, .drones]

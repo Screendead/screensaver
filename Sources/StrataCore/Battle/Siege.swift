@@ -72,7 +72,9 @@ extension Siege {
         var units: [Unit] = [], parts: [(units: Range<Int>, horse: Bool, phantom: Bool)] = [], corps = 0, first = 0
         func raise(_ arm: Arm, _ n: Int, _ men: Float, _ role: Role, side: Int, site: (Int) -> Int = { _ in 0 }) {
             for k in 0..<max(n, 0) {
-                units.append(Unit(side: side, corps: corps, arm: arm, men: max(Int(men), 8), first: 0, at: .zero, face: SIMD2(1, 0), shape: .line))
+                // Whatever of its age mostly fills that arm: its spears, its bows, its horse or chariots.
+                let troop = era.troop(arm) ?? (arm == .rifles ? era.troops.first { $0.drill.range > 0 } : nil) ?? era.troop(.foot) ?? era.troops[0]
+                units.append(Unit(side: side, corps: corps, troop: troop, men: max(Int(men), 8), first: 0, at: .zero, face: SIMD2(1, 0), shape: .line))
                 siege.tasks.append(Task(role: role, site: site(k)))
             }
         }

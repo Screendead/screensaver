@@ -24,7 +24,12 @@ extension Command {
     }
     /// A burst on the staff's table. The soldiers' own bursts are counted where they fall, and heard with their reports.
     package func batter(at: SIMD2<Float>, size: Float, hurt: Float) {
-        for i in works.indices { let shells = Command.battered(works[i], at: at, size: size, hurt: hurt); if shells > 0 { wear(i, shells) } }
+        // Most are nowhere near.
+        let hit = works.withUnsafeBufferPointer { w in w.indices.filter { i in
+            let a = w[i].a, b = w[i].b, r = size + w[i].width
+            return min(a.x, b.x) - r < at.x && max(a.x, b.x) + r > at.x && min(a.y, b.y) - r < at.y && max(a.y, b.y) + r > at.y
+        } }
+        for i in hit { let shells = Command.battered(works[i], at: at, size: size, hurt: hurt); if shells > 0 { wear(i, shells) } }
     }
 
     /// The works that decide where men can go at all.
@@ -38,11 +43,13 @@ extension Command {
 
     /// The ground, and the ways over it, take up what has changed among the works since they were last told.
     func relay() {
+        // There are hundreds of them on a front, and something is hit all the time: on the table they are laid anew now and then.
+        if field.setting != nil, imagined, ticks % 450 != 0 { return }
         guard works.count != laid.count || zip(works, laid).contains(where: { $0.told != $1 }) else { return }
         let changed = works.indices.filter { $0 >= laid.count || laid[$0] != works[$0].told }
         laid = works.map(\.told)
         // A bank, a ditch or a row of stakes bars nobody: the ways stay as they are.
-        let turned = field.lay(works, changed: changed, mended: changed.contains { [.wall, .tower, .gate, .bridge, .house].contains(works[$0].kind) }) { relaid.append($0) }
+        let turned = field.lay(works, changed: changed, mended: field.setting != nil || changed.contains { [.wall, .tower, .gate, .bridge, .house].contains(works[$0].kind) }) { relaid.append($0) }
         router.ways = field.ways
         guard turned else { return }
         turnings += 1
