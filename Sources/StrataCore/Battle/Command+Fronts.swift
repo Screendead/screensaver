@@ -8,6 +8,12 @@ extension Command {
     /// Whether they fight in a city.
     var streets: Bool { field.setting?.trace.isEmpty == true }
 
+    /// Whether a unit has left its trench or its house for the assault: whoever looks on should see it.
+    package func over(_ i: Int) -> Bool {
+        let u = units[i]
+        return field.setting != nil && !u.way.isEmpty && u.corps < staffs[u.side].corps.count && pours(staffs[u.side].corps[u.corps])
+    }
+
     // MARK: Where they stand
 
     /// The trenches a corps may man that looks one way, as it meets them going back from `centre`: for each, the line at every step along the front, `x` to the right of `centre`.
