@@ -11,6 +11,7 @@ using namespace metal;
 #include "Move.metal"
 #include "Look.metal"
 #include "Optic.metal"
+#include "Lettering.metal"
 #include "Ground.metal"
 #include "Cinders.metal"
 #include "Blaze.metal"
