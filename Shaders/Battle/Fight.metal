@@ -1,17 +1,6 @@
 // What a man sees about him, and what he does about it. Wounds are whole numbers, 1024 to a life, so that they add up the same in any
 // order; from bit 16 on, what they do to his nerve beside.
 
-// How well an arm's blows tell on another's: pikes stop horse, horse rides down whoever has none.
-constant float VERSUS[6][6] = {
-    { 1.0, 1.3, 1.3, 1.5, 1.2, 1.0 },
-    { 0.8, 1.0, 0.7, 1.0, 1.0, 1.0 },
-    { 0.8, 1.7, 1.3, 2.0, 1.6, 1.4 },
-    { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 },
-    { 0.8, 1.0, 0.6, 1.4, 1.0, 1.0 },
-    { 1.0, 1.5, 0.9, 3.0, 1.3, 1.0 },
-};
-// How much room a man takes up, either side.
-constant float BODY[6] = { 0.95, 0.95, 1.45, 2.2, 0.95, 0.95 };
 // Of blows, and of bullets that find a man, only so many tell, and those the harder: a fight is lively, and yet a matter of luck.
 constant float TELLS = 0.4, STINGS = 0.5;
 // Who is ready before a foe comes within reach has lost some time, and gets it back here.
@@ -23,13 +12,13 @@ static inline uint wound(float hurt, float shock) { return min(uint(hurt * 1024 
 kernel void fight(const device Figure* men [[buffer(0)]], const device uint* start [[buffer(1)]], const device Post* posts [[buffer(2)]], constant Drill* drills [[buffer(3)]],
                   device Sense* senses [[buffer(4)]], device atomic_uint* wounds [[buffer(5)]], device Shot* shots [[buffer(6)]], device atomic_uint* heads [[buffer(7)]],
                   const device Soldier* whole [[buffer(8)]], const device uint* numbers [[buffer(9)]],
-                  constant float2* trails [[buffer(10)]], const device Post* before [[buffer(11)]], constant Rules& r [[buffer(12)]], texture2d<float> relief [[texture(0)]], uint i [[thread_position_in_grid]]) {
+                  constant float2* trails [[buffer(10)]], const device Post* before [[buffer(11)]], constant float* versus [[buffer(12)]], constant Rules& r [[buffer(13)]], texture2d<float> relief [[texture(0)]], uint i [[thread_position_in_grid]]) {
     if (i >= start[r.cells.x * r.cells.y]) return;
     const Figure a = men[i];
-    const uint arm = armIn(a.tag);
+    const uint kind = kindIn(a.tag), arm = drills[kind].arm;
     const int2 c = clamp(int2(a.at / CELL), int2(0), r.cells - 1);
-    float body[6], heft[6];
-    for (uint k = 0; k < 6; k++) { body[k] = BODY[arm] + BODY[k]; heft[k] = 2 * drills[k].weight / (drills[arm].weight + drills[k].weight); }
+    float body[16], heft[16];
+    for (uint k = 0; k < r.kinds; k++) { body[k] = drills[kind].wide + drills[k].wide; heft[k] = 2 * drills[k].weight / (drills[kind].weight + drills[k].weight); }
     float2 push = 0, thrown = 0, foe = 0;
     uint friends = 0, foes = 0, fleeing = 0, mark = ~0u;
     float best = 1e9, crush = 0, pressed = 0;
@@ -42,11 +31,11 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
             const float square = dot(d, d);
             if (square > 36 || j == i) continue;
             const float far = sqrt(square);
-            const uint his = armIn(b.tag);
+            const uint its = kindIn(b.tag), his = drills[its].arm;
             const bool hostile = against(a.tag, b.tag);
             const float2 to = far > 0.01 ? d / far : float2(i < j ? 1 : -1, 0);
-            const float over = body[his] + (hostile ? 0.25 : 0.0) - far;
-            if (over > 0) { push -= to * over * heft[his]; pressed += over > 0.05; }
+            const float over = body[its] + (hostile ? 0.25 : 0.0) - far;
+            if (over > 0) { push -= to * over * heft[its]; pressed += over > 0.05; }
             if (hostile) {
                 const bool runs = b.tag & RUNS;
                 foes += !(b.tag & (RUNS | UNREAL));
@@ -57,7 +46,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                     const float2 v = float2(b.speed);
                     const float ride = length(v);
                     // Ridden down: out of the horse's way, and on with it.
-                    if (his == HORSE && arm != HORSE && ride > GALLOP && dot(v, to) < 0) thrown += (v * 0.3 - to * ride * 0.36) * (a.tag & BRACED ? 0.12 : 1.0) / drills[arm].weight;
+                    if (his == HORSE && arm != HORSE && ride > GALLOP && dot(v, to) < 0) thrown += (v * 0.3 - to * ride * 0.36) * (a.tag & BRACED ? 0.12 : 1.0) / drills[kind].weight;
                 }
             } else {
                 friends++;
@@ -76,19 +65,19 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
     s.thrown = half2(thrown * min(1.0, 60 / max(length(thrown), 1.0)));
     s.friends = friends; s.foes = foes; s.fleeing = fleeing / 3;
     s.did = 0;
-    constant Drill& d = drills[arm];
+    constant Drill& d = drills[kind];
     const Post p = posts[unitIn(a.tag)];
     if (!(a.tag & (RUNS | UNREAL)) && !(p.flags & BEATEN)) {
         const uint rank = whole[i].rank, who = unitIn(a.tag) << 10 | rank;
         const bool ready = (whole[i].wait & 255) == 0;
-        if (mark != ~0u && s.near <= d.reach + BODY[armIn(men[mark].tag)]) {
+        if (mark != ~0u && s.near <= d.reach + drills[kindIn(men[mark].tag)].wide) {
             if (ready) {
                 const float3 luck = rand3(uint3(who, r.n, r.seed));
-                const uint his = armIn(men[mark].tag);
+                const uint its = kindIn(men[mark].tag), his = drills[its].arm;
                 const Post q = posts[unitIn(men[mark].tag)];
                 const float2 to = foe / max(s.near, 0.01);
                 const bool ring = q.shape == RING, runs = men[mark].tag & RUNS;
-                float blow = d.blow / TELLS * VERSUS[arm][his] * (0.5 + luck.x);
+                float blow = d.blow / TELLS * versus[kind * 16 + its] * (0.5 + luck.x);
                 // From the side and from behind; with the weight of a charge, or against it; from above.
                 // Once a unit is in the thick of it, no way is its front.
                 const float behind = ring ? 0 : runs ? 1 : smoothstep(-0.35, 0.75, dot(q.face, to)) * (1 - 0.92 * smoothstep(0.12, 0.55, engagedOf(q.orders)));
@@ -136,7 +125,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                     }
                     const uint k = atomic_fetch_add_explicit(&heads[0], 1, memory_order_relaxed) % r.shots;
                     const uint lands = r.n + max(uint(distance(to, a.at) / d.flight * 30 + 0.5), 1u);
-                    shots[k] = { a.at, clamp(to, float2(1), r.size - 1), r.n, lands, sideIn(a.tag) | arm << 2 | who << 5, uint(d.burst) };
+                    shots[k] = { a.at, clamp(to, float2(1), r.size - 1), r.n, lands, sideIn(a.tag) | (kind & 7) << 2 | (kind & 8) << 22 | who << 5, uint(d.burst) };
                     s.did = 2;
                 }
             }
@@ -153,8 +142,7 @@ kernel void land(device Shot* shots [[buffer(0)]], const device Figure* men [[bu
                  texture2d<float> land [[texture(0)]], uint i [[thread_position_in_grid]]) {
     if (shots[i].lands != r.n) return;
     const Shot s = shots[i];
-    const uint arm = (s.side >> 2) & 7;
-    const float hurt = drills[arm].shot;
+    const float hurt = drills[kindBy(s.side)].shot;
     if (s.burst > 0) {
         const uint k = atomic_fetch_add_explicit(&heads[1], 1, memory_order_relaxed), kind = s.burst >> 10;
         const uint seed = s.side >> 5 ^ s.born << 20;

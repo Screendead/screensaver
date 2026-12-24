@@ -10,15 +10,16 @@ final class BattleTests: XCTestCase {
         let t = MemoryLayout<Field.Tree>.self, c = MemoryLayout<Piece>.self
         return [
             ("Post", p.stride), ("Post.face", p.offset(of: \.face)!), ("Post.aim", p.offset(of: \.aim)!), ("Post.around", p.offset(of: \.around)!), ("Post.files", p.offset(of: \.files)!),
-            ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.arm", p.offset(of: \.arm)!),
+            ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.kind", p.offset(of: \.kind)!),
             ("Post.shape", p.offset(of: \.shape)!), ("Post.flags", p.offset(of: \.flags)!), ("Post.men", p.offset(of: \.men)!), ("Post.first", p.offset(of: \.first)!),
             ("Post.colours", p.offset(of: \.colours)!), ("Post.orders", p.offset(of: \.orders)!),
             ("Drill", d.stride), ("Drill.reach", d.offset(of: \.reach)!), ("Drill.range", d.offset(of: \.range)!), ("Drill.flight", d.offset(of: \.flight)!),
             ("Drill.burst", d.offset(of: \.burst)!), ("Drill.weight", d.offset(of: \.weight)!), ("Drill.gap", d.offset(of: \.gap)!), ("Drill.hides", d.offset(of: \.hides)!),
+            ("Drill.wide", d.offset(of: \.wide)!), ("Drill.bars", d.offset(of: \.bars)!), ("Drill.round", d.offset(of: \.round)!), ("Drill.arm", d.offset(of: \.arm)!), ("Drill.knows", d.offset(of: \.knows)!),
             ("Rules", r.stride), ("Rules.cells", r.offset(of: \.cells)!), ("Rules.n", r.offset(of: \.n)!), ("Rules.seed", r.offset(of: \.seed)!), ("Rules.shots", r.offset(of: \.shots)!),
             ("Rules.bursts", r.offset(of: \.bursts)!), ("Rules.units", r.offset(of: \.units)!), ("Rules.fear", r.offset(of: \.fear)!), ("Rules.shove", r.offset(of: \.shove)!),
             ("Rules.wrath", r.offset(of: \.wrath)!), ("Rules.shock", r.offset(of: \.shock)!), ("Rules.squares", r.offset(of: \.squares)!), ("Rules.goals", r.offset(of: \.goals)!),
-            ("Rules.open", r.offset(of: \.open)!),
+            ("Rules.open", r.offset(of: \.open)!), ("Rules.kinds", r.offset(of: \.kinds)!),
             ("Look", l.stride), ("Look.span", l.offset(of: \.span)!), ("Look.out", l.offset(of: \.out)!), ("Look.line", l.offset(of: \.line)!), ("Look.part", l.offset(of: \.part)!),
             ("Look.time", l.offset(of: \.time)!), ("Look.dawn", l.offset(of: \.dawn)!), ("Look.dusk", l.offset(of: \.dusk)!), ("Look.headroom", l.offset(of: \.headroom)!), ("Look.encoded", l.offset(of: \.encoded)!), ("Look.n", l.offset(of: \.n)!),
             ("Look.optic", l.offset(of: \.optic)!), ("Look.sun", l.offset(of: \.sun)!), ("Look.metre", l.offset(of: \.metre)!),

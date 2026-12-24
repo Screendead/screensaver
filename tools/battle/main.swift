@@ -34,6 +34,8 @@ let usage = """
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
+  craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --scene chariot,jet: those alone, large;
+                                   --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
         --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
         --curtain 1                as the saver shows it: the armies have marched up to each other before the light comes up (live, always)
@@ -211,6 +213,7 @@ case "survey": survey()
 case "camps": camps()
 case "sheet", "land": lands()
 case "ground": groundBench()
+case "craft": craftSheet()
 default:
     print(usage)
     exit(a.verb == "help" ? 0 : 2)
