@@ -216,7 +216,7 @@ extension Command {
         shell(a, dt)
         // At the whistle.
         if a.over == nil, !imagined, time >= a.lifts, time - dt < a.lifts, let s = staffs.first(where: { $0.side == a.plan.side }) {
-            for i in a.waves.first ?? [] { send(side: s.side, rank: 1, from: officers[s.corps[1].marshal].at, to: units[i].report.at, by: .signal) }
+            if let i = a.waves.first?.first { send(side: s.side, rank: 1, from: officers[s.corps[1].marshal].at, to: units[i].report.at, by: .signal) }
         }
         for i in units.indices where units[i].report.men >= 1 {
             order(i, a)
@@ -239,7 +239,7 @@ extension Command {
         /// The nearest of the other side's that is in this fight, as far as `reach`.
         func foe(_ reach: Float) -> Int? {
             var best = reach * reach, at: Int?
-            for j in units.indices where units[j].side != u.side && units[j].report.men >= 1 && (mine ? defends(j, a.plan) : campaign!.tasks[j].role == .storm) {
+            for j in units.indices where units[j].side != u.side && units[j].report.men >= max(0.15 * Float(units[j].men), 1) && (mine ? defends(j, a.plan) : campaign!.tasks[j].role == .storm) {
                 let d = simd_distance_squared(units[j].report.at, here)
                 if d < best { (best, at) = (d, j) }
             }
@@ -364,7 +364,9 @@ extension Command {
         case .storm: return a.over == nil && time >= a.lifts ? 1.9 : a.over == nil && time >= a.opens - 2 ? 0.4 : -0.4
         case .front, .gun: return a.over == nil && time >= a.opens && t.sector == a.plan.sector && units[i].side != a.plan.side ? 0.9 : -0.3
         case .support: return -0.75
-        case .reserve, .spent: return -0.9
+        // Those who come back are seen to come back.
+        case .spent: return (time - (a.over ?? -99)) / Campaign.second < 7 && units[i].side == a.plan.side ? 0.9 : -0.9
+        case .reserve: return -0.9
         }
     }
     /// One arrow: from the trench an attack starts in to the one it is after, from the first shell until it is decided.

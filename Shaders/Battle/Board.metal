@@ -54,7 +54,7 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
         light *= 0.8;
     }
     // Over the top: for as long as they are out there nothing is brighter.
-    if (p.flags & LEVEL && !broken) { light *= 1.35; bar *= 1.3; }
+    if (p.flags & LEVEL && !broken) { light *= 1.6; bar *= 1.45; }
     // Hit; striking; firing, with fire at the muzzle.
     const float sore = hurt ? (6 - float(hurt) + v.part - own.y) / v.rate : -1;
     if (sore >= 0) light = max(light, 3.6 * exp(-9 * sore));

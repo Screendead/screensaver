@@ -15,7 +15,7 @@ final class Fronts: Layer {
     /// Which of the works are dug, which are wire and which are houses.
     private let dug: [Int], wire: [Int], houses: [Int]
     /// The three lines of each side, piece by piece, as the map has them: how bright each is, and whose; and the ways between them.
-    private var fronts: [Span] = [], drawn: MTLBuffer?, ways: (MTLBuffer?, Int) = (nil, 0)
+    private var decided = 0, fronts: [Span] = [], drawn: MTLBuffer?, ways: (MTLBuffer?, Int) = (nil, 0)
     private var spans: [Span], strung: [Span], roofs: [House], made: (dug: MTLBuffer?, wire: MTLBuffer?, roofs: MTLBuffer?)
 
     init?(_ lab: Lab, _ field: Field, wet: MTLTexture) {
@@ -70,11 +70,16 @@ final class Fronts: Layer {
     private func trace(_ c: Campaign, _ now: Float, _ pace: Float) {
         let a = c.attack.flatMap { $0.over == nil ? $0 : nil }, each = fronts.count / 6
         guard each > 0 else { return }
+        // How it ended is told by the trench: all of it lights up for a moment in the colour of whoever has it now.
+        let told = c.attack?.over != nil && decided != c.count ? c.attack!.plan : nil
+        if told != nil { decided = c.count }
         for i in fronts.indices {
             let s = i / each / 3, k = i / each % 3, part = min(i % each * Campaign.parts / each, Campaign.parts - 1), sector = part * Campaign.sectors / Campaign.parts, owner = c.held[s][k][part]
-            let foremost = owner != s || !(0..<Campaign.sectors).contains { $0 == sector && c.has(owner, $0) } && (k == 0 || c.held[s][k - 1][part] != s)
+            // While it is fought for it is the front, whoever is in it.
+            let foremost = a?.plan.sector == sector && a?.plan.how != .counter ? k == 0 : owner != s || !(0..<Campaign.sectors).contains { $0 == sector && c.has(owner, $0) } && (k == 0 || c.held[s][k - 1][part] != s)
             let light: Float = !foremost ? 0.10 : a?.plan.sector == sector ? 2.4 : 0.6
-            fronts[i].stands += (light - fronts[i].stands) * min(4 / pace, 1)
+            fronts[i].stands += (light - fronts[i].stands) * min((fronts[i].stands > light ? 0.9 : 4) / pace, 1)
+            if let t = told, t.sector == sector, k == 0, s == (t.how == .counter ? t.side : 1 - t.side) { fronts[i].stands = 6 }
             fronts[i].width = 0
             if fronts[i].side & 255 != UInt32(owner) { (fronts[i].side, fronts[i].since) = (UInt32(owner) | (fronts[i].side & 255) << 8, now); fronts[i].stands = 4 }
         }
@@ -159,7 +164,7 @@ final class Fronts: Layer {
         if let cars { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu, cars, runs, look, inks, shadows: false) } }
         if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
         if let snags, look.optic != 0 { draw("snagVertex", shadow ? "snagShade" : "snagFragment", snags, setting.snags.count) }
-        draw("houseVertex", shadow ? "houseShade" : "houseFragment", made.roofs, roofs.count)
+        if look.optic != 0 || city { draw("houseVertex", shadow ? "houseShade" : "houseFragment", made.roofs, roofs.count) }
     }
     func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink), shadow: true) }
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
