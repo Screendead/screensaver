@@ -148,6 +148,8 @@ fragment float4 crownCastFragment(Crown in [[stage_in]]) {
 // Then the land itself, and what stands on it, seen from above. `lie`, for whatever is drawn over it: r how much sun comes there, g how far a crown or a roof hides what is
 // beneath, b under water, its depth, up to a half, and 1 in lava.
 struct Plate { float4 coat [[color(0)]]; float4 lie [[color(1)]]; };
+// Exposed already: while the sun comes up, one strip of the plate is a little older than the next, and must not be darker for it.
+static inline float3 platedAs(constant Look& v, float3 lit, float warm) { return v.optic == THERMAL ? heatOf(warm) : lit * exposureOf(v); }
 
 // Ploughland: in which plot a place lies, how far from its hedge, and how far along its rows and across them.
 struct Plot { float2 on, mid; float edge; uint own; };
@@ -320,9 +322,11 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     float lies = swims > 0.5 ? min(0.02 + lot / 60, 0.5) : 0;
     // By its warmth: the sun on dry slopes by day; by night stone and roads still give back what they took, wet grass has given all it had, and water is warmer than either.
     const float day = smoothstep(-0.05, 0.6, v.sun), dry_ = saturate(1.1 - damp), sunny = (1 - shade) * max(facingOf(v, slope), 0.0);
-    float warm = mix(0.07 + 0.15 * holds + 0.04 * dry_, 0.12 + 0.09 * holds + 0.17 * sunny * (0.55 + 0.6 * dry_) + 0.05 * dry_, day) + 0.05 * fine + 0.05 * (n1.r - 0.5) - 0.06 * white + 0.02 * h.x / 100;
+    float warm = mix(0.07 + 0.15 * holds + 0.04 * dry_, 0.12 + 0.09 * holds + 0.17 * sunny * (0.55 + 0.6 * dry_) + 0.05 * dry_, day) + 0.05 * fine + 0.05 * (n1.r - 0.5) + 0.02 * h.x / 100;
+    warm = mix(warm, 0.10 + 0.03 * fine, 0.85 * white);
     warm = mix(warm, mix(0.175, 0.11, day) + 0.012 * (n1.r - 0.5), swims) + 0.055 * min(trod.b, 1.2) * (1 - swims) + 0.02 * mud;
-    warm += 0.9 * trod.a;
+    // Hot earth lies in clods, not in a haze.
+    warm += 0.95 * trod.a * smoothstep(0.30, 0.62, 0.6 * trod.a + 0.9 * (n2.b - 0.3) + 0.8 * fine);
     // Lava, under a crust that has cracked.
     if (in_.y > -4) {
         const float runs = saturate(in_.y * pixelsPerUnit(v) + 0.5), crust = smoothstep(0.30, 0.62, n2.b + 0.3 * (n3.b - 0.4) + 0.12 * (n1.r - 0.5));
@@ -331,7 +335,7 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
         lies = max(lies, runs);
     }
     Plate p;
-    p.coat = float4(v.optic == THERMAL ? heatOf(warm) : coat, 1);
+    p.coat = float4(platedAs(v, coat, warm), 1);
     p.lie = float4(1 - shade, 0, lies, 1);
     return p;
 }
@@ -364,7 +368,7 @@ fragment Plate courseFragment(Course in [[stage_in]], constant Look& v [[buffer(
         warm = 0.13;
     } else if (in.kind == RUIN) a *= step(0.30, n.r + 0.2 * (n.b - 0.5) + 0.12);
     Plate p;
-    p.coat = float4((v.optic == THERMAL ? heatOf(warm + 0.06 * (n.a - 0.5)) : skin * daylight(v, flatOf(v))) * a, a);
+    p.coat = float4(platedAs(v, skin * daylight(v, flatOf(v)), warm + 0.06 * (n.a - 0.5)) * a, a);
     p.lie = float4(1, 0, 0, 1) * a;
     return p;
 }
@@ -398,7 +402,7 @@ fragment Plate roofFragment(Tiles in [[stage_in]], constant Look& v [[buffer(0)]
     skin = mix(skin, float3(0.11, 0.07, 0.055), brick);
     Plate p;
     const float sunny = max(facingOf(v, slope), 0.0), warm = v.sun > -0.02 ? 0.17 + 0.24 * sunny : 0.13;
-    p.coat = float4((v.optic == THERMAL ? heatOf(warm + 0.05 * (n.a - 0.5) + 0.35 * brick) : skin * daylight(v, sunny)) * a, a);
+    p.coat = float4(platedAs(v, skin * daylight(v, sunny), warm + 0.05 * (n.a - 0.5) + 0.35 * brick) * a, a);
     p.lie = float4(1, 1, 0, 1) * a;
     return p;
 }
@@ -428,7 +432,7 @@ fragment Plate crownFragment(Crown in [[stage_in]], constant Look& v [[buffer(0)
     const float3 skin = mix(hue, float3(0.022, 0.020, 0.020), in.burnt);
     Plate p;
     const float warm = mix(0.105, 0.13 + 0.09 * sunny, smoothstep(-0.05, 0.5, v.sun)) + 0.035 * (puffs - 0.4) + 0.15 * in.burnt;
-    p.coat = float4((v.optic == THERMAL ? heatOf(warm) : skin * (skylight(v) * (0.45 + 0.75 * saturate(puffs)) + sunlight(v) * sunny * 1.15)) * solid, solid);
+    p.coat = float4(platedAs(v, skin * (skylight(v) * (0.45 + 0.75 * saturate(puffs)) + sunlight(v) * sunny * 1.15), warm) * solid, solid);
     p.lie = float4(1, 1, 0, 1) * solid;
     return p;
 }
@@ -437,7 +441,7 @@ fragment Plate crownFragment(Crown in [[stage_in]], constant Look& v [[buffer(0)
 fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant float2& wind [[buffer(2)]], texture2d<float> coat [[texture(0)]],
                               texture2d<float> lie [[texture(1)]], texture2d<float> umbra [[texture(2)]], texture2d<float> grain [[texture(3)]], texture2d<float> reek [[texture(4)]]) {
     const uint2 id = uint2(in.at.xy);
-    float3 c = coat.read(id).rgb;
+    float3 c = coat.read(id).rgb / exposureOf(v);
     const float3 l = lie.read(id).rgb;
     if (v.optic == THERMAL && l.b <= 0) return float4(c, 1);
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
@@ -464,6 +468,8 @@ kernel void expose(texture2d<float> picture [[texture(0)]], texture2d<float, acc
     float3 c = picture.read(id).rgb * exposureOf(v);
     const float open = smoothstep(0.0, 1.0, v.dawn) * (1 - smoothstep(0.0, 0.95, v.dusk));
     if (v.optic == THERMAL) { const float shut = 1 - open; c *= saturate(1 - shut * 1.02 + max(c.g - shut * 1.2, 0.0) * 2); } else c *= open * open;
+    // The picture's three channels are not equally fine, and a grey is to be grey.
+    if (v.optic == THERMAL && all(abs(c - c.g) < 0.04 * c.g)) c = c.g;
     c *= min(1.0, BRIGHTEST / max(max(c.r, max(c.g, c.b)), 1e-3));
     c = shown(c, v.headroom);
     out.write(float4(v.encoded ? linearToSRGB(saturate(c)) : c, 1), id);
