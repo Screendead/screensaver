@@ -40,6 +40,7 @@ final class Rigs: Layer {
 
     func harness(_ b: Battle) {
         guard count > 0 else { return }
+        Pieces.ready()
         b.lab.now { $0.run("harness", SIMD2(b.count, 1), buffers: [b.men, b.posts[0], b.drills, of, bodies[0], bodies[1], crews], b.rules) }
     }
     /// Once the men are sorted.
@@ -56,6 +57,7 @@ final class Rigs: Layer {
     var depth: Depth { .men }
     func tick(_ p: Pass, _ battle: Battle) { p.run("smoulder", SIMD2(count, 1), buffers: [now(battle.n), crews, battle.drills, battle.havoc.cinders, battle.havoc.head], battle.rules, battle.havoc.wind) }
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
-        Pieces.draw(e, gpu, now(battle.n), before: was(battle.n), runs, look, battle.command.houses.map(\.ink))
+        Pieces.draw(e, gpu, now(battle.n), before: was(battle.n), runs, look, battle.command.houses.map(\.ink), shadows: false)
     }
+    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { Pieces.shade(e, gpu, now(battle.n), before: was(battle.n), runs, look) }
 }

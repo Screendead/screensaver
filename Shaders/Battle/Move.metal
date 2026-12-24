@@ -308,7 +308,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         const bool engine = d.armour > 1.5;
         q.heat = clamp((q.heat - (engine ? 0.25 : 0.0)) * 0.93 + (engine ? 0.25 : 0.0) + (did == 2 ? d.missile >= BULLET ? 0.7 : d.missile == BALL ? 1.0 : 0.0 : 0.0), 0.0, 1.8);
         if (d.missile == BOULDER || d.missile == BOLT) q.beat = did == 2 ? floor(q.beat) + 1 : min(q.beat + 1 / d.load, floor(q.beat) + 0.97);
-        else q.beat += v * DT / (engine ? 6.0 : 10.0);
+        else q.beat += v * DT / (engine ? 9.0 : 11.0);
         driven[own] = q;
         crews[own].speed = v;
     } else {
