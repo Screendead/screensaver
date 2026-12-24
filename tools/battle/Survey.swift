@@ -138,7 +138,7 @@ private func marked(_ f: Field) -> Field {
 }
 
 /// A field made for a sort of fight, if one is asked for.
-private var front: Engagement? { a.action.map { Engagement(Wish(era: a.era ?? $0.eras[0], action: $0), seed: a.seed) } }
+var front: Engagement? { a.action.map { Engagement(Wish(era: a.era ?? $0.eras[0], action: $0), seed: a.seed) } }
 
 func lands() {
     guard let device, let gpu = GPU(device: device, library: "Battle") else { print("no GPU, or no Battle.metallib beside me"); exit(1) }

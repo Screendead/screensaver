@@ -11,7 +11,7 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         AT(Post, men), AT(Post, first), AT(Post, colours), AT(Post, orders),
         SIZE(Drill), AT(Drill, reach), AT(Drill, range), AT(Drill, flight), AT(Drill, burst), AT(Drill, weight), AT(Drill, gap), AT(Drill, hides),
         AT(Drill, wide), AT(Drill, bars), AT(Drill, round_), AT(Drill, arm), AT(Drill, knows),
-        SIZE(Rules), AT(Rules, cells), AT(Rules, n), AT(Rules, seed), AT(Rules, shots), AT(Rules, bursts), AT(Rules, units), AT(Rules, fear), AT(Rules, shove), AT(Rules, wrath), AT(Rules, shock), AT(Rules, squares), AT(Rules, goals), AT(Rules, open), AT(Rules, kinds),
+        SIZE(Rules), AT(Rules, cells), AT(Rules, n), AT(Rules, seed), AT(Rules, shots), AT(Rules, bursts), AT(Rules, units), AT(Rules, fear), AT(Rules, shove), AT(Rules, wrath), AT(Rules, shock), AT(Rules, squares), AT(Rules, goals), AT(Rules, open), AT(Rules, kinds), AT(Rules, works),
         SIZE(Look), AT(Look, span), AT(Look, out), AT(Look, line), AT(Look, part), AT(Look, time), AT(Look, dawn), AT(Look, dusk), AT(Look, headroom), AT(Look, encoded), AT(Look, n), AT(Look, optic), AT(Look, sun), AT(Look, metre),
         SIZE(Shot), AT(Shot, to), AT(Shot, born), AT(Shot, lands), AT(Shot, side), AT(Shot, burst),
         SIZE(Tree), AT(Tree, size), AT(Tree, shade),

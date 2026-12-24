@@ -1,0 +1,171 @@
+// What men have built (Work, in Sources/StrataCore/Battle/Work.swift). Battle.metal takes this file in twice: first what works are to the soldiers,
+// which the kernels of their tick need; then, further down, how works are drawn, which needs the look and the optics.
+#ifndef WORKS_FOR_SOLDIERS
+#define WORKS_FOR_SOLDIERS
+
+// Field.built, laid by Works.swift: of each cell of the ground, r, how much of what is shot across it never arrives; g, how it shelters whoever stands in
+// it; b, how it hinders horse; a, how high men stand on it, of 4 units. Nobody asks unless Rules.works says that something is built.
+constexpr sampler worksCells(filter::nearest, address::clamp_to_edge);
+static inline float4 builtAt(texture2d<float> built, float2 at, constant Rules& r) { return built.sample(worksCells, at / r.size, level(0)); }
+// How much of a shot does its work on a man: whatever stands across the last 16 units of its way may stop it, and what he stands in shelters him
+// (Field.through says the same to the staff).
+static float shotThrough(texture2d<float> built, float2 from, float2 to, constant Rules& r) {
+    const float2 d = to - from;
+    const float far = length(d);
+    float stops = 0;
+    for (float back = 2; back <= min(16.0, far - 3); back += 2) stops = max(stops, builtAt(built, to - d / far * back, r).r);
+    return (1 - stops) * (1 - builtAt(built, to, r).g);
+}
+// How much further a man shoots from where he stands, and how much higher he stands than another, in units.
+static inline float reachOn(texture2d<float> built, float2 at, constant Rules& r) { return 1 + 0.4 * builtAt(built, at, r).a; }
+static inline float aboveOn(texture2d<float> built, float2 at, float2 other, constant Rules& r) { return 4 * (builtAt(built, at, r).a - builtAt(built, other, r).a); }
+
+// A work as the GPU is told of it (Works.Laid). kind: Work.Kind, and from bit 8 that it is open, that it is down, that it carries men over.
+struct Laid { float2 a, b; float half_, stands; uint kind, side; };
+constant uint WORK_OPEN = 256, WORK_FALLEN = 512, WORK_CARRIES = 1024, WORK_ELSEWHERE = 2048;
+// What the bursts of this tick do to each work, in 256ths of a field gun's shell (Command.battered): whole numbers, which add up the same in any order.
+kernel void batter(const device Burst* bursts [[buffer(0)]], const device Laid* works [[buffer(1)]], device atomic_uint* worn [[buffer(2)]], constant Rules& r [[buffer(3)]],
+                   uint2 id [[thread_position_in_grid]]) {
+    const Burst b = bursts[(r.n % BURST_TICKS) * r.bursts + id.y];
+    if (b.size <= 0) return;
+    const Laid w = works[id.x];
+    const float2 ab = w.b - w.a;
+    const float t = saturate(dot(b.at - w.a, ab) / max(dot(ab, ab), 1e-6)), off = max(distance(b.at, w.a + ab * t) - w.half_, 0.0);
+    if (off < b.size) atomic_fetch_add_explicit(&worn[id.x], uint(b.hurt * b.size / 4 * (1 - off / b.size) * 256 + 0.5), memory_order_relaxed);
+}
+
+#else
+
+// How works are drawn: thin and crisp on the strategist's map, solid with their shadows from the satellite, as warm as earth, timber or stone in thermal.
+constant uint W_PARAPET = 0, W_TRENCH = 1, W_PIT = 2, W_STAKES = 3, W_WIRE = 4, W_BARRICADE = 5, W_BRIDGE = 6, W_WALL = 7, W_TOWER = 8, W_GATE = 9, W_HOUSE = 10, W_RUBBLE = 11;
+// How high each kind stands, in units, for its shadow.
+constant float W_HIGH[12] = { 2.5, 0, 0, 2.5, 2, 3.5, 0.6, 11, 17, 11, 8, 2 };
+// What an age builds of (WorksLook.era, the number of the Era): mud brick, pale stone, grey stone, brick and turf; later ages, concrete.
+constant float3 W_STONE[8] = { float3(0.46, 0.35, 0.24), float3(0.50, 0.46, 0.38), float3(0.38, 0.37, 0.35), float3(0.40, 0.30, 0.25), float3(0.36, 0.35, 0.33), float3(0.36, 0.35, 0.33), float3(0.36, 0.35, 0.33), float3(0.36, 0.35, 0.33) };
+struct WorksLook { uint count, era; };
+
+struct WorkStrip {
+    float4 at [[position]];
+    float2 p;                                   // where on the field
+    float2 a [[flat]], way [[flat]], cast [[flat]];
+    float long_ [[flat]], half_ [[flat]], stands [[flat]], px [[flat]], line [[flat]];
+    uint kind [[flat]], seed [[flat]];
+    float3 ink [[flat]];
+};
+// Each work twice: first its shadow, which only the satellite sees, then itself.
+vertex WorkStrip workVertex(const device Laid* works [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant WorksLook& all [[buffer(3)]],
+                            uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const bool shadow = i < all.count;
+    const uint k = shadow ? i : i - all.count;
+    const Laid w = works[k];
+    const uint kind = w.kind & 255;
+    const float px = pixelsPerUnit(v), far = distance(w.a, w.b), reach = w.half_ * 1.3 + (2 + v.line) / px;
+    const float2 way = far > 0.01 ? (w.b - w.a) / far : float2(1, 0), left = float2(-way.y, way.x);
+    const float high = W_HIGH[kind] * (w.kind & WORK_FALLEN ? 0.2 : kind >= W_WALL ? 1.0 : w.stands);
+    const float2 cast = shadow ? shadowOf(v) * high : 0;
+    WorkStrip out = { float4(0, 0, -9, 1), 0, w.a, way, cast, far, w.half_, w.stands, px, v.line, w.kind, k, w.side < 4 ? inkOf(w.side, inks) : float3(0.5, 0.47, 0.42) };
+    if (w.kind & WORK_ELSEWHERE || shadow && (v.optic != SATELLITE || high <= 0 || v.sun <= 0)) return out;
+    // A shadow reaches from the work to where its top is thrown: the box round both.
+    const float2 low = min(min(w.a, w.b), min(w.a, w.b) + cast) - reach, top = max(max(w.a, w.b), max(w.a, w.b) + cast) + reach;
+    out.p = shadow ? float2(corner & 2 ? top.x : low.x, corner & 1 ? top.y : low.y) : w.a + way * (corner & 2 ? far + reach : -reach) + left * (corner & 1 ? reach : -reach);
+    out.at = float4(onScreen(out.p, v), 0, 1);
+    return out;
+}
+// How far a place is from a line.
+static inline float offLine(float2 p, float2 a, float2 b) { const float2 ab = b - a; return distance(p, a + ab * saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-6))); }
+// A speck in each cell of `size` units, for every cell that `part` of them fill: how far from it, in units.
+static inline float offSpeck(float2 q, float size, float part, uint seed) {
+    const float2 c = floor(q / size);
+    const float3 u = rand3(uint3(uint(int(c.x) + 4096), uint(int(c.y) + 4096), seed));
+    return u.z < part ? distance(q, (c + 0.25 + 0.5 * u.xy) * size) : 1e3;
+}
+fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffer(0)]], constant WorksLook& all [[buffer(1)]]) {
+    const float2 left = float2(-in.way.y, in.way.x), o = in.p - in.a;
+    const float x = dot(o, in.way), y = dot(o, left), px = in.px, line = in.line, half_ = in.half_, far = length(o - in.way * clamp(x, 0.0, in.long_));
+    const uint kind = in.kind & 255;
+    const bool fallen = in.kind & WORK_FALLEN, open = in.kind & WORK_OPEN, square = kind == W_HOUSE || kind == W_BRIDGE;
+    // How far outside its ground a place is, in units.
+    const float out = square && !fallen ? max(abs(y) - half_, max(-x, x - in.long_)) : far - half_;
+    if (any(in.cast != 0)) {
+        // The ground its top's shadow passes over, from the work to where it ends.
+        const float2 b = in.a + in.way * in.long_, c = in.cast;
+        const float s = dot(c, left) < 0 ? -1 : 1;
+        const bool within = s * dot(in.p - in.a, left) > 0 && s * dot(in.p - in.a - c, left) < 0 && s * (c.x * (in.p.y - in.a.y) - c.y * (in.p.x - in.a.x)) < 0 && s * (c.x * (in.p.y - b.y) - c.y * (in.p.x - b.x)) > 0;
+        const float off = within ? 0 : min(min(offLine(in.p, in.a, b), offLine(in.p, in.a + c, b + c)), min(offLine(in.p, in.a, in.a + c), offLine(in.p, b, b + c)));
+        const float a = saturate((half_ - off) * px + 0.5) * 0.62 * smoothstep(0.0, 0.12, v.sun);
+        return float4(0, 0, 0, a);
+    }
+    // Dug and set up, a work grows from one end to the other as men make it; built, it wears where it is struck.
+    const float made = kind >= W_WALL && kind != W_RUBBLE ? 1 : saturate((in.stands * in.long_ - x) * px + 0.5) * step(0.01, in.stands);
+    const float3 u = rand3(uint3(in.seed, 7, 3));
+    const float3 stone = W_STONE[min(all.era, 7u)] * (0.92 + 0.16 * u.x), earth = float3(0.30, 0.235, 0.16), timber = float3(0.30, 0.22, 0.14), day = daylight(v, saturate(v.sun));
+    const float sunny = smoothstep(-0.05, 0.3, v.sun);
+    float a = 0, glow = 1, warmth = 0.3;
+    float3 skin = earth * day;
+    if (fallen || kind == W_RUBBLE) {
+        // A heap: stones as they fell.
+        const float d = min(offSpeck(in.p, 2.6, 0.75, in.seed), offSpeck(in.p + 1.3, 3.4, 0.6, in.seed + 1));
+        a = saturate((0.55 - d) * px + 0.5) * step(out, 0.0) * (kind == W_RUBBLE ? made : 1.0);
+        if (v.optic != STRATEGIC) { a = max(a, 0.8 * saturate(-out * px)); skin = stone * day * (0.55 + 0.45 * saturate((0.9 - d) * 2)); }
+        glow = 0.55; warmth = mix(0.2, 0.4, sunny);
+    } else if (v.optic != STRATEGIC) {
+        // From above: what it is made of, lit by the hour.
+        const float body = saturate(-out * px + 0.5) * made;
+        switch (kind) {
+            case W_WALL: case W_TOWER: case W_GATE: {
+                // Battlements along the outer face, the walk a little lower and darker; a tower's leads; a gate's timber between its posts.
+                const float merlon = step(0.5, fract(x / 4.2)) * smoothstep(half_ * 0.55, half_ * 0.62, kind == W_TOWER ? far : y);
+                const bool door = kind == W_GATE && x > half_ * 0.5 && x < in.long_ - half_ * 0.5;
+                skin = (door ? timber * (open ? 0.35 : 1.0) * (0.8 + 0.2 * step(0.5, fract(y / 2.2))) : stone * (kind != W_TOWER && y < -0.1 * half_ ? 0.72 : 1.0) * (1 - 0.22 * merlon)) * day;
+                a = body * (door && open ? 0.5 : 1.0); warmth = door ? 0.38 : mix(0.24, 0.43, sunny); break;
+            }
+            case W_HOUSE: {
+                // A ridged roof: one slope to the sun, the other away from it.
+                const float3 roof = u.y < 0.4 ? float3(0.42, 0.21, 0.13) : u.y < 0.75 ? float3(0.40, 0.34, 0.21) : float3(0.22, 0.24, 0.27);
+                skin = roof * (0.9 + 0.2 * u.z) * daylight(v, saturate(v.sun + 0.35 * sign(y) * dot(left, -SUNWARD)));
+                a = body; warmth = mix(0.3, 0.46, sunny); break;
+            }
+            case W_BRIDGE: skin = timber * 1.25 * (0.82 + 0.18 * step(0.3, fract(x / 1.6))) * day; a = body; warmth = 0.36; break;
+            case W_TRENCH: case W_PIT: {
+                // Dark where it is deep, with what was dug out thrown up beside it.
+                const float deep = saturate((half_ * 0.55 - far) * px + 0.5);
+                skin = mix(earth * 1.3, earth * 0.3, deep) * day; a = body; warmth = mix(0.32, 0.26, deep) * mix(0.6, 1.0, sunny); break;
+            }
+            case W_PARAPET: skin = earth * 1.3 * daylight(v, saturate(v.sun + 0.3 * sign(y) * dot(left, -SUNWARD))); a = body; warmth = mix(0.2, 0.36, sunny); break;
+            case W_BARRICADE: skin = timber * (0.7 + 0.6 * rand3(uint3(uint(x / 2.5 + 64), in.seed, 5)).x) * day; a = body * step(0.2, fract(x / 2.5)); warmth = 0.36; break;
+            case W_STAKES: skin = timber * 0.7 * day; a = saturate((0.5 - distance(float2(fract(x / 2.4) * 2.4, y), float2(1.2, 0))) * px + 0.5) * made; warmth = 0.34; break;
+            default: skin = float3(0.2) * day; a = 0.5 * inked((abs(fract(x / 6) - 0.5) * 2 - 0.5) * half_ * px - y * px, 0.2 * line) * step(out, 0.0) * made; warmth = 0.3;
+        }
+    } else {
+        const float ends = saturate(min(x, in.long_ - x) * px + 0.5) * made;
+        switch (kind) {
+            case W_WALL: {
+                // Its face, heavy; its battlements; the back of its walk, thin. Where it has been struck the battlements are gone.
+                const float tick = floor(x / 5), whole = step(rand3(uint3(uint(tick), in.seed, 2)).x, in.stands * 1.15 - 0.1);
+                a = max(inked((y - 0.82 * half_) * px, 0.42 * line), 0.5 * inked((y + half_) * px, 0.14 * line)) * ends;
+                a = max(a, 0.75 * whole * inked((x - (tick + 0.5) * 5) * px, 0.16 * line) * step(0.2 * half_, y) * step(y, 0.82 * half_) * step(0.0, x) * step(x, in.long_));
+                a = max(a, inked((far - 0.82 * half_) * px, 0.42 * line) * step(0.0, y) * (1 - step(0.0, x) * step(x, in.long_)));
+                break;
+            }
+            case W_TOWER: a = max(inked((far - 0.9 * half_) * px, 0.5 * line), 0.6 * inked((far - 0.45 * half_) * px, 0.16 * line)); break;
+            case W_GATE: {
+                // Two posts, and between them its leaves, until it is thrown open.
+                const float post = max(inked((far - half_) * px, 0.4 * line) * (1 - step(0.0, x) * step(x, in.long_)), max(inked(x * px, 0.4 * line), inked((x - in.long_) * px, 0.4 * line)) * step(abs(y), half_));
+                const float leaves = open ? 0 : max(inked((abs(y) - 0.3 * half_) * px, 0.2 * line), 0.7 * inked((fract(x / 3) - 0.5) * 3 * px, 0.12 * line) * step(abs(y), 0.3 * half_)) * step(0.0, x) * step(x, in.long_);
+                a = max(post, leaves); break;
+            }
+            case W_HOUSE: a = max(inked(out * px, 0.2 * line), 0.5 * inked(y * px, 0.12 * line) * step(half_ * 0.4, x) * step(x, in.long_ - half_ * 0.4)); glow = 0.6; break;
+            case W_BRIDGE: a = max(inked((abs(y) - half_) * px, 0.26 * line), 0.5 * inked((fract(x / 2.5) - 0.5) * 2.5 * px, 0.12 * line) * step(abs(y), half_)) * ends; glow = 0.8; break;
+            case W_PARAPET: a = max(inked(y * px, 0.3 * line), 0.6 * inked((fract(x / 5) - 0.5) * 5 * px, 0.13 * line) * step(-half_ - 1.5, y) * step(y, 0.0)) * ends; glow = 0.75; break;
+            case W_TRENCH: a = inked((abs(y) - 0.7 * half_) * px, 0.17 * line) * ends; glow = 0.75; break;
+            case W_PIT: a = inked((far - 0.8 * half_) * px, 0.2 * line) * step(0.25, fract(atan2(y, x - in.long_ * 0.5) / 6.2831853 + 0.5)); glow = 0.7; break;
+            case W_STAKES: { const float s = fract(x / 3) * 3 - 1.5; a = inked((s - y * 0.6) * 0.86 * px, 0.14 * line) * step(abs(y), max(half_, 1.6)) * ends; glow = 0.7; break; }
+            case W_WIRE: { const float s = abs(fract(x / 6) - 0.5) * 4 - 1; a = 0.55 * inked((y - s * half_) * 0.8 * px, 0.12 * line) * ends; glow = 0.6; break; }
+            default: a = inked(y * px, 0.5 * line) * step(0.22, fract(x / 5.5)) * ends; glow = 0.8;
+        }
+    }
+    // Stone is pale; earth and timber wear their side's colour, dimly, so that the men stand out against them.
+    const float3 ink = (kind >= W_WALL && kind != W_HOUSE ? mix(in.ink, float3(0.62, 0.6, 0.56), 0.6) * 1.1 : in.ink * 0.62) * glow;
+    return float4(seen(v, ink, skin, warmth) * a, a);
+}
+#endif
