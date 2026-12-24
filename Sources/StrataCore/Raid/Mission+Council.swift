@@ -29,7 +29,8 @@ extension Mission {
         }
         // An edge of a room's outside, of the kind asked for: a window to climb through, or a wall to blow a hole in.
         func by(_ kind: Entry.Kind, within: Int) -> Entry? {
-            for r in site.rooms.indices.sorted(by: { (hops[$0], $0) < (hops[$1], $1) }) where hops[r] <= within && site.rooms[r].use != .corridor {
+            // Never a charge on the wall of the room itself: it would kill those it is laid for.
+            for r in site.rooms.indices.sorted(by: { (hops[$0], $0) < (hops[$1], $1) }) where hops[r] <= within && hops[r] > 0 && site.rooms[r].use != .corridor {
                 let b = site.rooms[r].box
                 var found: [(Int, SIMD2<Float>)] = []
                 for y in b.y0..<b.y1 { for x in b.x0..<b.x1 {

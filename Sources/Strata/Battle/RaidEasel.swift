@@ -108,20 +108,23 @@ final class RaidEasel: Easel {
         var men: [Man] = []
         for lying in [true, false] {
             for (i, p) in m.people.enumerated() where p.mode != .gone && (p.mode == .down || p.mode == .sleeps) == lying {
+                // On the map nobody is there until the survey has found him; whom it has not found, the team does not know of, and he is drawn faintly.
+                let unknown = map && p.side == 1 && !p.known && quiet
+                if map, m.n < Mission.survey, unknown || (p.side == 2 && m.n < Mission.survey - 90) { continue }
                 let carried = p.mode == .down && m.people.contains { $0.load == i }
                 let pose: UInt32 = p.mode == .down ? 2 : p.mode == .sleeps ? 3 : p.mode == .yields ? 4 : p.mode == .bound || p.mode == .sits ? 5 : p.crouch ? 1 : 0
                 let armed = p.side < 2 && p.mode != .yields && p.mode != .sleeps && p.mode != .rises && p.mode != .sits
                 let element = p.side == 0 && p.unit >= 0 && p.unit < m.elements.count ? UInt32(m.elements[p.unit].colour) : 255
                 men.append(Man(at: p.at - p.step * (1 - part) + (carried ? SIMD2(0.3, 0.2) : .zero), face: p.face, stride: p.stride, fired: (now - Float(p.fired)) / 30, lit: m.power ? site.lit[site.cell(p.at)] : 0,
                                notice: p.side == 1 && quiet ? p.notice : p.stun > m.n ? 0.5 : 0, side: UInt32(p.side), element: element, pose: pose,
-                               flags: (armed ? 1 : 0) | (p.known ? 2 : 0) | (p.marked ? 4 : 0) | (p.duty == Mission.Person.leader && p.side == 0 ? 8 : 0) | (p.stun > m.n ? 16 : 0)))
+                               flags: (armed ? 1 : 0) | (p.known ? 2 : 0) | (p.marked ? 4 : 0) | (p.duty == Mission.Person.leader && p.side == 0 ? 8 : 0) | (p.stun > m.n ? 16 : 0) | (unknown ? 32 : 0)))
             }
         }
         var traces = m.traces.map { Trace(at: $0.at, age: (now - Float($0.born)) / 30, size: $0.kind == 0 ? 0.3 : $0.kind == 1 ? 4.5 : 7, kind: UInt32($0.kind), ink: 0) }
         for (r, c) in m.cleared.enumerated() where c > 0 { if let d = site.rooms[r].doors.first { traces.append(Trace(at: site.doors[d].at + (site.rooms[r].box.mid - site.doors[d].at) * 0.16, age: (now - Float(m.when[r])) / 30, size: 0.3, kind: 3, ink: UInt32(c - 1))) } }
         if !map { for p in site.props where p.kind == .tree { traces.append(Trace(at: p.a, age: 0, size: p.b.x, kind: 4, ink: 0)) } }
         let bursts = m.bangs.map { Burst(at: $0.at, size: [2.2, 1.2, 8, 1.0][Int($0.kind.rawValue)], born: UInt32($0.born), seed: UInt32(truncatingIfNeeded: $0.born &* 31 &+ Int($0.at.x * 7)), kind: [3, 0, 2, 3][Int($0.kind.rawValue)]) }
-        let pieces = site.parked + m.craft.compactMap { v in Craft(rawValue: v.craft).map { Piece($0, side: Int(v.side), at: v.at - v.step * (1 - part), head: v.head, lift: v.lift, heat: v.role == .lorry || v.role == .lift ? 0.8 : 0.3, beat: v.beat) } }
+        let pieces = site.parked.filter { !map || found($0.at) < view.survey } + m.craft.compactMap { v in Craft(rawValue: v.craft).map { Piece($0, side: Int(v.side), at: v.at - v.step * (1 - part), head: v.head, lift: v.lift, heat: v.role == .lorry || v.role == .lift ? 0.8 : 0.3, beat: v.beat) } }
 
         func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ buffer: MTLBuffer?) {
             var look = look
@@ -202,7 +205,8 @@ final class RaidEasel: Easel {
         // What is said, where it is said, for as long as it takes to read.
         for s in m.says {
             let colour = s.side == 1 ? raid.inks[1] : m.elements.first { e in s.words.hasPrefix(e.name) }.map { ink($0.colour) } ?? m.people.indices.first { m.people[$0].side == 0 && simd_distance(m.people[$0].at, s.from) < 3 }.map { m.people[$0].unit }.flatMap { $0 >= 0 && $0 < m.elements.count ? ink(m.elements[$0].colour) : nil } ?? raid.inks[0]
-            lettering.write(s.words, at: (s.rank == 0 && !s.up ? s.to : s.from) + SIMD2(0, -1.6), ink: colour, size: s.rank == 0 ? 11 : 9, much: much((now - Float(s.sent)) / 30, lasts: 2.6), hang: SIMD2(0, 1))
+            let down = s.rank == 0 && !s.up
+            lettering.write(s.words, at: down ? s.to + SIMD2(0, 2.4) : s.from + SIMD2(0, -1.6), ink: colour, size: down ? 11 : 9, much: much((now - Float(s.sent)) / 30, lasts: 2.6), hang: SIMD2(0, down ? -1 : 1))
         }
     }
 }

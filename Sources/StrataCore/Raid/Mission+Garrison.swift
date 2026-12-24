@@ -161,7 +161,7 @@ extension Mission {
             noise(site, .blast, at: prize, reach: 400, loud: true)
         }
         // Captors who have been left alone long enough with the alarm ringing take those they hold and go.
-        if alarmed, !fled, secured == nil, aim == .hostages || aim == .capture, let a = alarm, n > a + 1500 + Int(site.seed % 900), site.road.count > 1, raiders(by: prize, within: 14, site) == 0,
+        if alarmed, !fled, secured == nil, aim == .hostages || aim == .capture, let a = alarm, n > a + 1200 + Int(site.seed % 750), site.road.count > 1, raiders(by: prize, within: 14, site) == 0,
            let captor = people.indices.first(where: { people[$0].side == 1 && people[$0].duty == Site.Post.Duty.captor.rawValue && people[$0].able }) {
             fled = true
             (people[captor].mode, people[captor].dest, people[captor].wary, people[captor].leg) = (.fights, site.road[0], -100_000, -7)
@@ -182,7 +182,7 @@ extension Mission {
         if !people.contains(where: { $0.side == 0 && $0.able }) {
             let team = people.reduce(0) { $0 + ($1.side == 0 ? 1 : 0) }, held = people.reduce(0) { $0 + ($1.side == 2 ? 1 : 0) }
             if secured != nil, left > 0, held == 0 || saved > 0 { (victor, ended) = (0, "out with \(held > 0 ? "\(saved) of \(held), and " : "")\(left) of \(team) of its own") }
-            else { (victor, ended) = (1, secured != nil ? "nobody got out" : left > 0 ? "the team was driven off" : "the team was lost") }
+            else { (victor, ended) = (1, secured != nil && left > 0 ? "the team got out without those it came for" : secured != nil ? "nobody got out" : left > 0 ? "the team was driven off" : "the team was lost") }
         }
     }
 }

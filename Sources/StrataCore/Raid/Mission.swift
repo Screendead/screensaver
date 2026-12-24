@@ -54,7 +54,7 @@ package struct Mission: Codable {
     package struct Kit { package let quiet: Bool, nvg: Bool, armour: Float, air: Bool, scouts: Bool }
     package var kit: Kit { era == .worldWar ? Kit(quiet: true, nvg: false, armour: 1, air: false, scouts: false) : Kit(quiet: true, nvg: true, armour: era == .jets ? 0.8 : 0.7, air: true, scouts: era == .drones) }
     /// The ticks the survey takes, and at which the team sets out.
-    package static let survey = 540, sets = 1320
+    package static let survey = 660, sets = 1620
 
     package let era: Era, aim: Site.Aim
     package var n = 0, phase = Phase.survey, dice: Dice
@@ -127,8 +127,8 @@ package struct Mission: Codable {
     }
 
     package func light(_ site: Site, _ p: SIMD2<Float>) -> Float { (power ? site.lit[site.cell(p)] : 0) + site.night }
-    mutating func say(_ words: String, from: SIMD2<Float>, to: SIMD2<Float>, rank: Int = 2, up: Bool = false, side: Int = 0, takes: Int = 45) {
-        says.append(Dispatch(from: from, to: to, side: side, rank: rank, up: up, sent: n, comes: n + takes, manner: .radio, words: words))
+    mutating func say(_ words: String, from: SIMD2<Float>, to: SIMD2<Float>, rank: Int = 2, up: Bool = false, side: Int = 0, takes: Int = 45, after: Int = 0) {
+        says.append(Dispatch(from: from, to: to, side: side, rank: rank, up: up, sent: n + after, comes: n + after + takes, manner: .radio, words: words))
     }
     /// Lays an edge open for good: a door, or what has been cut, broken or blown.
     mutating func open(_ site: Site, cell c: Int, north n_: Bool) {
@@ -177,7 +177,7 @@ package struct Mission: Codable {
                 }
             }
             // A raider takes a moment to lay his sights on a man he has not been shooting at.
-            if p.side == 0 { if best != p.foe, best >= 0 { people[i].shot = max(p.shot, n + 6 + dice.below(10)) }; people[i].foe = best; continue }
+            if p.side == 0 { if best != p.foe, best >= 0 { people[i].shot = max(p.shot, n + 8 + dice.below(13)) }; people[i].foe = best; continue }
             if !grew { people[i].notice = max(p.notice - 0.35 * dt, 0); if p.foe >= 0, !people[p.foe].able || !site.clear(p.at, people[p.foe].at, north, west) { people[i].foe = -1 } }
             else if people[i].notice >= 1, p.foe != best {
                 // He has seen one: he shouts, the others hear, and unless he is stopped the alarm goes.
@@ -210,7 +210,7 @@ package struct Mission: Codable {
             let r = people[k].at - p.at, along = simd_dot(r, dir)
             if along > 0.5, along < d + 1, abs(r.x * dir.y - r.y * dir.x) < 0.45 { people[i].shot = n + 5; return }
         }
-        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.55) : gunner ? 0.24 : p.mode == .holds ? 0.42 : 0.31) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
+        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.55) : gunner ? 0.26 : p.mode == .holds ? 0.5 : 0.36) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
         if simd_length(p.step) * 30 > 1.5 { chance *= 0.6 }
         if simd_length(q.step) * 30 > 2.5 { chance *= 0.75 }
         // Whoever crouches, or has something between him and the muzzle, is half as easy to hit; and a guard shoots at a flash in the dark.
@@ -243,7 +243,7 @@ package struct Mission: Codable {
         func turn(_ to: SIMD2<Float>) { if p.foe < 0, simd_length_squared(to) > 1e-6 { p.face = simd_normalize(p.face + simd_normalize(to) * min(6 * dt, 1) + 1e-5) } }
         if simd_distance_squared(p.at, p.dest) < 0.03 { p.path = []; if let l = p.look { turn(l - p.at) }; return }
         if p.path.isEmpty || simd_distance_squared(p.path[p.path.count - 1], p.dest) > 0.01 {
-            p.path = site.way(from: p.at, to: p.dest, north, west, dear: p.side == 0 && phase == .approach && !alarmed ? dear : nil, door: p.side == 0 ? 9 : 3, over: p.side == 0 ? 8 : nil)
+            p.path = site.way(from: p.at, to: p.dest, north, west, dear: p.side == 0 && phase == .approach && !alarmed ? dear : nil, door: p.side == 0 ? 9 : 3, over: p.side != 1 ? 8 : nil)
             if p.path.isEmpty { p.dest = p.at; return }
         }
         var to = p.path[0] - p.at, far = simd_length(to)
@@ -260,7 +260,7 @@ package struct Mission: Codable {
                     open(site, cell: c, north: north_)
                     traces.append(Trace(at: SIMD2(Float(c % site.w), Float(c / site.w)) + (north_ ? SIMD2(0.5, 0) : SIMD2(0, 0.5)), born: n, kind: 0))
                     noise(site, .thud, at: p.at, reach: p.side == 0 ? 4 : 0, loud: false, power: 0.15)
-                } else if p.side == 0, e >= Site.Edge.fence || e == Site.Edge.window {
+                } else if p.side != 1, e >= Site.Edge.fence || e == Site.Edge.window {
                     if p.work == 0 { p.work = n + (e == Site.Edge.fence ? 80 : e == Site.Edge.low ? 28 : 70) }
                     if n < p.work { return }
                     p.work = 0
@@ -283,6 +283,12 @@ package struct Mission: Codable {
         if shots.first.map({ $0.born < n - 45 }) ?? false { shots.removeAll { $0.born < n - 30 } }
         if n % 30 < step { bangs.removeAll { $0.born < n - 150 }; traces.removeAll { $0.born < n - 900 }; says.removeAll { $0.comes < n - 150 } }
         for i in people.indices where people[i].side == 1 { if n >= people[i].spotted { people[i].known = true }; garrison(site, i, dt) }
+        // The briefing, before anybody moves: each element is told its part, one after another.
+        if phase == .council, n >= Mission.sets - 210, n - step < Mission.sets - 210, !schemes.isEmpty, !dreamt {
+            let s = schemes[chosen]
+            for (k, e) in s.entries.enumerated() { say("\(Element.names[k]): \(e.name).", from: site.rims[0], to: e.stack, rank: 0, takes: 60, after: 32 * k) }
+            say(s.cut && site.mains != nil ? "CUT THE POWER. BREACH ON MY MARK." : "BREACH ON MY MARK.", from: site.rims[0], to: prize, rank: 0, takes: 60, after: 32 * s.entries.count + 15)
+        }
         if phase == .council, n >= Mission.sets { adopt(site, schemes.isEmpty ? Gambit.plain(site, self) : schemes[chosen]); phase = .approach }
         if phase == .survey, n >= Mission.survey { phase = .council }
         if phase >= .approach {

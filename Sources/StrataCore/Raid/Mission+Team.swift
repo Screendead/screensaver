@@ -87,15 +87,12 @@ extension Mission {
             elements.append(Element(men: Array(men), colour: 7, entry: Entry(kind: .open, stack: site.perches[0], from: from, name: "OVERWATCH"), from: from))
         }
         cut = s.cut && site.mains != nil
-        let base = site.rims[0]
         for (k, e) in elements.enumerated() {
-            say("\(e.name): \(e.entry.name).", from: base, to: e.entry.stack, rank: 0, takes: 60 + 25 * k)
             if e.entry.kind == .roof, kit.air { continue }
             if site.rims[e.from] != site.ways[e.from] { craft.append(Vehicle(role: .boat, craft: Craft.dinghy.rawValue, side: 0, at: site.rims[e.from], head: simd_normalize(site.ways[e.from] - site.rims[e.from]), path: [site.ways[e.from]], speed: 3.4, unit: k)) }
             else { land(site, k) }
             if kit.scouts, e.colour != 7, e.entry.room >= 0 { craft.append(Vehicle(role: .scout, craft: Craft.quadcopter.rawValue, side: 0, at: site.ways[e.from], speed: 7, lift: 1.5, unit: k)) }
         }
-        say(cut ? "CUT THE POWER. BREACH ON MY MARK." : "BREACH ON MY MARK.", from: base, to: prize, rank: 0, takes: 150)
     }
     /// An element's men stand on the ground it came to, and its way to its door is found.
     private mutating func land(_ site: Site, _ k: Int) {
@@ -196,7 +193,9 @@ extension Mission {
         if e.task != .lands, e.task != .creeps, fit.count > 1 || e.task == .leaves {
             // load -2: one who could not be got to, and is left.
             for j in e.men where people[j].mode == .down && people[j].load != -2 && (!people[j].marked || e.task == .leaves) {
-                if people[j].wait == 0, let m = fit.last(where: { i in people[i].load < 0 && !e.men.contains { people[$0].wait == i + 1 } }), e.task == .leaves || m != fit[0] { (people[j].wait, people[j].work) = (m + 1, n + 600) }
+                if people[j].wait == 0, let m = fit.last(where: { i in people[i].load < 0 && !e.men.contains { people[$0].wait == i + 1 } && !people.contains { $0.mode == .led && $0.unit == i } }), e.task == .leaves ? simd_distance(people[m].at, people[j].at) < 22 : m != fit[0] {
+                    (people[j].wait, people[j].work) = (m + 1, n + 600)
+                }
                 guard people[j].wait > 0 else { continue }
                 let m = people[j].wait - 1
                 guard people[m].able, n < people[j].work || people[m].load == j else { (people[j].wait, people[j].load) = (0, people[m].able ? -2 : -1); continue }
@@ -237,7 +236,7 @@ extension Mission {
             if hot { e.fronts = [total, total - 0.6] }
             let there = fit.enumerated().allSatisfy { $0.offset % 2 != e.mover || simd_distance(people[$0.element].at, people[$0.element].dest) < 0.8 }
             if !hot, there, n > e.since + 70 {
-                let next = 1 - e.mover, to = min(e.fronts[e.mover] + 6, total), goal = point(e.way, from: e.start, at: to)
+                let next = 1 - e.mover, to = min(e.fronts[e.mover] + 4, total), goal = point(e.way, from: e.start, at: to)
                 // Not into a sentry's eyes: it waits for them to pass, and if they do not, he is to be taken.
                 let watcher = people.indices.first { let g = people[$0]; return g.side == 1 && g.known && g.able && simd_distance(g.at, goal) < 20 && simd_dot(simd_normalize(goal - g.at + 1e-4), g.face) > 0.5 && site.clear(g.at, goal, north, west) }
                 if let watcher, n < e.since + 260 { if n > e.since + 120 { people[watcher].marked = true } } else if e.fronts[next] < total || e.fronts[e.mover] < total { (e.fronts[next], e.mover, e.since) = (to, next, n) }
@@ -295,11 +294,11 @@ extension Mission {
                     bangs.append(Bang(at: at, born: n, kind: .flash))
                     traces.append(Trace(at: at, born: n, kind: 1))
                     noise(site, .blast, at: at, reach: 120, loud: true, power: 0.7)
-                    for j in people.indices where people[j].side != 0 && site.roomAt(people[j].at) == r && simd_distance(people[j].at, at) < 9 && site.clear(at, people[j].at, north, west) { people[j].stun = n + 80 + dice.below(90) }
+                    for j in people.indices where people[j].side != 0 && site.roomAt(people[j].at) == r && simd_distance(people[j].at, at) < 9 && site.clear(at, people[j].at, north, west) { people[j].stun = n + 60 + dice.below(70) }
                 }
             }
             let spots = corners(site, r, o, fit.count), gone = (n - e.since - 6) / 9
-            for (j, i) in fit.enumerated() where j <= gone { order(i, to: spots[j].0, gait: 2.6, look: spots[j].1) }
+            for (j, i) in fit.enumerated() where j <= gone { order(i, to: spots[j].0, gait: 2.2, look: spots[j].1) }
             if gone >= fit.count - 1 { (e.task, e.since) = (.clears, n) }
         case .clears:
             let r = e.rooms.isEmpty ? e.entry.room : e.rooms[min(e.at, e.rooms.count - 1)], foes = people.indices.filter { people[$0].hostile && site.roomAt(people[$0].at) == r }
@@ -317,7 +316,7 @@ extension Mission {
             if fit.contains(where: { simd_distance(people[$0].at, prize) < 3 }) { (e.task, e.since, e.safe) = (.secures, n, people[fit[0]].at) }
         case .secures:
             for i in fit { people[i].crouch = true }
-            guard n > e.since + [Site.Aim.hostages: 110, .capture: 90, .papers: 200, .demolish: 260][aim]!, secured == nil else { break }
+            guard n > e.since + [Site.Aim.hostages: 240, .capture: 150, .papers: 300, .demolish: 330][aim]!, secured == nil else { break }
             secured = n
             say(aim == .hostages ? "PACKAGE SECURE." : aim == .capture ? "TARGET IN HAND." : aim == .papers ? "PAPERS IN HAND." : "CHARGES SET.", from: prize, to: leader, up: true)
             for (j, h) in people.indices.filter({ people[$0].side == 2 && people[$0].mode == .bound && simd_distance(people[$0].at, prize) < 12 }).enumerated() { (people[h].mode, people[h].unit) = (.led, fit[min(1 + j % max(fit.count - 1, 1), fit.count - 1)]) }
@@ -330,11 +329,13 @@ extension Mission {
             // To where they are fetched; and aboard, once whatever fetches them is there.
             let boat = site.rims[e.from] != site.ways[e.from], foot = !boat && !kit.air
             let ready = foot || craft.contains { $0.state == 1 && ($0.role == .lift || ($0.role == .boat && simd_distance($0.at, e.exit) < 6)) }
+            // Nobody goes aboard before those they came for, unless these are too long in coming.
+            let awaited = people.contains { $0.side == 2 && $0.mode == .led && simd_distance($0.at, e.exit) > 9 } && n < (called ?? n) + 2400
             for (j, i) in fit.enumerated() {
-                let a = Float(j) * 1.1 + Float(k), spot = site.near(e.exit + SIMD2(cos(a), sin(a)) * (foot ? 0.5 : 3 + Float(k)), room: -1), near = simd_distance(people[i].at, e.exit) < (foot ? 2.5 : 7)
+                let a = Float(j) * 1.1 + Float(k), spot = site.near(e.exit + SIMD2(cos(a), sin(a)) * (foot ? 0.5 : 3 + 0.7 * Float(k)), room: -1), near = simd_distance(people[i].at, spot) < 2.5 || simd_distance(people[i].at, e.exit) < 4
                 order(i, to: people[i].load >= 0 || !busy.contains(i) ? spot : people[i].dest, gait: people.contains { $0.mode == .led && $0.unit == i } ? 2.3 : 3, crouch: near, look: near ? prize : nil)
                 if people[i].load >= 0 { people[i].dest = spot }
-                guard near, ready, !busy.contains(i) || people[i].load >= 0 else { continue }
+                guard near, ready, !awaited || people[i].load >= 0, !busy.contains(i) || people[i].load >= 0 else { continue }
                 if people[i].load >= 0 { people[people[i].load].mode = .gone; left += 1 }
                 (people[i].mode, people[i].load) = (.gone, -1)
                 left += 1
@@ -346,7 +347,8 @@ extension Mission {
         if e.task == .leaves || e.task == .secures {
             for h in people.indices where people[h].side == 2 && people[h].mode == .led && people[people[h].unit].side == 0 && e.men.contains(people[h].unit) {
                 let l = people[h].unit
-                if people[l].mode == .gone { people[h].mode = .gone; saved += 1 } else if !people[l].able, let other = people.indices.first(where: { people[$0].side == 0 && people[$0].able }) { people[h].unit = other }
+                if people[l].mode == .gone || (e.task == .leaves && simd_distance(people[h].at, e.exit) < 6 && simd_distance(people[l].at, e.exit) < 9) { people[h].mode = .gone; saved += 1 }
+                else if !people[l].able, let other = people.indices.filter({ people[$0].side == 0 && people[$0].able }).min(by: { simd_distance(people[$0].at, people[h].at) < simd_distance(people[$1].at, people[h].at) }) { people[h].unit = other }
                 else { (people[h].dest, people[h].gait) = (people[l].at - people[l].face * 1.1, 2.6) }
             }
         }

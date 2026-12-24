@@ -21,7 +21,7 @@ struct RaidTrace { float2 at; float age, size; uint kind, ink; float2 spare; };
 
 constant uint R_WALL = 0, R_WINDOW = 1, R_FENCE = 2, R_LOW = 3, R_KERB = 4, R_PROP = 5, R_RAIL = 6, R_SHORE = 7, R_CONTOUR = 8, R_LAMP = 9, R_TREE = 10, R_DOOR = 11, R_ROUTE = 12, R_ROUND = 13, R_CHALK = 14, R_SHOT = 15;
 constant uint POSE_UP = 0, POSE_CROUCH = 1, POSE_DOWN = 2, POSE_ASLEEP = 3, POSE_YIELDS = 4, POSE_SITS = 5;
-constant uint MAN_ARMED = 1, MAN_KNOWN = 2, MAN_MARKED = 4, MAN_LEADS = 8, MAN_DAZED = 16;
+constant uint MAN_ARMED = 1, MAN_KNOWN = 2, MAN_MARKED = 4, MAN_LEADS = 8, MAN_DAZED = 16, MAN_UNKNOWN = 32;
 // The elements' colours, by which the leader calls them: red, blue, gold, green, grey, violet, rose, white.
 constant float3 ELEMENT[8] = { float3(1, 0.06, 0.1), float3(0.1, 0.42, 1), float3(1, 0.72, 0.04), float3(0.1, 1, 0.3), float3(0.55, 0.6, 0.65), float3(0.6, 0.2, 1), float3(1, 0.35, 0.6), float3(0.9, 0.95, 1) };
 static inline float3 raidInk(uint ink, constant float4* inks) { return ink < 8 ? ELEMENT[ink] : ink == 10 ? float3(0.85, 0.9, 1) : inks[ink - 8].rgb; }
@@ -179,6 +179,7 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     else if (feet < body) { ink *= 0.55; warmth = 0.5; }
     // One who is dazed flickers no more than twice a second; one who is making somebody out goes white.
     if (in.notice > 0.05 && !lies) ink = mix(ink, float3(3.2, 3.0, 2.6), saturate(in.notice) * 0.8);
+    if (in.flags & MAN_UNKNOWN) ink *= 0.3;
     float a = saturate(0.5 - d * in.px);
     float3 c = seen(v, ink, skin, warmth);
     if (in.fired < 0.045 && star < 0) { c = seen(v, float3(4, 3.2, 1.6), float3(4, 3.4, 2.2) / exposureOf(v), 2.5); a = 1; }
