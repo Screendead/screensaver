@@ -52,6 +52,9 @@ package final class Battle: Fight {
     /// And what there was to hear of it, counted where it happened (Shaders/Battle/Din.metal); the last of these made into what the fight says.
     let heard: [MTLBuffer]
     package internal(set) var din = Din()
+    /// If somebody listens: told on the main thread, with the tick's number, as soon as the GPU has done with a tick and `din` is what it had to say. What
+    /// is heard is no part of the battle, so it need not wait three ticks as command's news must.
+    package var aloud: ((Int) -> Void)?
     private var flying: [MTLCommandBuffer?]
     /// Flags command does not give yet, by unit, for trials.
     package var also: [Int: UInt32] = [:]
@@ -167,6 +170,12 @@ package final class Battle: Fight {
             reports[i] = Report(men: in_hand, broken: Float(v[1]), at: p[i].at + middle, spread: spread, nerve: Float(v[5]) / (256 * in_hand), engaged: Float(v[6]) / in_hand)
         }
         works.hear(slot, command)
+    }
+    /// For whoever listens off the main thread's own time, as the workbench does: waits for the last tick's work, and has `din` say what there was to hear in it.
+    package func settle() {
+        guard n > 0 else { return }
+        let slot = (n - 1) % posts.count
+        flying[slot]?.waitUntilCompleted()
         listen(to: heard[slot])
     }
 
@@ -223,7 +232,7 @@ package final class Battle: Fight {
         p.run("move", all, textures: [ground.land, paths.shore],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts], rules)
-        p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot]], rules)
+        p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot], drills], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self)
         for l in layers { l.tick(p, self) }
@@ -231,6 +240,15 @@ package final class Battle: Fight {
         p.end()
         reek.tick(cb, self)
         flying[slot] = cb
+        if let aloud {
+            let tick = n
+            cb.addCompletedHandler { [weak self] _ in DispatchQueue.main.async {
+                // Unless the battle has gone four ticks on meanwhile, and the numbers are another tick's.
+                guard let self, self.n < tick + Battle.late else { return }
+                self.listen(to: self.heard[slot])
+                aloud(tick)
+            } }
+        }
     }
 
     /// Ticks a second the onlooker ought to see just now.

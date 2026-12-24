@@ -103,7 +103,17 @@ package final class Orchestra: Ears {
         self.light = light * light
         let venue = Venue(fight)
         synth.set(ground: venue.ground, gain: held ?? (playing ? volume * self.light : 0))
-        score.hear(fight.din, on: venue)
+        guard let battle = fight as? Battle else { score.hear(fight.din, on: venue); return }
+        // A battle's men count what there is to hear on the GPU. The workbench waits for it; the saver is told a moment later, and has each thing heard at
+        // its place in the time since this tick was made, which is when it began to be seen.
+        if patient { battle.settle(); score.hear(battle.din, on: venue); return }
+        marks[battle.n & 7] = synth.now
+        if battle.aloud == nil {
+            battle.aloud = { [weak self, weak battle] tick in
+                guard let self, let battle, ObjectIdentifier(battle) == self.fight else { return }
+                self.score.hear(battle.din, on: Venue(battle), from: self.marks[tick & 7])
+            }
+        }
     }
 
     // For the workbench, which has no fight for some of what it wants to hear.
@@ -133,6 +143,8 @@ package final class Orchestra: Ears {
     /// From here on it is as loud as this, whatever is on and however light it is.
     package func fade(to gain: Float, quick: Bool = false) { held = gain; synth.set(gain: gain, quick: quick) }
     private var held: Float?
+    /// The synth's clock when each of the last ticks of a battle was made.
+    private var marks = [Int](repeating: 0, count: 8)
     private let patient: Bool
     /// How many voices and beds sounded at once at most, and how many cues found no room.
     /// Each voice's share of what was heard, in dB below a full-scale sine over `seconds`, loudest first: said only if `audit` was set before.

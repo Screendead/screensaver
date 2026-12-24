@@ -35,7 +35,15 @@ struct Reel {
     var law = 0, reference: Float = 1
 
     /// How many there are of a voice when its level is measured, and the law it follows.
-    static func reference(_ v: Voice) -> Float { v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue ? 300 : v == .crickets ? 3 : 1 }
+    static func reference(_ v: Voice) -> Float {
+        switch v {
+        case .melee: return 600
+        case .cannonade: return 8
+        case .hooves: return 3000
+        case .march: return 5000
+        default: return v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue ? 300 : 1
+        }
+    }
     static func law(_ v: Voice) -> Int { v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue ? 1 : v.rawValue >= Voice.engine.rawValue && v.rawValue < Voice.crickets.rawValue ? 2 : 0 }
 
     mutating func render(_ out: UnsafeMutablePointer<Float>, _ n: Int, _ samples: UnsafePointer<Int16>) {

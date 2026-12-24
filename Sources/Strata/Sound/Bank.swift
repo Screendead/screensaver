@@ -20,8 +20,8 @@ package final class Bank {
     /// The takes, a voice's single ones before its loops; and for each voice where those begin and how many there are.
     let takes: UnsafeMutablePointer<Take>, count: Int
     private var singles: [Range<Int>], loops: [Range<Int>]
-    // The age whose takes are in memory, and how loud the synthesizer's own voice of each kind is in it, which a take is then played as loud as.
-    private var lock = os_unfair_lock(), held = -1, wanted = -1, levels = [Float](repeating: 0, count: Voice.allCases.count), last = [Int](repeating: -1, count: Voice.allCases.count)
+    // The age whose takes are in memory, the one that has been asked for, and the take of each voice that was played last.
+    private var lock = os_unfair_lock(), held = -1, wanted = -1, last = [Int](repeating: -1, count: Voice.allCases.count)
     private let work = DispatchQueue(label: "strata.sound.bank", qos: .utility)
     /// What reading a byte of every page it holds added up to: kept, so that the reading is not thought needless and left out.
     private var touched = 0
@@ -69,8 +69,8 @@ package final class Bank {
         return nil
     }
 
-    /// Brings the takes of an age into memory and holds them there, lets the others go, and measures how loud the synthesizer's own voices are in it. Off the
-    /// thread that asks, unless it will `wait`; until it is done, `amp` says there is nothing to play.
+    /// Brings the takes of an age into memory and holds them there, and lets the others go. Off the thread that asks, unless it will `wait`; until it is
+    /// done, `ready` says there is nothing to play.
     package func prepare(_ era: Era, wait: Bool = false) {
         let age = Era.allCases.firstIndex(of: era)!
         os_unfair_lock_lock(&lock)
@@ -92,11 +92,9 @@ package final class Bank {
                 // Held if the system lets so much be held: if not, it is at least there now.
                 mlock(at, long)
             }
-            var loud = [Float](repeating: 0, count: Voice.allCases.count)
-            for v in Voice.allCases where !singles[Int(v.rawValue)].isEmpty || !loops[Int(v.rawValue)].isEmpty { loud[Int(v.rawValue)] = Bank.loudness(of: v, age: age) }
             os_unfair_lock_lock(&lock)
             let current = wanted == age
-            if current { (held, levels, touched) = (age, loud, sum) }
+            if current { (held, touched) = (age, sum) }
             os_unfair_lock_unlock(&lock)
             // The last age's takes may still be sounding as the light goes: they are let go a little later, and only if no other age has been asked for since.
             guard current else { return }
@@ -117,12 +115,14 @@ package final class Bank {
         if wait { work.sync(execute: job) } else { work.async(execute: job) }
     }
 
-    /// What a take of this voice is to be multiplied by to sit where the synthesizer's own would, or nil while the takes of that age are not in memory, or it has none.
-    func amp(_ v: Voice, age: Int) -> Float? {
+    /// Whether the takes of an age are in memory, to be played without waiting for the disk.
+    func ready(_ age: Int) -> Bool {
         os_unfair_lock_lock(&lock)
         defer { os_unfair_lock_unlock(&lock) }
-        return held == age && levels[Int(v.rawValue)] > 0 ? levels[Int(v.rawValue)] : nil
+        return held == age
     }
+    /// Whether it has a loop of a voice for an age.
+    func loops(_ v: Voice, age: Int) -> Bool { loop(v, age: age, place: 0) != nil }
     /// A single take of a voice for an age: by the luck given, likelier the nearer it was recorded to how far off it is heard, and never the one before.
     func single(_ v: Voice, age: Int, far: Float, luck: Float) -> Int? {
         let bit = UInt32(1) << UInt32(age), range = singles[Int(v.rawValue)]
@@ -150,40 +150,5 @@ package final class Bank {
     func loop(_ v: Voice, age: Int, place: Int) -> Int? {
         let bit = UInt32(1) << UInt32(age), fits = loops[Int(v.rawValue)].filter { takes[$0].eras & bit != 0 }
         return fits.isEmpty ? nil : fits[place % fits.count]
-    }
-
-    /// How loud the synthesizer's own voice is before it is placed: the loudest twentieth of a second of a single sound, the loudest half second of one that
-    /// goes on, as the takes are measured. Single sounds are tried four times, since no two are alike.
-    private static func loudness(of v: Voice, age: Int) -> Float {
-        let n = Synth.block, mono = UnsafeMutablePointer<Float>.allocate(capacity: n), tail = UnsafeMutablePointer<Float>.allocate(capacity: 32)
-        tail.initialize(repeating: 0, count: 32)
-        defer { mono.deallocate(); tail.deallocate() }
-        let lasting = v.rawValue >= Voice.crowd.rawValue, window = (lasting ? Int(Synth.rate) / 2 : Int(Synth.rate) / 20) / n
-        var best: Float = 0, squares: [Float] = []
-        func block() { var s: Float = 0; for i in 0..<n { s += mono[i] * mono[i] }; squares.append(s) }
-        func loudest() -> Float {
-            var sum: Float = 0, most: Float = 0
-            for (i, s) in squares.enumerated() { sum += s; if i >= window { sum -= squares[i - window] }; most = max(most, sum) }
-            squares = []
-            return (most / Float(window * n)).squareRoot()
-        }
-        var l = Luck(77)
-        if v.rawValue < Voice.horn.rawValue {
-            for seed in 1...4 { var h = Hit(place: Place(tail: tail)); h.clear(UInt32(seed) &* 7919); _ = h.make(v, era: age, power: 0.7, &l); while h.on { h.render(mono, n); block() }; best += loudest() / 4 }
-        } else if v.rawValue < Voice.shout.rawValue {
-            for seed in 1...4 { var t = Tone(place: Place(tail: tail)); t.clear(UInt32(seed) &* 7919); _ = t.make(v, era: age, whose: seed, power: 0.7, &l); while t.on { t.render(mono, n); block() }; best += loudest() / 4 }
-        } else if v.rawValue < Voice.crowd.rawValue {
-            for seed in 1...4 { var x = Vox(place: Place(tail: tail)); x.clear(UInt32(seed) &* 7919); _ = x.make(v, era: age, power: 0.7, &l); while x.on { x.render(mono, n); block() }; best += loudest() / 4 }
-        } else {
-            var bed = Bed(place: Place(tail: tail))
-            (bed.on, bed.level, bed.power, bed.toPower, bed.many, bed.toMany) = (true, 1, 0.7, 0.7, Reel.reference(v), Reel.reference(v))
-            let blocks = Int(Synth.rate) * 2 / n
-            if v.rawValue < Voice.melee.rawValue { var w = Wash(bed: bed); w.clear(7919); w.bed = bed; w.make(v, era: age); for _ in 0..<blocks { w.render(mono, n); block() } }
-            else if v.rawValue < Voice.engine.rawValue { var g = Grains(bed: bed); g.clear(7919); g.bed = bed; g.make(v, era: age, &l); for k in 0..<blocks { g.render(mono, n, k * n); block() } }
-            else if v.rawValue < Voice.crickets.rawValue { var m = Motor(bed: bed); m.clear(7919); m.bed = bed; m.make(v, era: age, many: 1, &l); for _ in 0..<blocks { m.render(mono, n); block() } }
-            else { var c = Chirp(bed: bed); c.clear(7919); c.bed = bed; for _ in 0..<blocks { c.render(mono, n); block() } }
-            best = loudest()
-        }
-        return best
     }
 }
