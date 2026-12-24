@@ -12,9 +12,13 @@ constant float VERSUS[6][6] = {
 };
 // How much room a man takes up, either side.
 constant float BODY[6] = { 0.95, 0.95, 1.45, 2.2, 0.95, 0.95 };
+// Of blows, and of bullets that find a man, only so many tell, and those the harder: a fight is lively, and yet a matter of luck.
+constant float TELLS = 0.4, STINGS = 0.5;
+// Who is ready before a foe comes within reach has lost some time, and gets it back here.
+constant float KEEN = 1.13;
 constant float GALLOP = 20;         // units a second from which horse ride men over
 
-static inline uint wound(float hurt, float shock) { return min(uint(hurt * 1024), 8191u) | min(uint(shock * 1024), 4095u) << 16; }
+static inline uint wound(float hurt, float shock) { return min(uint(hurt * 1024 + 0.5), 8191u) | min(uint(shock * 1024), 4095u) << 16; }
 
 kernel void fight(const device Figure* men [[buffer(0)]], const device uint* start [[buffer(1)]], const device Post* posts [[buffer(2)]], constant Drill* drills [[buffer(3)]],
                   device Sense* senses [[buffer(4)]], device atomic_uint* wounds [[buffer(5)]], device Shot* shots [[buffer(6)]], device atomic_uint* heads [[buffer(7)]],
@@ -84,7 +88,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                 const Post q = posts[unitIn(men[mark].tag)];
                 const float2 to = foe / max(s.near, 0.01);
                 const bool ring = q.shape == RING, runs = men[mark].tag & RUNS;
-                float blow = d.blow * VERSUS[arm][his] * (0.5 + luck.x);
+                float blow = d.blow / TELLS * VERSUS[arm][his] * (0.5 + luck.x);
                 // From the side and from behind; with the weight of a charge, or against it; from above.
                 // Once a unit is in the thick of it, no way is its front.
                 const float behind = ring ? 0 : runs ? 1 : smoothstep(-0.35, 0.75, dot(q.face, to)) * (1 - 0.92 * smoothstep(0.12, 0.55, engagedOf(q.orders)));
@@ -95,7 +99,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                 // A man in close order fights to his front.
                 if (p.shape != RING && p.shape != LOOSE && arm != HORSE) blow *= mix(mix(0.45, 1.0, smoothstep(0.15, 0.6, engagedOf(p.orders))), 1.0, smoothstep(-0.5, 0.3, dot(p.face, to)));
                 blow *= clamp(1 + 0.2 * (relief.sample(ground, a.at / r.size, level(0)).r - relief.sample(ground, men[mark].at / r.size, level(0)).r), 0.6, 1.5);
-                atomic_fetch_add_explicit(&wounds[mark], wound(blow, 1.1 * behind * (arm == HORSE ? 2 : 1)), memory_order_relaxed);
+                if (luck.z < TELLS * KEEN) atomic_fetch_add_explicit(&wounds[mark], wound(blow, 1.1 * behind * (arm == HORSE ? 2 : 1)), memory_order_relaxed);
                 s.did = 1;
             }
         } else if (d.range > 0 && p.aim.x >= 0 && !(p.flags & HOLD_FIRE) && best > 5) {
@@ -130,7 +134,7 @@ kernel void fight(const device Figure* men [[buffer(0)]], const device uint* sta
                         }
                     }
                     const uint k = atomic_fetch_add_explicit(&heads[0], 1, memory_order_relaxed) % r.shots;
-                    const uint lands = r.n + max(uint(distance(to, a.at) / d.flight * 30), 2u);
+                    const uint lands = r.n + max(uint(distance(to, a.at) / d.flight * 30 + 0.5), 1u);
                     shots[k] = { a.at, clamp(to, float2(1), r.size - 1), r.n, lands, sideIn(a.tag) | arm << 2 | who << 5, uint(d.burst) };
                     s.did = 2;
                 }
@@ -167,7 +171,7 @@ kernel void land(device Shot* shots [[buffer(0)]], const device Figure* men [[bu
             if (far < best && against(mine, men[j].tag) && !(men[j].tag & UNSEEN)) { best = far; hit = j; }
         }
     }
-    if (hit != ~0u) atomic_fetch_add_explicit(&wounds[hit], wound(hurt * (1 - 0.6 * land.sample(ground, s.to / r.size, level(0)).g), 0.1), memory_order_relaxed);
+    if (hit != ~0u && rand3(uint3(s.side, s.born, r.seed)).x < STINGS) atomic_fetch_add_explicit(&wounds[hit], wound(hurt / STINGS * (1 - 0.6 * land.sample(ground, s.to / r.size, level(0)).g), 0.1), memory_order_relaxed);
 }
 // The bursts of a tick, in the order of who fired them: they throw men and dig the ground in floats, whose sums depend on it.
 kernel void fall(const device Burst* fallen [[buffer(0)]], device Burst* bursts [[buffer(1)]], const device uint* heads [[buffer(2)]], constant Rules& r [[buffer(3)]],

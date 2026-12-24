@@ -25,7 +25,7 @@ extension Command {
         guard let target, let battery = units.first(where: { $0.side == s.side && $0.arm == .guns && $0.report.men >= 2 }) else { return }
         for _ in 0..<(field.size.x > 1200 ? 22 : 8) {
             let to = simd_clamp(target + SIMD2(dice.normal(), dice.normal()) * 34, SIMD2(4, 4), SIMD2<Float>(field.size) - 4)
-            strikes.append(Strike(from: battery.report.at + SIMD2(dice.normal(), dice.normal()) * 14, to: to, delay: dice.uniform(1.6, 3.6), size: 10, side: s.side, kind: .rocket))
+            strikes.append(Strike(from: battery.report.at + SIMD2(dice.normal(), dice.normal()) * 14, to: to, delay: dice.uniform(0.43, 0.96), size: 10, side: s.side, kind: .rocket))
         }
     }
 
