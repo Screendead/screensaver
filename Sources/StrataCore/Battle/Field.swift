@@ -7,6 +7,8 @@ package struct Field {
     package static let cell = 2, square = 16
 
     package let seed: UInt32, landform: Landform
+    /// What it was made for.
+    package internal(set) var engagement = Engagement(Wish(era: .powder, action: .battle), seed: 0)
     package let size: SIMD2<Int>, grid: SIMD2<Int>
     /// Of each cell, row by row: how high it lies, in units; how fast men cross it, 1 on open ground and 0 where none can; trees, 0 to 1,
     /// which hide and shelter; how deep it is under water, in units.

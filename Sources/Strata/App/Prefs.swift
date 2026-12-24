@@ -28,9 +28,11 @@ enum Prefs {
     static var scene: Scene { read("scene").flatMap(Scene.init) ?? .flight }
     // The microscope's slide; nil draws one for each world.
     static var slide: Slide? { read("slide").flatMap(Slide.init) }
-    // The battlefield's terrain, and how many armies fight; nil draws one for each battle.
-    static var terrain: Landform? { read("terrain").flatMap(Landform.init) }
-    static var armies: Int? { read("armies").flatMap { (2...4).contains($0) ? $0 : nil } }
+    // What the battlefield fights: its age, the sort of fight, the terrain and how many armies; nil draws one for each fight.
+    static var wish: Wish {
+        Wish(era: read("era").flatMap(Era.init), action: read("action").flatMap(Action.init), terrain: read("terrain").flatMap(Landform.init), armies: read("armies").flatMap { (2...4).contains($0) ? $0 : nil })
+    }
+    static var optic: Optic { read("view").flatMap(Optic.init).flatMap { Optic.ready.contains($0) ? $0 : nil } ?? .strategic }
     // The view the saver last showed, for taking turns. The second key is what it was called when there were two.
     static var lastShown: Scene { read("lastShown").flatMap(Scene.init) ?? (read("lastWasMicroscope") == true ? .microscope : .flight) }
     static var pauseUntil: Date? {

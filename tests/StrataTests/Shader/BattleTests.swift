@@ -6,8 +6,9 @@ import XCTest
 final class BattleTests: XCTestCase {
     // Each size or field offset (in probeLayouts' order) beside the CPU's.
     private var layouts: [(String, Int)] {
-        let p = MemoryLayout<Post>.self, d = MemoryLayout<Drill>.self, r = MemoryLayout<Battle.Rules>.self, l = MemoryLayout<Board.Look>.self, s = MemoryLayout<Battle.Shot>.self
-        let t = MemoryLayout<Field.Tree>.self
+        let p = MemoryLayout<Post>.self, d = MemoryLayout<Drill>.self, r = MemoryLayout<Battle.Rules>.self, l = MemoryLayout<Look>.self, s = MemoryLayout<Battle.Shot>.self
+        let t = MemoryLayout<Field.Tree>.self, c = MemoryLayout<Piece>.self, q = MemoryLayout<CraftPart>.self, j = MemoryLayout<Joint>.self
+        let k = MemoryLayout<Ground.Country>.self, h = MemoryLayout<Ground.Roof>.self, m = MemoryLayout<Ground.Mark>.self
         return [
             ("Post", p.stride), ("Post.face", p.offset(of: \.face)!), ("Post.aim", p.offset(of: \.aim)!), ("Post.around", p.offset(of: \.around)!), ("Post.files", p.offset(of: \.files)!),
             ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.arm", p.offset(of: \.arm)!),
@@ -21,9 +22,15 @@ final class BattleTests: XCTestCase {
             ("Rules.open", r.offset(of: \.open)!),
             ("Look", l.stride), ("Look.span", l.offset(of: \.span)!), ("Look.out", l.offset(of: \.out)!), ("Look.line", l.offset(of: \.line)!), ("Look.part", l.offset(of: \.part)!),
             ("Look.time", l.offset(of: \.time)!), ("Look.dawn", l.offset(of: \.dawn)!), ("Look.dusk", l.offset(of: \.dusk)!), ("Look.headroom", l.offset(of: \.headroom)!), ("Look.encoded", l.offset(of: \.encoded)!), ("Look.n", l.offset(of: \.n)!),
+            ("Look.optic", l.offset(of: \.optic)!), ("Look.sun", l.offset(of: \.sun)!), ("Look.metre", l.offset(of: \.metre)!),
             ("Shot", s.stride), ("Shot.to", s.offset(of: \.to)!), ("Shot.born", s.offset(of: \.born)!), ("Shot.lands", s.offset(of: \.lands)!), ("Shot.side", s.offset(of: \.side)!),
             ("Shot.burst", s.offset(of: \.burst)!),
             ("Tree", t.stride), ("Tree.size", t.offset(of: \.size)!), ("Tree.shade", t.offset(of: \.shade)!),
+            ("Piece", c.stride), ("Piece.head", c.offset(of: \.head)!), ("Piece.aim", c.offset(of: \.aim)!), ("Piece.lift", c.offset(of: \.lift)!), ("Piece.harm", c.offset(of: \.harm)!), ("Piece.craft", c.offset(of: \.craft)!), ("Piece.flags", c.offset(of: \.flags)!),
+            ("CraftPoint", MemoryLayout<CraftPoint>.stride), ("CraftPoint.across", MemoryLayout<CraftPoint>.offset(of: \.across)!), ("CraftPart", q.stride), ("CraftPart.ink", q.offset(of: \.ink)!), ("CraftPart.low", q.offset(of: \.low)!),
+            ("CraftPart.anchor", q.offset(of: \.anchor)!), ("CraftPart.seed", q.offset(of: \.seed)!), ("CraftNode", j.stride), ("CraftNode.pivot", j.offset(of: \.pivot)!), ("CraftNode.shift", j.offset(of: \.shift)!), ("CraftNode.hangs", j.offset(of: \.hangs)!), ("CraftStuff", 32),
+            ("Country", k.stride), ("Country.roof", k.offset(of: \.roof)!), ("Country.farms", k.offset(of: \.farms)!), ("Country.fir", k.offset(of: \.fir)!), ("Country.scrub", k.offset(of: \.scrub)!), ("Country.bottom", k.offset(of: \.bottom)!),
+            ("Country.paved", k.offset(of: \.paved)!), ("Roof", h.stride), ("Roof.half", h.offset(of: \.half)!), ("Roof.high", h.offset(of: \.high)!), ("Mark", m.stride), ("Mark.width", m.offset(of: \.width)!), ("Mark.kind", m.offset(of: \.kind)!),
             // Buffers only the shader writes, and what both sides count by.
             ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
         ]
@@ -40,7 +47,7 @@ final class BattleTests: XCTestCase {
         let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2]
         var league = League()
         for h in league.houses.indices { league.houses[h].genome = Minds.drilled(7) }
-        return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, armies: 2, league: league, overrides: small.merging(numbers) { $1 }, truce: truce))
+        return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, wish: Wish(era: .powder, action: .battle, armies: 2), league: league, overrides: small.merging(numbers) { $1 }, truce: truce))
     }
 
     // The saver puts a battle away as it goes and takes it up as it next comes up, and a bug report names one by its seed and tick: it

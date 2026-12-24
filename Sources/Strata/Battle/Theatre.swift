@@ -4,15 +4,15 @@ import QuartzCore
 import simd
 import StrataCore
 
-/// The battles, one after another, and their clock, shared by every display that looks on. When one is won the field is left to the
+/// The fights, one after another, and their clock, shared by every display that looks on. When one is won the field is left to the
 /// victor for a while, the light goes, the league takes the result, and the next comes up on another field.
 package final class Theatre {
     // Seconds the victor has the field for, and that the light takes to go and to come back.
     private static let aftermath: Float = 8, dark: Float = 4, light: Float = 3
 
-    /// One battle, and what it was made from. `terrain` is what was asked for, nil if the seed drew it.
+    /// One fight, and what it was made from.
     struct Bout {
-        let seed: UInt32, terrain: Landform?, contenders: [Int], battle: Battle
+        let seed: UInt32, contenders: [Int], fight: any Fight
         var won: Won?
         /// The tick at which the light came up on it.
         var lit = 0
@@ -25,7 +25,7 @@ package final class Theatre {
     }
 
     package let queue: MTLCommandQueue
-    private let gpu: GPU, aspect: Double, terrain: Landform?, armies: Int?, overrides: [String: Float], curtain: Bool
+    private let gpu: GPU, aspect: Double, wish: Wish, overrides: [String: Float], curtain: Bool
     private(set) var bout: Bout
     private var next: Next?
     package private(set) var league: League
@@ -40,73 +40,56 @@ package final class Theatre {
     package private(set) var age = 0
     /// How far on from the last tick but one, in ticks.
     private(set) var part: Float = 1
-    private var last: CFTimeInterval?, boards: [Board] = []
+    private var last: CFTimeInterval?, easels: [any Easel] = []
+    /// What everybody looks through, and who listens.
+    package var optic = Optic.strategic, ears: (any Ears)?
 
     package var seed: UInt32 { bout.seed }
-    package var battle: Battle { bout.battle }
+    package var fight: any Fight { bout.fight }
+    /// The fight, if it is one of armies in the field.
+    package var battle: Battle { bout.fight as! Battle }
 
-    /// `aspect`: a display's width over its height. `terrain` and `armies` (two to four) are drawn for each battle if nil. The first is a
-    /// new one, unless there is a `truce` that this build and those choices can take up. `curtain`: the armies march up to each other before the light comes up.
-    package init?(gpu: GPU, seed: UInt32, aspect: Double, terrain: Landform? = nil, armies: Int? = nil, league: League = League(), overrides: [String: Float] = [:], truce: Truce? = nil,
-                  curtain: Bool = false) {
+    /// `aspect`: a display's width over its height. `wish`: what is to be fought; what it leaves open is drawn for each fight. The first is a new one, unless there
+    /// is a `truce` that this build and that wish can take up. `curtain`: nobody is to look before there is something to see.
+    package init?(gpu: GPU, seed: UInt32, aspect: Double, wish: Wish = Wish(), league: League = League(), overrides: [String: Float] = [:], truce: Truce? = nil, curtain: Bool = false) {
         guard let queue = gpu.device.makeCommandQueue() else { return nil }
         // A field as tall or as flat as some displays are would have no room for armies, or too much of it for the Mac: such a display shows part of one.
         let aspect = min(max(aspect, 1.25), 2.4)
-        if let t = truce, t.build == Truce.build(gpu), armies == nil || armies == t.contenders.count, let lab = Lab(gpu: gpu, queue: queue, seed: t.seed, aspect: aspect, grid: t.grid, overrides: overrides),
-           case let field = Field(seed: t.seed, size: t.grid, landform: t.terrain, sides: t.contenders.count), terrain == nil || terrain == field.landform,
-           let command = Command(field: field, kept: t.command), let battle = Battle(lab, command, n: t.tick, t.parts) {
-            bout = Bout(seed: t.seed, terrain: t.terrain, contenders: t.contenders, battle: battle, won: t.won, lit: t.lit)
+        if let t = truce, t.build == Truce.build(gpu), wish.allows(t.engagement), t.contenders.allSatisfy(league.houses.indices.contains),
+           let lab = Lab(gpu: gpu, queue: queue, seed: t.seed, aspect: aspect, grid: t.grid, overrides: overrides),
+           let fight = Theatre.fight(lab, t.engagement, t.contenders.map { league.houses[$0] }, from: (t.tick, t.parts)) {
+            bout = Bout(seed: t.seed, contenders: t.contenders, fight: fight, won: t.won, lit: t.lit)
             age = t.tick
             pupils = t.pupils.filter(league.houses.indices.contains)
         } else {
-            guard let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, overrides: overrides) else { return nil }
-            bout = Theatre.bout(on: lab, terrain, armies, league)
-            if curtain { Theatre.march(&bout) }
+            guard let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, overrides: overrides), let first = Theatre.bout(on: lab, wish, league, curtain: curtain) else { return nil }
+            bout = first
             age = bout.lit
         }
-        (self.gpu, self.queue, self.aspect, self.terrain, self.armies, self.league, self.overrides, self.curtain) = (gpu, queue, aspect, terrain, armies, league, overrides, curtain)
+        (self.gpu, self.queue, self.aspect, self.wish, self.league, self.overrides, self.curtain) = (gpu, queue, aspect, wish, league, overrides, curtain)
         if let won = bout.won { prepare(won) }
     }
 
-    /// Most battles have two sides, some three or four.
-    private static func bout(on lab: Lab, _ terrain: Landform?, _ armies: Int?, _ league: League) -> Bout {
+    /// Most battles in the field have two sides, some three or four; any other fight has two.
+    private static func bout(on lab: Lab, _ wish: Wish, _ league: League, curtain: Bool, gently: Bool = false) -> Bout? {
         var dice = StrataCore.Dice(lab.seed, 31)
-        let luck = dice.uniform(), sides = Int(lab.number("sides", Float(armies ?? (luck < 0.7 ? 2 : luck < 0.87 ? 3 : 4))))
-        let contenders = league.contenders(lab.seed, sides: sides), field = Field(seed: lab.seed, size: lab.grid, landform: terrain, sides: sides)
-        let command = Command(field: field, houses: contenders.map { league.houses[$0] }, men: Int(lab.number("men", Float(Command.men(sides) * sides))) / sides, seed: lab.seed,
-                              wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)])
-        return Bout(seed: lab.seed, terrain: terrain, contenders: contenders, battle: Battle(lab, command))
-    }
-
-    /// Fights on out of sight until the lines are within musket shot, which at the pace of men takes a minute. `gently`: while another battle is on the screen.
-    private static func march(_ bout: inout Bout, gently: Bool = false) {
-        let battle = bout.battle
-        guard let queue = battle.lab.gpu.device.makeCommandQueue() else { return }
-        var last: MTLCommandBuffer?
-        while battle.command.time < 26, battle.command.met < 0.1 { autoreleasepool {
-            let cb = queue.makeCommandBuffer()!
-            battle.tick(cb)
-            cb.commit()
-            last = cb
-            if gently { usleep(1500) }
-        } }
-        last?.waitUntilCompleted()
-        bout.lit = battle.n
-        battle.havoc.atlas?.unveil(at: Float(battle.n) / battle.pace)
+        let e = Engagement(wish, seed: lab.seed), luck = dice.uniform(), sides = Int(lab.number("sides", Float(e.armies ?? (e.action != .battle || luck < 0.7 ? 2 : luck < 0.87 ? 3 : 4))))
+        let contenders = league.contenders(lab.seed, sides: sides)
+        guard let fight = Theatre.fight(lab, e, contenders.map { league.houses[$0] }) else { return nil }
+        if curtain { fight.begin(gently: gently) }
+        return Bout(seed: lab.seed, contenders: contenders, fight: fight, lit: fight.n)
     }
 
     /// Begins on the next battle, which takes a second or two of the CPU, while this one is still to be seen. The lab is made here
     /// because it adds to the GPU's pipelines, which frames are reading; the rest only reads them.
     private func prepare(_ won: Won) {
         guard let lab = Lab(gpu: gpu, queue: queue, seed: seed &* 1_664_525 &+ 1_013_904_223, aspect: aspect, overrides: overrides) else { return }
-        let next = Next(), (contenders, seed, terrain, armies, plans, curtain) = (bout.contenders, bout.seed, terrain, armies, bout.battle.command.kinds, curtain)
+        let next = Next(), (contenders, seed, wish, plans, curtain) = (bout.contenders, bout.seed, wish, bout.fight.plans, curtain)
         var league = league
         self.next = next
         DispatchQueue.global(qos: .userInitiated).async(group: next.made) {
-            league.settle(contenders, victor: won.side, seed: seed, plans: plans)
-            var bout = Theatre.bout(on: lab, terrain, armies, league)
-            if curtain { Theatre.march(&bout, gently: true) }
-            (next.league, next.bout) = (league, bout)
+            if let plans { league.settle(contenders, victor: won.side, seed: seed, plans: plans) }
+            (next.league, next.bout) = (league, Theatre.bout(on: lab, wish, league, curtain: curtain, gently: true))
         }
     }
     /// If the next is not ready the dark lasts a little longer, unless `waiting`.
@@ -114,8 +97,8 @@ package final class Theatre {
         guard let next, next.made.wait(timeout: waiting ? .distantFuture : .now()) == .success, let bout = next.bout, var league = next.league else { return }
         for (h, line, lesson) in late { league.taught(h, line: line, lesson) }
         late = []
-        pupils = self.bout.contenders.filter { $0 != league.champion }
-        (self.bout, self.league, self.next) = (bout, league, nil)
+        pupils = self.bout.fight.plans == nil ? [] : self.bout.contenders.filter { $0 != league.champion }
+        (self.bout, self.league, self.next, easels) = (bout, league, nil, [])
         settled?(league)
         study?.stop()
         study = nil
@@ -134,24 +117,21 @@ package final class Theatre {
     }
     private var late: [(Int, Int, Lesson.Sitting)] = []
 
-    /// Command calls a battle once one side alone stands. If none does in a quarter of an hour, or none is left, it goes to the most men in hand.
+    /// A fight is over once one side alone stands. If none does in good time it goes to whoever is ahead.
     private func judge() {
-        guard bout.won == nil else { return }
-        let c = battle.command, longest = Int(battle.lab.number("longest", 240)) * Battle.rate
-        guard c.victor != nil || battle.n >= longest || c.beaten.allSatisfy({ $0 }) else { return }
-        var men = [Float](repeating: 0, count: c.sides)
-        for u in c.units where !u.phantom { men[u.side] += u.report.men }
-        let won = Won(side: c.victor ?? men.indices.max { men[$0] < men[$1] }!, n: battle.n)
+        let f = bout.fight
+        guard bout.won == nil, f.victor != nil || f.n >= f.longest else { return }
+        let won = Won(side: f.victor ?? f.leader, n: f.n)
         bout.won = won
-        c.award(to: won.side)
+        f.award(to: won.side)
         prepare(won)
     }
 
     /// A tick, in a command buffer of its own: a battle waits for the work of the tick three before.
     private func tick(waiting: Bool = false) {
-        if let won = bout.won, Float(battle.n - won.n) >= (Theatre.aftermath + Theatre.dark) * battle.pace { change(waiting: waiting) }
+        if let won = bout.won, Float(bout.fight.n - won.n) >= (Theatre.aftermath + Theatre.dark) * bout.fight.pace { change(waiting: waiting) }
         let cb = queue.makeCommandBuffer()!
-        battle.tick(cb)
+        bout.fight.tick(cb)
         cb.commit()
         age += 1
         judge()
@@ -159,13 +139,13 @@ package final class Theatre {
     /// The ticks due by `now`, for whichever display draws first in a frame. After a stall no more than two are made up, so that none
     /// waits for another of the same frame.
     package func advance(to now: CFTimeInterval) {
-        part += min(Float(now - (last ?? now)) * battle.pace, 2)
+        part += min(Float(now - (last ?? now)) * bout.fight.pace, 2)
         last = now
-        while part > 1 { tick(); part -= 1 }
+        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight) }
     }
 
     /// Seconds since a tick of this battle, for whoever looks on.
-    private func since(_ tick: Int) -> Float { (Float(battle.n - 1 - tick) + part) / battle.pace }
+    private func since(_ tick: Int) -> Float { (Float(bout.fight.n - 1 - tick) + part) / bout.fight.pace }
     /// 0 to 1 as a battle comes up, and as it goes.
     var dawn: Float { simd_clamp(since(bout.lit) / Theatre.light, 0, 1) }
     var dusk: Float {
@@ -174,14 +154,21 @@ package final class Theatre {
     }
 
     package func draw(_ cb: MTLCommandBuffer, display i: Int, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
-        while boards.count <= i { boards.append(Board()) }
-        boards[i].draw(cb, battle, part: part, into: out, headroom: headroom, dawn: dawn, dusk: dusk, fixed: fixed)
+        while easels.count <= i { easels.append(bout.fight.easel()) }
+        easels[i].draw(cb, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed)
+    }
+
+    /// Draws the fight once through every optic, small and for nobody, so that the first press of V does not wait for the shaders to be made ready.
+    package func warm() {
+        let small = bout.fight.lab.texture(.rgba16Float, SIMD2(432, 272)), easel = bout.fight.easel(), cb = queue.makeCommandBuffer()!
+        for o in Optic.ready { easel.draw(cb, part: 1, into: small, headroom: 1, optic: o, dawn: 1, dusk: 0, fixed: nil) }
+        cb.commit()
     }
 
     /// The battle as it stands, to be put away.
     package func keep() -> Truce? {
-        guard let command = battle.command.kept, let parts = battle.lab.pack(battle.living) else { return nil }
-        return Truce(build: Truce.build(gpu), seed: seed, grid: battle.lab.grid, terrain: bout.terrain, contenders: bout.contenders, pupils: pupils, won: bout.won, lit: bout.lit, tick: battle.n, command: command, parts: parts)
+        guard let parts = bout.fight.kept else { return nil }
+        return Truce(build: Truce.build(gpu), seed: seed, grid: bout.fight.lab.grid, engagement: bout.fight.engagement, contenders: bout.contenders, pupils: pupils, won: bout.won, lit: bout.lit, tick: bout.fight.n, parts: parts)
     }
 }
 
@@ -213,8 +200,8 @@ extension Theatre {
     /// Fights on to `seconds` since the battle began; false if it was over first.
     @discardableResult package func run(to seconds: Double) -> Bool {
         let ticks = seconds * Double(Battle.rate)
-        while Double(battle.n) < ticks, bout.won == nil { autoreleasepool { tick(waiting: true) } }
-        part = Float(min(ticks - Double(battle.n - 1), 1))
+        while Double(bout.fight.n) < ticks, bout.won == nil { autoreleasepool { tick(waiting: true) } }
+        part = Float(min(ticks - Double(bout.fight.n - 1), 1))
         return bout.won == nil
     }
     /// Goes on to `seconds` since the first battle began, through as many as that takes.
@@ -224,7 +211,7 @@ extension Theatre {
         part = Float(simd_clamp(ticks - Double(age - 1), 0, 1))
     }
     /// Seconds of battle in a second of whoever looks on.
-    package var speed: Double { Double(battle.pace) / Double(Battle.rate) }
+    package var speed: Double { Double(bout.fight.pace) / Double(Battle.rate) }
     /// The picture at `seconds` of battle since the first began, drawn for the onlooker's half second before as well, which is about how long its trails take.
     package func picture(at seconds: Double, into out: MTLTexture, headroom: Float = 1, lead: Int = 30, fixed: (SIMD2<Double>, Double)? = nil) {
         for f in (0...lead).reversed() { autoreleasepool {

@@ -47,8 +47,8 @@ final class Atlas {
     }
 
     /// What fell in this tick, if a seat did. Times are the onlooker's from here on, `slow` of his seconds to one of battle.
-    func tick(_ c: Command, _ n: UInt32, pace: Float) -> Burst? {
-        let now = Float(n - 1) / pace, slow = Float(Battle.rate) / pace
+    func tick(_ c: Command, _ n: UInt32, now: Float, pace: Float) -> Burst? {
+        let slow = Float(Battle.rate) / pace
         var fall: Burst?
         arrows.removeAll { $0.sweep.ends > 0 && now - $0.sweep.ends > 1.6 }
         for s in 0..<c.sides {

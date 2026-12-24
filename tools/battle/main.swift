@@ -16,6 +16,7 @@ let usage = """
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
   live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
+        --turn 3                   and goes on to the next view every so many seconds, as the V key does
   school <out.genome> --secs 600   schools a genome against itself on the staff's table, from --against or from noise (no GPU)
         --house Rosalind           within that house's leaning among the arms
   graduate <House+Schooled.swift> --against <folder>   writes the houses' genomes into the source that ships them (no GPU)
@@ -34,16 +35,21 @@ let usage = """
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
-  all:  --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
+  craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
+                                   --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
+  all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
+        --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
         --curtain 1                as the saver shows it: the armies have marched up to each other before the light comes up (live, always)
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
+        --set sun=0.1              the hour, for a mass battle and for land and sheet: 1 noon, 0 the horizon, -0.3 night
 """
 
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
     var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, curtain = false
+    var era: Era?, action: Action?, optic = Optic.strategic, turn: Double?
     /// How many armies a field alone is made for.
     var sides: Int { armies ?? 2 }
 
@@ -66,10 +72,14 @@ struct Arguments {
             case "--house": bent = next()
             case "--minds": minds = next().split(separator: ",").map(String.init)
             case "--every": every = Double(next()) ?? 10
-            case "--scene": scene = next()
+            case "--scene", "--zoom": scene = next()
             case "--away": away = Double(next())
             case "--terrain", "--landform": landform = Landform(rawValue: next())
             case "--armies": armies = Int(next())
+            case "--era": era = Era(rawValue: next())
+            case "--action": action = Action(rawValue: next())
+            case "--turn": turn = Double(next())
+            case "--view": optic = Optic(rawValue: next()) ?? .strategic
             case "--league":
                 let file = next()
                 guard let l = League(contentsOf: URL(fileURLWithPath: file)) else { print("no league in \(file)"); exit(2) }
@@ -108,8 +118,7 @@ case "still":
     for s in a.times.sorted() {
         t.picture(at: s, into: out, headroom: a.headroom, fixed: fixed)
         png(pixels(out), a.size, a.times.count == 1 ? a.file : a.file.replacingOccurrences(of: ".png", with: "_\(Int(s)).png"))
-        plans(t.battle.command)
-        print(measure(t.battle.command))
+        tell(t.fight)
     }
 case "clip":
     let t = theatre(), out = target(a.size), film = Film(a.file, a.size, fps: a.fps)
@@ -119,50 +128,51 @@ case "clip":
         film.add(pixels(out))
     } }
     film.end()
-    print(measure(t.battle.command))
+    tell(t.fight)
 case "play":
     var t = theatre(), s = 0.0
     let start = CACurrentMediaTime()
     while s < a.secs {
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
-        plans(t.battle.command)
-        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness), a.marks ? contact(t.battle.command) + "; " + astray(t.battle) + "; " + trembling(t) : "")
+        tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) } : nil)
         s += a.every
     }
-    print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
-    print(String(format: "%.1f s of battle in %.1f s", t.battle.command.time, CACurrentMediaTime() - start))
+    tell(t.fight, digest: true)
+    print(String(format: "%.1f s of the fight in %.1f s", Double(t.fight.n) / Double(Battle.rate), CACurrentMediaTime() - start))
 case "war":
     var t = theatre(), s = 0.0, slow = 0.0, fought = t.seed
     while s < a.secs { autoreleasepool {
         if let away = a.away, away >= s, away < s + 1.0 / 30 { t = again(t) }
         s += 1.0 / 30
-        let before = CACurrentMediaTime(), late = t.battle.command
+        let before = CACurrentMediaTime(), late = t.fight
         t.pass(to: s)
         slow = max(slow, CACurrentMediaTime() - before)
         guard t.seed != fought else { return }
         fought = t.seed
-        print(measure(late))
-        print(String(format: "%5.0f s: the next, seed \(t.seed), %@, %@; the slowest tick since the last took %.1f ms", s, t.battle.command.field.landform.rawValue,
-                     t.battle.command.houses.map { "\($0.name) (\($0.won) of \($0.fought))" }.joined(separator: " against "), slow * 1000))
+        tell(late)
+        print(String(format: "%5.0f s: the next, seed \(t.seed), \(t.fight.engagement.era.rawValue) \(t.fight.engagement.action.rawValue), %@; the slowest tick since the last took %.1f ms", s,
+                     (t.fight as? Battle).map { "\($0.command.field.landform.rawValue), " + $0.command.houses.map { "\($0.name) (\($0.won) of \($0.fought))" }.joined(separator: " against ") } ?? t.fight.story, slow * 1000))
         slow = 0
     } }
-    print(measure(t.battle.command))
+    tell(t.fight)
 case "live":
     let asked = CACurrentMediaTime(), t = theatre(), out = target(a.size), start = CACurrentMediaTime(), room = DispatchSemaphore(value: 3), slot = 1000 / Double(a.fps)
     var fought = t.seed, kinds: [String: [Double]] = [:]
-    print(String(format: "made ready in %.1f s, at tick %d", start - asked, t.battle.n))
+    print(String(format: "made ready in %.1f s, at tick %d", start - asked, t.fight.n))
+    t.warm()
     for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         Thread.sleep(forTimeInterval: max(start + Double(f) / Double(a.fps) - CACurrentMediaTime(), 0))
         room.wait()
-        let began = CACurrentMediaTime(), n = t.battle.n, making = t.preparing
+        let began = CACurrentMediaTime(), n = t.fight.n, making = t.preparing, turns = a.turn.map { f > 0 && f % Int($0 * Double(a.fps)) == 0 } ?? false
+        if turns { t.optic = t.optic.next }
         t.advance(to: began)
         let cb = t.queue.makeCommandBuffer()!
         t.draw(cb, display: 0, into: out, headroom: a.headroom, fixed: fixed)
         cb.addCompletedHandler { _ in room.signal() }
         cb.commit()
         let took = (CACurrentMediaTime() - began) * 1000
-        let kind = t.seed != fought ? "the change of battles" : t.battle.n == n ? "no tick" : making ? "a tick, the next battle being made" : t.preparing ? "the verdict" : "a tick"
+        let kind = turns ? "a new view" : t.seed != fought ? "the change of battles" : t.fight.n == n ? "no tick" : making ? "a tick, the next battle being made" : t.preparing ? "the verdict" : "a tick"
         kinds[kind, default: []].append(took)
         if t.seed != fought { fought = t.seed; print(String(format: "%5.1f s: the next battle, seed \(fought)", began - start)) }
     } }
@@ -181,7 +191,7 @@ case "bench":
         var life: [Double] = [], frame: [Double] = [], mind: [Double] = []
         for _ in 0..<120 { autoreleasepool {
             let one = t.queue.makeCommandBuffer()!, two = t.queue.makeCommandBuffer()!, before = CACurrentMediaTime()
-            t.battle.tick(one)
+            t.fight.tick(one)
             mind.append((CACurrentMediaTime() - before) * 1000)
             t.draw(two, display: 0, into: out, headroom: a.headroom, fixed: fixed)
             one.commit()
@@ -207,6 +217,7 @@ case "survey": survey()
 case "camps": camps()
 case "sheet", "land": lands()
 case "ground": groundBench()
+case "craft": craftSheet()
 default:
     print(usage)
     exit(a.verb == "help" ? 0 : 2)

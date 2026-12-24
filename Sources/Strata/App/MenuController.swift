@@ -79,8 +79,16 @@ final class MenuController: NSObject, NSMenuDelegate {
         }
         if views.contains(.battle) {
             section(Scene.battle.title)
-            pick("Terrain", #selector(setTerrain(_:)), now: Prefs.terrain?.rawValue, whole: "Any", Landform.allCases.map { ($0.title, $0.rawValue) })
-            pick("Armies", #selector(setArmies(_:)), now: Prefs.armies, whole: "Any", [("Two", 2), ("Three", 3), ("Four", 4)])
+            // An age is offered with what it fought, and a sort of fight in the ages that fought so. Only armies in the field ask how many they are, and over what country.
+            let wish = Prefs.wish, ages = Era.allCases.filter { e in Action.allCases.contains { $0.ready.contains(e) && (wish.action ?? $0) == $0 } }
+            let fights = Action.allCases.filter { a in a.ready.contains { (wish.era ?? $0) == $0 } }
+            if ages.count > 1 || wish.era != nil { pick("Era", #selector(setEra(_:)), now: wish.era?.rawValue, whole: "Any", ages.map { ($0.title, $0.rawValue) }) }
+            if fights.count > 1 || wish.action != nil { pick("Fight", #selector(setAction(_:)), now: wish.action?.rawValue, whole: "Any", fights.map { ($0.title, $0.rawValue) }) }
+            if fights.contains(.battle), (wish.action ?? .battle) == .battle {
+                pick("Terrain", #selector(setTerrain(_:)), now: wish.terrain?.rawValue, whole: "Any", Landform.allCases.map { ($0.title, $0.rawValue) })
+                pick("Armies", #selector(setArmies(_:)), now: wish.armies, whole: "Any", [("Two", 2), ("Three", 3), ("Four", 4)])
+            }
+            if Optic.ready.count > 1 { pick("View", #selector(setView(_:)), now: Prefs.optic.rawValue, Optic.ready.map { ($0.title, $0.rawValue) }) }
             add("Begin a New Battle", #selector(startNow(_:)), value: Scene.battle.rawValue)
         }
         section("Starting")
@@ -113,6 +121,14 @@ final class MenuController: NSObject, NSMenuDelegate {
     @objc private func setBiome(_ sender: NSMenuItem) { Prefs.set("biome", sender.representedObject as? String) }
     @objc private func setScene(_ sender: NSMenuItem) { Prefs.set("scene", sender.representedObject as? String) }
     @objc private func setSlide(_ sender: NSMenuItem) { Prefs.set("slide", sender.representedObject as? String) }
+    @objc private func setEra(_ sender: NSMenuItem) { Prefs.set("era", sender.representedObject as? String) }
+    // Terrain and armies are a pitched battle's.
+    @objc private func setAction(_ sender: NSMenuItem) {
+        let to = sender.representedObject as? String
+        if let to, to != Action.battle.rawValue { Prefs.set("terrain", nil); Prefs.set("armies", nil) }
+        Prefs.set("action", to)
+    }
+    @objc private func setView(_ sender: NSMenuItem) { Prefs.set("view", sender.representedObject as? String) }
     @objc private func setTerrain(_ sender: NSMenuItem) { Prefs.set("terrain", sender.representedObject as? String) }
     @objc private func setArmies(_ sender: NSMenuItem) { Prefs.set("armies", sender.representedObject as? Int) }
     @objc private func setTime(_ sender: NSMenuItem) { Prefs.set("timeOfDay", sender.representedObject as? Double) }

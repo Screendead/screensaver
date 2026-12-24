@@ -191,10 +191,11 @@ final class Maker {
 extension Field {
     /// The same seed always makes the same field. No landform: the seed draws one. With more `sides` than two, that many smaller camps stand as clear
     /// of each other as two would; the camps after theirs are no more than places to stand.
-    package init(seed: UInt32, size: SIMD2<Int>, landform: Landform? = nil, sides: Int = 2) {
+    package init(seed: UInt32, size: SIMD2<Int>, landform: Landform? = nil, sides: Int = 2, for engagement: Engagement? = nil) {
         let m = Maker(seed: seed, size: size, landform: landform ?? Landform(drawnBy: seed), sides: sides)
         m.make()
         self.init(m)
+        if let engagement { self.engagement = engagement }
     }
     private init(_ m: Maker) {
         (seed, landform, size, grid) = (m.seed, m.landform, m.size, m.grid)

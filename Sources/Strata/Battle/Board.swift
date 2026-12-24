@@ -2,24 +2,22 @@ import Metal
 import simd
 import StrataCore
 
-/// One display's picture of a battle (Shaders/Battle/Ground.metal and Board.metal, whose Look this mirrors).
-final class Board {
-    struct Look {
-        var center: SIMD2<Float>, span: SIMD2<Float>, out: SIMD2<Float>
-        var line: Float, part: Float, time: Float, dawn: Float, dusk: Float, headroom: Float
-        var encoded: UInt32, n: UInt32, rate: Float
-    }
+/// One display's picture of a battle (Shaders/Battle/Ground.metal and Board.metal).
+final class Board: Easel {
     /// The format light is gathered in: linear, and well above white.
     static let light = MTLPixelFormat.rg11b10Float
 
+    private unowned let battle: Battle
     private var trail: MTLTexture!, picture: MTLTexture!, bend: MTLTexture!, drawn: Double?
     /// Who holds the ground, for each of the frames that may be on their way.
     private var sways: [MTLTexture] = [], frame = 0
+    /// In place of all of these while the battle is seen through a camera.
+    private var camera: Camera?
 
-    /// The battle `part` of the way from its last tick but one to its last, over the whole of `out`. `dawn` and `dusk`, 0 to 1: how far it
-    /// has come up out of the dark, which takes about 3 s, and gone back into it, which takes about 4.
-    func draw(_ cb: MTLCommandBuffer, _ battle: Battle, part: Float, into out: MTLTexture, headroom: Float, dawn: Float = 1, dusk: Float = 0, fixed: (SIMD2<Double>, Double)? = nil) {
-        let inks = battle.command.houses.map(\.ink), lab = battle.lab, gpu = lab.gpu, size = out.size, field = SIMD2<Double>(battle.command.field.size), fresh = picture?.size != size
+    init(_ battle: Battle) { self.battle = battle }
+
+    func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
+        let inks = battle.command.houses.map(\.ink), lab = battle.lab, gpu = lab.gpu, size = out.size, fresh = optic == .strategic && picture?.size != size
         if fresh {
             trail = lab.texture(Board.light, size, drawn: true)
             picture = lab.texture(Board.light, size, drawn: true)
@@ -37,12 +35,16 @@ final class Board {
         zip(atlas.before, atlas.held).map { simd_mix($0, $1, SIMD4(repeating: part)) }.withUnsafeBytes {
             sway.replace(region: MTLRegionMake2D(0, 0, sway.width, sway.height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: sway.width * 16)
         }
-        let shape = Double(size.x) / Double(size.y), wide = min(field.x, field.y * shape) * 0.985, (center, across) = fixed ?? (field / 2, wide)
         // `gone`: thirtieths of the onlooker's seconds since the last picture.
         let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4), gone = Float(ticks) * 30 / battle.pace
         drawn = now
-        let look = Look(center: SIMD2<Float>(center), span: SIMD2(Float(across), Float(across / shape)), out: SIMD2<Float>(size), line: max(1.25 * Float(size.x) / 1728, 1),
-                        part: part, time: Float(now) / battle.pace, dawn: dawn, dusk: dusk, headroom: headroom, encoded: out.pixelFormat == .rgba16Float ? 0 : 1, n: UInt32(battle.n), rate: battle.pace)
+        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed)
+        guard optic == .strategic else {
+            (picture, camera) = (nil, camera ?? Camera())
+            camera!.draw(cb, look, battle, sway: sway, into: out)
+            return
+        }
+        camera = nil
         let havoc = battle.havoc, shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
         var tale = havoc.tale
         // Buffers bind to the vertex function in the order given, then the look and the inks; the look to the fragment as well.
@@ -74,6 +76,8 @@ final class Board {
             e.setVertexBytes(&tale, length: MemoryLayout<Havoc.Tale>.stride, index: 3)
             strips(e, values.count * each)
         }
+
+        func lay(_ depth: Depth, _ e: MTLRenderCommandEncoder) { for l in battle.layers where l.depth == depth { l.draw(e, gpu, look, battle) } }
 
         // A moment drawn twice leaves its trails as they were.
         if fresh || ticks > 0 {
@@ -110,6 +114,7 @@ final class Board {
             e.setFragmentTexture(battle.ground.relief, index: 0)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
+        lay(.ground, e)
         for a in atlas.arrows {
             var sweep = a.sweep
             bind(e, "planVertex", "planFragment", [a.points])
@@ -123,6 +128,7 @@ final class Board {
         e.setFragmentTexture(trail, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         men(e, "soldierVertex", "soldierFragment")
+        lay(.men, e)
         fire(e, tail: 0.6)
         var wind = havoc.wind, cells = UInt32(havoc.blaze.width)
         bind(e, "flameVertex", "strokeFragment", [havoc.hearths])
@@ -134,10 +140,12 @@ final class Board {
         list(e, "blastVertex", "blastFragment", atlas.ruins)
         bind(e, "cinderVertex", "strokeFragment", [havoc.cinders])
         strips(e, Havoc.cinders)
+        lay(.air, e)
         list(e, "citadelVertex", "citadelFragment", atlas.citadels.map { var c = $0; c.beat -= (1 - part) * c.haste / battle.pace; return c })
         list(e, "knellVertex", "knellFragment", [tale], each: 4)
         list(e, "orderVertex", "strokeFragment", havoc.orders, each: Havoc.orderSteps)
         list(e, "bannerVertex", "bannerFragment", havoc.officers(part))
+        lay(.chart, e)
         e.endEncoding()
 
         let last = cb.makeComputeCommandEncoder()!
@@ -159,8 +167,8 @@ final class Board {
 
 extension GPU {
     /// How a shape is laid on what is there: over it, as far as its alpha says; added to it; as so many times what is there; or taken from
-    /// so much of it as the encoder's blend colour says.
-    enum Laying { case over, sum, veil, cooling }
+    /// so much of it as the encoder's blend colour says; or only where it is more than what is there.
+    enum Laying { case over, sum, veil, cooling, most }
 
     func shape(_ vertex: String, _ fragment: String, _ target: MTLPixelFormat, points: Bool = false, _ laying: Laying = .over) -> MTLRenderPipelineState {
         pipeline("shape \(vertex) \(fragment) \(target.rawValue) \(laying)") {
@@ -170,8 +178,9 @@ extension GPU {
             d.inputPrimitiveTopology = points ? .point : .triangle
             a.pixelFormat = target
             a.isBlendingEnabled = true
-            let (from, to): (MTLBlendFactor, MTLBlendFactor) = switch laying { case .over: (.one, .oneMinusSourceAlpha); case .sum: (.one, .one); case .veil: (.destinationColor, .zero); case .cooling: (.one, .blendColor) }
+            let (from, to): (MTLBlendFactor, MTLBlendFactor) = switch laying { case .over: (.one, .oneMinusSourceAlpha); case .sum: (.one, .one); case .veil: (.destinationColor, .zero); case .cooling: (.one, .blendColor); case .most: (.one, .one) }
             if case .cooling = laying { a.rgbBlendOperation = .reverseSubtract }
+            if case .most = laying { (a.rgbBlendOperation, a.alphaBlendOperation) = (.max, .max) }
             (a.sourceRGBBlendFactor, a.destinationRGBBlendFactor, a.sourceAlphaBlendFactor, a.destinationAlphaBlendFactor) = (from, to, from, to)
             return d
         }!
