@@ -7,7 +7,8 @@ extension Armada {
         for i in ships.indices where fights(i) && ships[i].under < 1.5 {
             let rig = rigs[Int(ships[i].rig)]
             ships[i].load -= dt
-            for (k, g) in rig.guns.enumerated() {
+            for k in 0..<rig.guns.count {
+                let g = rig.guns[k]
                 switch g.kind {
                 case .broadside: broadside(i, rig, g, sea, rigs)
                 case .arrows: if ships[i].load[k] <= 0 { arrows(i, k, g, sea) }

@@ -54,6 +54,8 @@ extension Armada {
         }
         let wings = all(.wing), reserve = all(.reserve), scouts = all(.scouts)
         let l = wings.max { simd_dot(squads[$0].at - at, left) < simd_dot(squads[$1].at - at, left) }, r = wings.filter { $0 != l }.first
+        // Only one of the two can afford to wait to be attacked, or nobody would fight.
+        let waits = s == Int(seed % 2)
         var out: [Option] = []
         func add(_ name: String, _ words: String, kind: Scheme.Kind = .strike, main m: Int? = nil, _ orders: [(Int, Order)], fires: Float = 0, sorties: [Sortie] = [], veils: Bool = false) {
             var o = Option(name: name, words: words, orders: orders.filter { mine.contains($0.0) }.map { Told(squad: $0.0, order: $0.1) }, kind: kind, main: m ?? main, fires: fires, sorties: sorties, veils: veils)
@@ -75,8 +77,8 @@ extension Armada {
             add("through", era == .medieval ? "BEAR DOWN ON THEM WITH THE WIND" : "OUT OARS. STRAIGHT THROUGH THEIR LINE", on(main, 0) + on(l, 250) + on(r, -250) + after)
             add("round left", "HOLD THE CENTRE. ROUND THEM BY THE LEFT", kind: .flank, main: l, on(main, 0, 0.4) + round(l, 1) + on(r, -230, 0.45) + on(v, 180, 0.7, hour: now + 12))
             add("round right", "HOLD THE CENTRE. ROUND THEM BY THE RIGHT", kind: .flank, main: r, on(main, 0, 0.4) + round(r, -1) + on(l, 230, 0.45) + on(v, -180, 0.7, hour: now + 12))
-            add("crescent", era == .medieval ? "LASH THE GREAT SHIPS. LET THEM COME" : "BACK WATER IN THE CENTRE. CLOSE THE HORNS", kind: .hold,
-                [(main, Order(act: .stand, route: far > 500 ? way(main, at + axis * 60) : [], pace: 0.4))] + round(l, 1, 250) + round(r, -1, 250) + [(v ?? main, Order(act: v == nil ? .stand : .charge, hour: v == nil ? 0 : now + 34))].filter { $0.0 != main })
+            if waits { add("crescent", era == .medieval ? "LASH THE GREAT SHIPS. LET THEM COME" : "BACK WATER IN THE CENTRE. CLOSE THE HORNS", kind: .hold,
+                [(main, Order(act: .stand, route: far > 500 ? way(main, at + axis * 60) : [], pace: 0.4))] + round(l, 1, 250) + round(r, -1, 250) + [(v ?? main, Order(act: v == nil ? .stand : .charge, hour: v == nil ? 0 : now + 34))].filter { $0.0 != main }) }
             // An island that lies about half way, near the line they must take, hides a squadron.
             if opening, let v, let isle = sea.isles.filter({ let p = $0.at - at; let x = simd_dot(p, axis); return x > far * 0.2 && x < far * 0.62 && abs(simd_dot(p, left)) < 420 }).min(by: { abs(simd_dot($0.at - at, left)) < abs(simd_dot($1.at - at, left)) }) {
                 let hide = isle.at - axis * (isle.half + 55), side: Float = simd_dot(isle.at - at, left) > 0 ? 1 : -1
@@ -87,10 +89,15 @@ extension Armada {
             func t(_ k: Int) -> Int { foes.isEmpty ? -1 : foes[min(k, foes.count - 1)] }
             let burn = fire.map { ($0, Order(act: .charge, target: t(1), hour: now + 42)) }, frigates = scouts.map { ($0, Order(act: .scout)) }
             let across = leftOf(simd_normalize(sea.wind)) * (simd_dot(leftOf(sea.wind), axis) > 0 ? 1 : -1)
-            add("gauge", "KEEP THE WEATHER GAUGE. LINE TO LINE", lines.enumerated().map { ($1, Order(act: .abeam, target: t($0), range: 96, hand: up)) } + burn + frigates)
-            add("break", "THROUGH THEIR LINE IN TWO COLUMNS", lines.enumerated().map { ($1, $0 < 2 ? Order(act: .pierce, target: t($0 + 1)) : Order(act: .abeam, target: t(2), range: 90, hand: up)) } + burn + frigates)
-            add("double", "DOUBLE ON THEIR REAR", kind: .flank, lines.enumerated().map { ($1, Order(act: .abeam, target: t($0 == 2 ? 1 : 2), range: 84, hand: $0 == 0 ? -up : up)) } + burn + frigates)
-            add("receive", "FORM LINE. LET THEM COME DOWN TO US", kind: .hold, lines.map { ($0, Order(act: .course, route: way($0, squads[$0].at + across * 420), pace: 0.45)) } + fire.map { ($0, Order(act: .charge, target: t(1), hour: now + 30)) } + frigates)
+            func line(_ lead: Order, _ from: Int = 0) -> [(Int, Order)] { lines.dropFirst(from).enumerated().map { k, q in (q, k == 0 ? lead : Order(act: .follow, target: lines[from + k - 1])) } }
+            let rest = burn + frigates
+            add("gauge", "KEEP THE WEATHER GAUGE. LINE TO LINE", line(Order(act: .abeam, target: t(0), range: 92, hand: up)) + rest)
+            if lines.count > 1 {
+                add("break", "THROUGH THEIR LINE IN TWO COLUMNS", [(lines[0], Order(act: .pierce, target: t(1)))] + line(Order(act: .pierce, target: t(2)), 1) + rest)
+                add("double", "DOUBLE ON THEIR VAN. FIRE FROM BOTH SIDES", kind: .flank, [(lines[0], Order(act: .abeam, target: t(0), range: 84, hand: -up))] + line(Order(act: .abeam, target: t(0), range: 84, hand: up), 1) + rest)
+            }
+            // Whoever has the wind must come down; whoever has not may wait for him.
+            if waits { add("receive", "FORM LINE. LET THEM COME DOWN TO US", kind: .hold, line(Order(act: .course, route: way(main, at + axis * 60 + across * 160, at + axis * 60 + across * 620), pace: 0.55)) + rest) }
             if !opening { add("chase", "GENERAL CHASE. EVERY SHIP FOR HERSELF", lines.enumerated().map { ($1, Order(act: .charge, target: t($0))) } + burn + frigates) }
         case .greatWar:
             let fast = all(.wing), boats = all(.strike), line = theirs.first { squads[$0].duty == .line } ?? -1, wing = theirs.first { squads[$0].duty == .wing } ?? line
@@ -302,6 +309,7 @@ extension Armada {
         case .scout: return "\(q.name): KEEP THEM IN SIGHT"
         case .course: return "\(q.name): KEEP THE LINE"
         case .land: return "\(q.name): GO ACROSS"
+        case .follow: return "\(q.name): FOLLOW IN OUR WAKE"
         case .run: return "\(q.name): WITHDRAW"
         }
     }

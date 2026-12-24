@@ -8,6 +8,14 @@ package struct Gun {
     var shots: Int, speed: Float, spread: Float, power: Float
 }
 
+/// What a ship carries of them, four at most: held in the ship's own record, as rigs are looked up far oftener than an array could be shared out.
+package struct Battery: ExpressibleByArrayLiteral {
+    let count: Int
+    private let all: (Gun?, Gun?, Gun?, Gun?)
+    package init(arrayLiteral g: Gun...) { count = g.count; all = (g.first, g.count > 1 ? g[1] : nil, g.count > 2 ? g[2] : nil, g.count > 3 ? g[3] : nil) }
+    @inline(__always) subscript(k: Int) -> Gun { (k == 0 ? all.0 : k == 1 ? all.1 : k == 2 ? all.2 : all.3)! }
+}
+
 /// A class of ship.
 package struct Rig {
     package enum Drive { case oars, sail, screw }
@@ -20,10 +28,10 @@ package struct Rig {
     package let hull: Float, crew: Float, worth: Float
     /// How far it sees, and whether it goes under, strikes with its bow, takes others by the board, bursts on what it strikes, or bears aircraft.
     package let sight: Float
-    let guns: [Gun], ram: Float, boards: Bool, bomb: Float, wing: Int, dives: Bool
+    let guns: Battery, ram: Float, boards: Bool, bomb: Float, wing: Int, dives: Bool
 
     init(_ craft: Craft, _ metre: Float, _ scale: Float, _ drive: Drive, speed: Float, turn: Float, gather: Float = 4, pivot: Float = 0, hull: Float = 1, crew: Float = 1, worth: Float = 1, sight: Float = 520,
-         guns: [Gun] = [], ram: Float = 0, boards: Bool = false, bomb: Float = 0, wing: Int = 0, dives: Bool = false) {
+         guns: Battery = [], ram: Float = 0, boards: Bool = false, bomb: Float = 0, wing: Int = 0, dives: Bool = false) {
         (self.craft, self.drive, self.scale, long, wide) = (craft, drive, scale, craft.size.x * metre * scale, craft.size.y * metre * scale)
         (self.speed, self.turn, self.gather, self.pivot, self.hull, self.crew, self.worth, self.sight) = (speed, turn, gather, pivot, hull, crew, worth, sight)
         (self.guns, self.ram, self.boards, self.bomb, self.wing, self.dives) = (guns, ram, boards, bomb, wing, dives)
@@ -90,7 +98,7 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 6, duty: .line, form: .ahead, gap: 1.35, name: "VAN"), Muster(rig: 0, count: 6, duty: .line, form: .ahead, gap: 1.35, name: "CENTRE"),
                                 Muster(rig: 0, count: 5, duty: .line, form: .ahead, gap: 1.35, name: "REAR"), Muster(rig: 2, count: 4, duty: .scouts, form: .loose, gap: 5, name: "FRIGATES"),
                                 Muster(rig: 3, count: 1, duty: .fire, form: .ahead, gap: 3, name: "FIRESHIP")]],
-                        haste: 1.9, near: 300, sun: (0.45, 0.8), hail: 420, deaf: 0.2, radio: false, heart: 0.48)
+                        haste: 2.8, near: 260, sun: (0.45, 0.8), hail: 420, deaf: 0.2, radio: false, heart: 0.48)
         case .greatWar:
             let m: Float = 0.068
             func great(_ n: Int, _ power: Float) -> Gun { Gun(kind: .turret, range: 690, load: 7.5, shots: n, speed: 190, spread: 46, power: power) }
@@ -102,7 +110,7 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 12, duty: .line, form: .ahead, gap: 1.4, name: "BATTLE LINE"), Muster(rig: 1, count: 4, duty: .wing, form: .ahead, gap: 1.5, name: "BATTLE CRUISERS"),
                                 Muster(rig: 2, count: 4, duty: .scouts, form: .loose, gap: 4, name: "LIGHT CRUISERS"), Muster(rig: 3, count: 8, duty: .strike, form: .ahead, gap: 1.3, name: "FIRST FLOTILLA"),
                                 Muster(rig: 3, count: 8, duty: .strike, form: .ahead, gap: 1.3, name: "SECOND FLOTILLA")]],
-                        haste: 1.9, near: 720, sun: (0.55, 0.3), hail: 900, deaf: 0.15, radio: true, heart: 0.42)
+                        haste: 2.6, near: 720, sun: (0.55, 0.3), hail: 900, deaf: 0.15, radio: true, heart: 0.42)
         case .worldWar:
             let m: Float = 0.036
             let flak = Gun(kind: .flak, range: 95, load: 0.5, shots: 1, speed: 300, spread: 13, power: 0.03)

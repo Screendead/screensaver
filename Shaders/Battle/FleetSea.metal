@@ -57,7 +57,7 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
         float3 c = 0;
         if (deep > 0) {
             const float level = deep / 0.14, k = round(level), off = (level - k) * 0.14 / steep * px;
-            if (k > 0 && k < 7) c = float3(0.02, 0.16, 0.34) * inked(off, v.line * (k == 1 ? 0.3 : 0.17)) * mix(1.5, 0.45, saturate((k - 1) / 5)) * smoothstep(0.0002, 0.0012, steep) * smoothstep(1.0, 2.6, 0.14 / steep * px / v.line);
+            if (k == 1 || k == 2 || k == 4) c = float3(0.012, 0.10, 0.23) * inked(off, v.line * (k == 1 ? 0.26 : 0.16)) * (k == 1 ? 1.2 : k == 2 ? 0.8 : 0.5) * smoothstep(0.0002, 0.0012, steep) * smoothstep(1.0, 2.6, 0.14 / steep * px / v.line);
             // The shallows are stippled, as they are on every chart.
             const float2 cell = float2(6.5), g = at / cell + float2(0, 0), id = floor(g);
             const float3 u = rand3(uint3(uint2(int2(id) + 512), 61));
@@ -146,7 +146,7 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     c += mix(float3(1.0, 0.5, 0.2), float3(1.0, 0.95, 0.86), smoothstep(0.0, 0.5, v.sun)) * smoothstep(-0.01, 0.2, v.sun) * glint * 0.0052;
     // Crests that break where the wind is strong, and the surf.
     const float lace = fleetNoise(at / max(w.long_ * 0.075, 0.8) , 371, 3);
-    const float cap = smoothstep(0.62, 0.95, sea.w / 0.34 * (0.45 + 0.65 * gust)) * smoothstep(0.42, 0.56, lace) * open;
+    const float cap = smoothstep(1.02, 1.35, sea.w / 0.34 * (0.35 + 0.85 * gust)) * smoothstep(0.44, 0.56, lace) * open;
     const float run = deep * 46 + 0.8 * fleetNoise(at / 26, 381, 3), beat = fract(run + v.time * 0.09), wash = smoothstep(0.75, 1.0, beat) * smoothstep(0.085, 0.012, deep) + smoothstep(0.012, 0.0, deep) * 0.9;
     const float foam = saturate(cap * 0.75 + wash * smoothstep(0.30, 0.52, fleetNoise(at / 4.2, 391, 3)));
     c = mix(c, float3(0.86, 0.90, 0.92) * light, foam * 0.85);

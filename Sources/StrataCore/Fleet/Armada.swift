@@ -85,6 +85,8 @@ package struct Armada: Codable {
     package static let marks = 56, puffs = 9000
 
     package let era: Era, seed: UInt32
+    /// Its place among the ages, by which its navy is looked up a million times.
+    private let age: Int
     @Packed package var ships: [Ship] = []
     @Packed package var runners: [Runner] = []
     @Packed package var shots: [Shot] = []
@@ -112,15 +114,15 @@ package struct Armada: Codable {
     var dream = false
     package var din = Din()
 
-    private enum CodingKeys: CodingKey { case era, seed, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending }
+    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending }
 
-    package var navy: Navy { Navy[era] }
+    package var navy: Navy { Navy.of[age] }
     /// Seconds of whoever looks on.
     package var time: Float { Float(n) / 30 }
 
     /// Two fleets come up over the edges of the sea.
     package init(_ sea: Sea, era: Era, seed: UInt32, houses: [String]) {
-        (self.era, self.seed) = (era, seed)
+        (self.era, self.seed, age) = (era, seed, Era.allCases.firstIndex(of: era)!)
         dice = Dice(seed, 72)
         let navy = Navy[era], swap = navy.fleets.count > 1 && dice.uniform() < 0.5
         haste = navy.haste
@@ -128,11 +130,13 @@ package struct Armada: Codable {
         for s in 0..<2 {
             let gate = sea.gates[s], fleet = navy.fleets[(swap ? 1 - s : s) % navy.fleets.count], left = leftOf(gate.face)
             // Squadrons come on side by side or one behind the other, wings on their own sides, scouts ahead.
-            var ahead: Float = 0, wing: Float = 1
+            var ahead: Float = 0, wing: Float = 1, column = 0
+            let columns = fleet.filter { $0.duty == .line && $0.form == .ahead }.count
             for m in fleet {
                 let rig = navy.rigs[m.rig], q = squads.count, first = ships.count, long = m.form == .ahead ? Float(m.count) * rig.long * m.gap : rig.long * 2 * Float(m.ranks)
                 var at = gate.at + gate.face * 40, face = gate.face
                 switch m.duty {
+                case .line where m.form == .ahead: at = gate.at + gate.face * min(long + 20, 360) + left * (Float(column) - Float(columns - 1) / 2) * rig.long * 2.6; column += 1
                 case .line, .carriers: at = gate.at + gate.face * (90 - ahead); ahead += long + 26
                 case .wing: at = gate.at + gate.face * 100 + left * wing * (navy.radio ? 130 : 250); wing = -wing
                 case .scouts: at = gate.at + gate.face * 210
@@ -164,7 +168,7 @@ package struct Armada: Codable {
         for s in 0..<2 { admirals[s].began = strength(s); assemble(s, sea) }
     }
 
-    @inline(__always) package func rig(_ i: Int) -> Rig { Navy[era].rigs[Int(ships[i].rig)] }
+    @inline(__always) package func rig(_ i: Int) -> Rig { Navy.of[age].rigs[Int(ships[i].rig)] }
     @inline(__always) func afloat(_ i: Int) -> Bool { ships[i].state == .fights || ships[i].state == .runs }
     @inline(__always) func fights(_ i: Int) -> Bool { ships[i].state == .fights }
     /// What a side still has that will fight.
@@ -189,7 +193,7 @@ package struct Armada: Codable {
         clocked = clock
         clock += dt
         for i in ships.indices { ships[i].was = ships[i].at; ships[i].headed = ships[i].head }
-        if n % 6 == 1 || dream { look(sea) }
+        if n % 6 == 1 { look(sea) }
         if !dream { command(sea) }
         captains(sea, rigs, dt)
         sail(sea, rigs, dt)
