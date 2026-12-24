@@ -49,7 +49,11 @@ final class Score {
     /// Samples the cues are made ahead of the render, which may be a device's buffer behind.
     private static let lead = 2048
 
-    init(_ synth: Synth) { self.synth = synth }
+    /// Recorded takes, if there are any.
+    private let bank: Bank?
+    init(_ synth: Synth) { (self.synth, bank) = (synth, synth.bank) }
+    /// Something of a bed's own, 0 to 1, the same every tick: where in its loop it begins, how far off the others' pitch it is.
+    private func apart(_ key: Int32, _ salt: UInt32) -> Float { Float((UInt32(bitPattern: key) &* 2_654_435_761 &+ salt &* 40503) >> 8 & 0xFFFF) / 65536 }
     /// A new fight: its first tick begins at once.
     func reset(seed: UInt32) { (cursor, ticks, dice, was, calls, lastCall) = (0, 0, seed &* 747_796_405 | 1, [:], [:], -1_000_000); rounds = [Int](repeating: 0, count: 16) }
 
@@ -381,6 +385,20 @@ final class Score {
                         k += 1
                     }
                 }
+            }
+        }
+        // Where there is a recorded take of a voice for this age, it is played in place of the synthesizer's, as loud as that would have been, and with only
+        // as much more air between as the microphone did not have already. Calls stay the houses' own, and a shell's rush has to end with its burst.
+        if let bank {
+            let age = Int(era)
+            for i in cues.indices {
+                let v = cues[i].voice
+                guard v != .horn, v != .trumpet, v != .whistle, v != .incoming, let amp = bank.amp(v, age: age) else { continue }
+                let single = cues[i].key < 0
+                guard let take = single ? bank.single(v, age: age, far: cues[i].far, luck: luck()) : bank.loop(v, age: age, place: Int(cues[i].key & 255)) else { continue }
+                (cues[i].take, cues[i].gain, cues[i].far) = (Int32(take), cues[i].gain * amp, max(cues[i].far - bank.takes[take].near, 1))
+                // No two shots at quite the same pitch; no two loops of a voice in step, each beginning where the others do not and a little off their pitch.
+                if single { cues[i].pitch = 0.95 + 0.1 * luck() } else { (cues[i].pitch, cues[i].start) = (0.965 + 0.07 * apart(cues[i].key, 1), apart(cues[i].key, 2)) }
             }
         }
         synth.send(cues)

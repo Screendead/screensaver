@@ -4,7 +4,7 @@ import StrataCore
 /// The sound of the fights. It hears each tick of whichever is on and plays it through whatever the Mac plays sound through, coming up and going down with the
 /// picture; or renders it, for the workbench. It makes no sound of its own accord, changes nothing of the Mac's sound, and leaves other apps' alone.
 package final class Orchestra: Ears {
-    private let synth = Synth(), score: Score
+    private let synth: Synth, score: Score, bank: Bank?
     private var engine: AVAudioEngine?, watch: NSObjectProtocol?, format = AVAudioFormat(standardFormatWithSampleRate: Double(Synth.rate), channels: 2)!
     private var playing = false, light: Float = 1, fight: ObjectIdentifier?, turn = 0
     /// 0 to 1.
@@ -13,7 +13,11 @@ package final class Orchestra: Ears {
     package var thrifty = false { didSet { (synth.thrifty, score.thrifty) = (thrifty, thrifty) } }
 
     /// `rehearsed`: it plays nowhere, and `render` pulls it through the same engine it would play through.
-    package init(rehearsed: Bool = false) {
+    /// `bank`: recorded takes to play wherever there is one of a voice; with none, all of it is synthesized. `patient`: it waits for an age's takes to be in
+    /// memory before it goes on, as the workbench must for the same sound every time; the saver never waits.
+    package init(rehearsed: Bool = false, bank: Bank? = Bank.found(), patient: Bool = false) {
+        (self.bank, self.patient) = (bank, patient)
+        synth = Synth(bank: bank)
         score = Score(synth)
         if rehearsed {
             guard Orchestra.has(kAudioUnitSubType_GenericOutput) else { return }
@@ -90,7 +94,11 @@ package final class Orchestra: Ears {
 
     package func hear(_ fight: any Fight, light: Float) {
         let id = ObjectIdentifier(fight)
-        if id != self.fight { (self.fight, self.light) = (id, 0); score.reset(seed: fight.lab.seed) }
+        if id != self.fight {
+            (self.fight, self.light) = (id, 0)
+            score.reset(seed: fight.lab.seed)
+            bank?.prepare(fight.engagement.era, wait: patient)
+        }
         // By the square, so that it comes out of the dark after the picture and has gone before it.
         self.light = light * light
         let venue = Venue(fight)
@@ -102,6 +110,7 @@ package final class Orchestra: Ears {
 
     package func begin(seed: UInt32, trims: [String: Float] = [:]) { score.reset(seed: seed); score.trims = trims }
     package func hear(_ din: Din, on venue: Venue, air: Bool = true) {
+        bank?.prepare(venue.era, wait: patient)
         synth.set(ground: venue.ground)
         score.hear(din, on: venue, air: air)
     }
@@ -124,6 +133,7 @@ package final class Orchestra: Ears {
     /// From here on it is as loud as this, whatever is on and however light it is.
     package func fade(to gain: Float, quick: Bool = false) { held = gain; synth.set(gain: gain, quick: quick) }
     private var held: Float?
+    private let patient: Bool
     /// How many voices and beds sounded at once at most, and how many cues found no room.
     /// Each voice's share of what was heard, in dB below a full-scale sine over `seconds`, loudest first: said only if `audit` was set before.
     package var audit: Bool { get { synth.audit } set { synth.audit = newValue } }
@@ -135,7 +145,7 @@ package final class Orchestra: Ears {
     package var shares: String {
         var base = mach_timebase_info_data_t()
         mach_timebase_info(&base)
-        return zip(["blows", "tones", "throats", "washes", "grains", "motors", "crickets", "ground", "master"], 0..<9).map { String(format: "\($0.0) %.0f", Double(synth.spent[$0.1]) * Double(base.numer) / Double(base.denom) / 1e6) }.joined(separator: ", ")
+        return zip(["blows", "tones", "throats", "washes", "grains", "motors", "crickets", "ground", "master", "takes"], 0..<10).map { String(format: "\($0.0) %.0f", Double(synth.spent[$0.1]) * Double(base.numer) / Double(base.denom) / 1e6) }.joined(separator: ", ")
     }
     package var load: (most: Int, dropped: Int, faults: Int, faulty: Int) { (synth.most, synth.dropped, synth.faults, synth.faulty) }
     /// How much of the time the limiter held the sound down by more than a decibel, and by how many decibels at most.

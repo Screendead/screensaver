@@ -21,7 +21,10 @@ final class Track: Ears {
     var account: String { Din.Sound.allCases.filter { said[$0.rawValue] > 0 }.map { String(format: "\($0) %.1f", said[$0.rawValue] / Float(max(ticks, 1))) }.joined(separator: ", ") }
 
     init(seed: UInt32, rehearsed: Bool = false) {
-        orchestra = Orchestra(rehearsed: rehearsed)
+        // Recorded takes from `--bank <folder>`, from build/sounds, or from where the saver looks; `--set bank=0`: the synthesizer alone.
+        let bank = a.set["bank"] == 0 ? nil : Bank.found(first: ([a.bank, "build/sounds"] as [String]).filter { !$0.isEmpty }.map { URL(fileURLWithPath: $0) })
+        if let bank { print("with recorded takes: \(bank.summary)") }
+        orchestra = Orchestra(rehearsed: rehearsed, bank: bank, patient: true)
         if rehearsed, !orchestra.sounds { print("no engine is to be had here: this comes straight from the synth") }
         orchestra.begin(seed: seed, trims: a.set)
         orchestra.fade(to: 1 / a.headroom)
