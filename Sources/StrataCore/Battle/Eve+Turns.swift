@@ -105,7 +105,8 @@ extension Command {
     }
 
     /// A general's turn: a few plans that would have gone worse, and the one he takes. If one would have gone better, he says why he does not do it: it is what they look for, or not
-    /// the way of his house; if there is no such reason, he goes by the odds he shows.
+    /// the way of his house; if there is no such reason, or it would have gone far
+    /// better, that is not shown.
     func turn(_ s: Staff, _ all: [Weighed], taken: Idea?) {
         guard let e = eve, let best = all.first(where: { $0.idea == taken }) else { return }
         let h = e.hours, begins = h.begins(s.side), ends = begins + h.turn, name = title(best.idea, of: s.side), fancies = Temper(houses[s.side])
@@ -116,7 +117,7 @@ extension Command {
         // The enemy's council went by the same trials: what it was tried against most is what it looks for.
         let looked = all.map(\.tried).max() ?? 0
         func but(_ w: Weighed) -> Word? { w.tried == looked ? .expected : fancies.fancy(w.idea) < fancies.fancy(best.idea) ? .unlike : nil }
-        let rival = all.filter { $0.odds > best.odds && $0.tried > 3 && fits($0) && but($0) != nil }.max { ($0.odds, $0.worth) < ($1.odds, $1.worth) }
+        let rival = all.filter { $0.odds > best.odds && $0.odds < best.odds + 3 && $0.tried > 3 && fits($0) && but($0) != nil }.max { ($0.odds, $0.worth) < ($1.odds, $1.worth) }
         if let rival { shown.append(rival) }
         for want in [0, 2] where shown.count < h.plans - 1 {
             func off(_ x: Weighed) -> Float { Float(abs(x.odds - max(best.odds - 3 + want, 0))) + (shown.contains { $0.idea.kind == x.idea.kind } || x.idea.kind == best.idea.kind ? 2 : 0) }

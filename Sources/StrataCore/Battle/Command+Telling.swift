@@ -83,12 +83,13 @@ extension Command {
         telling.awaits[s.side] = t.due
         guard telling.met, telling.open == nil, let new = t.choice, new.why != nil, telling.room(new.idea != s.idea ? 9 : 6, at: clock),
               s.corps.indices.contains(where: { $0 < new.legs.count && !new.legs[$0].isEmpty && new.legs[$0] != bidden(s.corps[$0]) }), let (word, at, place) = cause(s, new) else { return }
-        telling.hush(clock)
         let to = tent(s.side), comes = clock + (simd_distance(at, to) < 30 ? 0 : 1), answers = clock + Telling.ahead
+        if telling.lines.contains(where: { $0.born > clock - 4 && $0.gone > clock }) { telling.open = Telling.Open(side: s.side, until: answers + 1, place: place, late: word.said(era), at: at); return }
+        telling.hush(clock)
         if comes > clock { telling.passages.append(Telling.Passage(side: s.side, way: [at, to], sent: clock, comes: comes, gone: answers)) }
         telling.marks.append(Telling.Mark(side: s.side, at: at, reach: 46, born: clock, gone: answers + 1.5))
         telling.write(s.side, .hears, word.said(era), row: 0, from: comes, until: answers + 1.5)
-        (telling.open, telling.over) = (Telling.Open(side: s.side, until: answers + 1, place: place), answers + 1.5)
+        (telling.open, telling.over) = (Telling.Open(side: s.side, until: answers + 1, place: place, late: nil, at: at), answers + 1.5)
     }
     /// And here he answers: `c` is the corps that his new orders turn on.
     func answer(_ s: Staff, _ new: Choice, _ c: Int) {
@@ -106,7 +107,11 @@ extension Command {
         case .stand: words = Word.stand.said(era)
         case .turn, .next: words = new.idea.map { title($0, of: s.side) } ?? ""
         }
-        say(s, c, words, at: clock)
+        guard let late = open.late else { say(s, c, words, at: clock); return }
+        telling.hush(clock)
+        telling.marks.append(Telling.Mark(side: s.side, at: open.at, reach: 46, born: clock, gone: clock + 4))
+        telling.write(s.side, .hears, late, row: 0, from: clock, until: clock + 5)
+        say(s, c, words, at: clock + 1.6)
     }
     /// What a general says goes where his message goes, and stands until it has come and been read.
     private func say(_ s: Staff, _ c: Int, _ words: String, at: Float) {
