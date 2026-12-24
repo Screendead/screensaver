@@ -57,7 +57,21 @@ final class Raid: Fight {
         } }
     }
 
-    func tick(_ cb: MTLCommandBuffer) { mission.tick(site) }
+    /// The leader's second thoughts, which are thought on another thread but heard at a set moment, two and a half seconds after he began on them.
+    private var thought: DispatchGroup?, settled = 0
+    private func hear() {
+        guard mission.wonders != nil, mission.answer == nil else { return }
+        if let thought { thought.wait(); mission.answer = settled } else { mission.answer = mission.pondered(site) }
+        thought = nil
+    }
+    func tick(_ cb: MTLCommandBuffer) {
+        if let w = mission.wonders, mission.n >= w + 74 { hear() }
+        mission.tick(site)
+        guard mission.wonders == mission.n else { return }
+        let (m, site, group) = (mission, site, DispatchGroup())
+        thought = group
+        DispatchQueue.global(qos: .userInitiated).async(group: group) { self.settled = m.pondered(site) }
+    }
     /// The theatre's verdict, when time has run out on it.
     func award(to side: Int) { if mission.victor == nil { (mission.victor, mission.ended, mission.phase) = (side, "time ran out on the team", .over) } }
     var din: Din {
@@ -68,7 +82,7 @@ final class Raid: Fight {
         return d
     }
     func easel() -> any Easel { RaidEasel(self) }
-    var kept: [Data]? { mission.data.map { [$0] } }
+    var kept: [Data]? { hear(); return mission.data.map { [$0] } }
     var likeness: UInt64 { mission.likeness }
 
     var story: String {

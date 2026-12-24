@@ -52,7 +52,7 @@ package struct Mission: Codable {
     }
     /// What an age gives a team: weapons nobody hears, eyes for the dark, armour (how much of a hit gets through), a helicopter, small drones to send ahead.
     package struct Kit { package let quiet: Bool, nvg: Bool, armour: Float, air: Bool, scouts: Bool }
-    package var kit: Kit { era == .worldWar ? Kit(quiet: true, nvg: false, armour: 1, air: false, scouts: false) : Kit(quiet: true, nvg: true, armour: era == .jets ? 0.72 : 0.6, air: true, scouts: era == .drones) }
+    package var kit: Kit { era == .worldWar ? Kit(quiet: true, nvg: false, armour: 1, air: false, scouts: false) : Kit(quiet: true, nvg: true, armour: era == .jets ? 0.8 : 0.7, air: true, scouts: era == .drones) }
     /// The ticks the survey takes, and at which the team sets out.
     package static let survey = 540, sets = 1320
 
@@ -68,8 +68,10 @@ package struct Mission: Codable {
     package var mark: Int?, secured: Int?, called: Int?, fuse: Int?
     /// Which element cleared each room, counted from 1, and when.
     package var cleared: [Int16], when: [Int32]
-    /// The plans the leader weighed, and the one he chose; what he would rather do now, and the tick at which he says so.
-    package var schemes: [Gambit] = [], chosen = 0, afterthought: [Element]?, heard_ = 0
+    /// The plans the leader weighed, and the one he chose.
+    package var schemes: [Gambit] = [], chosen = 0
+    /// The tick at which he began to think again; what he can then do; and which of it he settles on, once it has been thought through for him.
+    package var wonders: Int?, choices: [Int] = [], answer: Int?
     package var shots: [Shot] = [], bangs: [Bang] = [], traces: [Trace] = [], says: [Dispatch] = []
     package var victor: Int?, ended = "", fled = false
     /// Whether this is not the raid itself but one that its leader plays through in his head.
@@ -81,7 +83,7 @@ package struct Mission: Codable {
     package var north: [UInt8] = [], west: [UInt8] = [], dear: [Float] = []
     package var din = Din()
     private enum CodingKeys: String, CodingKey {
-        case era, aim, n, phase, dice, people, elements, craft, doors, breaks, power, cut, alarm, crier, alarmed, help, mark, secured, called, fuse, cleared, when, schemes, chosen, afterthought, heard_
+        case era, aim, n, phase, dice, people, elements, craft, doors, breaks, power, cut, alarm, crier, alarmed, help, mark, secured, called, fuse, cleared, when, schemes, chosen, wonders, choices, answer
         case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved
     }
 
@@ -208,7 +210,7 @@ package struct Mission: Codable {
             let r = people[k].at - p.at, along = simd_dot(r, dir)
             if along > 0.5, along < d + 1, abs(r.x * dir.y - r.y * dir.x) < 0.45 { people[i].shot = n + 5; return }
         }
-        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.55) : gunner ? 0.22 : p.mode == .holds ? 0.36 : 0.28) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
+        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.55) : gunner ? 0.24 : p.mode == .holds ? 0.42 : 0.31) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
         if simd_length(p.step) * 30 > 1.5 { chance *= 0.6 }
         if simd_length(q.step) * 30 > 2.5 { chance *= 0.75 }
         // Whoever crouches, or has something between him and the muzzle, is half as easy to hit; and a guard shoots at a flash in the dark.

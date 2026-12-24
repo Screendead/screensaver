@@ -89,7 +89,7 @@ extension Mission {
             people[i] = p
         }
         if site.road.count > 1, people.contains(where: { $0.side == 1 && $0.duty == Site.Post.Duty.radioman.rawValue && $0.able }) {
-            help = n + 1500 + dice.below(900)
+            help = n + 1100 + dice.below(600)
             say("SEND HELP", from: site.radio, to: site.road[0], rank: 0, up: true, side: 1, takes: 90)
         }
     }
@@ -161,7 +161,7 @@ extension Mission {
             noise(site, .blast, at: prize, reach: 400, loud: true)
         }
         // Captors who have been left alone long enough with the alarm ringing take those they hold and go.
-        if alarmed, !fled, secured == nil, aim == .hostages || aim == .capture, let a = alarm, n > a + 2700 + Int(site.seed % 1200), site.road.count > 1, raiders(by: prize, within: 14, site) == 0,
+        if alarmed, !fled, secured == nil, aim == .hostages || aim == .capture, let a = alarm, n > a + 1500 + Int(site.seed % 900), site.road.count > 1, raiders(by: prize, within: 14, site) == 0,
            let captor = people.indices.first(where: { people[$0].side == 1 && people[$0].duty == Site.Post.Duty.captor.rawValue && people[$0].able }) {
             fled = true
             (people[captor].mode, people[captor].dest, people[captor].wary, people[captor].leg) = (.fights, site.road[0], -100_000, -7)

@@ -29,7 +29,7 @@ static inline float3 raidInk(uint ink, constant float4* inks) { return ink < 8 ?
 // A photograph and a picture by warmth are brought up and taken away by the camera itself (expose).
 static inline float raidFade(constant Look& v) { return v.optic == STRATEGIC ? smoothstep(0.0, 1.0, v.dawn) * (1 - smoothstep(0.0, 0.9, v.dusk)) : 1.0; }
 // What a lamp adds to the light of the night, close under it: the camera's exposure for the night makes a pool of it.
-constant float3 RAID_LAMP = float3(1.0, 0.70, 0.38) * 0.22;
+constant float3 RAID_LAMP = float3(1.0, 0.78, 0.5) * 0.12;
 
 // The ground and the floors. On the strategist's map there is none: black, but for the room it is all about. From above, what each is made of under the
 // lamps and the night; through the thermal sight, how warm each keeps.
@@ -44,22 +44,22 @@ fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buf
     float3 skin;
     float warmth;
     switch (kind) {
-        case 0: skin = float3(0.40, 0.33, 0.23) * (0.8 + 0.25 * coarse + 0.1 * fine); warmth = 0.2; break;                                              // sand
-        case 1: skin = float3(0.09, 0.15, 0.05) * (0.7 + 0.5 * coarse + 0.25 * fine); warmth = 0.15; break;                                             // grass
-        case 2: skin = mix(float3(0.24, 0.21, 0.13), float3(0.10, 0.14, 0.06), step(0.55, lattice(at * 0.9, 7) + 0.2 * fine)) * (0.8 + 0.3 * coarse); warmth = 0.17; break;   // scrub
-        case 3: skin = float3(0.045, 0.045, 0.05) * (0.85 + 0.3 * fine); warmth = 0.27; break;                                                          // tarmac
-        case 4: skin = float3(0.27, 0.27, 0.26) * (0.9 + 0.1 * fine) * (max(f.x, f.y) > 0.97 && fmod(floor(at.x) + floor(at.y), 4.0) < 1 ? 0.7 : 1.0); warmth = 0.24; break;  // concrete
-        case 5: skin = float3(0.25, 0.23, 0.20) * (0.7 + 0.5 * fine); warmth = 0.2; break;                                                              // gravel
-        case 6: skin = float3(0.012, 0.03, 0.05) * (0.8 + 0.6 * step(0.9, lattice(float2(at.x * 0.5, at.y * 2.2), 9))); warmth = 0.08; break;           // water
-        case 7: skin = float3(0.20, 0.14, 0.08) * (fract(at.y * 5) < 0.08 ? 0.6 : 0.85 + 0.2 * raidGrain(float2(at.x * 0.4, at.y * 5), 4)); warmth = 0.2; break;   // a deck's planks
-        case 8: skin = float3(0.30, 0.26, 0.21) * (fract(at.x * 4) < 0.06 ? 0.75 : 0.9 + 0.12 * raidGrain(float2(at.x * 4, at.y * 0.5), 6)); warmth = 0.3; break;  // boards indoors
-        case 9: skin = float3(0.38, 0.38, 0.36) * (fmod(floor(at.x * 2) + floor(at.y * 2), 2.0) < 1 ? 1.0 : 0.82); warmth = 0.28; break;               // tiles
-        default: skin = float3(0.15, 0.13, 0.11) * (0.7 + 0.5 * fine) * (fract(at.x * 1.6) < 0.25 ? 0.75 : 1.0); warmth = 0.22; break;                  // the bed of a railway
+        case 0: skin = float3(0.40, 0.33, 0.23) * (0.8 + 0.25 * coarse + 0.1 * fine); warmth = 0.13; break;                                             // sand
+        case 1: skin = float3(0.09, 0.15, 0.05) * (0.7 + 0.5 * coarse + 0.25 * fine); warmth = 0.09; break;                                             // grass
+        case 2: skin = mix(float3(0.20, 0.18, 0.12), float3(0.11, 0.14, 0.07), smoothstep(0.35, 0.7, lattice(at * 0.45, 7))) * (0.85 + 0.2 * fine); warmth = 0.10; break;   // scrub
+        case 3: skin = float3(0.045, 0.045, 0.05) * (0.85 + 0.3 * fine); warmth = 0.17; break;                                                          // tarmac
+        case 4: skin = float3(0.27, 0.27, 0.26) * (0.9 + 0.1 * fine) * (max(f.x, f.y) > 0.97 && fmod(floor(at.x) + floor(at.y), 4.0) < 1 ? 0.7 : 1.0); warmth = 0.15; break;  // concrete
+        case 5: skin = float3(0.25, 0.23, 0.20) * (0.7 + 0.5 * fine); warmth = 0.12; break;                                                             // gravel
+        case 6: skin = float3(0.012, 0.03, 0.05) * (0.8 + 0.6 * step(0.9, lattice(float2(at.x * 0.5, at.y * 2.2), 9))); warmth = 0.04; break;           // water
+        case 7: skin = float3(0.20, 0.14, 0.08) * (fract(at.y * 5) < 0.08 ? 0.6 : 0.85 + 0.2 * raidGrain(float2(at.x * 0.4, at.y * 5), 4)); warmth = 0.13; break;  // a deck's planks
+        case 8: skin = float3(0.30, 0.26, 0.21) * (fract(at.x * 4) < 0.06 ? 0.75 : 0.9 + 0.12 * raidGrain(float2(at.x * 4, at.y * 0.5), 6)); warmth = 0.2; break;  // boards indoors
+        case 9: skin = float3(0.38, 0.38, 0.36) * (fmod(floor(at.x * 2) + floor(at.y * 2), 2.0) < 1 ? 1.0 : 0.82); warmth = 0.18; break;               // tiles
+        default: skin = float3(0.15, 0.13, 0.11) * (0.7 + 0.5 * fine) * (fract(at.x * 1.6) < 0.25 ? 0.75 : 1.0); warmth = 0.14; break;                  // the bed of a railway
     }
     // What stands there, seen on its top: a crate, a bed, a shelf.
-    if (stands > 0) { const float edge = step(0.06, min(min(f.x, f.y), 1 - max(f.x, f.y))); skin = mix(float3(0.05), stands > 1 ? float3(0.22, 0.2, 0.17) : float3(0.3, 0.27, 0.22), edge) * (0.9 + 0.2 * fine); warmth = 0.2; }
+    if (stands > 0) { skin = (stands > 1 ? float3(0.15, 0.16, 0.15) : float3(0.24, 0.19, 0.13)) * (0.85 + 0.25 * fine); warmth = 0.13; }
     const float3 light = daylight(v, flatOf(v)) + RAID_LAMP * lamp;
-    return float4(seen(v, float3(0), skin * light, warmth + 0.05 * lamp + 0.02 * (fine - 0.5)) * raidFade(v), 1);
+    return float4(seen(v, float3(0), skin * light, warmth + 0.015 * (fine - 0.5)) * raidFade(v), 1);
 }
 
 // Strokes: walls as fine double lines, and the rest each in its own hand. As a stroke of the Cinders, but that it knows how far along it is, for dots and dashes.
@@ -104,7 +104,7 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
         case R_SHORE: ink = float3(0.02, 0.2, 0.7); if (twin || !map) t = 0; break;
         case R_CONTOUR: ink = float3(0.04, 0.08, 0.14); if (twin || !map) t = 0; break;
         case R_LAMP: ink = float3(1.0, 0.7, 0.2) * (0.25 + 1.2 * r.power); if (twin) t = 0; skin = float3(1.0, 0.8, 0.5) * 2 * r.power / exposureOf(v); warmth = 0.3 + 0.6 * r.power; wide = v.line; break;
-        case R_TREE: ink = float3(0.03, 0.2, 0.08); if (twin) t = 0; if (!map) { wide = v.line * 1.6; skin = float3(0.03, 0.06, 0.02) * sun; warmth = 0.2; } break;
+        case R_TREE: ink = float3(0.03, 0.2, 0.08); if (twin || !map) t = 0; break;
         // A door's leaf, where it is; and what it leaves of itself when it is blown in.
         case R_DOOR: ink = float3(0.5, 0.85, 1.0); if (twin) t = 0; wide = v.line * (map ? 1.0 : 0.0) + (map ? 0.0 : max(0.09 * px, 1.0)); skin = float3(0.24, 0.16, 0.09) * sun; warmth = 0.26; break;
         // The team's ways in, dashes that run towards the door; a guard's round, dotted; marks in chalk.
@@ -211,6 +211,10 @@ fragment float4 raidTraceFragment(RaidMark in [[stage_in]], constant Look& v [[b
         const float3 steps[3] = { float3(1.5, 0.12, 0.01), float3(2.9, 0.62, 0.02), float3(4.0, 2.5, 0.5) };
         for (int k = 0; k < 3; k++) { const float in_ = saturate((hot - 0.25 - 0.3 * k) * in.size * px * 0.2 + 0.5); ink = mix(ink, steps[k], in_); a = max(a, in_); }
         skin = ink / exposureOf(v); warmth = 0.8 + 3 * a;
+    } else if (in.kind == 4) {
+        // A tree's crown, on a photograph and by its warmth.
+        a = v.optic == STRATEGIC ? 0.0 : saturate((in.size * (0.72 + 0.26 * lattice(in.p * 1.1 + 9, in.seed)) - far) * px + 0.5);
+        skin = float3(0.035, 0.06, 0.025) * (0.6 + 0.8 * lattice(in.p * 2.3, in.seed + 2)) * daylight(v, flatOf(v)); warmth = 0.11;
     } else {
         // A light stick dropped where a room has been cleared, in the colour of whoever cleared it.
         a = saturate((0.13 - far) * px + 0.5) * saturate(in.age * 4);

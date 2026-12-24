@@ -21,10 +21,12 @@ extension Mission {
         package enum Task: UInt8, Codable { case lands, creeps, stacks, waits, enters, clears, chases, secures, leaves, watches, holds }
         package static let names = ["RED", "BLUE", "GOLD", "GREEN", "GREY", "BLACK", "ROSE", "WHITE"]
         package var men: [Int], colour: Int, task = Task.lands, entry: Entry, from: Int
-        /// Its way to where it forms up, and how far along it each half has got; which half moves while the other covers.
-        package var way: [SIMD2<Float>] = [], fronts: [Float] = [0, 0], mover = 0
+        /// Its way to where it forms up, from where that begins, and how far along it each half has got; which half moves while the other covers.
+        package var way: [SIMD2<Float>] = [], start = SIMD2<Float>(), fronts: [Float] = [0, 0], mover = 0
         /// The rooms it is to go through, the one it is at, the door it is at, how far it has got with that, and since when it does what it does.
         package var rooms: [Int] = [], at = 0, door = -1, stage = 0, since = 0
+        /// When it last got a room further.
+        package var moved = 0
         /// Where it pulls its wounded back to, and where it leaves by.
         package var safe = SIMD2<Float>(), exit = SIMD2<Float>()
         package var name: String { Element.names[colour] }
@@ -104,7 +106,7 @@ extension Mission {
         }
         elements[k].way = site.way(from: from, to: elements[k].entry.stack, north, west, dear: dear, door: 9, over: 8)
         if elements[k].way.isEmpty { elements[k].way = [elements[k].entry.stack] }
-        (elements[k].task, elements[k].since) = (.creeps, n)
+        (elements[k].task, elements[k].since, elements[k].start) = (.creeps, n, from)
     }
 
     /// What the leader does of his own accord: calls the mark once everybody is where he should be, and calls it off if too few are left to go on.
@@ -116,14 +118,55 @@ extension Mission {
                 mark = n + (elements.contains { $0.entry.kind == .roof && $0.task == .lands } ? 200 : 100)
                 say("STAND BY. STAND BY.", from: leader, to: prize, rank: 0)
             }
+            // Found out before it is ready: there is no more waiting for anybody, it is now or not at all.
+            if mark.map({ $0 > n + 20 }) ?? true, people.contains(where: { $0.side == 1 && $0.mode == .fights && $0.foe >= 0 && $0.able }) {
+                mark = n + 20
+                say("COMPROMISED. GO NOW.", from: leader, to: prize, rank: 0, takes: 20)
+            }
             if let m = mark, n >= m {
                 phase = .assault
+                for k in elements.indices { elements[k].moved = n }
                 say("MARK.", from: leader, to: prize, rank: 0, takes: 20)
                 if cut, let at = site.mains { power = false; bangs.append(Bang(at: at, born: n, kind: .mains)); noise(site, .breach, at: at, reach: 30, loud: false, power: 0.5) }
             }
         }
         let fit = people.reduce(0) { $0 + ($1.side == 0 && $1.able ? 1 : 0) }, all = people.reduce(0) { $0 + ($1.side == 0 ? 1 : 0) }
-        if phase == .assault, secured == nil, fit * 10 < all * 3 || fit < 2 { say("ABORT. ABORT.", from: leader, to: site.lz, rank: 0); withdraw(site) }
+        guard phase == .assault, secured == nil else { return }
+        if fit * 10 < all * 3 || fit < 2 { say("ABORT. ABORT.", from: leader, to: site.lz, rank: 0); withdraw(site); return }
+        // Things are not going as he meant them to: those who were to go for it are spent, or have been held up for most of a minute. He thinks again, which
+        // takes him a moment, and says what is to be done. `choices`: an element that takes over, -1 to call it off, -3 to carry on.
+        func strength(_ e: Element) -> Int { e.men.reduce(0) { $0 + (people[$1].able ? 1 : 0) } }
+        let spent = !elements.contains { $0.entry.job == .strike && strength($0) > 1 }, stuck = !spent && elements.contains { $0.entry.job == .strike && n > $0.moved + 1500 && $0.task != .secures }
+        if wonders == nil, spent || stuck {
+            choices = elements.indices.filter { elements[$0].entry.job != .strike && elements[$0].colour != 7 && strength(elements[$0]) > 2 } + (stuck ? [-3, -1] : [-1])
+            if dreamt { act(site, stuck ? -3 : choices[0]) } else { wonders = n; say("WAIT ONE.", from: leader, to: prize, rank: 0) }
+        } else if let w = wonders, n >= w + 75 {
+            let choice = choices[min(answer ?? 0, choices.count - 1)]
+            (wonders, answer, choices) = (nil, nil, [])
+            act(site, choice)
+        }
+    }
+    /// What he settles on.
+    mutating func act(_ site: Site, _ choice: Int) {
+        for k in elements.indices where elements[k].entry.job == .strike { elements[k].moved = n }
+        if choice == -3 { say("CARRY ON.", from: leader, to: prize, rank: 0); return }
+        guard choice >= 0, let first = elements.firstIndex(where: { $0.entry.job == .strike }) else { say("ABORT. ABORT.", from: leader, to: site.lz, rank: 0); withdraw(site); return }
+        let k = choice, held = elements[first].rooms.isEmpty ? -1 : elements[first].rooms[min(elements[first].at, elements[first].rooms.count - 1)]
+        say("\(elements[k].name): TAKE OVER FROM \(elements[first].name).", from: leader, to: elements[first].entry.stack, rank: 0)
+        var entry = elements[first].entry
+        entry.name = elements[k].entry.name
+        (elements[first].entry.job, elements[k].entry, elements[k].moved) = (.hold, entry, n)
+        // By the door it stands at, if it is in the house already, and not through the room the others could not get through; else from where they set out.
+        let here = elements[k].men.first { people[$0].able }.map { site.roomAt(people[$0].at) } ?? -1
+        var rooms = here >= 0 && site.goal >= 0 && elements[k].task == .holds ? site.route(from: here, to: site.goal, barred: held >= 0 && held != here && held != site.goal ? [held] : []) : []
+        if rooms.count < 2, here >= 0, site.goal >= 0, elements[k].task == .holds { rooms = site.route(from: here, to: site.goal) }
+        if rooms.count > 1, let d = site.door(between: rooms[0], and: rooms[1]) {
+            (elements[k].rooms, elements[k].at, elements[k].door, elements[k].stage, elements[k].task, elements[k].since) = (rooms, 1, d, 0, .stacks, n)
+        } else if entry.kind == .open { (elements[k].task, elements[k].since) = (.chases, n) } else {
+            elements[k].rooms = entry.room >= 0 && site.goal >= 0 ? site.route(from: entry.room, to: site.goal) : []
+            let from = elements[k].men.first { people[$0].able }.map { people[$0].at } ?? entry.stack
+            (elements[k].way, elements[k].start, elements[k].fronts, elements[k].at, elements[k].task, elements[k].since) = (site.way(from: from, to: entry.stack, north, west, over: 8), from, [0, 0], 0, .creeps, n)
+        }
     }
     /// Everybody out, by the way each element came or by air.
     mutating func withdraw(_ site: Site) {
@@ -137,7 +180,7 @@ extension Mission {
         }
         if air {
             let rim = site.lz + simd_normalize(site.lz - site.size / 2 + 1e-3) * simd_length(site.size) * 0.7
-            craft.append(Vehicle(role: .lift, craft: Craft.liftHelicopter.rawValue, side: 0, at: rim, head: simd_normalize(site.lz - rim), path: [site.lz], speed: 22, lift: 40))
+            craft.append(Vehicle(role: .lift, craft: Craft.liftHelicopter.rawValue, side: 0, at: rim, head: simd_normalize(site.lz - rim), path: [site.lz], speed: 13, lift: 40))
             say("LIFT INBOUND.", from: rim, to: leader, rank: 0, up: true)
         }
     }
@@ -189,19 +232,19 @@ extension Mission {
             } else if let c = craft.firstIndex(where: { $0.role == .boat && $0.unit == k }), craft[c].state == 1 { elements[k] = e; land(site, k); e = elements[k] }
         case .creeps:
             // By bounds: one half goes on while the other kneels and covers, and then the other. Once it is all in the open, at a run.
-            let total = length(e.way, from: site.ways[e.from]), home = site.rooms.isEmpty ? prize : site.rooms[0].box.mid
-            func slot(_ j: Int) -> SIMD2<Float> { point(e.way, from: site.ways[e.from], at: max(e.fronts[j % 2] - 1.2 * Float(j / 2), 0)) }
+            let total = length(e.way, from: e.start), home = site.rooms.isEmpty ? prize : site.rooms[0].box.mid
+            func slot(_ j: Int) -> SIMD2<Float> { point(e.way, from: e.start, at: max(e.fronts[j % 2] - 1.2 * Float(j / 2), 0)) }
             if hot { e.fronts = [total, total - 0.6] }
             let there = fit.enumerated().allSatisfy { $0.offset % 2 != e.mover || simd_distance(people[$0.element].at, people[$0.element].dest) < 0.8 }
-            if !hot, there, n > e.since + 20 {
-                let next = 1 - e.mover, to = min(e.fronts[e.mover] + 6, total), goal = point(e.way, from: site.ways[e.from], at: to)
+            if !hot, there, n > e.since + 70 {
+                let next = 1 - e.mover, to = min(e.fronts[e.mover] + 6, total), goal = point(e.way, from: e.start, at: to)
                 // Not into a sentry's eyes: it waits for them to pass, and if they do not, he is to be taken.
                 let watcher = people.indices.first { let g = people[$0]; return g.side == 1 && g.known && g.able && simd_distance(g.at, goal) < 20 && simd_dot(simd_normalize(goal - g.at + 1e-4), g.face) > 0.5 && site.clear(g.at, goal, north, west) }
                 if let watcher, n < e.since + 260 { if n > e.since + 120 { people[watcher].marked = true } } else if e.fronts[next] < total || e.fronts[e.mover] < total { (e.fronts[next], e.mover, e.since) = (to, next, n) }
             }
             for (j, i) in fit.enumerated() {
                 let moving = hot || j % 2 == e.mover
-                order(i, to: site.near(slot(j), room: site.roomAt(slot(j))), gait: hot ? 3.2 : 1.6, crouch: !moving, look: moving ? nil : home)
+                order(i, to: site.near(slot(j), room: site.roomAt(slot(j))), gait: hot ? 3.2 : 1.3, crouch: !moving, look: moving ? nil : home)
             }
             if e.fronts[0] >= total, e.fronts[1] >= total - 1, fit.allSatisfy({ simd_distance(people[$0].at, e.entry.stack) < 5 }) || n > e.since + 300 {
                 if e.entry.kind == .open { (e.task, e.since) = (e.colour == 7 ? .watches : .waits, n) } else { (e.task, e.since, e.door, e.stage, e.safe) = (.stacks, n, e.entry.door, 0, e.entry.stack) }
@@ -263,6 +306,7 @@ extension Mission {
             // If whoever is in here keeps out of sight, the first man goes and finds him.
             if let f = foes.first, n > e.since + 90, !fit.contains(where: { people[$0].foe >= 0 }) { order(fit[0], to: site.near(people[f].at, room: r), gait: 2, look: people[f].at) }
             guard foes.isEmpty ? n > e.since + 60 && (fit.allSatisfy({ simd_distance(people[$0].at, people[$0].dest) < 1 }) || n > e.since + 150) : n > e.since + 600 else { break }
+            e.moved = n
             if cleared[r] == 0 { (cleared[r], when[r]) = (Int16(e.colour + 1), Int32(n)); say("CLEAR.", from: site.rooms[r].box.mid, to: leader, up: true, takes: 25) }
             if r == site.goal, secured == nil { (e.task, e.since) = (.secures, n); break }
             e.at += 1

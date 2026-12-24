@@ -56,13 +56,20 @@ func raids() {
                 var m = Mission(site, e, seed: seed)
                 m.council(site, plays: Int(a.set["plays"] ?? 8), threads: 1)
                 let met = Date()
-                while m.victor == nil, m.n < 12600 { m.tick(site) }
+                var was = ""
+                while m.victor == nil, m.n < 12600 {
+                    m.tick(site)
+                    if m.wonders == m.n { m.answer = m.pondered(site) }
+                    // --marks 1: what every element does, whenever one of them does something else.
+                    let now = m.elements.map { "\($0.name) \($0.task) \($0.at)/\($0.rooms.count) \($0.men.filter { m.people[$0].able }.count)" }.joined(separator: ", ")
+                    if a.marks, now != was { was = now; print(String(format: "%6.1f s  ", Double(m.n) / 30) + now) }
+                }
                 let down = m.people.filter { $0.side == 0 && $0.mode == .down }.count, guards = m.people.filter { $0.side == 1 }
                 let end = m.victor == nil ? "nothing came of it: \(m.phase), \(m.elements.map { "\($0.name) \($0.task)" }.joined(separator: ", "))" : m.ended
                 let line = String(format: "seed %4d  %@ %@  %2d against %2d  %@ (%.0f in 10 of %@)  %@ in %3.0f s: %@; %d of the team down, %d guards down, %d gave up%@", Int(seed), "\(site.theme)".padding(toLength: 9, withPad: " ", startingAt: 0),
                                   "\(site.aim)".padding(toLength: 8, withPad: " ", startingAt: 0), site.team, site.posts.count, m.schemes.isEmpty ? "-" : m.schemes[m.chosen].name, (m.schemes.isEmpty ? 0 : m.schemes[m.chosen].odds) * 10,
                                   m.schemes.map { String(format: "%.0f", $0.odds * 10) }.joined(separator: "/"), m.victor == 0 ? "won " : "lost", Double(m.n) / 30, end, down,
-                                  guards.filter { $0.mode == .down }.count, guards.filter { $0.mode == .yields }.count, m.alarmed ? ", alarm" : "")
+                                  guards.filter { $0.mode == .down }.count, guards.filter { $0.mode == .yields }.count, (m.alarm ?? .max) < (m.mark ?? .max) ? ", found out" : "")
                 lock.lock()
                 lines[i] = line
                 if m.victor == 0 { wins += 1 }
