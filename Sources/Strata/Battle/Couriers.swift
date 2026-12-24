@@ -2,8 +2,8 @@ import Metal
 import simd
 import StrataCore
 
-/// The messages of any fight as they are seen and read: a rider on his way, a horn that carries, a wire, a wireless, and what they say, set beside whoever sends it and then
-/// beside whoever gets it (Shaders/Battle/Dispatch.metal, whose Trace this mirrors). It is told of them after every tick; it holds back what there is no room to read.
+/// The messages of any fight as they are seen and read: a rider on his way, a horn that carries, a wire, a wireless, and what they say, set beside whoever sends it and then, if it is
+/// an order, beside whoever gets it (Shaders/Battle/Dispatch.metal, whose Trace this mirrors). It is told of them after every tick; it holds back what there is no room to read.
 final class Couriers {
     /// A stroke of light from `a` to `b`, so many pixels of a point's quarter wide at `b` and at `a`.
     struct Trace {
@@ -20,7 +20,7 @@ final class Couriers {
     private let letters: Lettering, inks: [SIMD4<Float>], size: SIMD2<Float>
     /// How many of a side's messages are read at once, and all sides' together.
     private let each: Int, most = 4
-    private var dispatches: [Dispatch] = [], notes: [Note] = [], waiting: [(d: Dispatch, since: Float)] = [], last: Int?, now: Float = 0
+    private var dispatches: [Dispatch] = [], notes: [Note] = [], waiting: [(d: Dispatch, since: Float)] = [], last: Int?, now: Float = 0, said: [(words: String, side: Int, at: Float)] = []
 
     /// `size`: of the field, in units.
     init(_ device: MTLDevice, _ era: Era, inks: [SIMD4<Float>], size: SIMD2<Float>) {
@@ -28,7 +28,9 @@ final class Couriers {
     }
 
     // For how long words stand, how long they take to come and to go, and how long one may wait for room, in the onlooker's seconds.
-    private static let coming: Float = 0.7, going: Float = 0.5
+    private static let coming: Float = 0.3, going: Float = 0.5
+    /// How long a side has said nothing before it tells of what is only routine, and before the same is said again.
+    private static let quiet: Float = 12, again: Float = 60
     private static func patience(_ weight: Int) -> Float { weight >= 4 ? 5 : 1.6 }
     private static func stands(_ words: String) -> Float { 3.7 + 0.035 * Float(words.count) }
     /// How high words are, in points: what matters most is a little larger.
@@ -46,7 +48,7 @@ final class Couriers {
         // What matters less is not said twice while something that matters more waits.
         notes.removeAll { x in x.second == nil && now > x.first.until + Couriers.going && waiting.contains { $0.d.side == x.side && $0.d.weight > x.weight + 1 } }
         for i in notes.indices {
-            guard notes[i].second == nil, now >= notes[i].first.until, !waiting.contains(where: { $0.d.side == notes[i].side && $0.d.weight > notes[i].weight + 1 }), let d = all.first(where: { $0.id == notes[i].id }), d.lost == nil, !notes[i].once, n >= d.comes else { continue }
+            guard notes[i].second == nil, !notes[i].once, now >= notes[i].first.until, !waiting.contains(where: { $0.d.side == notes[i].side && $0.d.weight > notes[i].weight + 1 }), let d = all.first(where: { $0.id == notes[i].id }), d.lost == nil, n >= d.comes else { continue }
             notes[i].second = place(notes[i].words, notes[i].weight, d.to, shy, crowd)
         }
         notes.removeAll { x in
@@ -55,16 +57,20 @@ final class Couriers {
             guard now > x.first.until + Couriers.going else { return false }
             return x.once || all.first { $0.id == x.id }.map { $0.lost != nil } ?? true
         }
+        said.removeAll { now - $0.at > Couriers.again }
         // What matters most comes first. What matters less has to make room for it, once it has been read.
         waiting.sort { ($0.d.weight, -$0.d.id) > ($1.d.weight, -$1.d.id) }
         var left: [(d: Dispatch, since: Float)] = []
         for w in waiting {
             let own = notes.filter { $0.side == w.d.side }
-            if own.contains(where: { $0.words == w.d.words }) { continue }
+            // One thing is told once, by whoever tells it first; an order is another side's own, whatever its words.
+            if said.contains(where: { $0.words == w.d.words && ($0.side == w.d.side || w.d.up) }) { continue }
+            if w.d.weight <= 3, said.contains(where: { $0.side == w.d.side && now - $0.at < Couriers.quiet }) { continue }
             if own.count < each, notes.count < most {
+                said.append((w.d.words, w.d.side, now))
                 // Where it had to wait until it came, it is read there.
-                let came = n >= w.d.comes
-                notes.append(Note(id: w.d.id, side: w.d.side, words: w.d.words, weight: w.d.weight, first: place(w.d.words, w.d.weight, came ? w.d.to : w.d.from, shy, crowd), second: nil, once: came))
+                let came = n >= w.d.comes && !w.d.up
+                notes.append(Note(id: w.d.id, side: w.d.side, words: w.d.words, weight: w.d.weight, first: place(w.d.words, w.d.weight, came ? w.d.to : w.d.from, shy, crowd), second: nil, once: came || w.d.up))
             } else {
                 left.append(w)
                 if let i = notes.indices.filter({ notes[$0].side == w.d.side && notes[$0].weight + 1 < w.d.weight }).min(by: { notes[$0].weight < notes[$1].weight }) {
@@ -118,7 +124,11 @@ final class Couriers {
             e.setRenderPipelineState(gpu.shape("traceVertex", "strokeFragment", format))
             e.setVertexBuffer(b, offset: 0, index: 0)
             e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
-            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: out.count)
+            var count = UInt32(out.count)
+            e.setVertexBytes(&count, length: 4, index: 2)
+            // On the map there is black enough round them.
+            let edged = look.optic != Optic.strategic.number
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: edged ? 2 * out.count : out.count, baseInstance: edged ? 0 : out.count)
         }
         letters.draw(e, gpu, look, into: format)
     }
@@ -134,7 +144,8 @@ final class Couriers {
         }
         func ring(_ at: SIMD2<Float>, _ r: Float, _ wide: Float, _ light: Float) {
             guard r > 1, light > 0.01 else { return }
-            let n = min(max(Int(r / 4), 16), 72)
+            // No chord is further than a quarter of a pixel from the arc.
+            let n = min(max(Int(4.5 * (r * v.out.x / v.span.x).squareRoot()), 20), 180)
             func p(_ k: Int) -> SIMD2<Float> { let a = Float(k) / Float(n) * 2 * .pi; return at + SIMD2(cos(a), sin(a)) * r }
             for k in 0..<n { add(p(k), p(k + 1), wide, wide, light, .line) }
         }
