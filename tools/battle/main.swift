@@ -192,19 +192,21 @@ case "bench":
     for s in a.times.sorted() {
         t.run(to: s)
         func line(_ v: [Double]) -> String { let s = v.sorted(); return String(format: "median %.2f  p95 %.2f  worst %.2f", s[s.count / 2], s[s.count * 95 / 100], s.last!) }
-        var life: [Double] = [], frame: [Double] = [], mind: [Double] = []
+        var life: [Double] = [], frame: [Double] = [], mind: [Double] = [], easel: [Double] = []
         for _ in 0..<120 { autoreleasepool {
             let one = t.queue.makeCommandBuffer()!, two = t.queue.makeCommandBuffer()!, before = CACurrentMediaTime()
             t.fight.tick(one)
             mind.append((CACurrentMediaTime() - before) * 1000)
+            let drawing = CACurrentMediaTime()
             t.draw(two, display: 0, into: out, headroom: a.headroom, fixed: fixed)
+            easel.append((CACurrentMediaTime() - drawing) * 1000)
             one.commit()
             two.commit()
             two.waitUntilCompleted()
             life.append((one.gpuEndTime - one.gpuStartTime) * 1000)
             frame.append((two.gpuEndTime - two.gpuStartTime) * 1000)
         } }
-        print("at \(Int(s)) s, \(a.size.x)x\(a.size.y): a tick, GPU ms \(line(life)); command, CPU ms \(line(mind)); a picture, GPU ms \(line(frame))")
+        print("at \(Int(s)) s, \(a.size.x)x\(a.size.y): a tick, GPU ms \(line(life)); command, CPU ms \(line(mind)); a picture, GPU ms \(line(frame)), and the CPU ms of asking for it \(line(easel))")
     }
 case "school": school()
 case "trial": trial()

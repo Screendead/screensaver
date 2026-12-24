@@ -60,7 +60,7 @@ package final class Site {
     package internal(set) var goal = -1, prize = SIMD2<Float>(), held = 0
     /// Where the mains can be cut, where the alarm is raised from, where help drives in and up to, where the team may come from (`rims`: where each such way crosses the picture's edge), wait to be fetched, and lie and watch.
     package internal(set) var mains: SIMD2<Float>?, radio = SIMD2<Float>(), road: [SIMD2<Float>] = [], ways: [SIMD2<Float>] = [], rims: [SIMD2<Float>] = [], lz = SIMD2<Float>(), perches: [SIMD2<Float>] = []
-    package internal(set) var team = 12, afloat = false
+    package internal(set) var team = 12, odds: Float = 2.6, afloat = false
     var houses = 0, hints: [Use?] = []
 
     init(seed: UInt32, theme: Theme, aim: Aim, w: Int, h: Int) {

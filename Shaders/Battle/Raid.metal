@@ -6,7 +6,6 @@ struct RaidView {
     float2 size;        // the place, in metres
     float survey;       // how far the survey has got with drawing the plan, 0 to 1
     float power;        // 1 while the mains are on
-    float since;        // seconds since they were cut
     uint goal;          // the room it is all about, counted from 1; 0 if it stands in the open
     float2 prize;       // where what the team has come for is
 };
@@ -21,7 +20,7 @@ struct RaidTrace { float2 at; float age, size; uint kind, ink; float2 spare; };
 
 constant uint R_WALL = 0, R_WINDOW = 1, R_FENCE = 2, R_LOW = 3, R_KERB = 4, R_PROP = 5, R_RAIL = 6, R_SHORE = 7, R_CONTOUR = 8, R_LAMP = 9, R_TREE = 10, R_DOOR = 11, R_ROUTE = 12, R_ROUND = 13, R_CHALK = 14, R_SHOT = 15;
 constant uint POSE_UP = 0, POSE_CROUCH = 1, POSE_DOWN = 2, POSE_ASLEEP = 3, POSE_YIELDS = 4, POSE_SITS = 5;
-constant uint MAN_ARMED = 1, MAN_KNOWN = 2, MAN_MARKED = 4, MAN_LEADS = 8, MAN_DAZED = 16, MAN_UNKNOWN = 32;
+constant uint MAN_ARMED = 1, MAN_UNKNOWN = 2;
 // The elements' colours, by which the leader calls them: red, blue, gold, green, grey, violet, rose, white.
 constant float3 ELEMENT[8] = { float3(1, 0.06, 0.1), float3(0.1, 0.42, 1), float3(1, 0.72, 0.04), float3(0.1, 1, 0.3), float3(0.55, 0.6, 0.65), float3(0.6, 0.2, 1), float3(1, 0.35, 0.6), float3(0.9, 0.95, 1) };
 static inline float3 raidInk(uint ink, constant float4* inks) { return ink < 8 ? ELEMENT[ink] : ink == 10 ? float3(0.85, 0.9, 1) : inks[ink - 8].rgb; }
@@ -101,9 +100,10 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
     // The light where it lies, for a photograph of it; what is only drawn on the picture, a way in or a mark, is `marked`.
     const float3 sun = daylight(v, flatOf(v)) + RAID_LAMP * glow.sample(ground, (l.a + l.b) / 2 / r.size, level(0)).r * r.power;
     bool chart = false;
+    float fade = raidFade(v);
     float3 ink = float3(0.16, 0.34, 0.6), skin = float3(0.3) * sun;
     // The survey draws the plan a stroke at a time, its pen white hot; a photograph has it all from the first.
-    float t = map && l.found >= 0 ? saturate((r.survey - l.found) / 0.03) : 1;
+    float t = map && l.found >= 0 && l.kind <= R_DOOR ? saturate((r.survey - l.found) / 0.03) : 1;
     switch (l.kind) {
         case R_WALL: ink = float3(0.30, 0.62, 1.0) * 1.15; aside = (twin ? 0.11 : -0.11) * px; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.26 * px, 1.0); skin = float3(0.36, 0.35, 0.33) * sun; warmth = 0.34; } break;
         case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.9; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } break;
@@ -131,9 +131,11 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
             ink = mix(raidInk(l.ink, inks), float3(1, 0.9, 0.7), 0.4) * 3.6; skin = float3(1.6, 1.3, 0.8) / exposureOf(v); warmth = 1.3; wide = v.line * 0.9;
         }
     }
-    if (t <= 0) return noRaidStroke();
+    // What the leader drew is drawn once and goes once: `found` is then the tick at which it begins to go.
+    if (chart && l.found >= 0) fade *= saturate(1 - since(uint(l.found), v));
+    if (t <= 0 || fade <= 0) return noRaidStroke();
     if (t < 1) { b = mix(a, b, t); ink = mix(float3(4, 3.4, 2.4), ink, t * t); }
-    return raidStroke(a, b, wide, aside, dash, (chart ? marked(v, ink) : seen(v, ink, skin, warmth)) * raidFade(v), corner, v);
+    return raidStroke(a, b, wide, aside, dash, (chart ? marked(v, ink) : seen(v, ink, skin, warmth)) * fade, corner, v);
 }
 
 // What is hatched: a guard's cone of sight, a marksman's arc, the room it is all about. Thin arcs a pace apart, or slanting lines.
@@ -178,7 +180,7 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     float arm = in.flags & MAN_ARMED && !lies ? raidBox(p, float2(0.38, -0.13), float2(0.3, 0.028), 0) : 9.0;
     if (in.pose == POSE_YIELDS) arm = min(length(p - float2(0.06, 0.36)), length(p - float2(0.06, -0.36))) - 0.07;
     if (lies) feet = 9;
-    const float d = min(min(body, head), min(arm, feet)), edge = 0.5 / in.px;
+    const float d = min(min(body, head), min(arm, feet));
     if (in.shade) { const float a = saturate(0.5 - d * in.px) * 0.55 * saturate(in.lit * 2) * in.fade; return float4(0, 0, 0, a); }
     // A flash at the muzzle for a thirtieth of a second, a hard-edged star; the barrel stays hot.
     const float2 o = p - float2(0.78, -0.13);
@@ -194,7 +196,6 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     float a = saturate(0.5 - d * in.px);
     float3 c = seen(v, ink, skin, warmth);
     if (in.fired < 0.045 && star < 0) { c = seen(v, float3(4, 3.2, 1.6), float3(4, 3.4, 2.2) / exposureOf(v), 2.5); a = 1; }
-    (void)edge;
     return float4(c * a * in.fade, a * in.fade);
 }
 

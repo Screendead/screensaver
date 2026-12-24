@@ -49,7 +49,7 @@ final class Raid: Fight {
         glow.replace(region: MTLRegionMake2D(0, 0, site.w * per, site.h * per), mipmapLevel: 0, withBytes: site.glow(per: per).map { Float16($0) }, bytesPerRow: site.w * per * 2)
         let m = mission
         routes = m.schemes.map { s in s.entries.map { entry in
-            var way = [site.ways[entry.from]] + site.way(from: site.ways[entry.from], to: entry.stack, m.north, m.west, dear: m.dear, door: 9, over: 8)
+            var way = [site.ways[entry.from]] + site.way(from: site.ways[entry.from], to: entry.stack, site.north, site.west, dear: m.dear, door: 9, over: 8)
             if entry.room >= 0, site.goal >= 0, entry.job == .strike {
                 let rooms = site.route(from: entry.room, to: site.goal)
                 way.append(site.rooms[entry.room].box.mid)
@@ -60,7 +60,7 @@ final class Raid: Fight {
         } }
     }
 
-    /// The leader's second thoughts, which are thought on another thread but heard at a set moment, two and a half seconds after he began on them.
+    /// The leader's second thoughts, which are thought on another thread but heard at a set moment, three seconds after he began on them.
     private var thought: DispatchGroup?, settled = 0
     private func hear() {
         guard mission.wonders != nil, mission.answer == nil else { return }
@@ -68,7 +68,7 @@ final class Raid: Fight {
         thought = nil
     }
     func tick(_ cb: MTLCommandBuffer) {
-        if let w = mission.wonders, mission.n >= w + 74 { hear() }
+        if let w = mission.wonders, mission.n >= w + 89 { hear() }
         mission.tick(site)
         guard mission.wonders == mission.n else { return }
         let (m, site, group) = (mission, site, DispatchGroup())

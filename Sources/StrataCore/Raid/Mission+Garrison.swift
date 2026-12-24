@@ -180,6 +180,8 @@ extension Mission {
         if let c = called, n > c + 4500 { for i in people.indices where people[i].side == 0 && people[i].able { (people[i].mode, people[i].crouch) = (.yields, true) } }
         guard victor == nil, phase >= .approach, !elements.isEmpty, !elements.contains(where: { $0.task == .lands }) else { if victor != nil { phase = .over }; return }
         if !people.contains(where: { $0.side == 0 && $0.able }) {
+            // What the team has mined goes up before anybody says how it ended, while there is light to see it by.
+            if let f = fuse { fuse = min(f, n + 45); return }
             let team = people.reduce(0) { $0 + ($1.side == 0 ? 1 : 0) }, held = people.reduce(0) { $0 + ($1.side == 2 ? 1 : 0) }
             if secured != nil, left > 0, held == 0 || saved > 0 { (victor, ended) = (0, "out with \(held > 0 ? "\(saved) of \(held), and " : "")\(left) of \(team) of its own") }
             else { (victor, ended) = (1, secured != nil && left > 0 ? "the team got out without those it came for" : secured != nil ? "nobody got out" : left > 0 ? "the team was driven off" : "the team was lost") }

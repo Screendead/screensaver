@@ -24,8 +24,8 @@ extension Mission {
         package var shot = 0, fired = -100_000, load = -1, stride: Float = 0
 
         package var able: Bool { mode != .down && mode != .gone && mode != .yields && mode != .bound && mode != .sleeps && mode != .led }
-        /// Somebody a raider may have to shoot.
-        package var hostile: Bool { side == 1 && able }
+        /// Somebody a raider may have to shoot: not one who is still getting out of bed.
+        package var hostile: Bool { side == 1 && able && mode != .rises }
     }
 
     /// Something shot, something that went off, something warm left behind, something that drives, floats or flies.
@@ -54,7 +54,7 @@ package struct Mission: Codable {
     package struct Kit { package let quiet: Bool, nvg: Bool, armour: Float, air: Bool, scouts: Bool }
     package var kit: Kit { era == .worldWar ? Kit(quiet: true, nvg: false, armour: 1, air: false, scouts: false) : Kit(quiet: true, nvg: true, armour: era == .jets ? 0.8 : 0.7, air: true, scouts: era == .drones) }
     /// The ticks the survey takes, and at which the team sets out.
-    package static let survey = 660, sets = 1620
+    package static let survey = 780, sets = 1860
 
     package let era: Era, aim: Site.Aim
     package var n = 0, phase = Phase.survey, dice: Dice
@@ -115,7 +115,8 @@ package struct Mission: Codable {
         for b in breaks { if b & 1 == 0 { north[Int(b) / 2] = Site.Edge.open } else { west[Int(b) / 2] = Site.Edge.open } }
         // A cell a known guard looks into is worth a long way round, the more the brighter it is lit.
         dear = [Float](repeating: 0, count: site.w * site.h)
-        for p in people where p.side == 1 && p.spotted < Mission.survey && p.mode != .sleeps {
+        // By what the survey found, which never changes: or a raid taken up again would go another way.
+        for p in people where p.side == 1 && p.unit >= 0 && p.spotted < Mission.survey && site.posts[p.unit].duty != .sleeper {
             for at in [p.home] + site.posts[p.unit].round {
                 let x0 = max(Int(at.x) - 22, 0), x1 = min(Int(at.x) + 22, site.w - 1), y0 = max(Int(at.y) - 22, 0), y1 = min(Int(at.y) + 22, site.h - 1)
                 for y in y0...y1 { for x in x0...x1 {
@@ -210,7 +211,7 @@ package struct Mission: Codable {
             let r = people[k].at - p.at, along = simd_dot(r, dir)
             if along > 0.5, along < d + 1, abs(r.x * dir.y - r.y * dir.x) < 0.45 { people[i].shot = n + 5; return }
         }
-        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.55) : gunner ? 0.26 : p.mode == .holds ? 0.5 : 0.36) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
+        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.55) : gunner ? 0.26 : p.mode == .holds ? 0.46 : 0.33) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
         if simd_length(p.step) * 30 > 1.5 { chance *= 0.6 }
         if simd_length(q.step) * 30 > 2.5 { chance *= 0.75 }
         // Whoever crouches, or has something between him and the muzzle, is half as easy to hit; and a guard shoots at a flash in the dark.

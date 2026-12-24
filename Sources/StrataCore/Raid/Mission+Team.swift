@@ -133,11 +133,11 @@ extension Mission {
         // Things are not going as he meant them to: those who were to go for it are spent, or have been held up for most of a minute. He thinks again, which
         // takes him a moment, and says what is to be done. `choices`: an element that takes over, -1 to call it off, -3 to carry on.
         func strength(_ e: Element) -> Int { e.men.reduce(0) { $0 + (people[$1].able ? 1 : 0) } }
-        let spent = !elements.contains { $0.entry.job == .strike && strength($0) > 1 }, stuck = !spent && elements.contains { $0.entry.job == .strike && n > $0.moved + 1500 && ($0.task == .stacks || $0.task == .enters || $0.task == .clears) }
+        let spent = !elements.contains { $0.entry.job == .strike && strength($0) > 1 }, stuck = !spent && elements.contains { $0.entry.job == .strike && n > $0.moved + 1500 && ($0.task == .stacks || $0.task == .enters || $0.task == .clears || $0.task == .chases) }
         if wonders == nil, spent || stuck {
             choices = Array(elements.indices.filter { elements[$0].entry.job != .strike && elements[$0].colour != 7 && strength(elements[$0]) > 2 }.sorted { (strength(elements[$0]), -$0) > (strength(elements[$1]), -$1) }.prefix(2)) + (stuck ? [-3, -1] : [-1])
             if dreamt { act(site, stuck ? -3 : choices[0]) } else { wonders = n; say("WAIT ONE.", from: leader, to: prize, rank: 0) }
-        } else if let w = wonders, n >= w + 75 {
+        } else if let w = wonders, n >= w + 90 {
             let choice = choices[min(answer ?? 0, choices.count - 1)]
             (wonders, answer, choices) = (nil, nil, [])
             act(site, choice)
@@ -177,7 +177,7 @@ extension Mission {
         }
         if air {
             let rim = site.lz + simd_normalize(site.lz - site.size / 2 + 1e-3) * simd_length(site.size) * 0.7
-            craft.append(Vehicle(role: .lift, craft: Craft.liftHelicopter.rawValue, side: 0, at: rim, head: simd_normalize(site.lz - rim), path: [site.lz], speed: 13, lift: 40))
+            craft.append(Vehicle(role: .lift, craft: Craft.liftHelicopter.rawValue, side: 0, at: rim, head: simd_normalize(site.lz - rim), path: [site.lz], speed: 9, lift: 40))
             say("LIFT INBOUND.", from: rim, to: leader, rank: 0, up: true)
         }
     }
@@ -235,7 +235,7 @@ extension Mission {
             func slot(_ j: Int) -> SIMD2<Float> { point(e.way, from: e.start, at: max(e.fronts[j % 2] - 1.2 * Float(j / 2), 0)) }
             if hot { e.fronts = [total, total - 0.6] }
             let there = fit.enumerated().allSatisfy { $0.offset % 2 != e.mover || simd_distance(people[$0.element].at, people[$0.element].dest) < 0.8 }
-            if !hot, there, n > e.since + 70 {
+            if !hot, there, n > e.since + 90 {
                 let next = 1 - e.mover, to = min(e.fronts[e.mover] + 4, total), goal = point(e.way, from: e.start, at: to)
                 // Not into a sentry's eyes: it waits for them to pass, and if they do not, he is to be taken.
                 let watcher = people.indices.first { let g = people[$0]; return g.side == 1 && g.known && g.able && simd_distance(g.at, goal) < 20 && simd_dot(simd_normalize(goal - g.at + 1e-4), g.face) > 0.5 && site.clear(g.at, goal, north, west) }
@@ -316,7 +316,7 @@ extension Mission {
             if fit.contains(where: { simd_distance(people[$0].at, prize) < 3 || (n > e.since + 1500 && simd_distance(people[$0].at, prize) < 9) }) { (e.task, e.since, e.safe) = (.secures, n, people[fit[0]].at) }
         case .secures:
             for i in fit { people[i].crouch = true }
-            guard n > e.since + [Site.Aim.hostages: 240, .capture: 150, .papers: 300, .demolish: 330][aim]!, secured == nil else { break }
+            guard n > e.since + [Site.Aim.hostages: 240, .capture: 180, .papers: 480, .demolish: 480][aim]!, secured == nil else { break }
             secured = n
             say(aim == .hostages ? "PACKAGE SECURE." : aim == .capture ? "TARGET IN HAND." : aim == .papers ? "PAPERS IN HAND." : "CHARGES SET.", from: prize, to: leader, up: true)
             for (j, h) in people.indices.filter({ people[$0].side == 2 && people[$0].mode == .bound && simd_distance(people[$0].at, prize) < 12 }).enumerated() { (people[h].mode, people[h].unit) = (.led, fit[min(1 + j % max(fit.count - 1, 1), fit.count - 1)]) }
