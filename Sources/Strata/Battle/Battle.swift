@@ -76,7 +76,7 @@ package final class Battle: Fight {
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
         lodge = Fronts.lodgings(lab, field)
-        lanes = engagement.action == .streets ? Paths.shore(lab, field.grid, field.going.indices.map { field.going[$0] <= 0 || field.built[$0].z > 128 }) : nil
+        lanes = engagement.action == .streets ? Paths.shore(lab, field.grid, field.driven.map { !$0 }) : nil
         reek = Reek(lab, field)
         hour = lab.number("sun", -9)
         let cells = Int(rules.cells.x * rules.cells.y)

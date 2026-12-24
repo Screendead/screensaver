@@ -152,7 +152,7 @@ package final class Command {
     /// `thoughts`: with what the generals are thinking over, once they have done so.
     func snapshot(thoughts: Bool) -> Kept {
         Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
-             staffs: staffs.map { $0.kept(thoughts: thoughts) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: dispatches, surveys: surveys, clouds: clouds)
+             staffs: staffs.map { $0.kept(thoughts: thoughts, worked: thoughts && !works.isEmpty) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: dispatches, surveys: surveys, clouds: clouds)
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.
@@ -189,7 +189,7 @@ package final class Command {
         }
         // What a general imagines he imagines on the ground as it is; a battle taken up again lays its works on the ground its seed made.
         if imagined { laid = works.map(\.told) } else { relay() }
-        for s in staffs { for c in s.corps.indices where !s.corps[c].wary { router.distances(to: s.corps[c].objective, into: s.far[c]) } }
+        for (s, was) in zip(staffs, k.staffs) { for c in s.corps.indices where was.ways[c].isEmpty { router.distances(to: s.corps[c].objective, into: s.far[c]) } }
         for i in units.indices { post(i) }
         sway.count(units)
         sway.shift(1)
@@ -263,7 +263,7 @@ package final class Command {
             if staffed { bled[s] += dt * ((streets ? 0.0036 : 0.0012) * (most - held[s]) + late) }
             // They fight for all they have: to the last tenth of them, or until their seat is taken. In trenches three in ten who are left hold nothing any more, and in streets half of them,
             // and whose the square, the station and the bridges are weighs more.
-            will[s] = max(1 - (field.setting == nil ? 1.08 : dugIn ? 1.45 : 1.9) * (1 - part) - bled[s], 0)
+            will[s] = max(1 - (field.setting == nil ? 1.08 : dugIn ? 1.45 : 1.75) * (1 - part) - bled[s], 0)
             if will[s] <= 0 { rout(s) }
         }
         let standing = (0..<sides).filter { !beaten[$0] }

@@ -278,6 +278,19 @@ extension Command {
 }
 
 extension Field {
+    /// Where whatever drives can go in a city: not where nobody can, nor where there was a house before the battle, whatever has become of it since.
+    package var driven: [Bool] {
+        var open = (bare.isEmpty ? going : bare).map { $0 > 0 }
+        for b in setting?.buildings ?? [] {
+            let r = simd_length(b.half) + 2, low = simd_max((b.at - r) / 2, .zero), high = simd_min((b.at + r) / 2, SIMD2<Float>(grid &- 1)), across = SIMD2(-b.way.y, b.way.x)
+            guard low.x <= high.x, low.y <= high.y else { continue }
+            for y in Int(low.y)...Int(high.y) { for x in Int(low.x)...Int(high.x) {
+                let o = (SIMD2(Float(x), Float(y)) + 0.5) * 2 - b.at
+                if abs(simd_dot(o, b.way)) <= b.half.x, abs(simd_dot(o, across)) <= b.half.y { open[y * grid.x + x] = false }
+            } }
+        }
+        return open
+    }
     /// Whether no house stands between two places, but for the one that either is in.
     package func unwalled(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
         guard !built.isEmpty else { return true }

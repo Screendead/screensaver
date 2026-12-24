@@ -62,7 +62,7 @@ final class Atlas {
         if field.setting != nil, !dugIn { pave(field) }
     }
     private func pave(_ field: Field) {
-        let g = Ways(size: field.size, grid: field.grid, going: field.going.indices.map { field.built.isEmpty || field.built[$0].z < 128 ? field.going[$0] : 0 }), router = Router(g)
+        let g = Ways(size: field.size, grid: field.grid, going: zip(field.driven, field.bare.isEmpty ? field.going : field.bare).map { $0 ? $1 : 0 }), router = Router(g)
         streets = g
         for p in spots { let f = UnsafeMutablePointer<Float>.allocate(capacity: squares); router.distances(to: p, into: f); byStreet.append(f) }
     }
