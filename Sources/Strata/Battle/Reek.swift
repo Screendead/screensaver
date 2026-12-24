@@ -39,6 +39,7 @@ final class Reek {
             e.setVertexBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
             e.setVertexBuffer(battle.latest, offset: 0, index: 2)
             e.setVertexBytes(&dry, length: 8, index: 3)
+            e.setVertexBuffer(battle.drills, offset: 0, index: 4)
             e.setVertexTexture(battle.ground.wet, index: 0)
             e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
         }

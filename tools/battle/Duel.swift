@@ -8,15 +8,22 @@ import simd
 // Trials: units scripted here, on ground made for them, with no one in command. Scenes to look at, and the table the staff's own reckoning
 // of a battle is made from.
 
+extension Arm {
+    /// What fills it in the age asked for.
+    var troop: Troop { let era = a.era ?? .powder; return era.troop(self) ?? era.troop(.foot)! }
+    var drill: Drill { troop.drill }
+}
+
 /// What a trial is made of. `script` runs before every tick, with the seconds since it began.
 struct Stage {
     var field: Field, units: [StrataCore.Unit], also: [Int: UInt32] = [:]
     var script: (Command, Float) -> Void = { _, _ in }
 
-    init(_ size: SIMD2<Int>) { (field, units) = (Field(flat: size), []) }
+    init(_ size: SIMD2<Int>) { (field, units) = (Field(flat: size, a.era ?? .powder), []) }
     /// Its middle stands at `at`.
-    @discardableResult mutating func add(_ side: Int, _ arm: Arm, _ shape: Shape, _ at: SIMD2<Float>, _ face: SIMD2<Float>, men: Int? = nil) -> Int {
-        var u = StrataCore.Unit(side: side, corps: 0, arm: arm, men: men ?? Int(arm.drill.men), first: units.last.map { $0.first + $0.men } ?? 0, at: at, face: face)
+    @discardableResult mutating func add(_ side: Int, _ arm: Arm, _ shape: Shape, _ at: SIMD2<Float>, _ face: SIMD2<Float>, men: Int? = nil) -> Int { add(side, arm.troop, shape, at, face, men: men) }
+    @discardableResult mutating func add(_ side: Int, _ troop: Troop, _ shape: Shape, _ at: SIMD2<Float>, _ face: SIMD2<Float>, men: Int? = nil) -> Int {
+        var u = StrataCore.Unit(side: side, corps: 0, troop: troop, men: men ?? Int(troop.drill.men), first: units.last.map { $0.first + $0.men } ?? 0, at: at, face: face)
         u.shape = shape
         u.at = at + face * u.extent.x / 2
         u.report.at = at

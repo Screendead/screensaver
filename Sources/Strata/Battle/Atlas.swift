@@ -92,7 +92,7 @@ final class Atlas {
         }
         stirred = stir
         for (i, u) in c.units.enumerated() {
-            let busy: Float = u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : 0
+            let busy: Float = u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : c.over(i) ? 0.7 : 0
             stir[i] += (busy - stir[i]) * (busy > stir[i] ? 0.15 : 0.04)
         }
         before = held

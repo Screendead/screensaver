@@ -7,23 +7,32 @@ import StrataCore
 // to be seen is heard by itself, a gun or a burst, at the moment it is seen.
 extension Battle {
     /// The parts of the field the noises are counted in, how many numbers each has, and how many single things a tick may tell of beside them.
-    static let heardAcross = 12, heardDown = 8, heardCounts = 40, heardEvents = 96, heardWords = heardAcross * heardDown * heardCounts + 1 + heardEvents * 4
-    /// Where in a part's numbers each kind begins: who fired, who moves and how fast, by arm; then the men in hand, running, fallen and at grips; then the bursts,
+    static let heardAcross = 12, heardDown = 8, heardCounts = 72, heardEvents = 96, heardWords = heardAcross * heardDown * heardCounts + 1 + heardEvents * 4
+    /// Where in a part's numbers each kind begins: who fired, who moves and how fast, by sort of troops; then the men in hand, running, fallen and at grips; then the bursts,
     /// their sizes, their kinds, and the shells on their way down. And the number that says a single thing is a gun: below it, a burst.
-    static let heardFired = 8, heardMoving = 16, heardSpeed = 24, heardHand = 32, heardBursts = 36, heardGun = 16
+    static let heardFired = 16, heardMoving = 32, heardSpeed = 48, heardHand = 64, heardBursts = 68, heardGun = 16
 
-    /// What a shot from an arm is, in an age counted from the bronze one: by what its drill says of it, so that it holds for arms yet to come. Whatever bursts is
-    /// an engine's stone, then a cannon, then a gun; whatever is loaded in under two thirds of a second is a machine gun.
-    private static func report(_ drill: Drill, arm: Int, age: Int) -> (Din.Sound, Float) {
-        if drill.burst > 0 { return age < 3 ? (.catapult, 0.7) : age == 3 ? (.cannon, 1) : (.gun, 0.6) }
-        if age < 3 { return arm == Int(Arm.rangers.rawValue) && age < 2 ? (.stone, 1) : (.arrows, 1) }
-        return age == 3 ? (.musket, 1) : drill.load < 20 ? (.automatic, 0.5) : (.rifle, 1)
+    /// What a shot of a sort of troops is, how loud, and whether it is one shot of many that make one noise.
+    private static func report(_ drill: Drill) -> (Din.Sound, Float) {
+        switch Missile(rawValue: drill.missile) ?? .ball {
+        case .ball: return drill.burst > 0 ? (.cannon, 1) : (.musket, 1)
+        case .arrow: return (.arrows, 1)
+        case .stone: return (.stone, 1)
+        case .bolt: return (.catapult, 0.35)
+        case .boulder: return (.catapult, drill.burst > 6 ? 1 : 0.7)
+        case .bullet: return drill.rounds > 4 || drill.load < 20 ? (.automatic, 0.5) : (.rifle, 1)
+        case .gun: return drill.rounds > 1 ? (.automatic, 0.9) : (.gun, 0.7)
+        // A bombard is a cannon that throws high.
+        case .shell: return drill.craft == Craft.bombard.rawValue ? (.cannon, 1) : drill.flight < 700 ? (.mortar, 0.8) : (.gun, 0.6)
+        case .rocket, .steered: return (.launch, 0.8)
+        case .copter: return (.drone, 0.5)
+        }
     }
 
     /// Makes what the fight says of one tick's counts.
     func listen(to counts: MTLBuffer) {
         var d = Din()
-        let w = counts.contents().bindMemory(to: UInt32.self, capacity: Battle.heardWords), age = Era.allCases.firstIndex(of: engagement.era)!, size = SIMD2<Float>(command.field.size)
+        let w = counts.contents().bindMemory(to: UInt32.self, capacity: Battle.heardWords), age = engagement.era.number, drills = engagement.era.troops.map(\.drill), size = SIMD2<Float>(command.field.size)
         // While a night goes by in a minute, what moves is seen to hurry and is hardly heard to; and nobody charges in the dark.
         let hurried = min(8 / pace, 1) * min(8 / pace, 1), dark = command.time < 0
         for cell in 0..<(Battle.heardAcross * Battle.heardDown) {
@@ -31,21 +40,23 @@ extension Battle {
             let at = SIMD2((Float(cell % Battle.heardAcross) + 0.5) / Float(Battle.heardAcross), (Float(cell / Battle.heardAcross) + 0.5) / Float(Battle.heardDown))
             let h = Battle.heardHand, hand = Float(c[h]), broken = Float(c[h + 1]), grips = Float(c[h + 3])
             var blows: Float = 0, charging: Float = 0
-            for arm in 0..<min(Drill.of.count, 8) {
-                let drill = Drill.of[arm], fired = Float(c[Battle.heardFired + arm]), moving = Float(c[Battle.heardMoving + arm]), speed = moving > 0 ? Float(c[Battle.heardSpeed + arm]) / moving : 0
-                blows += Float(c[arm])
+            for (k, drill) in drills.enumerated() {
+                let fired = Float(c[Battle.heardFired + k]), moving = Float(c[Battle.heardMoving + k]), speed = moving > 0 ? Float(c[Battle.heardSpeed + k]) / moving : 0
+                blows += Float(c[k])
                 // Guns are told of one by one, below.
-                if fired > 0, drill.burst == 0 { let (sound, power) = Battle.report(drill, arm: arm, age: age); d.add(sound, at: at, power: power, many: fired) }
+                if fired > 0, drill.burst == 0 { let (sound, power) = Battle.report(drill); d.add(sound, at: at, power: power, many: fired) }
                 guard moving * hurried > 0.5 else { continue }
                 let haste = simd_clamp((speed - drill.pace) / max(drill.rush - drill.pace, 1), 0, 1)
-                if arm == Int(Arm.horse.rawValue) {
-                    // What rides in the ages of the horse drives in those of the engine.
-                    if age <= 4 { d.add(.hooves, at: at, power: simd_clamp(speed / drill.rush, 0.25, 1), many: moving * hurried) } else {
-                        d.add(.engine, at: at, power: simd_clamp(speed / drill.rush, 0.2, 1), many: moving * hurried)
-                        d.add(.tracks, at: at, power: simd_clamp(speed / drill.rush, 0.2, 1), many: moving * hurried)
-                    }
-                } else if drill.burst > 0 {
-                    d.add(age <= 4 ? .wheels : .engine, at: at, power: 0.5, many: moving * hurried)
+                let works = simd_clamp(speed / drill.rush, 0.2, 1)
+                if drill.long > 0, drill.armour >= 1.5 || age > Era.worldWar.number && drill.pace > 30 {
+                    d.add(.engine, at: at, power: works, many: moving * hurried)
+                    if drill.turn >= 1.2 { d.add(.tracks, at: at, power: works, many: moving * hurried) }
+                } else if drill.long > 0 || drill.arm == .guns && drill.dress == 0 {
+                    // Drawn by beasts, or by the men who serve it.
+                    if drill.arm == .horse { d.add(.hooves, at: at, power: works, many: 2 * moving * hurried) }
+                    if drill.craft != Craft.elephant.rawValue { d.add(.wheels, at: at, power: 0.5, many: moving * hurried) }
+                } else if drill.arm == .horse || drill.dress == Dress.rider.rawValue {
+                    d.add(.hooves, at: at, power: max(works, 0.25), many: moving * hurried)
                 } else {
                     // Men at grips shuffle; men who march are a tread.
                     if grips < 0.3 * hand { d.add(.march, at: at, power: 1 - haste, many: moving * hurried) }
@@ -67,9 +78,9 @@ extension Battle {
         }.sorted { ($0.2, $0.0.x, $0.0.y, $0.1) < ($1.2, $1.0.x, $1.0.y, $1.1) }
         for (at, what, moment) in events {
             if what & 255 >= UInt32(Battle.heardGun) {
-                let arm = Int(what & 255) - Battle.heardGun
-                guard arm < Drill.of.count else { continue }
-                let (sound, power) = Battle.report(Drill.of[arm], arm: arm, age: age)
+                let sort = Int(what & 255) - Battle.heardGun
+                guard sort < drills.count else { continue }
+                let (sound, power) = Battle.report(drills[sort])
                 d.add(sound, at: at, power: power, moment: moment)
             } else {
                 let power = simd_clamp(Float(what >> 8) / 10, 0.3, 1)

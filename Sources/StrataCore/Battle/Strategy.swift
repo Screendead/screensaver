@@ -88,6 +88,7 @@ package final class Council {
 
     /// What each corps of `side` is to do for this idea, from where it stands now.
     func orders(_ idea: Idea, _ side: Int, _ all: [Counter], now: Float) -> [[Leg]] {
+        if atlas.dugIn { return orders(dugIn: idea, side, all, now: now) }
         let mine = all.filter { $0.side == side && $0.strength > 0 }, seat = atlas.spots[side], to = simd_normalize(atlas.spots[idea.foe] - seat + SIMD2(1e-3, 0)), right = SIMD2(-to.y, to.x)
         let ways = atlas.approaches(of: side, to: idea.foe), hour = idea.hour > 0 ? now + idea.hour : 0, foe = idea.foe
         var legs = [[Leg]](repeating: [], count: (all.filter { $0.side == side }.map(\.corps).max() ?? -1) + 1)
@@ -170,6 +171,7 @@ package final class Council {
         for foe in 0..<atlas.sides where foe != side && all.contains(where: { $0.side == foe }) {
             let k = atlas.approaches(of: side, to: foe).count
             guard k > 0 else { continue }
+            if atlas.dugIn { out += ideas(dugIn: foe, k, &dice); continue }
             for main in 0..<k {
                 let far = main < k / 2 ? k - 1 : 0
                 out.append(Idea(kind: .through, foe: foe, main: main, feint: far))
@@ -347,7 +349,7 @@ package final class Council {
         func push(_ k: Int) -> (Counter) -> [Leg] { { [self] c in atlas.far[ways[k].beyond][c.square] < 150 ? [leg(foe, .strike)] : [leg(ways[k].gate, .strike), leg(ways[k].beyond, .strike), leg(foe, .strike)] } }
         send(ways[worst].gate, push(worst))
         if best != worst { send(ways[best].gate, push(best)); if ways.count > 1 { let next = best == 0 ? 1 : best - 1; send(ways[best].beyond, { _ in [leg(ways[next].beyond, .strike), leg(foe, .strike)] }) } }
-        for left in [true, false] { if let w = atlas.round(left, of: side, to: foe) { send(w.near, { _ in [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank), leg(ways[ways.count / 2].beyond, .strike), leg(foe, .strike)] }, horse: true) } }
+        for left in [true, false] where !atlas.dugIn { if let w = atlas.round(left, of: side, to: foe) { send(w.near, { _ in [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank), leg(ways[ways.count / 2].beyond, .strike), leg(foe, .strike)] }, horse: true) } }
         send(foe, { _ in [leg(foe, .strike)] }, horse: true)
         // Whoever of them has come nearer to his seat than his own line is.
         let line = free.map { atlas.far[side][$0.square] }.reduce(0, +) / Float(free.count)

@@ -4,6 +4,7 @@ import simd
 extension Command {
     /// Whether the country between two places leaves one in view of the other, by squares of the staff's map.
     private func view(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+        if field.setting != nil { return field.unwalled(a, b) }
         let n = Int(simd_distance(a, b) / Float(Field.square))
         guard n > 1 else { return true }
         let from = lie.height[lie.square(a)] + 4, to = lie.height[lie.square(b)] + 4
@@ -12,7 +13,7 @@ extension Command {
     }
     /// Troops in the trees who neither fight nor fire nor charge are hard to find.
     private func hides(_ u: Unit) -> Bool {
-        u.report.engaged < 0.02 && !u.charges && (u.target == nil || u.holdsFire) && field.cover[field.index(u.report.at)] > 0.35
+        u.report.engaged < 0.02 && !u.charges && (u.target == nil || u.holdsFire) && (field.cover[field.index(u.report.at)] > 0.35 || field.setting != nil && field.bared(u.report.at) < 0.7)
     }
 
     /// What a side sees of the others now. What it loses sight of it remembers where it was.
@@ -33,7 +34,7 @@ extension Command {
                 near = min(near, far)
                 guard !seen, !secret else { continue }
                 // Light troops are the ones who find what hides; their sight is the longest.
-                let sight = hidden ? (o.sight > 300 ? close * 1.6 : close) : o.sight
+                let sight = seeing * (hidden ? (o.sight > 300 ? close * 1.6 : close) : o.sight)
                 if far < sight * sight, far < 2500 || view(o.at, there) { seen = true }
             }
             // A stranger in the right colours is found out only by those he brushes past.

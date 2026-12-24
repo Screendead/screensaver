@@ -219,6 +219,6 @@ kernel void gather(const device Soldier* men [[buffer(0)]], const device uint2* 
     constant Post& p = posts[a.unit];
     const uint side = sideOf(a.mood);
     const bool covert = p.colours != side && !(p.flags & CHARGE);
-    figures[i] = { a.at, half2(a.speed), a.unit | armOf(a.mood) << 10 | side << 13 | (covert ? p.colours : side) << 16 | (a.mood & BROKEN ? RUNS : 0)
+    figures[i] = { a.at, half2(a.speed), a.unit | (kindOf(a.mood) & 7) << 10 | (kindOf(a.mood) & 8) << 12 | side << 13 | (covert ? p.colours : side) << 16 | (a.mood & BROKEN ? RUNS : 0)
         | (p.flags & PHANTOM ? UNREAL : 0) | (p.flags & HIDDEN ? UNSEEN : 0) | (p.shape == RING ? BRACED : 0) | (covert ? COVERT : 0) };
 }

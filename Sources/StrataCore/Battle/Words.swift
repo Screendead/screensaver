@@ -99,6 +99,7 @@ struct Gazetteer {
     init(_ field: Field) {
         at = field.places.map(\.at)
         let plain = field.places.map { p -> Spot in
+            if let n = p.name { return Spot(n.0, n.1) }
             let near = field.strokes.filter { s in ([.bridge, .ford] as [Field.Stroke.Kind]).contains(s.kind) && simd_distance((s.a + s.b) / 2, p.at) < 40 + simd_distance(s.a, s.b) / 2 }
             switch p.kind {
             case .crossing: return Spot(near.contains { $0.kind == .bridge } ? "BRIDGE" : near.contains { $0.kind == .ford } ? "FORD" : field.landform == .volcano ? "CAUSEWAY" : "CROSSING", "AT")

@@ -39,8 +39,11 @@ struct Paths {
         roads = far.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }
         stands = ways.stand.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }
 
-        shore = lab.texture(.r16Float, g)
-        let solid = field.going.map { $0 <= 0 }, n = g.x * g.y
+        shore = Paths.shore(lab, g, field.going.map { $0 <= 0 }, open: open)
+    }
+    /// How far each place is from the nearest that is `solid`, in units.
+    static func shore(_ lab: Lab, _ g: SIMD2<Int>, _ solid: [Bool], open: Bool = false) -> MTLTexture {
+        let shore = lab.texture(.r16Float, g), n = g.x * g.y
         let out = open ? [Float](repeating: 400, count: n) : Paths.distances(to: solid, g), into = open ? out : Paths.distances(to: solid.map { !$0 }, g)
         let b = lab.buffer(n * 2, shared: true), v = b.contents().bindMemory(to: Float16.self, capacity: n)
         for i in 0..<n { v[i] = Float16(min(solid[i] ? 0.5 - into[i] : out[i] - 0.5, 400) * Float(Field.cell)) }
@@ -49,6 +52,7 @@ struct Paths {
                to: shore, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
         e.endEncoding()
         cb.commit()
+        return shore
     }
 
     /// From each cell to the nearest of those marked, in cells: down the columns, then for each row the lowest of the parabolas over it.
