@@ -12,6 +12,8 @@ let usage = """
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]   from that many seconds of the fight, for so many of the onlooker's, with its sound
   din   <out.wav> --from 30 --secs 20   what the fight sounds like; --marks 1: through the engine the saver plays through (it plays nowhere)
         --sound cannon [--count 6] [--power 1] [--center x,y]   one sound alone, or --sound all: how loud each is
+        --bank <folder>             recorded takes (bank.pcm, bank.json) to play wherever there is one of a voice; build/sounds is looked in too, then where
+                                    the saver looks; --set bank=0: the synthesizer alone
         --scene name                a scene played from a script, for fights nobody fights yet (tools/battle/Scenes.swift); no name lists them (no GPU)
   map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
@@ -66,7 +68,7 @@ struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
     var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, curtain = false, corps = false
-    var era: Era?, action: Action?, optic = Optic.strategic, turn: Double?, sound = "", power: Float = 1
+    var era: Era?, action: Action?, optic = Optic.strategic, turn: Double?, sound = "", power: Float = 1, bank = ""
     /// How many armies a field alone is made for.
     var sides: Int { armies ?? 2 }
 
@@ -90,6 +92,7 @@ struct Arguments {
             case "--minds": minds = next().split(separator: ",").map(String.init)
             case "--every": every = Double(next()) ?? 10
             case "--sound": sound = next()
+            case "--bank": bank = next()
             case "--power": power = Float(next()) ?? 1
             case "--scene", "--zoom": scene = next()
             case "--away": away = Double(next())

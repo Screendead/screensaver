@@ -1,0 +1,121 @@
+import Foundation
+import simd
+
+/// The two councils of a siege. Each lists what could be done, and every plan of the one is fought out against every plan of the other on the staff's table, from the
+/// first spadeful to the night of the storm, before a man moves: so each reckons with an enemy who thinks as well as he does.
+extension Command {
+    private var hold: Stronghold { field.stronghold! }
+    /// The stretches he can come at that have no gate, the nearest to him first; and the one with the gate that looks at him.
+    private var open: [Int] { hold.stretches.indices.filter { simd_dot(hold.stretches[$0].out, hold.out) > 0.3 && hold.stretches[$0].gate == nil }.sorted { simd_dot(hold.stretches[$0].out, hold.out) > simd_dot(hold.stretches[$1].out, hold.out) } }
+    private var gated: Int? { hold.stretches.indices.filter { hold.stretches[$0].gate != nil }.max { simd_dot(hold.stretches[$0].out, hold.out) < simd_dot(hold.stretches[$1].out, hold.out) } }
+
+    /// All he might try: a breach at each of the likeliest stretches, with a show elsewhere or without; a mine; ladders everywhere at once; the gate.
+    func storms() -> [Siege.Storm] {
+        let sites = Array(open.prefix(2)), engines = besieging?.engines.contains { $0.weight > 1.5 } ?? false
+        guard let first = sites.first else { return [Siege.Storm(site: gated ?? 0, way: .ram)] }
+        var all: [Siege.Storm] = []
+        for k in sites {
+            let other = hold.moat ? nil : sites.first { $0 != k }, far = hold.moat ? nil : open.last { $0 != k }
+            if engines { all.append(Siege.Storm(site: k, way: .breach, show: nil, again: other)); if let far, k == first { all.append(Siege.Storm(site: k, way: .breach, show: far, again: other)) } }
+            all.append(Siege.Storm(site: k, way: .mine, show: nil, again: other))
+        }
+        all.append(Siege.Storm(site: first, way: .escalade, show: nil, again: nil))
+        if let gated, era != .powder { all.append(Siege.Storm(site: gated, way: .ram, show: nil, again: hold.moat ? nil : first)) }
+        return all
+    }
+    /// All they might: the reserve behind this stretch or that, a sally by night, into the storm or not at all, and the outer wall held long or given up early.
+    func stands() -> [Siege.Stand] {
+        let behind = Array(Set([open.first ?? 0, gated ?? 0])).sorted()
+        return behind.enumerated().flatMap { n, k in [Siege.Stand(behind: k, sally: n % 2 == 0 ? 0 : 2, yield: 0.3), Siege.Stand(behind: k, sally: 1, yield: 0.5)] }
+    }
+
+    /// The siege from now to its end by these two plans, on the table: what each side has made of it, 1 for the place and a little for every man saved.
+    private func tried(_ k: Kept, _ storm: Siege.Storm, _ stand: Siege.Stand, _ luck: UInt32, _ minds: [Minds], _ lie: Lie, _ field: Field) -> SIMD2<Float> {
+        let c = Command(field: field, imagined: k, of: 0, orders: [], luck: luck, minds: minds, lie: lie, atlas: nil)
+        (c.besieging!.storm, c.besieging!.stand) = (storm, stand)
+        c.entrench()
+        c.emplace()
+        let r = Reckoning(c)
+        while c.victor == nil, c.time < Siege.dawn + Siege.last + 3 { r.tick() }
+        return SIMD2((c.victor == 0 ? 1 : 0) + 0.25 * c.standing(0), (c.victor == 0 ? 0 : 1) + 0.25 * c.standing(1))
+    }
+
+    /// Both councils sit. `wits`: who thinks; the others take the first thing that comes to mind.
+    func resolve(_ wits: [Wit]) {
+        guard besieging != nil else { return }
+        let his = storms(), theirs = stands()
+        var choice = SIMD2(dice.below(his.count), dice.below(theirs.count))
+        if wits.contains(where: { $0 == .full || $0 == .quick }) {
+            let k = snapshot(thoughts: false), (field, minds, lie) = (field, staffs.map(\.minds), lie), luck = dice.bits32(), n = his.count * theirs.count
+            let came = UnsafeMutablePointer<SIMD2<Float>>.allocate(capacity: n)
+            defer { came.deallocate() }
+            // Whoever is at work on the Mac keeps half of it.
+            let heads = min(max(ProcessInfo.processInfo.activeProcessorCount / 2, 2), 4)
+            DispatchQueue.concurrentPerform(iterations: heads) { t in
+                for h in stride(from: t, to: n, by: heads) { came[h] = tried(k, his[h / theirs.count], theirs[h % theirs.count], luck &+ UInt32(h), minds, lie, field) }
+            }
+            // What a plan is worth against an enemy who plays his better plans oftener.
+            func worth(_ side: Int, against: [Float]?) -> [Float] {
+                (0..<(side == 0 ? his.count : theirs.count)).map { i in
+                    var sum: Float = 0, all: Float = 0
+                    for j in 0..<(side == 0 ? theirs.count : his.count) {
+                        let w = against.map { exp(($0[j] - $0.max()!) / 0.15) } ?? 1
+                        sum += w * (side == 0 ? came[i * theirs.count + j].x : came[j * theirs.count + i].y)
+                        all += w
+                    }
+                    return sum / all
+                }
+            }
+            let plain = (worth(0, against: nil), worth(1, against: nil)), v = (worth(0, against: plain.1), worth(1, against: plain.0))
+            if let minutes = Council.minutes {
+                for i in v.0.indices.sorted(by: { v.0[$0] > v.0[$1] }) { minutes(0, words(his[i]), v.0[i], theirs.count) }
+                for i in v.1.indices.sorted(by: { v.1[$0] > v.1[$1] }) { minutes(1, words(theirs[i]), v.1[i], his.count) }
+            }
+            // Of plans as good as each other, now this one and now that.
+            func pick(_ v: [Float]) -> Int {
+                let top = v.max()!, w = v.map { exp(($0 - top) / 0.04) }
+                var x = dice.uniform() * w.reduce(0, +)
+                for i in w.indices { x -= w[i]; if x <= 0 { return i } }
+                return w.count - 1
+            }
+            if wits[0] == .full || wits[0] == .quick { choice.x = pick(v.0) }
+            if wits.count > 1, wits[1] == .full || wits[1] == .quick { choice.y = pick(v.1) }
+        }
+        (besieging!.storm, besieging!.stand) = (his[choice.x], theirs[choice.y])
+        entrench()
+        emplace()
+        settle()
+        // What is marked out is laid on the ground before anybody looks.
+        relay()
+        relaid = []
+        for s in schemes.indices { schemes[s].made = time }
+        bid(0, words(besieging!.storm).capitalizedFirst + ".")
+        bid(1, words(besieging!.stand).capitalizedFirst + ".")
+        outline()
+    }
+
+    private func compass(_ k: Int) -> String {
+        let o = hold.stretches[k].out, a = atan2(-o.y, o.x) / (.pi / 4)
+        return ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"][(Int(a.rounded()) + 8) % 8]
+    }
+    func words(_ p: Siege.Storm) -> String {
+        let wall = "the \(compass(p.site)) wall"
+        var s: String
+        switch p.way {
+        case .breach: s = "batter \(wall) down and storm the breach"
+        case .mine: s = "spring a mine under \(wall) and storm what falls"
+        case .escalade: s = "ladders on every wall at once, at dawn"
+        case .ram: s = "a ram at the \(compass(p.site)) gate"
+        }
+        if let show = p.show { s += ", with a show on the \(compass(show))" }
+        if let again = p.again { s += "; thrown back, ladders on the \(compass(again))" }
+        return s
+    }
+    func words(_ p: Siege.Stand) -> String {
+        "the reserve behind the \(compass(p.behind)) wall, " + ["no sally", "a sally by night", "a sally into the storm"][p.sally] + (p.yield > 0.4 ? ", the outer wall given up early" : ", the outer wall held to the last")
+    }
+}
+
+private extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}

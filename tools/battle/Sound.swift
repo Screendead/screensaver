@@ -21,7 +21,10 @@ final class Track: Ears {
     var account: String { Din.Sound.allCases.filter { said[$0.rawValue] > 0 }.map { String(format: "\($0) %.1f", said[$0.rawValue] / Float(max(ticks, 1))) }.joined(separator: ", ") }
 
     init(seed: UInt32, rehearsed: Bool = false) {
-        orchestra = Orchestra(rehearsed: rehearsed)
+        // Recorded takes from `--bank <folder>`, from build/sounds, or from where the saver looks; `--set bank=0`: the synthesizer alone.
+        let bank = a.set["bank"] == 0 ? nil : Bank.found(first: ([a.bank, "build/sounds"] as [String]).filter { !$0.isEmpty }.map { URL(fileURLWithPath: $0) })
+        if let bank { print("with recorded takes: \(bank.summary)") }
+        orchestra = Orchestra(rehearsed: rehearsed, bank: bank, patient: true)
         if rehearsed, !orchestra.sounds { print("no engine is to be had here: this comes straight from the synth") }
         orchestra.begin(seed: seed, trims: a.set)
         orchestra.fade(to: 1 / a.headroom)
@@ -30,10 +33,10 @@ final class Track: Ears {
     /// As much sound as a tick at `pace` lasts, kept or thrown away.
     func play(_ pace: Double, keep: Bool = true) {
         owed += 48000 / pace
-        let frames = Int(owed), start = CACurrentMediaTime()
+        let frames = Int(owed), start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         owed -= Double(frames)
         let s = orchestra.render(frames)
-        spent += CACurrentMediaTime() - start
+        spent += Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
         if keep { samples += s }
     }
     func hear(_ fight: any Fight, light: Float) {
@@ -45,9 +48,11 @@ final class Track: Ears {
         // As the theatre itself goes on: the tick a moment is seen in has been made by then.
         while Double(t.age) < seconds * Double(Battle.rate) {
             t.pass(to: Double(t.age + 1) / Double(Battle.rate))
-            let start = CACurrentMediaTime()
+            // By the thread's own time: on a busy Mac the clock on the wall counts whoever else was let run meanwhile.
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             orchestra.hear(t.fight, light: 1)
-            (heard, slowest) = (heard + CACurrentMediaTime() - start, max(slowest, CACurrentMediaTime() - start))
+            let took = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
+            (heard, slowest) = (heard + took, max(slowest, took))
             if keep { for n in t.fight.din.noises { said[n.sound.rawValue] += n.many }; ticks += 1 }
             play(Double(t.fight.pace), keep: keep)
         }

@@ -13,6 +13,8 @@ struct Cue {
     var key: Int32 = -1, hold: Int32 = 0
     /// For what goes round: how far its pitch is shifted by its coming or going.
     var bend: Float = 1
+    /// A recorded take to play in place of the synthesizer's voice, or none; the pitch to play it at; and, of a loop, how far into it to begin, 0 to 1.
+    var take: Int32 = -1, pitch: Float = 1, start: Float = 0
     var era: Int8 = 3, whose: Int8 = 0
 }
 
@@ -85,7 +87,12 @@ final class Synth {
     private(set) var clock = 0
     let hits: UnsafeMutablePointer<Hit>, tones: UnsafeMutablePointer<Tone>, voxes: UnsafeMutablePointer<Vox>
     let washes: UnsafeMutablePointer<Wash>, grains: UnsafeMutablePointer<Grains>, motors: UnsafeMutablePointer<Motor>, chirps: UnsafeMutablePointer<Chirp>
-    static let hitCount = 72, toneCount = 8, voxCount = 20, washCount = 28, grainCount = 40, motorCount = 16, chirpCount = 4
+    static let hitCount = 72, toneCount = 8, voxCount = 20, washCount = 28, grainCount = 40, motorCount = 16, chirpCount = 4, clipCount = 56, reelCount = 40
+    /// Recorded takes, if there are any, and what plays them: single ones, and loops.
+    let bank: Bank?
+    let clips: UnsafeMutablePointer<Clip>, reels: UnsafeMutablePointer<Reel>
+    /// A blow that is never heard: made only to learn how the place answers its kind, when a take is played for it.
+    let scratch: UnsafeMutablePointer<Hit>
     /// One voice's samples, before they are placed.
     let mono: UnsafeMutablePointer<Float>
     // What is ducked, what is not, and what goes to the ground to be given back.
@@ -99,7 +106,8 @@ final class Synth {
     /// Fewer voices at once, on battery.
     var thrifty = false
 
-    init() {
+    init(bank: Bank? = nil) {
+        self.bank = bank
         func make<T>(_ n: Int) -> UnsafeMutablePointer<T> { UnsafeMutablePointer<T>.allocate(capacity: n) }
         func floats(_ n: Int) -> UnsafeMutablePointer<Float> { let p: UnsafeMutablePointer<Float> = make(n); p.initialize(repeating: 0, count: n); return p }
         inbox = make(room)
@@ -112,6 +120,10 @@ final class Synth {
         for i in 0..<Synth.grainCount { grains.advanced(by: i).initialize(to: Grains(bed: Bed(place: Place(tail: floats(32))))) }
         for i in 0..<Synth.motorCount { motors.advanced(by: i).initialize(to: Motor(bed: Bed(place: Place(tail: floats(32))))) }
         for i in 0..<Synth.chirpCount { chirps.advanced(by: i).initialize(to: Chirp(bed: Bed(place: Place(tail: floats(32))))) }
+        (clips, reels, scratch) = (make(Synth.clipCount), make(Synth.reelCount), make(1))
+        for i in 0..<Synth.clipCount { clips.advanced(by: i).initialize(to: Clip(place: Place(tail: floats(32)))) }
+        for i in 0..<Synth.reelCount { reels.advanced(by: i).initialize(to: Reel(bed: Bed(place: Place(tail: floats(32))))) }
+        scratch.initialize(to: Hit(place: Place(tail: floats(32))))
         mono = floats(Synth.block)
         (mainL, mainR, overL, overR, sendBus, slapBus) = (floats(Synth.block), floats(Synth.block), floats(Synth.block), floats(Synth.block), floats(Synth.block), floats(Synth.block))
         (spareL, spareR) = (floats(Synth.block), floats(Synth.block))
@@ -181,6 +193,11 @@ final class Synth {
             if audit { let now = mach_absolute_time(); spent[5] += now - mark; mark = now }
             for i in 0..<Synth.chirpCount where chirps[i].bed.on { chirps[i].bed.follow(clock); chirps[i].render(mono, n); if sound(7) { lay(&chirps[i].bed.place) } else { chirps[i].bed.on = false }; sounding += 1 }
             if audit { let now = mach_absolute_time(); spent[6] += now - mark; mark = now }
+            if let bank {
+                for i in 0..<Synth.clipCount where clips[i].on { clips[i].render(mono, n, bank.samples); lay(&clips[i].place); sounding += 1 }
+                for i in 0..<Synth.reelCount where reels[i].bed.on { reels[i].bed.follow(clock); reels[i].render(mono, n, bank.samples); lay(&reels[i].bed.place); sounding += 1 }
+                if audit { let now = mach_absolute_time(); spent[9] += now - mark; mark = now }
+            }
             (busy, most) = (sounding, max(most, sounding))
             space.answer(sendBus, slapBus, mainL, mainR, n)
             if audit { let now = mach_absolute_time(); spent[7] += now - mark; mark = now }
@@ -214,8 +231,8 @@ final class Synth {
     private(set) var faults = 0, faulty = 0
     /// For the workbench: how much of all that was heard each voice made, when it asks.
     var audit = false
-    /// And what each part of the work took, in the clock's own ticks: blows, tones, throats, washes, grains, motors, crickets, the ground's answer, the master.
-    let spent: UnsafeMutablePointer<UInt64> = { let p = UnsafeMutablePointer<UInt64>.allocate(capacity: 9); p.initialize(repeating: 0, count: 9); return p }()
+    /// And what each part of the work took, in the clock's own ticks: blows, tones, throats, washes, grains, motors, crickets, the ground's answer, the master, recorded takes.
+    let spent: UnsafeMutablePointer<UInt64> = { let p = UnsafeMutablePointer<UInt64>.allocate(capacity: 10); p.initialize(repeating: 0, count: 10); return p }()
     let energy: UnsafeMutablePointer<Double> = { let p = UnsafeMutablePointer<Double>.allocate(capacity: Voice.allCases.count); p.initialize(repeating: 0, count: Voice.allCases.count); return p }()
 
     /// A voice's block into both ears, dulled by the air, the farther ear a little late; and its share to the ground.
@@ -363,14 +380,14 @@ struct Master {
     private var ducked: Float = 1, duckTo: Float = 1, duckFor = 0
     var stun: Float = 0
     private var ringing: Float = 0, deafL: Float = 0, deafR: Float = 0
-    private var hpL: Float = 0, hpR: Float = 0, wasL: Float = 0, wasR: Float = 0
+    private var hpL: Float = 0, hpR: Float = 0, softL: Float = 0, softR: Float = 0
     private let heldL: UnsafeMutablePointer<Float> = { let p = UnsafeMutablePointer<Float>.allocate(capacity: 256); p.initialize(repeating: 0, count: 256); return p }()
     private let heldR: UnsafeMutablePointer<Float> = { let p = UnsafeMutablePointer<Float>.allocate(capacity: 256); p.initialize(repeating: 0, count: 256); return p }()
     private var at = 0, squeeze: Float = 1, least: Float = 1, held = 0
     /// For the workbench: the samples it held down by more than a decibel, and the most it ever held down by.
     private(set) var held1 = 0, deepest: Float = 1
-    /// The loudest a sample may be: under -1 dB even between the samples.
-    static let ceiling: Float = 0.79
+    /// The loudest a sample may be: half of full scale. The mix is made to stay under it by itself; this is for the day it does not.
+    static let ceiling: Float = 0.5
 
     mutating func duck(to: Float, for seconds: Float) { (duckTo, duckFor) = (min(duckTo, to), max(duckFor, Int(seconds * Synth.rate))) }
 
@@ -394,6 +411,9 @@ struct Master {
                 (a, b) = (deafL + tone, deafR + tone * 0.92)
             }
             a += ol[i]; b += or[i]
+            // A gentle fall above 3 kHz: nothing in a battle heard from a hill is bright.
+            softL += 0.33 * (a - softL); softR += 0.33 * (b - softR)
+            a = 0.55 * a + 0.45 * softL; b = 0.55 * b + 0.45 * softR
             // Nothing below 25 Hz: it only takes room.
             hpL += 0.0033 * (a - hpL); hpR += 0.0033 * (b - hpR)
             a = (a - hpL) * gain; b = (b - hpR) * gain

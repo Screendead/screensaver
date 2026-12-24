@@ -21,8 +21,8 @@ package final class Battle: Fight {
     private let life: Float, haste: Float
     /// The onlooker's seconds at each whole second of the fight so far: when he saw what the battle's clock says was done.
     private var clock: [Float] = []
-    /// `hour`: where a trial has the sun stand, if it is not -9.
-    package var sun: Float { hour > -9 ? hour : command.light ?? command.sun }
+    /// `hour`: where a trial has the sun stand, if it is not -9. A siege has days and nights of its own.
+    package var sun: Float { hour > -9 ? hour : command.besieging?.sun(command.time) ?? command.light ?? command.sun }
     private let hour: Float
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
@@ -57,6 +57,9 @@ package final class Battle: Fight {
     /// And what there was to hear of it, counted where it happened (Shaders/Battle/Din.metal); the last of these made into what the fight says.
     let heard: [MTLBuffer]
     package internal(set) var din = Din()
+    /// If somebody listens: told on the main thread, with the tick's number, as soon as the GPU has done with a tick and `din` is what it had to say. What
+    /// is heard is no part of the battle, so it need not wait three ticks as command's news must.
+    package var aloud: ((Int) -> Void)?
     private var flying: [MTLCommandBuffer?]
     /// Flags command does not give yet, by unit, for trials.
     package var also: [Int: UInt32] = [:]
@@ -127,6 +130,7 @@ package final class Battle: Fight {
 
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         if let f = Flares(field) { layers.append(f) }
+        if command.besieging != nil { layers.append(Leaguer()) }
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
         rigs.harness(self)
@@ -182,6 +186,12 @@ package final class Battle: Fight {
             reports[i] = Report(men: in_hand, broken: Float(v[1]), at: p[i].at + middle, spread: spread, nerve: Float(v[5]) / (256 * in_hand), engaged: Float(v[6]) / in_hand)
         }
         works.hear(slot, command)
+    }
+    /// For whoever listens off the main thread's own time, as the workbench does: waits for the last tick's work, and has `din` say what there was to hear in it.
+    package func settle() {
+        guard n > 0 else { return }
+        let slot = (n - 1) % posts.count
+        flying[slot]?.waitUntilCompleted()
         listen(to: heard[slot])
     }
 
@@ -208,7 +218,7 @@ package final class Battle: Fight {
         tell(slot)
         if n % Battle.rate == 0 { clock.append(seconds + 1 / pace) }
         if let roads = works.lay(cb, self) { (paths, rules.squares, rules.goals, rules.open) = (roads, roads.squares, roads.goals, roads.open ? 1 : 0) }
-        rules.works = command.field.built.isEmpty ? 0 : engagement.action == .streets ? 2 : 1
+        rules.works = command.field.built.isEmpty ? 0 : command.besieging != nil ? 3 : engagement.action == .streets ? 2 : 1
         n += 1
         // The pace changes within about half a second of the onlooker's, never at once.
         pace += (wanted - pace) * min(2 / pace, 1)
@@ -242,7 +252,7 @@ package final class Battle: Fight {
         p.run(rigs.plain ? "move" : "moveRich", all, textures: [ground.land, paths.shore, lodge, lanes ?? paths.shore],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules)
-        p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot]], rules)
+        p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot], drills], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self)
         for l in layers { l.tick(p, self) }
@@ -250,11 +260,21 @@ package final class Battle: Fight {
         p.end()
         reek.tick(cb, self)
         flying[slot] = cb
+        if let aloud {
+            let tick = n
+            cb.addCompletedHandler { [weak self] _ in DispatchQueue.main.async {
+                // Unless the battle has gone four ticks on meanwhile, and the numbers are another tick's.
+                guard let self, self.n < tick + Battle.late else { return }
+                self.listen(to: self.heard[slot])
+                aloud(tick)
+            } }
+        }
     }
 
     /// Ticks a second the onlooker ought to see just now.
     private var wanted: Float {
-        if let c = command.cadence { return c }
+        // A siege's days go by fast, its storm at the pace of men.
+        if let c = command.besieging?.pace(command.time) ?? command.cadence { return c }
         let t = command.time, dawn: Float = 28
         guard command.night > 0, t < 26 else { return life }
         if t < 0 { let x = min(max(1 + t / 6, 0), 1); return haste + (dawn - haste) * x * x * (3 - 2 * x) }
@@ -315,10 +335,11 @@ extension Battle {
     package var leader: Int {
         var men = [Float](repeating: 0, count: command.sides)
         for u in command.units where !u.phantom { men[u.side] += u.report.men }
-        return men.indices.max { men[$0] < men[$1] }!
+        // When night comes on a siege the place is still its garrison's.
+        return command.besieging != nil ? 1 : men.indices.max { men[$0] < men[$1] }!
     }
     /// Its night does not count towards how long it may last.
-    package var longest: Int { Int((lab.number("longest", 240) + command.night) * Float(Battle.rate)) }
+    package var longest: Int { Int((lab.number("longest", command.besieging == nil ? 240 : Siege.dawn + Siege.last + 30) + command.night) * Float(Battle.rate)) }
     package func award(to side: Int) { command.award(to: side) }
     package var plans: [Int?]? { command.kinds }
     package var patient: Bool { get { command.patient } set { command.patient = newValue } }

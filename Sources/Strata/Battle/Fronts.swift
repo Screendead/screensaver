@@ -219,8 +219,11 @@ final class Flares: Layer {
         var wind = battle.command.field.wind
         e.setFragmentBytes(&wind, length: 8, index: 1)
         lay(Flares.gas(battle.command).map { var g = $0; g.at += wind * 17 * look.part / Float(Battle.rate); return g }, "gasVertex", "gasFragment", 0)
-        lay(all, "flareVertex", "flareLight", 0, .veil)
-        lay(all, "flareVertex", "flareStar", 1)
+        // On the map they would be one more sign to ask about: only a camera sees them.
+        if look.optic != Optic.strategic.number {
+            lay(all, "flareVertex", "flareLight", 0, .veil)
+            lay(all, "flareVertex", "flareStar", 1)
+        }
         lay(battle.command.galleries.map { Gallery(from: $0.from, to: $0.to, part: $0.part, side: UInt32($0.side)) }, "galleryVertex", "galleryFragment", 0)
     }
 }
