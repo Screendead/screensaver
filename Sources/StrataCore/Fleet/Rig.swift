@@ -2,7 +2,7 @@ import simd
 
 /// What a ship fights with. Lengths are units of the picture and times seconds of a fight at its height, as whoever looks on sees them: so each age is tuned by eye.
 package struct Gun {
-    package enum Kind: UInt8, Codable { case arrows, broadside, turret, quick, torpedo, flak, missile, shield, rocket }
+    package enum Kind: UInt8, Codable { case arrows, broadside, turret, quick, torpedo, flak, missile, shield }
     var kind: Kind, range: Float, load: Float
     /// Shots in one firing; how fast they fly; how far they fall astray, at first; how much a hit costs a hull.
     var shots: Int, speed: Float, spread: Float, power: Float

@@ -1,7 +1,7 @@
 // The sea of a naval battle, and the land about it. Its waves are those a steady wind raises, each going at the speed of its length.
 
 // FleetChart.Water. long: from crest to crest, in units; cells: of the net of depths.
-struct FleetWater { float2 size, wind; float clock, long_; float2 cells; float metre; uint era; float2 over; };
+struct FleetWater { float2 size, wind; float clock, long_; float2 cells; float metre; uint era; };
 constant uint SEA_NET = 256;
 
 // What each wave has come to by now: in xy the slope across and up, as one number each of a pair; in zw the height, and how sharp the crest is.

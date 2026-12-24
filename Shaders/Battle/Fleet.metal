@@ -73,7 +73,7 @@ vertex Stroke fleetDartVertex(const device FleetDart* darts [[buffer(0)]], const
         case DART_TRACER: tail = 9 / far; wide = 0.6; ink = mix(own, float3(1, 0.7, 0.25), 0.5) * 3.6; skin = float3(2.4, 1.4, 0.5) / exposureOf(v); warmth = 1.8; break;
         default: tail = 7 / far; wide = 0.62; ink = own * 3.4; skin = float3(0.03); warmth = 1.0;
     }
-    return strokeAt(mix(d.from, d.to, max(t - tail, 0.0)), mix(d.from, d.to, t), v.line * wide, v.line * wide * 0.3, seen(v, min(ink, BRIGHTEST), skin * (d.kind == DART_TRACER ? 1.0 : 1.0), warmth), corner, v);
+    return strokeAt(mix(d.from, d.to, max(t - tail, 0.0)), mix(d.from, d.to, t), v.line * wide, v.line * wide * 0.3, seen(v, min(ink, BRIGHTEST), skin, warmth), corner, v);
 }
 // A torpedo's bubbles, brightest behind it: ten pieces of the straight line it has run.
 vertex Stroke fleetTrackVertex(const device FleetDart* tracks [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant FleetWater& w [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
@@ -147,7 +147,7 @@ vertex Stroke fleetGrainVertex(const device FleetPuff* puffs [[buffer(0)]], cons
 
 // Armada.Bang: one thing that happens at one place, and is over in a few seconds.
 struct FleetBang { float2 at, way; float born, size; uint side, kind; };
-constant uint BANG_MUZZLE = 0, BANG_HIT = 2, BANG_SPLASH = 3, BANG_FLAK = 6, BANG_RAM = 7, BANG_BOIL = 8, BANG_MELEE = 9, BANG_PLUME = 10, BANG_ARROWS = 11, BANG_LAUNCH = 13, BANG_OIL = 14;
+constant uint BANG_MUZZLE = 0, BANG_HIT = 2, BANG_SPLASH = 3, BANG_FLAK = 6, BANG_RAM = 7, BANG_BOIL = 8, BANG_MELEE = 9, BANG_PLUME = 10, BANG_ARROWS = 11, BANG_LAUNCH = 13;
 static inline float fleetLasts(uint kind) {
     switch (kind) { case BANG_MUZZLE: return 0.32; case BANG_HIT: return 0.55; case BANG_SPLASH: return 3.6; case BANG_FLAK: return 1.6; case BANG_RAM: return 0.9; case BANG_BOIL: return 6; case BANG_MELEE: return 0.28; case BANG_PLUME: return 5; case BANG_ARROWS: return 0.25; case BANG_LAUNCH: return 0.7; default: return 9; }
 }
@@ -212,7 +212,6 @@ fragment float4 fleetBangFragment(FleetFlash in [[stage_in]], constant Look& v [
     // The column leans on nothing: seen from above it is a white flower, and its shadow says how tall it stands.
     const float2 shadow = in.p - shadowOf(v) * in.size * 0.30 * up;
     const float column = saturate((in.size * 0.42 * up * (0.45 + 0.9 * fine) - far) * px * 0.6 + 0.5) * step(0.05, up), dark = saturate((in.size * 0.32 * up - length(shadow - SUNWARD * clamp(dot(shadow, SUNWARD), -in.size * 0.4 * up, 0.0))) * px * 0.4 + 0.5) * 0.45 * step(0.05, up) * smoothstep(0.0, 0.2, v.sun);
-    if (in.kind == BANG_OIL) return float4(0);
     if (v.optic == THERMAL) { const float a = max(foam * 0.6, column); return float4(heatOf(plume ? 0.16 + 1.2 * exp(-in.age * 5) : 0.17) * a, a); }
     const float3 white = mix(float3(0.84, 0.89, 0.92), float3(1.0), column) * light * (column > 0 ? 0.85 + 0.35 * dot(in.p, -SUNWARD) / max(in.size * 0.4, 0.1) : 1.0);
     const float a = max(foam * 0.9, column);

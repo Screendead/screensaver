@@ -17,7 +17,6 @@ extension Armada {
                 case .flak: if ships[i].load[k] <= 0 { flak(i, k, g, sea) }
                 case .shield: if ships[i].load[k] <= 0 { intercept(i, k, g, sea) }
                 case .missile: if ships[i].load[k] <= 0, ships[i].stock > 0 { launch(i, k, rig, g, sea, rigs) }
-                case .rocket: break
                 }
             }
         }

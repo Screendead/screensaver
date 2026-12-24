@@ -100,13 +100,11 @@ extension Armada {
                 if dice.uniform() < 0.24 { runners[j].target = -1; runners[j].to = r.at + heading(r.head + dice.uniform(-0.6, 0.6)) * 200; runners[j].left = 1.8 }
             }
             if far < max(rigs[Int(ships[t].rig)].wide * 0.6, 6) {
-                let rig = rigs[Int(ships[t].rig)]
                 ships[t].hull -= 0.34 * dice.uniform(0.7, 1.35)
                 ships[t].fire = min(ships[t].fire + 0.35, 1)
                 ships[t].drive *= 0.75
                 bang(.burst, r.at, 15, side: Int(r.side), way: heading(r.head))
                 bang(.magazine, r.at, 15, side: Int(r.side))
-                _ = rig
                 hear(.bomb, r.at, sea, 1)
                 runners[j].kind = .none
                 return
@@ -219,7 +217,6 @@ extension Armada {
             runners[j].from = Int16(deck)
             on(j, bearing(ships[deck].at - r.at), dt, simd_distance(ships[deck].at, r.at) < 60 ? 0.6 : 1)
             if simd_distance(ships[deck].at, r.at) < 9, afloat(deck) { runners[j].kind = .none; ships[deck].wing += 1 }
-        case .ends: runners[j].kind = .none
         }
     }
     /// The dearest enemy ship within reach of a place, or the next to it.

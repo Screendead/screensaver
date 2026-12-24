@@ -63,7 +63,7 @@ package struct Armada: Codable {
     /// Something that finds its own way: a torpedo, a missile, an aircraft.
     package struct Runner {
         package enum Kind: UInt8 { case none, torpedo, missile, interceptor, fighter, bomber, torpedoBomber, jet, helicopter, spy }
-        package enum Phase: UInt8 { case climbs, forms, goes, attacks, returns, circles, ends }
+        package enum Phase: UInt8 { case climbs, forms, goes, attacks, returns, circles }
         package var kind = Kind.none, side: UInt8 = 0, phase = Phase.climbs, group: UInt8 = 0
         package var at = SIMD2<Float>(), was = SIMD2<Float>(), head: Float = 0, headed: Float = 0, speed: Float = 0
         /// The ship it came from, the ship or runner it is after, where it makes for, and what it has left to run.
@@ -72,7 +72,7 @@ package struct Armada: Codable {
     }
     /// For the eye alone. Seconds of the onlooker's. A bang is a flash, a hit, a splash and so on; a puff is smoke, and drifts; a wash is a place in some ship's wake.
     package struct Bang {
-        package enum Kind: UInt32 { case muzzle, broadside, hit, splash, burst, magazine, flak, ram, boil, melee, plume, arrows, shot, launch, oil }
+        package enum Kind: UInt32 { case muzzle = 0, hit = 2, splash, burst, magazine, flak, ram, boil, melee, plume, arrows, launch = 13 }
         package var at: SIMD2<Float>, way: SIMD2<Float>, born: Float, size: Float, side: UInt32, kind: UInt32
     }
     package struct Puff {

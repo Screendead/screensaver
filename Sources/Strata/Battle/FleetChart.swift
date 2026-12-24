@@ -5,7 +5,7 @@ import StrataCore
 /// One display's picture of a fight at sea (Shaders/Battle/FleetSea.metal and Fleet.metal, whose records these are).
 final class FleetChart: Easel {
     /// The sea and the hour, for every shader here.
-    struct Water { var size: SIMD2<Float>, wind: SIMD2<Float>, clock: Float, long: Float, cells: SIMD2<Float>, metre: Float, era: UInt32, over: SIMD2<Float> = .zero }
+    struct Water { var size: SIMD2<Float>, wind: SIMD2<Float>, clock: Float, long: Float, cells: SIMD2<Float>, metre: Float, era: UInt32 }
     /// Where a ship's wake begins: its stern, and how far its ring of marks has come.
     struct Stern { var at: SIMD2<Float>, head: SIMD2<Float>, born: Float, force: Float, wide: Float, long: Float, mark: UInt32, side: UInt32, seen: Float, gone: Float }
     /// Something on its way from one place to another between two times of the fight's clock.
@@ -116,7 +116,7 @@ final class FleetChart: Easel {
             Dart(from: r.start, to: r.was + (r.at - r.was) * part, born: r.born, lands: clock, side: UInt32(r.side), kind: 0)
         }, each: 10)
         let bangs = a.bangs.filter { $0.born <= now }
-        list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.splash, .boil, .oil, .plume].map(\.rawValue).contains($0.kind) })
+        list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.splash, .boil, .plume].map(\.rawValue).contains($0.kind) })
         for x in fleet.plans.arrows {
             guard let points = buffer(Atlas.points(x.line, x.last)) else { continue }
             var sweep = x.sweep
