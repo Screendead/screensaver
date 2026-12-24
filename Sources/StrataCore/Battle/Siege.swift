@@ -41,8 +41,8 @@ package struct Siege: Codable {
     /// The mine: the work that shows it, and the tower it is under.
     var gallery: Int?, sprung = false
 
-    /// Ticks in a second of whoever looks on: the days go by fast, the storm at the pace of men.
-    package func pace(_ t: Float) -> Float { 8 + 37 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t)) }
+    /// Ticks in a second of whoever looks on: the days go by fast, the storm at the pace of men, and a sally by night near enough to it to be followed.
+    package func pace(_ t: Float) -> Float { out != nil ? 12 : 8 + 37 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t)) }
     /// How high the sun stands: three days and their nights, then the day of the storm, which ends with it.
     package func sun(_ t: Float) -> Float {
         if t >= Siege.dawn - 2 { let x = (t - Siege.dawn + 2) / (Siege.last + 2); return 0.06 + 0.94 * sin(.pi * min(x, 1)) - (x > 1 ? (x - 1) * 4 : 0) }
