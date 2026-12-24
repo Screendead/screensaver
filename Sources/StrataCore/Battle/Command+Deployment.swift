@@ -81,7 +81,7 @@ extension Command {
         let budget = Float(men) * 1.28, large = budget > 30000
         // The usual army, by its strength, and what more of an arm costs a house in all the others. The prices were found at the table, so that none
         // of the five wins by itself (`market`), and go with the soldiers' odds: guns do far more than they count for, horse and rifles less.
-        let usual: [(arm: Arm, share: Float, price: Float)] = [(.foot, 0.515, 0.85), (.rifles, 0.186, 0.6), (.horse, 0.186, 0.55), (.guns, 0.082, 2.7), (.rangers, 0.031, 1.4)]
+        let usual: [(arm: Arm, share: Float, price: Float)] = [(.foot, 0.515, 0.88), (.rifles, 0.186, 0.76), (.horse, 0.186, 0.9), (.guns, 0.082, 1.85), (.rangers, 0.031, 3.4)]
         let lean = usual.indices.map { exp(0.6 * minds.trait($0)) }
         let dear = zip(usual, lean).map { $0.share * $0.price * $1 }.reduce(0, +) / usual.map { $0.share * $0.price }.reduce(0, +)
         let n = zip(usual, lean).map { max(1, Int((budget * $0.share * $1 / dear / ($0.arm.worth * $0.arm.drill.men)).rounded())) }
