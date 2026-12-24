@@ -17,8 +17,8 @@ package enum Word {
     // Orders for the day. `left`: round the enemy's left, as he stands. `last`: whatever it costs.
     case round(left: Bool), pincers(left: Bool), strike(Spot), later(Spot), storm, roll(Spot), draw(Spot), hold(Spot, last: Bool), wait(Spot), show(Spot), lure(Spot), seat, behind, home
     // Reports.
-    case nobody(Spot), fires(Spot), met(Spot), guns(Spot), horse(Spot), many(Spot), shadows(Spot), taken(Spot), gone(Spot), through(Spot), cut, beset, failing(Spot), reserve, upon, danger
-    case marshal, general, command, theirMarshal, theirGeneral, powder, sprung(Spot), rockets(Spot), broken(String), victory
+    case nobody(Spot), fires(Spot), met(Spot), guns(Spot), horse(Spot), many(Spot), shadows(Spot), taken(Spot), gone(Spot), through(Spot), cut, beset, failing(Spot), reserve, danger
+    case marshal, general, command, powder, sprung(Spot), rockets(Spot), broken(String), victory
 
     /// As its age would put it. `pick`: which of the ways to say it.
     package func said(_ era: Era, _ pick: Int = 0) -> String {
@@ -78,14 +78,11 @@ package enum Word {
         case .failing(let p): return p.loose ? say("WE CANNOT STAND MUCH LONGER", "WE CANNOT HOLD MUCH LONGER", "CANNOT HOLD MUCH LONGER", "WE CAN'T HOLD THEM")
                                              : say("WE CANNOT KEEP \(p.name) MUCH LONGER", "WE CANNOT HOLD \(p.name) MUCH LONGER", "CANNOT HOLD \(p.name) MUCH LONGER", "WE CAN'T HOLD \(p.name)")
         case .reserve: return say("WE ARE FAILING. SEND HELP", "SEND THE RESERVE", "SEND UP THE RESERVE", "NEED REINFORCEMENTS NOW")
-        case .upon: return say("WE ARE IN THEIR CAMP", "WE ARE AT THEIR HEADQUARTERS", "WE ARE IN THEIR H.Q.", "WE'RE AT THEIR COMMAND POST")
         case .danger: return say("THEY ARE IN THE CAMP", "THEY ARE AT HEADQUARTERS", "ENEMY AT H.Q.", "THEY'RE AT THE COMMAND POST")
 
         case .marshal: return say("OUR CAPTAIN HAS FALLEN", "THE MARSHAL IS DOWN", "THE BRIGADIER IS HIT", "WE LOST THE COLONEL")
         case .general: return say("THE KING HAS FALLEN", "THE GENERAL IS DEAD", "THE GENERAL IS DEAD", "THE GENERAL IS DOWN")
         case .command: return say("I LEAD NOW. FOLLOW ME", "I HAVE THE COMMAND", "I HAVE TAKEN COMMAND", "I HAVE COMMAND")
-        case .theirMarshal: return say("THEIR CAPTAIN IS SLAIN", "THEIR MARSHAL IS DEAD", "THEIR BRIGADIER IS DEAD", "THEIR COLONEL IS DOWN")
-        case .theirGeneral: return say("THEIR KING IS SLAIN", "THEIR GENERAL IS DEAD", "THEIR GENERAL IS DEAD", "THEIR GENERAL IS DOWN")
         case .powder: return say("THEIR ENGINES BURN", "WE HAVE BLOWN UP THEIR POWDER", "THEIR SHELLS ARE BLOWN UP", "AMMO DUMP DESTROYED")
         case .sprung(let p): return say("THE PITS HAVE THEM \(p.at)", "THE MINE IS SPRUNG \(p.at)", "MINE BLOWN \(p.at)", "MINES HIT THEM \(p.at)")
         case .rockets(let p): return say("OUR FIRE FALLS ON THEM \(p.at)", "OUR ROCKETS ARE UPON THEM \(p.at)", "ROCKETS FALLING \(p.at)", "ROCKETS AWAY. TARGET \(p.at)")

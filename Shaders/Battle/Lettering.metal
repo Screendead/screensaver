@@ -7,7 +7,8 @@ vertex Lettered letterVertex(const device Letter* letters [[buffer(0)]], constan
     const Letter l = letters[i % count];
     const float2 c = float2(corner & 1, corner >> 1), at = round((l.at - v.center) / v.span * v.out + v.out / 2 + l.off) + c * l.size;
     // Its ink is let down with white, or violet and blue would be too dark to read by.
-    const float3 ink = seen(v, mix(l.ink.rgb, float3(1), 0.18) * l.ink.a, mix(l.ink.rgb, float3(1), 0.72), 1.15);
+    // On a photograph, whose exposure they are not to follow, they are nearly white.
+    const float3 ink = v.optic == STRATEGIC ? mix(l.ink.rgb, float3(1), 0.18) * l.ink.a : mix(l.ink.rgb, float3(1), 0.6) * 0.95 / exposureOf(v);
     return { float4((at / v.out - 0.5) * float2(2, -2), 0, 1), l.from + c * l.size, min(ink, BRIGHTEST), saturate(l.ink.a / 0.6), uint(i < count) };
 }
 fragment float4 letterFragment(Lettered in [[stage_in]], texture2d<float> sheet [[texture(0)]]) {

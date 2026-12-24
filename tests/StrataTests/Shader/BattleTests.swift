@@ -8,8 +8,8 @@ final class BattleTests: XCTestCase {
     private var layouts: [(String, Int)] {
         let p = MemoryLayout<Post>.self, d = MemoryLayout<Drill>.self, r = MemoryLayout<Battle.Rules>.self, l = MemoryLayout<Look>.self, s = MemoryLayout<Battle.Shot>.self
         let t = MemoryLayout<Field.Tree>.self, c = MemoryLayout<Piece>.self, q = MemoryLayout<CraftPart>.self, j = MemoryLayout<Joint>.self
-        let rv = MemoryLayout<RaidEasel.View>.self, rl = MemoryLayout<RaidEasel.Line>.self, rm = MemoryLayout<RaidEasel.Man>.self, rp = MemoryLayout<RaidEasel.Point>.self, rt = MemoryLayout<RaidEasel.Trace>.self, rb = MemoryLayout<RaidEasel.Burst>.self
         let k = MemoryLayout<Ground.Country>.self, h = MemoryLayout<Ground.Roof>.self, m = MemoryLayout<Ground.Mark>.self
+        let rv = MemoryLayout<RaidEasel.View>.self, rl = MemoryLayout<RaidEasel.Line>.self, rm = MemoryLayout<RaidEasel.Man>.self, rp = MemoryLayout<RaidEasel.Point>.self, rt = MemoryLayout<RaidEasel.Trace>.self, rb = MemoryLayout<RaidEasel.Burst>.self
         return [
             ("Post", p.stride), ("Post.face", p.offset(of: \.face)!), ("Post.aim", p.offset(of: \.aim)!), ("Post.around", p.offset(of: \.around)!), ("Post.files", p.offset(of: \.files)!),
             ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.arm", p.offset(of: \.arm)!),
@@ -27,13 +27,13 @@ final class BattleTests: XCTestCase {
             ("Shot", s.stride), ("Shot.to", s.offset(of: \.to)!), ("Shot.born", s.offset(of: \.born)!), ("Shot.lands", s.offset(of: \.lands)!), ("Shot.side", s.offset(of: \.side)!),
             ("Shot.burst", s.offset(of: \.burst)!),
             ("Tree", t.stride), ("Tree.size", t.offset(of: \.size)!), ("Tree.shade", t.offset(of: \.shade)!),
+            ("Letter", MemoryLayout<Lettering.Letter>.stride), ("Letter.from", MemoryLayout<Lettering.Letter>.offset(of: \.from)!), ("Letter.ink", MemoryLayout<Lettering.Letter>.offset(of: \.ink)!),
+            ("Trace", MemoryLayout<Couriers.Trace>.stride), ("Trace.ink", MemoryLayout<Couriers.Trace>.offset(of: \.ink)!), ("Trace.wide", MemoryLayout<Couriers.Trace>.offset(of: \.wide)!), ("Trace.kind", MemoryLayout<Couriers.Trace>.offset(of: \.kind)!),
             ("Piece", c.stride), ("Piece.head", c.offset(of: \.head)!), ("Piece.aim", c.offset(of: \.aim)!), ("Piece.lift", c.offset(of: \.lift)!), ("Piece.harm", c.offset(of: \.harm)!), ("Piece.craft", c.offset(of: \.craft)!), ("Piece.flags", c.offset(of: \.flags)!),
             ("CraftPoint", MemoryLayout<CraftPoint>.stride), ("CraftPoint.across", MemoryLayout<CraftPoint>.offset(of: \.across)!), ("CraftPart", q.stride), ("CraftPart.ink", q.offset(of: \.ink)!), ("CraftPart.low", q.offset(of: \.low)!),
             ("CraftPart.anchor", q.offset(of: \.anchor)!), ("CraftPart.seed", q.offset(of: \.seed)!), ("CraftNode", j.stride), ("CraftNode.pivot", j.offset(of: \.pivot)!), ("CraftNode.shift", j.offset(of: \.shift)!), ("CraftNode.hangs", j.offset(of: \.hangs)!), ("CraftStuff", 32),
             ("Country", k.stride), ("Country.roof", k.offset(of: \.roof)!), ("Country.farms", k.offset(of: \.farms)!), ("Country.fir", k.offset(of: \.fir)!), ("Country.scrub", k.offset(of: \.scrub)!), ("Country.bottom", k.offset(of: \.bottom)!),
             ("Country.paved", k.offset(of: \.paved)!), ("Roof", h.stride), ("Roof.half", h.offset(of: \.half)!), ("Roof.high", h.offset(of: \.high)!), ("Mark", m.stride), ("Mark.width", m.offset(of: \.width)!), ("Mark.kind", m.offset(of: \.kind)!),
-            ("Letter", MemoryLayout<Lettering.Letter>.stride), ("Letter.from", MemoryLayout<Lettering.Letter>.offset(of: \.from)!), ("Letter.ink", MemoryLayout<Lettering.Letter>.offset(of: \.ink)!),
-            ("Trace", MemoryLayout<Couriers.Trace>.stride), ("Trace.ink", MemoryLayout<Couriers.Trace>.offset(of: \.ink)!), ("Trace.wide", MemoryLayout<Couriers.Trace>.offset(of: \.wide)!), ("Trace.kind", MemoryLayout<Couriers.Trace>.offset(of: \.kind)!),
             ("RaidView", rv.stride), ("RaidView.survey", rv.offset(of: \.survey)!), ("RaidView.goal", rv.offset(of: \.goal)!), ("RaidView.prize", rv.offset(of: \.prize)!),
             ("RaidLine", rl.stride), ("RaidLine.found", rl.offset(of: \.found)!), ("RaidLine.kind", rl.offset(of: \.kind)!), ("RaidLine.ink", rl.offset(of: \.ink)!),
             ("RaidMan", rm.stride), ("RaidMan.stride", rm.offset(of: \.stride)!), ("RaidMan.notice", rm.offset(of: \.notice)!), ("RaidMan.side", rm.offset(of: \.side)!), ("RaidMan.flags", rm.offset(of: \.flags)!),

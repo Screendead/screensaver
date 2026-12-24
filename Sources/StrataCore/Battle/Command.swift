@@ -200,7 +200,8 @@ package final class Command {
         let was = time
         time += dt
         strikes.removeAll(keepingCapacity: true)
-        dispatches.removeAll { Float(ticks - $0.comes) > 12 * tempo }
+        // The small ones are nothing to go back to.
+        dispatches.removeAll { Float(ticks - $0.comes) > ($0.rank == 0 ? 12 : 2) * tempo }
         for i in units.indices { units[i].report = reports[i] }
         count(dt)
         // Everyone in command thinks every so often, and no two at once.

@@ -31,8 +31,8 @@ extension Command {
     private func ticks(_ seconds: Float) -> Int { max(Int((seconds * tempo).rounded()), 1) }
     /// Seconds of battle in so many of whoever looks on.
     private func slow(_ seconds: Float) -> Float { seconds * tempo / 30 }
-    /// One of the ways to say something, always the same one.
-    private func pick() -> Int { Int(truncatingIfNeeded: (UInt64(seed) &+ UInt64(heard.last) &* 0x9E37_79B9) >> 3 & 0xFFFF) }
+    /// Which of the ways to say something is a side's own: the same thing is always said the same, so that nobody reads it twice as if it were new.
+    private func pick(_ side: Int) -> Int { Int(seed % 1000) + side }
     private func staff(_ side: Int) -> Staff { staffs[side] }
     /// What the places of the field are called.
     package var names: [String] { field.places.indices.map { places.name($0).name } }
@@ -101,7 +101,7 @@ extension Command {
         guard let g = chief(s.side) else { return }
         // Before the battle he tells them himself.
         guard time > 0 else { if let plan { s.corps[c].plan = plan }; if let legs { (s.corps[c].legs, s.corps[c].leg, s.corps[c].sent) = (legs, 0, false) }; return }
-        carry(s, c, Errand(id: 0, comes: 0, legs: legs, plan: plan, words: word?.said(era, pick()) ?? "", weight: weight), from: officers[g].at)
+        carry(s, c, Errand(id: 0, comes: 0, legs: legs, plan: plan, words: word?.said(era, pick(s.side)) ?? "", weight: weight), from: officers[g].at)
     }
     private func carry(_ s: Staff, _ c: Int, _ e: Errand, from: SIMD2<Float>) {
         var e = e
@@ -127,6 +127,7 @@ extension Command {
                     if e.legs != nil, e.tries < 4, !s.corps[c].mail.contains(where: { $0.legs != nil }), s.corps[c].strength > 0, let g = chief(s.side) {
                         var next = e
                         next.tries += 1
+                        if e.tries == 1, !e.words.isEmpty { (next.words, next.weight) = ("AGAIN: " + e.words, max(e.weight, 5)) }
                         carry(s, c, next, from: officers[g].at)
                     }
                     continue
@@ -151,14 +152,16 @@ extension Command {
             if d.manner.ridden, d.rank == 0 || d.up {
                 let at = d.place(d.gone(Float(ticks)))
                 var foe = false, friend = false
-                for u in units where u.report.men >= 12 && !u.phantom {
-                    let near = simd_distance_squared(u.report.at, at)
-                    if u.side == s.side { friend = friend || near < 40 * 40 } else if near < 26 * 26, !beaten[u.side] { foe = true }
+                for j in units.indices {
+                    let near = simd_distance_squared(units[j].report.at, at)
+                    guard near < 40 * 40, units[j].report.men >= 12, !units[j].phantom else { continue }
+                    if units[j].side == s.side { friend = true; break } else if near < 26 * 26, !beaten[units[j].side] { foe = true }
                 }
                 gone = foe && !friend
             } else if d.manner == .wire {
-                let shelled = units.filter { $0.side != s.side && $0.arm == .guns && $0.report.men >= 3 }.compactMap { $0.target.map { units[$0].report.at } }
-                gone = shelled.contains { p in stride(from: Float(0.1), through: 0.9, by: 0.1).contains { simd_distance_squared(d.place($0), p) < 34 * 34 } } && (ticks &* 31 &+ d.id &* 17) % 29 == 0
+                guard (ticks &* 31 &+ d.id &* 17) % 29 == 0 else { continue }
+                let shelled = units.indices.filter { units[$0].side != s.side && units[$0].arm == .guns && units[$0].report.men >= 3 }.compactMap { units[$0].target.map { units[$0].report.at } }
+                gone = shelled.contains { p in stride(from: Float(0.1), through: 0.9, by: 0.1).contains { simd_distance_squared(d.place($0), p) < 34 * 34 } }
             }
             guard gone else { continue }
             dispatches[i].lost = ticks
@@ -237,22 +240,24 @@ extension Command {
         let turned = new.idea != was, around = new.idea?.kind == .hook || new.idea?.kind == .pincers
         func leads(_ c: Int) -> Float { (s.corps[c].phantom ? 0 : 1) * max(s.corps[c].strength, 0.1) * (around && new.legs[c].contains { $0.kind == .flank } ? 10 : new.legs[c].contains { $0.kind == .strike } ? 3 : 1) }
         let head = told.max { leads($0) < leads($1) }!
-        for c in told.sorted(by: { leads($0) > leads($1) }) { bid(s, c, legs: new.legs[c], word(s, c, new.legs[c], idea: turned && c == head ? new.idea : nil), weight: c == head ? (turned ? 6 : 4) : 2) }
+        // What he has decided, and what the next man is to do about it, are worth reading; the others' orders are more of the same.
+        for (n, c) in told.sorted(by: { leads($0) > leads($1) }).enumerated() { bid(s, c, legs: new.legs[c], word(s, c, new.legs[c], idea: turned && c == head ? new.idea : nil), weight: n == 0 ? (turned ? 7 : 5) : n == 1 ? 4 : 2) }
     }
 
     // MARK: Reports
 
     /// Whether this may be said again: not within `every` seconds of battle since it last was.
     private func fresh(_ side: Int, _ c: Int, _ thing: Int, every: Float) -> Bool {
-        let key = (side * 64 + c + 1) * 64 + thing
-        if let last = heard.said[key], time - last < every { return false }
-        heard.said[key] = time
+        guard since(side, c, thing) >= every else { return false }
+        heard.said[key(side, c, thing)] = time
         return true
     }
+    private func key(_ side: Int, _ c: Int, _ thing: Int) -> Int { (side * 64 + c + 1) * 64 + thing }
+    private func since(_ side: Int, _ c: Int, _ thing: Int) -> Float { heard.said[key(side, c, thing)].map { time - $0 } ?? .infinity }
     /// Somebody of a side sends to his general.
     private func report(_ s: Staff, from: SIMD2<Float>, _ word: Word, weight: Int) {
         guard let g = chief(s.side) else { return }
-        send(word.said(era, pick()), weight: weight, side: s.side, rank: 0, up: true, from: from, to: officers[g].at)
+        send(word.said(era, pick(s.side)), weight: weight, side: s.side, rank: 0, up: true, from: from, to: officers[g].at)
     }
 
     /// What there is to report of the last half second, by whoever has seen it.
@@ -278,32 +283,28 @@ extension Command {
             else if beset > 0.4 * k.strength { tell(.beset, 2, 5, every: 30) }
             else if k.engaged > 0.08, k.strength < 0.42 * k.whole {
                 let waits = s.corps.contains { !$0.legs.isEmpty && !$0.phantom && $0.strength > 0.6 * $0.whole && $0.engaged < 0.02 && ($0.legs[$0.leg].kind == .reserve || $0.legs[$0.leg].kind == .hold) }
-                if fresh(s.side, c, 3, every: 60), fresh(s.side, -1, 3, every: 20) { report(s, from: marshal.at, waits ? .reserve : .failing(whereabouts(s, k.at, own: true)), weight: 4) }
+                if since(s.side, -1, 3) >= 20, fresh(s.side, c, 3, every: 60), fresh(s.side, -1, 3, every: 20) { report(s, from: marshal.at, waits ? .reserve : .failing(whereabouts(s, k.at, own: true)), weight: 4) }
             } else if k.engaged > 0.06 {
                 let there = k.units.filter { units[$0].report.engaged > 0.05 }, at = there.reduce(SIMD2<Float>()) { $0 + units[$1].report.at } / Float(max(there.count, 1))
                 let on = whereabouts(s, at, own: true)
-                if fresh(s.side, -1, 5, every: on.loose ? 40 : 12) { tell(.met(on), 4, 2, every: 1000) }
+                if since(s.side, c, 4) >= 1000, fresh(s.side, -1, 5, every: on.loose ? 40 : 12) { tell(.met(on), 4, 2, every: 1000) }
             }
             // Past the enemy's line, with nobody left between him and their seat.
             if let foe = s.idea?.foe, foe != s.side, !beaten[foe], k.engaged < 0.12, case let far = simd_distance(k.at, seats[foe].at), far < 0.55 * simd_distance(seats[s.side].at, seats[foe].at), far > 160,
                !s.known.contains(where: { units[$0.unit].side == foe && $0.strength > 0.25 && simd_dot($0.at - k.at, seats[foe].at - k.at) > 0 && simd_distance($0.at, k.at) < 0.8 * far }) { tell(.through(whereabouts(s, k.at, own: true)), 5, 6, every: 1000) }
         }
-        // A seat in danger, on either side of it.
         let own = seats[s.side]
         if own.threat > 0.12, fresh(s.side, -1, 1, every: 25) { report(s, from: own.at, .danger, weight: 8) }
-        for o in 0..<sides where o != s.side && !beaten[o] && seats[o].threat > 0.12 {
-            guard let u = nearest(s, seats[o].at), simd_distance(units[u].report.at, seats[o].at) < 110, fresh(s.side, -1, 2 + o, every: 40) else { continue }
-            report(s, from: units[u].report.at, .upon, weight: 7)
-        }
         // What each held before it came to blows is no news.
         if time < 5 { heard.holders = holders }
         for p in holders.indices where holders[p] != heard.holders[p] && time - heard.places[p] > 12 {
-            // Whoever has gained it says so, and whoever has lost it to somebody.
-            let at = field.places[p].at
-            if holders[p] == s.side, let u = nearest(s, at) { report(s, from: units[u].report.at, .taken(places.name(p)), weight: 4) }
-            else if heard.holders[p] == s.side, holders[p] >= 0, let u = nearest(s, at) { report(s, from: units[u].report.at, .gone(places.name(p)), weight: 5); continue }
-            else { continue }
-            (heard.holders[p], heard.places[p]) = (holders[p], time)
+            // One of the two tells of it: whoever has won it, if it is what he was after, or else whoever has lost it.
+            let at = field.places[p].at, won = holders[p], lost = heard.holders[p]
+            guard won >= 0 else { heard.holders[p] = won; continue }
+            let sought = staff(won).corps.contains { k in !k.phantom && k.legs.contains { $0.kind == .strike && simd_distance(atlas?.spots[Int($0.spot)] ?? .zero, at) < 130 } }
+            guard s.side == (lost < 0 || beaten[lost] || sought ? won : lost) else { continue }
+            if let u = nearest(s, at) { report(s, from: units[u].report.at, s.side == won ? .taken(places.name(p)) : .gone(places.name(p)), weight: 5) }
+            (heard.holders[p], heard.places[p]) = (won, time)
         }
         sightings(s)
     }
@@ -316,8 +317,9 @@ extension Command {
             let all = s.known.filter { time - $0.time < 1.5 && which($0) }
             guard all.count >= least, let one = all.max(by: { $0.strength < $1.strength }), let u = nearest(s, one.at) else { return }
             let some = all.filter { simd_distance($0.at, one.at) < 150 }, at = some.reduce(SIMD2<Float>()) { $0 + $1.at } / Float(some.count)
+            let first = since(s.side, -1, thing) == .infinity
             guard some.count >= least, fresh(s.side, -1, thing, every: every) else { return }
-            report(s, from: units[u].report.at, word(whereabouts(s, at)), weight: weight)
+            report(s, from: units[u].report.at, word(whereabouts(s, at)), weight: first ? max(weight, 4) : weight)
         }
         seen(10, every: 55, weight: 3, least: 3, Word.guns) { units[$0.unit].arm == .guns }
         seen(11, every: 55, weight: 3, least: 4, Word.horse) { units[$0.unit].arm == .horse }
@@ -329,18 +331,13 @@ extension Command {
         }
     }
 
-    /// An officer has fallen: his own hear of it, and so do those who did it.
+    /// An officer has fallen: his own hear of it.
     func mourn(_ o: Int) {
         guard !mute, time > 1 else { return }
         let f = officers[o], s = staff(f.side)
-        if let i = units.indices.first(where: { units[$0].side != f.side && units[$0].arm == .raiders && units[$0].report.men >= 1 && simd_distance(units[$0].report.at, f.at) < 26 }) {
-            // Those who did it do not come back: whoever is nearest has seen it.
-            let t = staff(units[i].side)
-            report(t, from: nearest(t, f.at).map { units[$0].report.at } ?? f.at, f.rank == 0 ? .theirGeneral : .theirMarshal, weight: 7)
-        }
         guard !beaten[f.side] else { return }
         if f.rank > 0 { report(s, from: nearest(s, f.at).map { units[$0].report.at } ?? f.at, .marshal, weight: 6) } else if let c = foremost(s) {
-            send(Word.general.said(era, pick()), weight: 9, side: f.side, rank: 0, from: f.at, to: officers[s.corps[c].marshal].at)
+            send(Word.general.said(era, pick(f.side)), weight: 9, side: f.side, rank: 0, from: f.at, to: officers[s.corps[c].marshal].at)
         }
     }
     /// The strongest corps that has a marshal.
@@ -348,16 +345,16 @@ extension Command {
     /// Another has taken over from a general who fell.
     func succeed(_ o: Int) {
         guard !mute, time > 1, officers[o].rank == 0, case let s = staff(officers[o].side), let c = foremost(s) else { return }
-        send(Word.command.said(era, pick()), weight: 7, side: s.side, rank: 0, from: officers[o].at, to: officers[s.corps[c].marshal].at)
+        send(Word.command.said(era, pick(s.side)), weight: 7, side: s.side, rank: 0, from: officers[o].at, to: officers[s.corps[c].marshal].at)
     }
     /// What went off without a gun.
     func boast(_ s: Staff) {
         guard !mute else { return }
         for k in strikes where k.side == s.side {
             switch k.kind {
-            case .mine: report(s, from: nearest(s, k.to).map { units[$0].report.at } ?? k.to, .sprung(whereabouts(s, k.to)), weight: 5)
-            case .magazine where k.size > 20: report(s, from: nearest(s, k.to).map { units[$0].report.at } ?? k.to, .powder, weight: 6)
-            case .rocket where fresh(s.side, -1, 14, every: 3): report(s, from: k.from, .rockets(whereabouts(s, k.to)), weight: 3)
+            case .mine: report(s, from: nearest(s, k.to).map { units[$0].report.at } ?? k.to, .sprung(whereabouts(s, k.to)), weight: 3)
+            case .magazine where k.size > 20: report(s, from: nearest(s, k.to).map { units[$0].report.at } ?? k.to, .powder, weight: 5)
+            case .rocket where fresh(s.side, -1, 14, every: 3): report(s, from: k.from, .rockets(whereabouts(s, k.to)), weight: 2)
             default: break
             }
         }
@@ -368,7 +365,7 @@ extension Command {
         let left = (0..<sides).filter { !beaten[$0] }
         for w in left where w != side {
             guard let g = chief(w), let c = foremost(staff(w)) else { continue }
-            send((left.count == 1 ? Word.victory : .broken(houses[side].name.uppercased())).said(era, pick()), weight: 10, side: w, rank: 0, from: officers[g].at, to: officers[staff(w).corps[c].marshal].at)
+            send((left.count == 1 ? Word.victory : .broken(houses[side].name.uppercased())).said(era, pick(w)), weight: 10, side: w, rank: 0, from: officers[g].at, to: officers[staff(w).corps[c].marshal].at)
         }
     }
 }
