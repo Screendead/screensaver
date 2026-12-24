@@ -11,11 +11,15 @@ final class Track {
     let orchestra: Orchestra
     private(set) var samples: [Float] = [], spent = 0.0
     private var owed = 0.0
+    /// How much of each sound the fight said, over the ticks that were kept.
+    private var said = [Float](repeating: 0, count: Din.Sound.allCases.count), ticks = 0
+    var account: String { Din.Sound.allCases.filter { said[$0.rawValue] > 0 }.map { String(format: "\($0) %.1f", said[$0.rawValue] / Float(max(ticks, 1))) }.joined(separator: ", ") }
 
     init(seed: UInt32, rehearsed: Bool = false) {
         orchestra = Orchestra(rehearsed: rehearsed)
         orchestra.begin(seed: seed, trims: a.set)
         orchestra.fade(to: 1 / a.headroom)
+        orchestra.audit = true
     }
     /// As much sound as a tick at `pace` lasts, kept or thrown away.
     func play(_ pace: Double, keep: Bool = true) {
@@ -31,6 +35,7 @@ final class Track {
         while Double(t.age + 1) <= seconds * Double(Battle.rate) {
             t.pass(to: Double(t.age + 1) / Double(Battle.rate))
             orchestra.hear(t.fight, light: 1)
+            if keep { for n in t.fight.din.noises { said[n.sound.rawValue] += n.many }; ticks += 1 }
             play(Double(t.fight.pace) * speed, keep: keep)
         }
     }
@@ -71,6 +76,9 @@ final class Track {
     }
     func report(_ what: String) {
         let secs = Double(samples.count) / 96000, l = levels, load = orchestra.load
+        print("heard, in dB: " + orchestra.account(over: secs))
+        let held = orchestra.limited(over: secs)
+        print(String(format: "the limiter held it down by more than 1 dB for %.1f%% of the time, by %.1f dB at most", 100 * held.share, held.most))
         print(String(format: "%@: %.1f s, peak %.1f dB, loudest half second %.1f dB; rendered in %.2f s, %.1f%% of one core; %d sounding at most, %d cues lost%@",
                      what, secs, l.peak, l.loudest, spent, 100 * spent / max(secs, 0.01), load.most, load.dropped, load.faults > 0 ? ", \(load.faults) voices dropped for bad arithmetic, the last of kind \(load.faulty)" : ""))
     }
@@ -111,6 +119,7 @@ func din() {
         track.hear(t, until: a.from + a.secs * t.speed)
         track.write(a.file)
         track.report("\(t.fight.engagement.era.rawValue) \(t.fight.engagement.action.rawValue), seed \(a.seed), from \(a.from) s")
+        print("a tick said, on average: " + track.account)
         tell(t.fight)
     }
 }

@@ -75,7 +75,7 @@ package final class Orchestra: Ears {
         // By the square, so that it comes out of the dark after the picture and has gone before it.
         self.light = light * light
         let venue = Venue(fight)
-        synth.set(ground: venue.ground, gain: playing ? volume * self.light : 0)
+        synth.set(ground: venue.ground, gain: held ?? (playing ? volume * self.light : 0))
         score.hear(fight.din, on: venue)
     }
 
@@ -102,7 +102,17 @@ package final class Orchestra: Ears {
         for i in 0..<frames { (out[i * 2], out[i * 2 + 1]) = (l[i], r[i]) }
         return out
     }
-    package func fade(to gain: Float) { synth.set(gain: gain) }
+    /// From here on it is as loud as this, whatever is on and however light it is.
+    package func fade(to gain: Float) { held = gain; synth.set(gain: gain) }
+    private var held: Float?
     /// How many voices and beds sounded at once at most, and how many cues found no room.
+    /// Each voice's share of what was heard, in dB below a full-scale sine over `seconds`, loudest first: said only if `audit` was set before.
+    package var audit: Bool { get { synth.audit } set { synth.audit = newValue } }
+    package func account(over seconds: Double) -> String {
+        Voice.allCases.map { ($0, synth.energy[Int($0.rawValue)] / (seconds * Double(Synth.rate))) }.filter { $0.1 > 1e-9 }.sorted { $0.1 > $1.1 }
+            .map { String(format: "\($0.0) %.0f", 10 * log10($0.1)) }.joined(separator: ", ")
+    }
     package var load: (most: Int, dropped: Int, faults: Int, faulty: Int) { (synth.most, synth.dropped, synth.faults, synth.faulty) }
+    /// How much of the time the limiter held the sound down by more than a decibel, and by how many decibels at most.
+    package func limited(over seconds: Double) -> (share: Double, most: Float) { (Double(synth.limited.samples) / (seconds * Double(Synth.rate)), -20 * log10(synth.limited.deepest)) }
 }

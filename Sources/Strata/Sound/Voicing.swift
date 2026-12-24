@@ -13,7 +13,7 @@ enum Voice: Int32, CaseIterable {
     // Noise that never holds still (Wash).
     case crowd, cheer, rout, wind, sea, water, rain, hiss, blaze
     // A great many small sounds (Grains).
-    case melee, musketry, rifles, rattle, strings, patter, stones, falls, hooves, harness, march, digging, wheels, windlass, timber, oars, clatter, squeal, crackle
+    case melee, musketry, rifles, rattle, cannonade, strings, patter, stones, falls, hooves, harness, march, digging, wheels, windlass, timber, oars, clatter, squeal, crackle
     // What goes round (Motor).
     case engine, propeller, jet, rotor, drone, siren
     // Crickets (Chirp).
@@ -407,6 +407,10 @@ extension Grains {
             // Machine guns too many to count, each at its own steady rate.
             (lowest, highest, rings, struck, retune, uneven) = (150, 380, 0.03, 0.4, 0.05, 2)
             (puff, puffHz, puffFall, band, snap, under, underCut) = (1.3, 1500, dying(0.04), 0.3, 0.8, 0.5, pole(150))
+        case .cannonade:
+            // Guns and bursts beyond counting: thunder that never quite stops.
+            (lowest, highest, rings, struck, retune, uneven) = (38, 125, 0.3, 1, 0.1, 3)
+            (puff, puffHz, puffFall, band, under, underCut) = (1.3, 280, dying(0.4), 0, 1, pole(70))
         case .strings:
             (lowest, highest, rings, struck, retune, uneven) = (150, 620, 0.03, 0.35, 0.2, 2)
             (puff, puffHz, puffFall, band, snap) = (1.1, 1900, dying(0.014), 0.6, 0.25)

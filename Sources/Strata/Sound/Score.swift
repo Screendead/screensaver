@@ -30,6 +30,22 @@ final class Score {
     private var rounds = [Int](repeating: 0, count: 16), was: [Int32: Float] = [:], wail: Float = 0
     /// How much of each sound there is this tick, the near counting for more: of those there are too many of, a few are still heard singly, these the likelier.
     private var all = [Float](repeating: 0, count: Din.Sound.allCases.count), sum = [Float](repeating: 0, count: Din.Sound.allCases.count)
+    /// How many of each sound may still be heard singly: it fills at so many a second, and one that has been silent may come several at once.
+    private var purse = [Float](repeating: 2, count: Din.Sound.allCases.count)
+    private func singly(_ s: Din.Sound) -> Float {
+        switch s {
+        case .clash: return 9
+        case .musket, .rifle: return 8
+        case .launch: return 6
+        case .stone: return 5
+        case .arrows, .cannon, .gun, .mortar, .blast, .splash: return 4
+        case .thud, .bomb, .catapult, .crash, .incoming: return 3
+        case .shout: return 2.5
+        case .scream: return 1
+        case .neigh: return 0.25
+        default: return 4
+        }
+    }
     /// Samples the cues are made ahead of the render, which may be a device's buffer behind.
     private static let lead = 2048
 
@@ -42,6 +58,16 @@ final class Score {
     private func hears(_ at: SIMD2<Float>, _ s: Venue) -> Heard {
         let d = (at - SIMD2(0.5, 0.82)) * s.span, height = max(0.06 * s.span.x, 4), far = (d.x * d.x + d.y * d.y + height * height).squareRoot(), near = 0.05 * s.span.x
         return Heard(gain: pow(near / max(far, near), 0.75), pan: (at.x - 0.5) * 2, far: far, delay: max(Int((far / 343 - s.late) * Synth.rate), 0))
+    }
+    /// The single voices there are in something that goes on: a roar has shouts in it, a rout cries, horses neigh. So many of them, to be heard as far as the purse goes.
+    private func within(_ n: Din.Noise) -> Din.Noise? {
+        switch n.sound {
+        case .crowd: return Din.Noise(sound: .shout, at: n.at, power: n.power, many: n.many * n.power * n.power / 400)
+        case .cheer: return Din.Noise(sound: .shout, at: n.at, power: 1, many: n.many / 600)
+        case .rout: return Din.Noise(sound: .scream, at: n.at, power: 1, many: n.many / 1500)
+        case .hooves: return Din.Noise(sound: .neigh, at: n.at, power: 1, many: n.many / 400)
+        default: return nil
+        }
     }
     private func luck() -> Float { chance(&dice) }
     private func seed() -> UInt32 { dice = dice &* 1_664_525 &+ 1_013_904_223; return dice }
@@ -65,12 +91,12 @@ final class Score {
         case .musket, .rifle: return 0.5
         case .round: return 0.35
         case .suppressed: return 0.6
-        case .cannon: return 0.76
-        case .gun: return 0.65
+        case .cannon: return 0.42
+        case .gun: return 0.42
         case .mortar: return 1.1
         case .launch: return 0.36
         case .incoming: return 0.8
-        case .blast: return 0.7
+        case .blast: return 0.38
         case .bomb: return 0.66
         case .breach: return 0.5
         case .flashbang: return 0.55
@@ -79,7 +105,7 @@ final class Score {
         case .horn: return 1
         case .trumpet: return 1.5
         case .whistle: return 2
-        case .shout, .scream: return 0.6
+        case .shout, .scream: return 0.4
         case .cough: return 0.7
         case .dog: return 0.18
         case .neigh: return 0.3
@@ -91,27 +117,28 @@ final class Score {
     /// How loud a bed is: of noise, for each one of the many in it; of small sounds, when there are a hundred a second.
     private func bedLevel(_ v: Voice) -> Float {
         switch v {
-        case .crowd: return 0.009
-        case .cheer: return 0.007
-        case .rout: return 0.006
-        case .wind: return 0.25
+        case .crowd: return 0.011
+        case .cheer: return 0.004
+        case .rout: return 0.0025
+        case .wind: return 0.12
         case .sea: return 0.3
         case .water: return 0.1
         case .rain: return 0.3
         case .hiss: return 0.013
         case .blaze: return 0.15
-        case .melee: return 0.67
-        case .musketry: return 0.85
+        case .melee: return 0.32
+        case .musketry: return 1.2
         case .rifles, .rattle: return 0.75
         case .strings: return 0.28
         case .patter: return 0.25
         case .stones: return 0.36
         case .falls: return 0.3
-        case .hooves: return 0.42
+        case .cannonade: return 0.3
+        case .hooves: return 0.15
         case .harness: return 0.05
-        case .march: return 0.2
+        case .march: return 0.035
         case .digging: return 0.6
-        case .wheels: return 0.6
+        case .wheels: return 0.12
         case .windlass, .timber: return 0.3
         case .oars: return 0.3
         case .clatter: return 2
@@ -131,14 +158,17 @@ final class Score {
     /// One tick of a fight. Its noises are spread over the time the tick is seen for, each at its own moment, or the whole would pulse with the ticks.
     /// `air`: with the place's own sounds under it.
     func hear(_ din: Din, on s: Venue, air ambience: Bool = true) {
-        let voices = true
         let window = Int(Synth.rate / max(s.pace, 1)), now = synth.now, era = Int8(Era.allCases.firstIndex(of: s.era)!), hold = Int32(window * 5 / 2 + 4096)
         if cursor < now + Score.lead || cursor > now + Score.lead + 3 * window { cursor = now + Score.lead }
         cues.removeAll(keepingCapacity: true)
         for i in feeds.indices { feeds[i] = Feed() }
         let sea = s.action == .sea
-        for i in all.indices { (all[i], sum[i]) = (0, 0) }
-        for n in din.noises { let g = hears(n.at, s).gain; all[n.sound.rawValue] += n.many * g * g; sum[n.sound.rawValue] += n.many }
+        for i in all.indices { (all[i], sum[i]) = (0, 0); let most = singly(Din.Sound(rawValue: i)!); purse[i] = min(purse[i] + most / s.pace, max(most / 2, most < 1 ? 1 : 3)) }
+        for n in din.noises {
+            let g = hears(n.at, s).gain, single = within(n)
+            (all[n.sound.rawValue], sum[n.sound.rawValue]) = (all[n.sound.rawValue] + n.many * g * g, sum[n.sound.rawValue] + n.many)
+            if let single { (all[single.sound.rawValue], sum[single.sound.rawValue]) = (all[single.sound.rawValue] + single.many * g * g, sum[single.sound.rawValue] + single.many) }
+        }
 
         /// A single sound at a random moment of this tick, or `after` seconds past one.
         func one(_ v: Voice, _ n: Din.Noise, gain: Float = 1, power: Float? = nil, after: Float = 0, spread: Float = 0.02) {
@@ -162,21 +192,22 @@ final class Score {
             cues.append(Cue(when: cursor + h.delay, voice: v, seed: seed(), gain: bedLoud(v) * gain * h.gain, pan: h.pan, far: h.far,
                             power: min((power ?? n.power) * (v == .rotor ? 1 + 2 * max(nearing, 0) : 1), 1.5), many: many ?? n.many, key: key, hold: hold, bend: 1 / min(max(1 - nearing, 0.6), 1.6), era: era))
         }
-        /// Of something there is too much of to hear each: all of it into a bed, and `singly` a second of them, over the whole field, heard one by one in front of it.
-        func mass(_ single: Voice, _ bed: Voice, _ n: Din.Noise, singly: Float, gain: Float = 1) {
-            let h = hears(n.at, s)
-            if sum[n.sound.rawValue] <= 3 { for _ in 0..<Int(n.many + luck()) { one(single, n, gain: gain) }; return }
-            if luck() < singly / s.pace * n.many * h.gain * h.gain / max(all[n.sound.rawValue], 1e-6) { one(single, n, gain: gain, spread: 0.06) }
-            feed(bed, n, many: n.many * s.pace)
+        /// Of something there may be too much of to hear each: as many singly as its purse holds, the nearer and the more the likelier, and when that is
+        /// not all of them, all into a bed, if it has one.
+        func mass(_ single: Voice, _ bed: Voice?, _ n: Din.Noise, gain: Float = 1, power: Float? = nil, spread: Float = 0.05) {
+            let k = n.sound.rawValue, h = hears(n.at, s), dense = sum[k] > max(purse[k], 1)
+            let share = dense ? max(purse[k], 0) * n.many * h.gain * h.gain / max(all[k], 1e-6) : n.many
+            for _ in 0..<Int(share + luck()) { one(single, n, gain: gain * (dense ? 1 : 1), power: power, spread: spread); purse[k] -= 1 }
+            if dense, let bed { feed(bed, n, many: n.many * s.pace) }
         }
 
         for n in din.noises where n.many > 0 && n.power > 0 {
             switch n.sound {
-            case .shout: for _ in 0..<min(Int(n.many + luck()), 2) where voices { one(.shout, n, spread: 0.05) }
-            case .scream: for _ in 0..<min(Int(n.many + luck()), 2) where voices { one(.scream, n, spread: 0.05) }
+            case .shout: mass(.shout, nil, n)
+            case .scream: mass(.scream, nil, n)
             case .cough: one(.cough, n)
-            case .clash: mass(n.power > 0.5 ? .clink : .knock, .melee, n, singly: 9)
-            case .thud: mass(.thud, .falls, n, singly: 3)
+            case .clash: mass(n.power > 0.5 ? .clink : .knock, .melee, n)
+            case .thud: mass(.thud, .falls, n)
             case .horn: one(.horn, n)
             case .trumpet: one(.trumpet, n)
             case .drum:
@@ -204,15 +235,15 @@ final class Score {
             case .dog: one(.dog, n)
             case .arrows:
                 // The strings, then the flight overhead, then where it comes down, a second and a half on.
-                mass(.twang, .strings, n, singly: 4)
+                mass(.twang, .strings, n)
                 let rate = n.many * s.pace
                 feed(.hiss, Din.Noise(sound: .arrows, at: n.at, power: 1, many: rate, whose: 1), many: rate)
                 feed(.patter, Din.Noise(sound: .arrows, at: n.at, power: 1, many: rate, whose: 2), many: rate)
-            case .stone: mass(.pebble, .stones, n, singly: 5)
-            case .catapult: for _ in 0..<min(Int(n.many + luck()), 4) { one(.catapult, n) }
-            case .crash: for _ in 0..<min(Int(n.many + luck()), 3) { one(.crash, n) }
-            case .musket: mass(.musket, .musketry, n, singly: 9)
-            case .rifle: mass(.rifle, .rifles, n, singly: 9)
+            case .stone: mass(.pebble, .stones, n)
+            case .catapult: mass(.catapult, nil, n)
+            case .crash: mass(.crash, .cannonade, n)
+            case .musket: mass(.musket, .musketry, n)
+            case .rifle: mass(.rifle, .rifles, n)
             case .automatic:
                 // Each gun keeps its own time from tick to tick: slow and heavy in the first of them, a tearing sheet in the second war.
                 let zone = min(Int(n.at.x * 4), 3) + (n.at.y < 0.5 ? 0 : 4), guns = min(Int(n.many + 0.5), 2), h = hears(n.at, s)
@@ -228,40 +259,37 @@ final class Score {
                 }
                 if n.many > 2 { feed(.rattle, n, many: (n.many - 2) * each) }
             case .suppressed: for _ in 0..<min(Int(n.many + luck()), 3) { one(.suppressed, n) }
-            case .cannon, .gun, .mortar:
-                // A battery's guns come one by one.
-                let v: Voice = n.sound == .cannon ? .cannon : n.sound == .gun ? .gun : .mortar, shots = min(Int(n.many + luck()), 5)
-                for _ in 0..<shots { one(v, n, gain: (n.many / Float(max(shots, 1))).squareRoot(), spread: 0.05) }
+            // A battery's guns come one by one; a hundred guns are thunder with single reports in front of it.
+            case .cannon: mass(.cannon, .cannonade, n)
+            case .gun: mass(.gun, .cannonade, n)
+            case .mortar: mass(.mortar, .cannonade, n)
             case .launch:
                 // Rockets leave in a ripple, a fifth of a second apart.
                 let shots = min(Int(n.many + luck()), 10)
                 for k in 0..<shots { one(.launch, n, after: Float(k) * (0.14 + 0.1 * luck())) }
-            case .incoming: for _ in 0..<min(Int(n.many + luck()), 3) { one(.incoming, n, power: 1) }
-            case .blast:
-                let shots = min(Int(n.many + luck()), 4)
-                for _ in 0..<shots { one(.blast, n, gain: (n.many / Float(max(shots, 1))).squareRoot(), spread: 0.05) }
-            case .bomb: for _ in 0..<min(Int(n.many + luck()), 4) { one(.bomb, n, spread: 0.06) }
+            case .incoming: mass(.incoming, nil, n, power: 1)
+            case .blast: mass(.blast, .cannonade, n)
+            case .bomb: mass(.bomb, .cannonade, n, spread: 0.06)
             case .breach: one(.breach, n)
             case .flashbang: one(.flashbang, n)
             case .magazine: one(.magazine, n)
-            case .splash: for _ in 0..<min(Int(n.many + luck()), 4) { one(.splash, n, spread: 0.04) }
+            case .splash: mass(.splash, nil, n, spread: 0.04)
 
             case .crowd:
                 feed(.crowd, n, many: n.many)
-                // A roar has voices in it.
-                if voices, luck() < 0.1 * n.power * min(n.many / 400, 1) * 8 / s.pace { one(.shout, n, gain: 0.8, spread: 0.08) }
+                mass(.shout, nil, within(n)!, spread: 0.08)
             case .cheer:
                 feed(.cheer, n, many: n.many)
-                if voices, luck() < 0.06 * min(n.many / 400, 1) * 8 / s.pace { one(.shout, n, gain: 0.7, power: 1, spread: 0.08) }
+                mass(.shout, nil, within(n)!, spread: 0.08)
             case .rout:
                 feed(.rout, n, many: n.many)
-                if voices, luck() < 0.03 * min(n.many / 300, 1) * 8 / s.pace { one(.scream, n, gain: 0.6, spread: 0.08) }
+                mass(.scream, nil, within(n)!, gain: 0.8, spread: 0.08)
             case .march: feed(.march, n, many: n.many * 1.9)
             case .digging: feed(.digging, n, many: n.many * 0.45)
             case .hooves:
                 feed(.hooves, n, many: n.many * 4 * (1.5 + n.power))
                 feed(.harness, n, many: n.many * 0.7)
-                if voices, luck() < 0.0005 * min(n.many, 60) * 8 / s.pace { one(.neigh, n, gain: 0.7, spread: 0.06) }
+                mass(.neigh, nil, within(n)!, gain: 0.7, spread: 0.06)
             case .wheels: feed(.wheels, n, many: n.many * 7)
             case .windlass: feed(.windlass, n, many: n.many * 3.1)
             case .timber: feed(.timber, n, many: n.many * 0.7)
@@ -308,8 +336,12 @@ final class Score {
                 let grains = v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue, steady = v == .crickets
                 var gain = bedLoud(v) * h.gain * (grains || steady ? 1 : f.many.squareRoot())
                 if v == .crowd { gain *= 0.04 + 0.96 * power * power }
+                // Horses at a walk are hardly heard; at a gallop the ground shakes.
+                if v == .hooves { gain *= 0.2 + 0.8 * power * power }
                 // Several engines of an aircraft are not much louder than one; many aircraft are.
                 if v == .propeller { gain *= 0.6 }
+                // What would be lost under the rest is not made at all.
+                if gain * (grains ? (f.many / 100).squareRoot() : 1) < 0.003 { continue }
                 // Arrows are heard overhead after the strings, and come down a second and a half after that.
                 let after = v == .hiss ? 0.25 : v == .patter ? 1.7 : 0, delay = h.delay + Int(Float(after) * Synth.rate)
                 // Feet keep the drums' time, which comes as late as the drums do.

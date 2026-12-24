@@ -62,6 +62,8 @@ struct Place {
     var lag: Int32 = 0, toLag: Int32 = 0
     /// Nothing makes it duck.
     var over = false
+    /// Which voice it is, for the workbench's account of what was heard.
+    var voice: Int32 = 0
     /// Its last 32 samples, for the ear that hears it late.
     var tail: UnsafeMutablePointer<Float>
 }
@@ -198,6 +200,9 @@ final class Synth {
         return false
     }
     private(set) var faults = 0, faulty = 0
+    /// For the workbench: how much of all that was heard each voice made, when it asks.
+    var audit = false
+    let energy: UnsafeMutablePointer<Double> = { let p = UnsafeMutablePointer<Double>.allocate(capacity: Voice.allCases.count); p.initialize(repeating: 0, count: Voice.allCases.count); return p }()
 
     /// A voice's block into both ears, dulled by the air, the farther ear a little late; and its share to the ground.
     @inline(__always) private func lay(_ p: inout Place) {
@@ -219,6 +224,7 @@ final class Synth {
         for i in lag..<n { late[i] += m[i - lag] * h; h += dh }
         (p.left, p.right) = (nextL, nextR)
         for i in 0..<32 { p.tail[i] = m[n - 32 + i] }
+        if audit { var sum: Float = 0; for i in 0..<n { sum += m[i] * m[i] }; energy[Int(p.voice)] += Double(sum * (p.left * p.left + p.right * p.right)) }
         let s = p.send, e = p.slap
         if s > 0 { for i in 0..<n { sendBus[i] += m[i] * s } }
         if e > 0 { for i in 0..<n { slapBus[i] += m[i] * e } }
@@ -231,7 +237,7 @@ final class Synth {
         // The air takes the top off: at 60 m what is above 6 kHz is half gone, at 500 m what is above 1300.
         p.toDull = 1 - exp(-2 * .pi * min(13000 * 60 / (60 + far), 13000) / Synth.rate)
         let depth = (0.25 + 0.75 * far / (far + 160)) * c.gain
-        (p.send, p.slap, p.over) = (wet * depth * 0.5, crack * c.gain, over)
+        (p.send, p.slap, p.over, p.voice) = (wet * depth * 0.5, crack * c.gain, over, c.voice.rawValue)
         p.toLag = Int32(pan * 0.00062 * Synth.rate)
         if once {
             (p.left, p.right, p.dull, p.lp, p.lag, p.glide) = (p.toLeft, p.toRight, p.toDull, 0, p.toLag, 1)
@@ -239,7 +245,7 @@ final class Synth {
         }
     }
     /// What is under way falls silent within a few hundredths of a second: for a fight that is cut off.
-    func hush() { master.duck(to: 0, for: 0.3) }
+    var limited: (samples: Int, deepest: Float) { (master.held1, master.deepest) }
     func duck(to: Float, for seconds: Float) { master.duck(to: to, for: seconds) }
     func stun(_ much: Float) { master.stun = max(master.stun, much) }
 }
@@ -346,6 +352,8 @@ struct Master {
     private let heldL: UnsafeMutablePointer<Float> = { let p = UnsafeMutablePointer<Float>.allocate(capacity: 256); p.initialize(repeating: 0, count: 256); return p }()
     private let heldR: UnsafeMutablePointer<Float> = { let p = UnsafeMutablePointer<Float>.allocate(capacity: 256); p.initialize(repeating: 0, count: 256); return p }()
     private var at = 0, squeeze: Float = 1, least: Float = 1, held = 0
+    /// For the workbench: the samples it held down by more than a decibel, and the most it ever held down by.
+    private(set) var held1 = 0, deepest: Float = 1
     /// The loudest a sample may be: under -1 dB even between the samples.
     static let ceiling: Float = 0.79
 
@@ -377,6 +385,8 @@ struct Master {
             let peak = max(abs(a), abs(b)), want = peak > Master.ceiling ? Master.ceiling / peak : 1
             if want < least { least = want; held = Master.ahead } else if held > 0 { held -= 1 } else { least += (1 - least) * 0.0004 }
             squeeze += (least - squeeze) * (least < squeeze ? 0.03 : 0.001)
+            if squeeze < 0.89 { held1 += 1 }
+            deepest = min(deepest, squeeze)
             let k = at & 255, j = (at - Master.ahead) & 255
             (heldL[k], heldR[k]) = (a, b)
             at += 1

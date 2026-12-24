@@ -35,7 +35,8 @@ kernel void dinCount(const device Soldier* men [[buffer(0)]], const device Sense
     if (did == 1) dinAdd(heard, a.at, DIN_STRUCK + arm, 1, r);
     if (did == 2) dinAdd(heard, a.at, DIN_FIRED + arm, 1, r);
     const float speed = length(a.speed);
-    if (speed > 3) {
+    // Men who only shift where they stand are not on the move.
+    if (speed > 8) {
         dinAdd(heard, a.at, DIN_MOVING + arm, 1, r);
         dinAdd(heard, a.at, DIN_SPEED + arm, uint(speed + 0.5), r);
     }
