@@ -16,9 +16,51 @@ static float shotThrough(texture2d<float> built, float2 from, float2 to, constan
     for (float back = 2; back <= min(16.0, far - 3); back += 2) stops = max(stops, builtAt(built, to - d / far * back, r).r);
     return (1 - stops) * (1 - builtAt(built, to, r).g);
 }
-// How much further a man shoots from where he stands, and how much higher he stands than another, in units.
-static inline float reachOn(texture2d<float> built, float2 at, constant Rules& r) { return 1 + 0.4 * builtAt(built, at, r).a; }
-static inline float aboveOn(texture2d<float> built, float2 at, float2 other, constant Rules& r) { return 4 * (builtAt(built, at, r).a - builtAt(built, other, r).a); }
+// What the men's own kernel asks where something is built, each in place of a number it works out itself where nothing is. They are called, not
+// built into it, and give whole values back: so the sums of a battle without works stay to the last bit what they were before there were any.
+// How far a man shoots from where he stands, and how much a blow tells from above or below.
+[[gnu::noinline]] static float worksReach(texture2d<float> built, float2 at, float range, constant Rules& r) { return range * 1.15 * (1 + 0.4 * builtAt(built, at, r).a); }
+[[gnu::noinline]] static float worksBlow(texture2d<float> built, texture2d<float> relief, float2 at, float2 other, constant Rules& r) {
+    const float above = relief.sample(ground, at / r.size, level(0)).r - relief.sample(ground, other / r.size, level(0)).r + 4 * (builtAt(built, at, r).a - builtAt(built, other, r).a);
+    return clamp(1 + 0.2 * above, 0.6, 1.5);
+}
+// All else that works do to men is done by kernels of their own, which run only where something is built, between the men's kernels and on what those
+// read: nothing in the men's own is changed for it.
+// Before the shots of a tick come down: those that something stops go no further than the muzzle, where nobody is hit.
+kernel void ward(device Shot* shots [[buffer(0)]], constant Rules& r [[buffer(1)]], texture2d<float> built [[texture(0)]], uint i [[thread_position_in_grid]]) {
+    const Shot s = shots[i];
+    if (s.lands != r.n || (s.burst & 1023) > 0) return;
+    if (rand3(uint3(s.side, s.born, r.seed ^ 0x57a11)).y >= shotThrough(built, s.from, s.to, r)) shots[i].to = s.from;
+}
+// Before the men move: whoever stands in shelter is given beforehand what the bursts of the tick would take from him and his shelter spares him; horse that
+// ride onto stakes, or into wire, are stopped there, and the faster they came the worse for them; and foot are held up by what is harder to cross than
+// any ground.
+kernel void shield(device Soldier* men [[buffer(0)]], const device uint* start [[buffer(1)]], constant Drill* drills [[buffer(2)]], const device Burst* bursts [[buffer(3)]],
+                   constant Rules& r [[buffer(4)]], texture2d<float> built [[texture(0)]], texture2d<float> land [[texture(1)]], uint i [[thread_position_in_grid]]) {
+    if (i >= start[r.cells.x * r.cells.y]) return;
+    Soldier a = men[i];
+    const float4 here = builtAt(built, a.at, r), lies = land.sample(ground, a.at / r.size, level(0));
+    if (all(here == 0)) return;
+    constant Drill& d = drills[kindOf(a.mood)];
+    const uint arm = d.arm;
+    // A tank rolls over what men have dug and strung.
+    if (d.long_ > 0 && d.armour > 1.5) return;
+    if (here.g > 0) {
+        float spared = 0;
+        for (uint k = 0; k < r.bursts; k++) {
+            const device Burst& b = bursts[(r.n % BURST_TICKS) * r.bursts + k];
+            if (b.size <= 0) break;
+            const float far = distance(a.at, b.at) / b.size;
+            if (far < 1) spared += b.hurt * (1 - far * far) * (1 - 0.5 * lies.g) * (d.low < 1 && length_squared(a.speed) < 25 ? mix(1.0, d.low, 0.7) : 1.0) / d.health;
+        }
+        a.health += spared * here.g;
+    }
+    if (arm == HORSE && here.b > 0) {
+        a.health -= here.b * 0.004 * max(length(a.speed) - 10, 0.0) / d.health;
+        a.speed *= 1 - 0.9 * here.b;
+    } else if (lies.r * 1.25 < 0.3) a.speed *= max(lies.r * 1.25 / 0.3, 0.2);
+    men[i] = a;
+}
 
 // A work as the GPU is told of it (Works.Laid). kind: Work.Kind, and from bit 8 that it is open, that it is down, that it carries men over.
 struct Laid { float2 a, b; float half_, stands; uint kind, side; };
@@ -144,7 +186,6 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
                 const float tick = floor(x / 5), whole = step(rand3(uint3(uint(tick), in.seed, 2)).x, in.stands * 1.15 - 0.1);
                 a = max(inked((y - 0.82 * half_) * px, 0.42 * line), 0.5 * inked((y + half_) * px, 0.14 * line)) * ends;
                 a = max(a, 0.75 * whole * inked((x - (tick + 0.5) * 5) * px, 0.16 * line) * step(0.2 * half_, y) * step(y, 0.82 * half_) * step(0.0, x) * step(x, in.long_));
-                a = max(a, inked((far - 0.82 * half_) * px, 0.42 * line) * step(0.0, y) * (1 - step(0.0, x) * step(x, in.long_)));
                 break;
             }
             case W_TOWER: a = max(inked((far - 0.9 * half_) * px, 0.5 * line), 0.6 * inked((far - 0.45 * half_) * px, 0.16 * line)); break;
