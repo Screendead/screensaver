@@ -11,12 +11,13 @@ struct Paths {
     /// The way out of the field, over open ground.
     let flights: [SIMD2<Float>]
 
-    init(_ lab: Lab, _ command: Command) {
-        let field = command.field, g = field.grid, ways = field.ways, s = ways.squares, device = lab.gpu.device
+    /// `homes`: where each side's broken men run.
+    init(_ lab: Lab, _ field: Field, homes: [SIMD2<Float>]) {
+        let g = field.grid, ways = field.ways, s = ways.squares, device = lab.gpu.device
         open = field.going.allSatisfy { $0 > 0 }
         let goals = (s &+ 1) / 2
         (squares, self.goals) = (SIMD2<Int32>(truncatingIfNeeded: s), SIMD2<Int32>(truncatingIfNeeded: goals))
-        let edges: [(way: SIMD2<Float>, squares: [Int])] = command.homes.map { home in
+        let edges: [(way: SIMD2<Float>, squares: [Int])] = homes.map { home in
             let all = SIMD2<Float>(field.size), off = [home.x, all.x - home.x, home.y, all.y - home.y], k = off.indices.min { off[$0] < off[$1] }!
             switch k {
             case 0: return (SIMD2(-1, 0), (0..<s.y).map { $0 * s.x })

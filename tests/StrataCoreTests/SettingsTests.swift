@@ -48,6 +48,16 @@ final class SettingsTests: XCTestCase {
         XCTAssertNil(parse("--armies 9").wish.armies)
     }
 
+    // Nobody who is away from the Mac hears it, unless they asked to.
+    func testItIsHeardOnlyWhenStartedByHand() {
+        XCTAssertEqual(parse("--sound off").aloud, .never)
+        XCTAssertNil(parse("--sound loud").aloud)
+        XCTAssertTrue(Aloud.started.allows(byHand: true))
+        XCTAssertFalse(Aloud.started.allows(byHand: false))
+        XCTAssertTrue(Aloud.always.allows(byHand: false))
+        XCTAssertFalse(Aloud.never.allows(byHand: true))
+    }
+
     // Taking turns, every view comes up before any comes up again.
     func testTheViewsTakeTurns() {
         XCTAssertEqual(Scene.turns.next(after: .microscope), [.battle, .flight, .microscope])

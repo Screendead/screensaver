@@ -47,6 +47,7 @@ MUTANTS = [
     ('SettingsTests/testBiomeByNameOrNumber', S + 'Config/Biome.swift', '$0.caseInsensitiveCompare(name) == .orderedSame', '$0 == name'),
     ('SettingsTests/testBiomeRoundTripsThroughTheSeed', S + 'Config/Biome.swift', 'UInt32(biome) << 20', 'UInt32(biome) << 19'),
     ('SettingsTests/testSceneAndSlide', S + 'Config/Settings.swift', 's.scene = Scene(rawValue: next())', 's.scene = Scene(rawValue: next()) ?? .flight'),
+    ('SettingsTests/testItIsHeardOnlyWhenStartedByHand', S + 'Config/Scene.swift', 'self == .always || self == .started && byHand', 'self != .never'),
     ('VoyageTests/testAFlightComesBackWhereItWas', S + 'Camera/Voyage.swift', 'pitch: pitch, roll: roll, time: time', 'pitch: pitch, roll: 0, time: time'),
     # The microscope.
     ('MicroscopeTests/testLayoutsMatchTheShader', C + 'Microscope/NeuralCulture.swift', 'excite = 300', 'excite = 304'),

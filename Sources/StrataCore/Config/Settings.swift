@@ -25,6 +25,7 @@ package struct Settings {
     package var slide: Slide?
     package var wish = Wish()
     package var optic: Optic?
+    package var aloud: Aloud?
     package var league: String?
 
     package static func parse(_ args: [String]) -> Settings {
@@ -61,6 +62,7 @@ package struct Settings {
             case "--terrain": s.wish.terrain = Landform(rawValue: next())
             case "--armies": s.wish.armies = Int(next()).flatMap { (2...4).contains($0) ? $0 : nil }
             case "--view": s.optic = Optic(rawValue: next())
+            case "--sound": s.aloud = Aloud(rawValue: next())
             case "--league": s.league = next()
             default: break
             }

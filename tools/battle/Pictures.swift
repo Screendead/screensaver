@@ -65,7 +65,8 @@ func tell(_ f: any Fight, digest: Bool = false, marks: String? = nil) {
     let end = (digest ? String(format: " %016llx", f.likeness) : "") + (marks.map { " " + $0 } ?? "")
     guard let b = f as? Battle else { print(String(format: "%5.1f s  ", Double(f.n) / Double(Battle.rate)) + f.story + (f.victor.map { "  won by side \($0)" } ?? "") + end); return }
     plans(b.command)
-    print(measure(b.command) + end)
+    print(String(format: "%6.1f s seen, sun %+.2f, ", f.seconds + 1 / f.pace, f.sun) + measure(b.command) + end)
+    if b.command.time < 0 { print("        " + b.command.setting) } else if b.command.time < 30 { print(String(format: "        %.0f%% of the foot within musket shot", 100 * b.command.met)) }
 }
 func measure(_ c: Command) -> String {
     let lines = (0..<c.sides).map { s in

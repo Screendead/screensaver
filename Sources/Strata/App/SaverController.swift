@@ -36,7 +36,7 @@ final class SaverController {
             }
         }
     }
-    private var shown: Choice?, dish: Dish?, theatre: Theatre?
+    private var shown: Choice?, dish: Dish?, theatre: Theatre?, orchestra: Orchestra?
     private var restartAfterDismiss = false
     private var watchTimer: Timer?
     private var shownAt: TimeInterval = 0 // monotonic
@@ -99,6 +99,12 @@ final class SaverController {
                                             league: settings.league.flatMap { League(contentsOf: URL(fileURLWithPath: $0)) } ?? Resume.league, truce: goesOn ? Resume.truce : nil, curtain: true) }
             theatre?.optic = settings.optic ?? Prefs.optic
             theatre?.warm()
+            if theatre != nil, (settings.aloud ?? Prefs.aloud).allows(byHand: manual || settings.preview) {
+                orchestra = Orchestra()
+                orchestra?.thrifty = battery
+                theatre?.ears = orchestra
+                orchestra?.start()
+            }
             if settings.seed == 0, settings.league == nil { theatre?.settled = { Resume.keep($0) } }
             sessionSeed = theatre?.seed ?? base
         }
@@ -191,6 +197,8 @@ final class SaverController {
                 if CGEventSource.keyState(.hidSystemState, key: BugReport.key) { self.reportBug(); return }
                 if shotHeld { self.screenshot(); return }
                 if viewHeld { _ = self.changeView(); return }
+                // While there is something to hear, the keys for the volume are not meant for the saver.
+                if self.orchestra != nil, SystemState.lastWasMediaKey(idle: idle) { self.inputFloor = SaverController.now; return }
                 BugLog.note(String(format: "input detected: idle %.2f s, shown %.1f s", idle, age))
                 self.dismiss()
                 return
@@ -205,6 +213,7 @@ final class SaverController {
                     BugLog.note("power: battery \(b)")
                     self.battery = b
                     for (s, v) in self.shows { s.setBattery(b, view: v) }
+                    self.orchestra?.thrifty = b
                 }
             }
         }
@@ -309,6 +318,7 @@ final class SaverController {
     func dismiss(animated: Bool = true) {
         guard isShowing, !dismissing else { return }
         dismissing = true
+        orchestra?.stop()
         watchTimer?.invalidate()
         watchTimer = nil
         let closing = windows
@@ -328,7 +338,7 @@ final class SaverController {
             self.keep()
             self.windows.removeAll()
             self.shows.removeAll()
-            (self.dish, self.theatre) = (nil, nil)
+            (self.dish, self.theatre, self.orchestra) = (nil, nil, nil)
             self.dismissing = false
             self.recorder?.discard()
             self.recorder = nil

@@ -9,6 +9,8 @@ final class Atlas {
     let sides: Int, squares: Int
     /// The seats first, in the order of the sides.
     private(set) var spots: [SIMD2<Float>] = [], avenues: [Avenue] = []
+    /// The places they were asked for at.
+    private var asked: [SIMD2<Float>] = []
     /// How wide a corps may stand there.
     private(set) var breadth: [Float] = []
     /// How far every square is from each spot, the way men must go, and the next square on that way.
@@ -36,7 +38,7 @@ final class Atlas {
                 spot((from + to) / 2 + across, router, breadth: each)
                 spot(to + across, router, breadth: each)
                 // Where a wall of rock or water lies across a sector it is none.
-                guard far[first + 2][ways.footing(spots[first])] < 2 * straight + 160 else { (spots, far, next, breadth) = (Array(spots.prefix(first)), Array(far.prefix(first)), Array(next.prefix(first)), Array(breadth.prefix(first))); continue }
+                guard far[first + 2][ways.footing(spots[first])] < 2 * straight + 160 else { (spots, asked, far, next, breadth) = (Array(spots.prefix(first)), Array(asked.prefix(first)), Array(far.prefix(first)), Array(next.prefix(first)), Array(breadth.prefix(first))); continue }
                 avenues.append(Avenue(ends: SIMD2(a, b), mouths: SIMD2(first, first + 2), gate: first + 1, round: 0))
             }
             for side in [-1, 1] as [Float] {
@@ -56,6 +58,14 @@ final class Atlas {
             }
         } }
     }
+    /// The same spots and avenues, over ways that have changed since.
+    init(_ old: Atlas, over ways: Ways, router: Router) {
+        (sides, squares, self.ways, avenues) = (old.sides, old.squares, ways, old.avenues)
+        stand = .allocate(capacity: squares)
+        stand.initialize(from: ways.stand, count: squares)
+        room = Atlas.room(ways)
+        for (p, wide) in zip(old.asked, old.breadth) { spot(p, router, breadth: wide) }
+    }
     deinit { for f in far { f.deallocate() }; for n in next { n.deallocate() }; room.deallocate(); stand.deallocate() }
 
     private func straight(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float { simd_distance(a, b) }
@@ -64,6 +74,7 @@ final class Atlas {
         router.distances(to: p, into: f)
         for s in 0..<squares { n[s] = Int32(ways.onward(s, f)) }
         spots.append(ways.stand[ways.footing(p)])
+        asked.append(p)
         far.append(f)
         next.append(n)
         breadth.append(wide)
