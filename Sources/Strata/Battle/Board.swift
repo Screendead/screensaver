@@ -57,6 +57,7 @@ final class Board {
             bind(e, vertex, fragment, [battle.men], points: true)
             e.setVertexBuffer(battle.latest, offset: 0, index: 3)
             e.setVertexBytes(&tale, length: MemoryLayout<Havoc.Tale>.stride, index: 4)
+            atlas.stir.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 5) }
             e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
         }
         func strips(_ e: MTLRenderCommandEncoder, _ count: Int) { if count > 0 { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) } }
@@ -66,9 +67,9 @@ final class Board {
             e.setVertexBytes(&tail, length: 4, index: 3)
             strips(e, shots)
         }
-        func list<T>(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ values: [T], each: Int = 1) {
+        func list<T>(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ values: [T], each: Int = 1, _ laying: GPU.Laying = .over, into: MTLPixelFormat = Board.light) {
             guard !values.isEmpty, let b = values.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
-            bind(e, vertex, fragment, [b])
+            bind(e, vertex, fragment, [b], laying, into: into)
             e.setVertexBytes(&tale, length: MemoryLayout<Havoc.Tale>.stride, index: 3)
             strips(e, values.count * each)
         }
@@ -90,6 +91,7 @@ final class Board {
         var e = target(cb, bend, .clear)
         bind(e, "bendVertex", "bendFragment", [battle.bursts], .sum, into: bend.pixelFormat)
         strips(e, bursts)
+        list(e, "bendVertex", "bendFragment", atlas.ruins, .sum, into: bend.pixelFormat)
         e.endEncoding()
 
         e = target(cb, picture, .dontCare)
@@ -128,8 +130,10 @@ final class Board {
         e.drawPrimitives(type: .triangleStrip, indirectBuffer: havoc.lit, indirectBufferOffset: 0)
         bind(e, "blastVertex", "blastFragment", [battle.bursts])
         strips(e, bursts)
+        list(e, "blastVertex", "blastFragment", atlas.ruins)
         bind(e, "cinderVertex", "strokeFragment", [havoc.cinders])
         strips(e, Havoc.cinders)
+        list(e, "citadelVertex", "citadelFragment", atlas.citadels)
         list(e, "knellVertex", "knellFragment", [tale], each: 4)
         list(e, "orderVertex", "strokeFragment", havoc.orders, each: Havoc.orderSteps)
         list(e, "bannerVertex", "bannerFragment", havoc.officers(part))

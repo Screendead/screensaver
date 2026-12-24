@@ -102,9 +102,12 @@ fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(
 }
 
 struct Tree { float2 at; float size, shade; };
-vertex Speck treeVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant Tint& t [[buffer(2)]], uint i [[vertex_id]]) {
+vertex Speck treeVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant Tint& t [[buffer(2)]], constant float4* inks [[buffer(3)]],
+                         texture2d<float> sway [[texture(0)]], uint i [[vertex_id]]) {
     const Tree a = trees[i];
-    return speckAt(onScreen(a.at, v), a.size * 0.4 * pixelsPerUnit(v), t.tree.rgb * mix(0.4, 1.0, a.shade));
+    const float4 held = sway.sample(ground, a.at / (float2(sway.get_width(), sway.get_height()) * 32), level(0));
+    const float3 own = inks[0].rgb * held.x + inks[1].rgb * held.y + inks[2].rgb * held.z + inks[3].rgb * held.w;
+    return speckAt(onScreen(a.at, v), a.size * 0.4 * pixelsPerUnit(v), mix(t.tree.rgb, own * 0.17, 0.75 * min(held.x + held.y + held.z + held.w, 1.0)) * mix(0.4, 1.0, a.shade));
 }
 
 // What men have built (Field.Stroke): a strip from end to end, on which its lines are drawn.

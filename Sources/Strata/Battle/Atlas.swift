@@ -9,7 +9,13 @@ final class Atlas {
     struct Sweep { var kind: UInt32, side: UInt32, long: Float, wide: Float, made: Float, sets: Float, ends: Float = 0, done: Float, peak: Float, seed: Float }
     struct Arrow { let points: MTLBuffer, count: Int, move: Int; var sweep: Sweep }
 
-    private(set) var arrows: [Arrow] = []
+    struct Citadel { var at: SIMD2<Float>, beat: Float = 0, threat: Float = 0, fell: Float = 0, side: UInt32 }
+    /// As the soldiers' bursts are, but for the eye alone.
+    struct Burst { var at: SIMD2<Float>, size: Float, hurt: Float = 0, born: UInt32, side: UInt32, seed: UInt32, kind: UInt32 }
+
+    private(set) var arrows: [Arrow] = [], citadels: [Citadel], ruins: [Burst] = []
+    /// Of each unit, 0 to 1: how much it has on its hands.
+    private(set) var stir: [Float]
     /// Who held each square at the last tick and the one before.
     private(set) var held: [SIMD4<Float>], before: [SIMD4<Float>]
     let squares: SIMD2<Int>
@@ -20,15 +26,31 @@ final class Atlas {
     init(_ device: MTLDevice, _ command: Command) {
         self.device = device
         (squares, held, before) = (command.sway.size, command.sway.held, command.sway.held)
+        citadels = command.seats.enumerated().map { Citadel(at: $1.at, side: UInt32($0)) }
+        stir = Array(repeating: 0, count: command.units.count)
         made = Array(repeating: nil, count: command.sides)
         fell = made
     }
 
-    func tick(_ c: Command, _ now: Float) {
+    /// What fell in this tick, if a seat did.
+    func tick(_ c: Command, _ n: UInt32) -> Burst? {
+        let now = Float(n) / Float(Battle.rate)
+        var fall: Burst?
         arrows.removeAll { $0.sweep.ends > 0 && now - $0.sweep.ends > 1.6 }
         for s in 0..<c.sides {
             let over = c.beaten[s] || c.victor != nil
-            if c.beaten[s], fell[s] == nil { fell[s] = made[s] == nil ? now - 100 : now }
+            if c.beaten[s] || c.seats[s].fell != nil, fell[s] == nil {
+                fell[s] = made[s] == nil ? now - 100 : now
+                citadels[s].fell = max(fell[s]!, 0.01)
+                if made[s] != nil {
+                    let winner = c.sides == 2 ? 1 - s : c.victor ?? s
+                    ruins.append(Burst(at: c.seats[s].at, size: 46, born: n, side: UInt32(winner), seed: UInt32(s) + 77, kind: 2))
+                    fall = ruins.last
+                }
+            }
+            citadels[s].at = c.seats[s].at
+            citadels[s].threat += (c.seats[s].threat - citadels[s].threat) * 0.1
+            citadels[s].beat += (0.9 + 1.7 * citadels[s].threat) / Float(Battle.rate)
             if over || made[s] != c.schemes[s].made {
                 for i in arrows.indices where arrows[i].sweep.side == s && arrows[i].sweep.ends == 0 { arrows[i].sweep.ends = now }
                 if !over {
@@ -42,6 +64,10 @@ final class Atlas {
             let moves = c.schemes[Int(arrows[i].sweep.side)].moves
             if moves.indices.contains(arrows[i].move) { arrows[i].sweep.done += (moves[arrows[i].move].done - arrows[i].sweep.done) * 0.06 }
         }
+        for (i, u) in c.units.enumerated() {
+            let busy: Float = u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : 0
+            stir[i] += (busy - stir[i]) * (busy > stir[i] ? 0.15 : 0.04)
+        }
         before = held
         held = c.sway.held
         // Whoever is beaten loses his land from his seat outwards.
@@ -53,6 +79,7 @@ final class Atlas {
                 held[i][s] *= min(max((far - gone) / 90, 0), 1)
             }
         }
+        return fall
     }
 
     /// Corps on one road are drawn side by side, in the order they set out from: how far to the side of it each goes, in units.

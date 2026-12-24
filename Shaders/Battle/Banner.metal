@@ -7,7 +7,7 @@ struct Tale { float2 heart, wind; struct Fall { float2 at; float born; uint side
 constant float MOURNED = 2.4;
 
 // How far the news of a fall has come, in units.
-static inline float newsOf(Tale::Fall f, float time) { return (f.rank == 0 ? 330.0 : 170.0) * (1 - exp(-1.7 * (time - f.born))); }
+static inline float newsOf(Tale::Fall f, float time) { return (f.rank == 0 ? 300.0 : 110.0) * (1 - exp(-1.7 * (time - f.born))); }
 
 struct Banner { float4 at [[position]]; float2 from; float4 ink [[flat]]; float2 wind [[flat]]; float high [[flat]]; float seed [[flat]]; uint rank [[flat]]; };
 vertex Banner bannerVertex(const device Officer* officers [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Tale& tale [[buffer(3)]],
@@ -71,8 +71,8 @@ vertex Knell knellVertex(constant Tale& tale [[buffer(0)]], constant Look& v [[b
 fragment float4 knellFragment(Knell in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float px = pixelsPerUnit(v), far = length(in.from), a = atan2(in.from.y, in.from.x) / 6.2831853;
     const float ray = abs(fract(a * 12 + in.seed) - 0.5) * 2 * far * 0.26, out_ = 46 * (1 - exp(-in.x * 14)), in_ = 46 * smoothstep(0.02, 0.3, in.x);
-    const float shard = far > in_ && far < out_ ? saturate((1.6 * (1 - in.x * 3) - ray) * px + 0.5) : 0;
-    const float torn = step(0.8 * in.x + 0.12, lattice(in.from / max(far, 1e-3) * 14 + in.seed, 7)), one = saturate(v.line * 0.9 * (1 - in.x) + 0.5 - abs(far - in.ring) * px) * torn;
+    const float shard = far > in_ && far < out_ && in.x < 0.33 ? saturate((1.6 * (1 - in.x * 3) - ray) * px + 0.5) : 0;
+    const float torn = step(0.7 * in.x + 0.3, lattice(in.from / max(far, 1e-3) * 14 + in.seed, 7)), one = saturate(v.line * 0.9 * (1 - in.x) + 0.5 - abs(far - in.ring) * px) * torn;
     const float on = max(shard, one);
     return float4(in.ink.rgb * mix(4.0, 0.6, in.x) * on, on);
 }

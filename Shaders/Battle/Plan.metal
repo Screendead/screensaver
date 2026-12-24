@@ -66,3 +66,40 @@ fragment float4 planFragment(Ribbon in [[stage_in]], constant Look& v [[buffer(0
     a *= step(0.01, light) * step(v.dusk, 0.3);
     return float4(in.ink * min(light, BRIGHTEST) * a, a);
 }
+
+// What each side fights to keep (Atlas.Citadel): the trace of a fort, and in it a keep that beats like a heart. beat: heartbeats so far.
+struct Citadel { float2 at; float beat, threat, fell; uint side; };
+constant float FORT = 17;
+struct Keep { float4 at [[position]]; float2 from; float3 ink [[flat]]; float beat [[flat]]; float threat [[flat]]; float fell [[flat]]; };
+vertex Keep citadelVertex(const device Citadel* citadels [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const Citadel c = citadels[i];
+    if (v.dawn < 0.25 || v.dusk > 0.45) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0 };
+    const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * FORT * 5.2;
+    return { float4(onScreen(c.at + o, v), 0, 1), o, inkOf(c.side, inks), c.beat, c.threat, c.fell };
+}
+// How far p is from the trace of a fort of five bastions whose tips lie at 1.
+static inline float trace(float2 p) {
+    const float a = abs(fract(atan2(p.y, p.x) / 6.2831853 * 5 + 0.25) - 0.5) * 6.2831853 / 5;
+    const float2 q = length(p) * float2(cos(a), sin(a));
+    return min(min(off(q, float2(1, 0), float2(0.76, 0.21)), off(q, float2(0.76, 0.21), float2(0.60, 0.15))), off(q, float2(0.60, 0.15), float2(0.545, 0.396)));
+}
+fragment float4 citadelFragment(Keep in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float px = pixelsPerUnit(v), far = length(in.from), wall = trace(in.from / FORT) * FORT;
+    if (in.fell > 0) {
+        // What is left of it.
+        const float a = step(0.62, rand3(uint3(int3(int2(floor(in.from / 3)) + 99, 5))).x) * inked(wall * px, 0.5 * v.line);
+        return float4(in.ink * 0.3 * a, a);
+    }
+    const float x = fract(in.beat), throb = exp(-9 * x) + (x > 0.24 ? 0.6 * exp(-9 * (x - 0.24)) : 0);
+    const float keep = saturate((FORT * 0.17 * (1 + 0.45 * throb) - max(abs(in.from.x), abs(in.from.y))) * px + 0.5);
+    const float ring = inked((max(abs(in.from.x), abs(in.from.y)) - FORT * 0.33) * px, 0.3 * v.line);
+    float a = max(max(inked(wall * px, 0.62 * v.line), keep), ring), light = 1.8 + 2.0 * throb * (keep > 0 ? 1.0 : 0.4);
+    // The alarm goes out as the fort's own outline, further and closer together the nearer it is to falling.
+    if (in.threat > 0.04 && far > FORT * 0.9) for (int k = 0; k < 3; k++) {
+        const float u = fract(in.beat / 3 + k / 3.0), m = 1.15 + (1.2 + 2.6 * in.threat) * u;
+        const float echo = inked(trace(in.from / FORT / m) * FORT * m * px, v.line * mix(0.7, 0.3, u)) * step(u, 0.25 + 0.75 * in.threat);
+        if (echo > a) { a = echo; light = mix(3.8, 0.7, u); }
+    }
+    const float rim = saturate(1.2 * v.line + 0.5 - wall * px);
+    return float4(in.ink * min(light, BRIGHTEST) * a, max(a, rim));
+}

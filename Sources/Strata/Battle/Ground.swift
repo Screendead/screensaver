@@ -118,6 +118,8 @@ package final class Ground {
             if let more { e.setVertexBuffer(more, offset: 0, index: 3) }
             if points { e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count) } else { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) }
         }
+        inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 3) }
+        e.setVertexTexture(sway, index: 0)
         lay("treeVertex", "speckFragment", trees, treeCount, points: true)
         lay("currentVertex", "markFragment", motes, moteCount, course)
         lay("markVertex", "markFragment", marks, markCount)

@@ -26,10 +26,8 @@ static inline float2 aloft(Shot s, float t) {
 static inline bool flies(Shot s) { return s.burst == 0 || distance(s.from, s.to) > 4; }
 
 // What a burst throws out. No two alike: each has a few jets of its own, and its own share of fire and earth.
-kernel void shatter(const device Burst* bursts [[buffer(0)]], device Cinder* cinders [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
-                    constant float2& wind [[buffer(4)]], uint2 id [[thread_position_in_grid]]) {
-    const Burst b = bursts[(r.n % BURST_TICKS) * r.bursts + id.x];
-    const uint k = id.y, kind = min(b.kind, 3u);
+static void scatter(Burst b, uint k, device Cinder* cinders, device atomic_uint* head, float2 wind) {
+    const uint kind = min(b.kind, 3u);
     if (b.size <= 0) return;
     // Sparks, earth, smoke, embers, sparks in the colour of whoever fired.
     const uint counts[4][5] = { { 34, 16, 5, 7, 8 }, { 170, 300, 60, 90, 0 }, { 300, 60, 50, 60, 30 }, { 10, 4, 2, 2, 14 } };
@@ -49,7 +47,7 @@ kernel void shatter(const device Burst* bursts [[buffer(0)]], device Cinder* cin
     const bool stray = w.y < (what == 1 ? 0.35 : 0.45);
     const float2 dir = turned(stray ? 6.2831853 * u.x : 6.2831853 * ((jet + aim.x * 0.8) / jets + own.z) + 0.22 * (u.x - 0.5));
     const float strong = stray ? 0.7 : 0.6 + 0.8 * aim.y;
-    Cinder m = { b.at, 0, r.n, b.side, 1, 30, 0 };
+    Cinder m = { b.at, 0, b.born, b.side, 1, 30, 0 };
     if (what == 0) {
         const float far = b.size * strong * (0.35 + 3.0 * u.y * u.y);
         m.speed = dir * far * DRAG[SPARK];
@@ -85,6 +83,11 @@ kernel void shatter(const device Burst* bursts [[buffer(0)]], device Cinder* cin
     }
     fling(cinders, head, m);
 }
+kernel void shatter(const device Burst* bursts [[buffer(0)]], device Cinder* cinders [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
+                    constant float2& wind [[buffer(4)]], uint2 id [[thread_position_in_grid]]) { scatter(bursts[(r.n % BURST_TICKS) * r.bursts + id.x], id.y, cinders, head, wind); }
+// A seat that falls: a burst for the eye alone.
+kernel void ruin(device Cinder* cinders [[buffer(0)]], device atomic_uint* head [[buffer(1)]], constant Burst& b [[buffer(2)]], constant float2& wind [[buffer(3)]],
+                 uint k [[thread_position_in_grid]]) { scatter(b, k, cinders, head, wind); }
 // A rocket burns as it flies.
 kernel void trail(const device Shot* shots [[buffer(0)]], device Cinder* cinders [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
                   uint i [[thread_position_in_grid]]) {

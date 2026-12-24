@@ -21,7 +21,7 @@ vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& 
 }
 
 vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
-                         constant Tale& tale [[buffer(4)]], uint i [[vertex_id]]) {
+                         constant Tale& tale [[buffer(4)]], constant float* stir [[buffer(5)]], uint i [[vertex_id]]) {
     const Soldier a = men[i];
     if (!(a.mood & LIVING)) return noMan();
     constant Post& p = posts[a.unit];
@@ -35,13 +35,14 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     float light = 1.4 * (0.84 + 0.32 * own.x) * (0.94 + 0.12 * hue), pale = 0;
     float3 ink = inkOf(p.colours, inks);
 
-    if (broken) { light = 0.5; pale = 0.55; bar *= 0.86; }
+    if (broken) { light = 0.8; pale = 0.7; bar *= 0.86; }
     else light *= mix(0.30, 1.0, smoothstep(0.0, 0.55, a.nerve));
     if (pace > 3 && (broken || arm == HORSE)) along = a.step * 30 / pace;
     else if ((arm == GUNS || arm == RIFLES) && p.aim.x >= 0) along = normalize(p.aim - a.at + 1e-3);
     // One under false colours shows his own for a moment, now and then, as it runs down the ranks.
     if (p.colours != p.side && fract(v.time / 7 + hue - a.rank * 0.0002) < 0.022) { ink = inkOf(p.side, inks); light = 2.6; }
-    if (p.flags & HIDDEN) light *= 0.45;
+    // stir: how much his unit has on its hands. Those who only stand leave the light to those who fight.
+    if (!broken) light *= p.flags & HIDDEN && stir[a.unit] < 0.5 ? 0.45 : mix(0.62, 1.2, stir[a.unit]);
     if (p.flags & PHANTOM) {
         // A bad signal: bands of the ranks slip sideways or drop out.
         const uint beat = uint(v.time * 11);
@@ -100,13 +101,15 @@ fragment float4 soldierFragment(Man in [[stage_in]], float2 p [[point_coord]]) {
     return float4(in.ink.rgb * a, a);
 }
 // What the fast and the fleeing leave behind them. A marching block leaves nothing, or it would fill in.
-vertex Speck wakeVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]], uint i [[vertex_id]]) {
+vertex Speck wakeVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
+                         constant float* stir [[buffer(5)]], uint i [[vertex_id]]) {
     const Soldier a = men[i];
-    const float pace = length(a.step) * 30, fast = smoothstep(24, 46, pace);
+    // A charge on foot leaves one too.
+    const float pace = length(a.step) * 30, fast = posts[a.unit].flags & CHARGE && stir[a.unit] > 0.5 ? smoothstep(13, 26, pace) : smoothstep(24, 46, pace);
     const bool broken = a.mood & BROKEN;
     if (!(a.mood & LIVING) || (fast <= 0 && !broken) || pace < 6 || posts[a.unit].flags & (HIDDEN | PHANTOM)) return speckAt(0, 0, 0);
     const float3 c = inkOf(posts[a.unit].colours, inks);
-    return speckAt(onScreen(a.at - a.step * (1 - v.part), v), 0.34 * v.line, broken ? mix(c, float3(dot(c, float3(0.3))), 0.4) * 0.16 : c * 0.55 * fast);
+    return speckAt(onScreen(a.at - a.step * (1 - v.part), v), 0.34 * v.line, broken ? mix(c, float3(dot(c, float3(0.3))), 0.55) * 0.26 : c * 0.55 * fast);
 }
 
 vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& tail [[buffer(3)]],
