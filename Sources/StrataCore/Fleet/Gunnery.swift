@@ -369,7 +369,7 @@ extension Armada {
         }
         // When nothing has changed for long enough, whoever is worse off draws the conclusion.
         let now = left[0] + left[1]
-        if now < bled - 0.02 || met == nil { (bled, still) = (now, clock) }
+        if now < bled - 0.02 || met == nil && clock < 170 { (bled, still) = (now, clock) }
         if clock - still > 55, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
         for s in 0..<2 where victor == nil { if let b = admirals[s].broken, clock - b > 5 || left[s] <= 0 { victor = 1 - s } }
     }

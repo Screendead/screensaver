@@ -205,7 +205,7 @@ extension Armada {
 
     /// The admirals: what they see, weigh, decide and signal.
     mutating func command(_ sea: Sea) {
-        dispatches.removeAll { n - $0.comes > 150 }
+        dispatches.removeAll { n - $0.comes > 300 }
         let moment = time
         sketches.removeAll { $0.ends > 0 && moment - $0.ends > 1.7 }
         for s in 0..<2 where admirals[s].broken == nil && victor == nil {
@@ -273,14 +273,14 @@ extension Armada {
         sorties += o.sorties
         let flag = admirals[s].flag.flatMap { fights($0) ? $0 : nil } ?? squads[o.main].lead
         admirals[s].flag = flag
-        for (k, t) in o.orders.enumerated() where fights(squads[t.squad].lead) { signal(s, flag, t.squad, t.order, t.squad == o.main ? o.words : words(t.order, squads[t.squad]), after: (p.opening ? 40 : 0) + 16 * k, sea) }
+        for (k, t) in o.orders.enumerated() where fights(squads[t.squad].lead) { signal(s, flag, t.squad, t.order, t.squad == o.main ? o.words : words(t.order, squads[t.squad]), main: t.squad == o.main, after: (p.opening ? 40 : 0) + 16 * k, sea) }
     }
 
     /// An order goes up at the yard, or out by wireless; a captain who cannot see it, or does not look, gets it late.
-    private mutating func signal(_ s: Int, _ flag: Int, _ q: Int, _ order: Order, _ words: String, after: Int, _ sea: Sea) {
+    private mutating func signal(_ s: Int, _ flag: Int, _ q: Int, _ order: Order, _ words: String, main: Bool, after: Int, _ sea: Sea) {
         let from = ships[flag].at, to = ships[squads[q].lead].at, far = simd_distance(from, to), radio = navy.radio && era != .greatWar || era == .greatWar && far > 260
         let lost = far > navy.hail || dice.uniform() < navy.deaf, sent = n + after, takes = radio ? 26 : 34 + Int(far / 14)
-        dispatches.append(Dispatch(from: from, to: lost ? simd_mix(from, to, SIMD2(repeating: 0.6)) : to, side: s, rank: 1, sent: sent, comes: sent + takes, manner: radio ? .radio : .signal, words: words))
+        dispatches.append(Dispatch(from: from, to: lost ? simd_mix(from, to, SIMD2(repeating: 0.6)) : to, side: s, rank: main ? 0 : 1, sent: sent, comes: sent + takes, manner: radio ? .radio : .signal, words: words))
         squads[q].next = order
         squads[q].reads = sent + takes + (lost ? 150 : 0)
         if lost { dispatches.append(Dispatch(from: from, to: to, side: s, rank: 1, sent: sent + takes + 110, comes: sent + takes * 2 + 110, manner: radio ? .radio : .signal, words: "")) }
@@ -304,7 +304,7 @@ extension Armada {
     }
     mutating func proclaim(_ s: Int, _ sea: Sea) {
         guard let lead = squads.first(where: { $0.side == s && $0.left > 0 })?.lead else { return }
-        dispatches.append(Dispatch(from: ships[admirals[s].flag ?? lead].at, to: ships[lead].at + SIMD2(1, 1), side: s, rank: 1, sent: n + 10, comes: n + 60, manner: navy.radio ? .radio : .signal, words: navy.radio ? "BREAK OFF. ALL SHIPS WITHDRAW" : "SAVE YOURSELVES. MAKE FOR HOME"))
+        dispatches.append(Dispatch(from: ships[admirals[s].flag ?? lead].at, to: ships[lead].at + SIMD2(1, 1), side: s, rank: 0, sent: n + 10, comes: n + 60, manner: navy.radio ? .radio : .signal, words: navy.radio ? "BREAK OFF. ALL SHIPS WITHDRAW" : "SAVE YOURSELVES. MAKE FOR HOME"))
         report(1 - s, from: ships[squads.first { $0.side != s && $0.left > 0 }?.lead ?? lead].at, navy.radio ? "ENEMY IS WITHDRAWING" : "THEY RUN. THE SEA IS OURS", sea)
     }
     private func quarter(_ d: SIMD2<Float>) -> String { ["EAST", "SOUTH EAST", "SOUTH", "SOUTH WEST", "WEST", "NORTH WEST", "NORTH", "NORTH EAST"][(Int((bearing(d) / (.pi / 4)).rounded()) + 8) % 8] }

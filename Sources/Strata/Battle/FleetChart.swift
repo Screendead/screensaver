@@ -182,19 +182,21 @@ final class FleetChart: Easel {
         return Piece(craft, side: Int(r.side), at: r.was + (r.at - r.was) * part, head: SIMD2(cos(x), sin(x)), lift: lift * (0.15 + 0.85 * up), scale: wide / (max(craft.size.y, craft == .missile ? 1.5 : 0) * metre) * (0.6 + 0.4 * up), heat: 0.8, beat: r.trail * 0.4)
     }
 
-    /// What is said, set small beside whoever says it: two for each side at most, the weightiest first.
+    /// What is said, set small beside whoever says it: for each side what the admiral means and what his scouts report on one line, other orders on a second. Nothing takes the
+    /// place of words that are still being read.
     private func captions(_ a: Armada, _ now: Float, _ look: Look, _ inks: [SIMD4<Float>]) {
+        let stays: Float = 4.2, goes: Float = 0.6
         for s in 0..<2 {
-            var shown = 0
-            for d in a.dispatches.reversed() where d.side == s && !d.words.isEmpty {
-                let age = now - Float(d.sent) / 30, stays: Float = 4.2
-                guard age > 0, age < stays + 0.6 else { continue }
-                shown += 1
-                guard shown <= 2 else { break }
-                let much = age < 0.7 ? age / 0.7 : age > stays ? 1 + (age - stays) / 0.6 : 1
+            var free: [Float] = [0, 0]
+            for d in a.dispatches.filter({ $0.side == s && !$0.words.isEmpty }).sorted(by: { $0.sent < $1.sent }) {
+                let row = min(d.rank, 1), sent = Float(d.sent) / 30, age = now - sent
+                guard sent >= free[row] else { continue }
+                free[row] = sent + stays + goes
+                guard age > 0, age < stays + goes else { continue }
                 // No word runs off the edge of the sea.
-                let half = lettering.room(d.words, size: 10.5) / 2 + 12, line = SIMD2<Float>(0, shown == 1 ? -34 : -50)
-                lettering.write(d.words, at: simd_clamp(d.from + line, simd_min(half, fleet.sea.size / 2), simd_max(fleet.sea.size - half, fleet.sea.size / 2)), ink: inks[s], size: 10.5, much: min(much, 1.999), light: 2.4)
+                let half = lettering.room(d.words, size: 10.5) / 2 + 12
+                let at = simd_clamp(d.from + SIMD2(0, row == 0 ? -34 : -50), simd_min(half, fleet.sea.size / 2), simd_max(fleet.sea.size - half, fleet.sea.size / 2))
+                lettering.write(d.words, at: at, ink: inks[s], size: 10.5, much: age < 0.7 ? age / 0.7 : age > stays ? min(1 + (age - stays) / goes, 1.999) : 1, light: 2.4)
             }
         }
     }
