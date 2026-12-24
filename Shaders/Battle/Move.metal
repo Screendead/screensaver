@@ -196,7 +196,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         const bool eager = busy > (d.range > 0 ? 0.12 : 0.02) || p.flags & CHARGE, brawls = hand && !through && p.shape != RING && far < 70 && (eager || d.range == 0);
         if (!brawls) way &= ~HUNTS;
         else if ((r.n + self) % 8 == 0 && scared == 0) {
-            const float2 o = prey(hosts, shore, a.at, side, uint3(self, a.unit, r.n / 40), eager ? 4 : 2, r);
+            const float2 o = prey(hosts, shore, a.at, side, uint3(self, a.unit, r.n / 40), eager ? 4 : 3, r);
             if (length_squared(o) > 0) way = (way & REACH) | HUNTS | headed(o); else if (way & HUNTS) way &= REACH;
         }
         bold = brawls && way & HUNTS && unit(pcg3(uint3(self, a.unit, (r.n + self) / 50)).x) < 0.12;

@@ -368,6 +368,18 @@ func cost() {
     }
 }
 
+/// How near the units are to a fight: how many there are, how many are at blows, how many charge, and how far the others are from the nearest enemy.
+func contact(_ c: Command) -> String {
+    let live = c.units.indices.filter { c.units[$0].report.men > 20 && !c.units[$0].phantom && c.units[$0].arm != .guns }
+    let gaps = live.map { i -> Float in
+        let u = c.units[i]
+        return live.filter { c.units[$0].side != u.side }.map { let v = c.units[$0]; return simd_distance(u.report.at, v.report.at) - (u.extent.x + v.extent.x) / 2 }.min() ?? 999
+    }
+    let blows = live.filter { c.units[$0].report.engaged > 0.02 }
+    let share = blows.reduce(Float(0)) { $0 + c.units[$1].report.engaged } / Float(max(blows.count, 1))
+    return "\(live.count) units, \(blows.count) at blows with \(Int(100 * share))% of their men, \(live.filter { c.units[$0].charges }.count) charge; an enemy within 30: \(gaps.filter { $0 < 30 }.count), 60: \(gaps.filter { $0 < 60 }.count), 120: \(gaps.filter { $0 < 120 }.count)"
+}
+
 /// Of the men in hand, how many tremble: they go back and forth, and get nowhere by it.
 func trembling(_ t: Theatre) -> String {
     var way: [Int: (SIMD2<Float>, SIMD2<Float>, Float)] = [:]
