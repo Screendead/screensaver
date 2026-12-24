@@ -18,9 +18,9 @@ package enum Shape: UInt32, CaseIterable, Codable {
 package struct Drill {
     /// Units a second on open ground, marching and charging.
     package var pace: Float, rush: Float
-    /// Hand to hand: how far, how much of a man's health (1) a blow takes, ticks between blows.
+    /// Hand to hand: how far, how much of a man's health (1) a blow takes on average, ticks between blows.
     package var reach: Float, blow: Float, beat: Float
-    /// Shots: how far (0: none), what one takes, ticks to load, units a second in flight, how far off its mark it falls for each unit
+    /// Shots: how far (0: none), what one that hits takes on average, ticks to load, units a second in flight, how far off its mark it falls for each unit
     /// flown, and how far its burst reaches (0: it strikes one man).
     package var range: Float, shot: Float, load: Float, flight: Float, stray: Float, burst: Float
     package var health: Float, weight: Float
@@ -32,17 +32,17 @@ package struct Drill {
     /// `of`, where a staff can look things up in it by the million.
     static let table: UnsafePointer<Drill> = { let p = UnsafeMutablePointer<Drill>.allocate(capacity: of.count); p.initialize(from: of, count: of.count); return UnsafePointer(p) }()
     package static let of: [Drill] = [
-        Drill(pace: 22, rush: 34, reach: 2.6, blow: 0.045, beat: 50, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
+        Drill(pace: 22, rush: 34, reach: 2.6, blow: 0.018, beat: 20, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
               health: 1.0, weight: 1, gap: 2.1, men: 500, sight: 190, hides: 55),
-        Drill(pace: 22, rush: 30, reach: 2.2, blow: 0.033, beat: 50, range: 130, shot: 0.5, load: 260, flight: 420, stray: 0.07, burst: 0,
+        Drill(pace: 22, rush: 30, reach: 2.2, blow: 0.0132, beat: 20, range: 130, shot: 0.25, load: 130, flight: 1575, stray: 0.07, burst: 0,
               health: 0.8, weight: 1, gap: 2.3, men: 400, sight: 200, hides: 55),
-        Drill(pace: 48, rush: 80, reach: 3.0, blow: 0.102, beat: 40, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
+        Drill(pace: 48, rush: 80, reach: 3.0, blow: 0.041, beat: 16, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
               health: 1.6, weight: 3, gap: 3.4, men: 180, sight: 240, hides: 90),
-        Drill(pace: 14, rush: 14, reach: 2.0, blow: 0.060, beat: 30, range: 620, shot: 1.12, load: 400, flight: 260, stray: 0.042, burst: 7,
+        Drill(pace: 14, rush: 14, reach: 2.0, blow: 0.024, beat: 12, range: 620, shot: 1.12, load: 130, flight: 975, stray: 0.042, burst: 4,
               health: 1.5, weight: 8, gap: 9.0, men: 14, sight: 200, hides: 60),
-        Drill(pace: 32, rush: 42, reach: 2.2, blow: 0.045, beat: 50, range: 100, shot: 0.5, load: 150, flight: 420, stray: 0.035, burst: 0,
+        Drill(pace: 32, rush: 42, reach: 2.2, blow: 0.018, beat: 20, range: 100, shot: 0.25, load: 75, flight: 1575, stray: 0.035, burst: 0,
               health: 0.8, weight: 1, gap: 5.0, men: 90, sight: 330, hides: 32),
-        Drill(pace: 30, rush: 40, reach: 2.4, blow: 0.360, beat: 28, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
+        Drill(pace: 30, rush: 40, reach: 2.4, blow: 0.144, beat: 11, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
               health: 2.4, weight: 1, gap: 3.0, men: 24, sight: 200, hides: 16),
     ]
 }
