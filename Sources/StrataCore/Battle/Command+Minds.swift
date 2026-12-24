@@ -178,7 +178,7 @@ extension Command {
         }
     }
 
-    private func open(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+    func open(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
         let d = b - a, n = max(Int(simd_length(d) / 9), 1)
         guard all(b .> 8), all(b .< SIMD2<Float>(field.size) - 8) else { return false }
         for k in 1...n where field.going[field.index(a + d * (Float(k) / Float(n)))] <= 0 { return false }

@@ -41,7 +41,8 @@ extension Command {
         guard works.count != laid.count || zip(works, laid).contains(where: { $0.told != $1 }) else { return }
         let changed = works.indices.filter { $0 >= laid.count || laid[$0] != works[$0].told }
         laid = works.map(\.told)
-        let turned = field.lay(works, changed: changed) { relaid.append($0) }
+        // A bank, a ditch or a row of stakes bars nobody: the ways stay as they are.
+        let turned = field.lay(works, changed: changed, mended: changed.contains { [.wall, .tower, .gate, .bridge, .house].contains(works[$0].kind) }) { relaid.append($0) }
         router.ways = field.ways
         guard turned else { return }
         turnings += 1

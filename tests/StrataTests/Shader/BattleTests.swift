@@ -33,8 +33,12 @@ final class BattleTests: XCTestCase {
             ("CraftPart.anchor", q.offset(of: \.anchor)!), ("CraftPart.seed", q.offset(of: \.seed)!), ("CraftNode", j.stride), ("CraftNode.pivot", j.offset(of: \.pivot)!), ("CraftNode.shift", j.offset(of: \.shift)!), ("CraftNode.hangs", j.offset(of: \.hangs)!), ("CraftStuff", 32),
             ("Country", k.stride), ("Country.roof", k.offset(of: \.roof)!), ("Country.farms", k.offset(of: \.farms)!), ("Country.fir", k.offset(of: \.fir)!), ("Country.scrub", k.offset(of: \.scrub)!), ("Country.bottom", k.offset(of: \.bottom)!),
             ("Country.paved", k.offset(of: \.paved)!), ("Roof", h.stride), ("Roof.half", h.offset(of: \.half)!), ("Roof.high", h.offset(of: \.high)!), ("Mark", m.stride), ("Mark.width", m.offset(of: \.width)!), ("Mark.kind", m.offset(of: \.kind)!),
+            ("EveHour", MemoryLayout<Night.Hour>.stride), ("EveHour.now", MemoryLayout<Night.Hour>.offset(of: \.now)!), ("EveFate", MemoryLayout<Night.Fate>.stride), ("EveFate.torch", MemoryLayout<Night.Fate>.offset(of: \.torch)!),
+            ("EveStroke", MemoryLayout<Night.Stroke>.stride), ("EveStroke.ink", MemoryLayout<Night.Stroke>.offset(of: \.ink)!), ("CAMPFIRE", Eve.hearth), ("CAMPED", Int(Post.camped)),
             // Buffers only the shader writes, and what both sides count by.
             ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
+            ("DIN_ACROSS", Battle.heardAcross), ("DIN_DOWN", Battle.heardDown), ("DIN_COUNTS", Battle.heardCounts), ("DIN_FIRED", Battle.heardFired), ("DIN_MOVING", Battle.heardMoving),
+            ("DIN_SPEED", Battle.heardSpeed), ("DIN_HAND", Battle.heardHand), ("DIN_BURSTS", Battle.heardBursts),
         ]
     }
 
@@ -46,7 +50,7 @@ final class BattleTests: XCTestCase {
 
     // Two small armies on a quarter of a field, near enough to be fighting within seconds: both go by the drill book, which no schooling changes.
     private func theatre(_ numbers: [String: Float] = [:], truce: Truce? = nil) throws -> Theatre {
-        let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2]
+        let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2, "eve": 0]
         var league = League()
         for h in league.houses.indices { league.houses[h].genome = Minds.drilled(7) }
         return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, wish: Wish(era: .powder, action: .battle, armies: 2), league: league, overrides: small.merging(numbers) { $1 }, truce: truce))

@@ -16,6 +16,8 @@ package protocol Fight: AnyObject {
     var seconds: Float { get }
     /// How high the sun stands over it: 1 at noon, 0 on the horizon, below that it is night.
     var sun: Float { get }
+    /// Whether no clock runs beside it: then what is reckoned on other threads is waited for as soon as it is due, and a picture of a moment is always the same.
+    var patient: Bool { get set }
     /// A tick, in a command buffer of its own, which is committed before the next is asked for.
     func tick(_ cb: MTLCommandBuffer)
     /// Goes on, before anybody looks, to where it is worth looking at. `gently`: while another fight is on the screen.
@@ -41,6 +43,7 @@ package protocol Fight: AnyObject {
 extension Fight {
     package var seconds: Float { Float(n - 1) / pace }
     package var sun: Float { 1 }
+    package var patient: Bool { get { false } set {} }
     package func begin(gently: Bool) {}
     package var plans: [Int?]? { nil }
     package var din: Din { Din() }

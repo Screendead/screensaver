@@ -10,7 +10,8 @@ extension Field {
 
     /// Lays works over the ground as they stand now: all of them, or those `changed`, wherever they reach. What is laid depends on the works alone, not on what they were
     /// before. True if men can now go where they could not, or cannot where they could. `boxes` takes the cells that were laid anew.
-    @discardableResult package mutating func lay(_ works: [Work], changed: [Int]? = nil, boxes: ((SIMD2<Int>, SIMD2<Int>)) -> Void = { _ in }) -> Bool {
+    /// `mended`: the ways are found again where the ground has changed; a general who only imagines works that bar nobody leaves them as they are.
+    @discardableResult package mutating func lay(_ works: [Work], changed: [Int]? = nil, mended: Bool = true, boxes: ((SIMD2<Int>, SIMD2<Int>)) -> Void = { _ in }) -> Bool {
         if built.isEmpty {
             guard !works.isEmpty else { return false }
             (bare, firm, built) = (going, going, [SIMD4<UInt8>](repeating: .zero, count: going.count))
@@ -47,7 +48,7 @@ extension Field {
                 built[k] = SIMD4<UInt8>(simd_clamp(most[i], .zero, .one) * 255, rounding: .toNearestOrAwayFromZero)
             } }
             // The ways know only where men can go at all: what merely hinders them leaves the ways as they were.
-            if turned { ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, firm, bare); any = true }
+            if turned, mended { ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, firm, bare); any = true }
             boxes((low, high))
         }
         return any

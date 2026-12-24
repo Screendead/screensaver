@@ -30,7 +30,7 @@ extension Command {
         return min(max(out[out.count * 4 / 5] + 14, 0), 170)
     }
     /// The spots still ahead of a place, on the way to the last of them, and the way there.
-    private func road(_ atlas: Atlas, from at: SIMD2<Float>, by spots: [Int32]) -> (spots: [Int32], way: [SIMD2<Float>]) {
+    func road(_ atlas: Atlas, from at: SIMD2<Float>, by spots: [Int32]) -> (spots: [Int32], way: [SIMD2<Float>]) {
         var square = field.ways.footing(at), ahead = spots, way = [at]
         while ahead.count > 1, case let on = atlas.far[Int(ahead[1])], on[square] < on[field.ways.footing(atlas.spots[Int(ahead[0])])] + 40 { ahead.removeFirst() }
         for spot in ahead {
@@ -66,7 +66,7 @@ extension Command {
         return out
     }
     /// Whether two lists of spots are one road, of which one may have more behind it than the other.
-    private func oneRoad(_ a: [Int32], _ b: [Int32]) -> Bool { a.last == b.last && (a.first.map(b.contains) ?? false || b.first.map(a.contains) ?? false) && (min(a.count, b.count) > 1 || a.count == b.count) }
+    func oneRoad(_ a: [Int32], _ b: [Int32]) -> Bool { a.last == b.last && (a.first.map(b.contains) ?? false || b.first.map(a.contains) ?? false) && (min(a.count, b.count) > 1 || a.count == b.count) }
 
     /// Draws every side's plan again from where its troops are now.
     func sketch() {
