@@ -24,11 +24,12 @@ extension Maker {
 
     // MARK: tools
 
-    /// How far inside a barrier a place is, below 0 outside; its edge wanders a little.
+    /// How far inside a barrier a place is, below 0 outside.
     func block(_ p: SIMD2<Float>) -> Float {
+        let u = extent.x / 1728
         var most: Float = -999
-        for b in plan.bars { most = max(most, b.inside(p)) }
-        return most < -90 ? most : most + 9 * max(reach, 0.5) * noise.at(p / (44 * max(reach, 0.5)) + 77) - 3
+        for b in plan.bars { let plain = b.inside(p); most = max(most, plain < -100 * u ? plain : b.inside(p, noise, u)) }
+        return most < -90 * u ? most : most + 7 * u * noise.at(p / (32 * u) + 77) - 2 * u
     }
     /// 1 where an army camps, and 0 from about `soft` units off; its edge wanders, up to `spill` units out. The ground between the fronts counts
     /// as theirs, and as much as `behind` at their backs.
@@ -72,12 +73,13 @@ extension Maker {
         }
         return s.course.count > 2 ? s : Field.Stream(course: [plan.mid, plan.mid + 1], half: [1, 1], lava: lava)
     }
-    /// A line the whole length of the field along the axis, `f(x)` across it at each x.
+    /// A line right through the field, `f(x)` across its way at each x along it: with two armies, from behind the one to behind the other.
     func onward(_ half: (Float) -> Float, _ f: (Float) -> Float) -> Field.Stream {
         let long = simd_length(extent) * 0.75
+        let way = plan.through, side = SIMD2(-way.y, way.x)
         var s = Field.Stream(course: [], half: [])
         for x in stride(from: -long, through: long, by: 6) {
-            let p = plan.world(SIMD2(x, f(x)))
+            let p = plan.mid + way * x + side * f(x)
             if p.x > -40, p.y > -40, p.x < extent.x + 40, p.y < extent.y + 40 { s.course.append(p); s.half.append(half(x)) }
         }
         return s
@@ -98,14 +100,18 @@ extension Maker {
         if sea > -.infinity { for c in 0..<n where bars[c] < 0 { h[c] = max(h[c], sea + 1.2 + min(-bars[c] * 0.12, 7)) } }
         for c in 0..<n where lava[c] > bars[c] - 3 { lava[c] = bars[c] - 3 }
         for camp in plan.camps.prefix(plan.sides) {
-            let r = 104 * u, low = simd_max((camp.seat - r) / cell, .zero), up = simd_min((camp.seat + r) / cell, SIMD2<Float>(g &- 1))
+            let r = 124 * u, low = simd_max((camp.seat - r) / cell, .zero), up = simd_min((camp.seat + r) / cell, SIMD2<Float>(g &- 1))
             var sum: Float = 0, count: Float = 0
             func each(_ f: (Int, Float) -> Void) { for y in Int(low.y)...Int(up.y) { for x in Int(low.x)...Int(up.x) { let d = simd_distance(spot(x, y), camp.seat); if d < r { f(y * wide + x, d) } } } }
             each { c, _ in sum += h[c]; count += 1 }
             let mean = max(sum / max(count, 1), sea + 4)
-            each { c, d in h[c] += (mean + 0.3 * (h[c] - mean) - h[c]) * (1 - swell(66 * u, r, d)); if d < 70 * u { cover[c] = 0; bog[c] = 0 } }
+            each { c, d in h[c] += (mean + 0.1 * (h[c] - mean) - h[c]) * (1 - swell(78 * u, r, d)); if d < 70 * u { cover[c] = 0; bog[c] = 0 } }
         }
-        // The highest ground that rises no faster than men climb, and the lowest that falls no faster, and what lies halfway.
+        ease()
+    }
+    /// Outside the barriers no slope is steeper than men climb: of the highest ground that rises no faster and the lowest that falls no faster, what lies halfway.
+    func ease() {
+        let h = h, n = h.count, wide = g.x, high = g.y
         let step = 0.6 * cell, across = step * 1.4142, over = h.copy, under = h.copy
         @inline(__always) func pass(_ c: Int, _ q: Int, _ d: Float) {
             guard bars[q] < 0 else { return }
@@ -119,6 +125,8 @@ extension Maker {
         for y in 1..<(high - 1) { for x in 1..<(wide - 1) { pass(y * wide + x, 1) } }
         for y in stride(from: high - 2, to: 0, by: -1) { for x in stride(from: wide - 2, to: 0, by: -1) { pass(y * wide + x, -1) } }
         for c in 0..<n where bars[c] < 0 { h[c] = (over[c] + under[c]) * 0.5 }
+        for x in 0..<wide { h[x] = h[x + wide]; h[n - wide + x] = h[n - 2 * wide + x] }
+        for y in 0..<high { h[y * wide] = h[y * wide + 1]; h[y * wide + wide - 1] = h[y * wide + wide - 2] }
     }
     /// A winding way across the field that stays between the camps.
     func winding(_ most: Float) -> (Float) -> Float {
@@ -262,7 +270,7 @@ extension Maker {
         begin { p in
             let w = p + 40 * k * SIMD2(n.at(p / (170 * k) + 5), n.at(p / (170 * k) + 45)), q = SIMD2((w.x * c + w.y * s) / long, w.y * c - w.x * s) / wide
             let camp = yard(p, 46 * k), z = 36 * min(k, 1) * (1 - 0.4 * camp) * (n.fractal(q, 4) + dry) + 8 * n.at(p / (400 * k)), b = block(p)
-            return sea + z + 12 * camp - (18 + 0.7 * max(z, 0)) * swell(-2 * k, 20 * k, b) + 8 * swell(0, -30 * k, b)
+            return sea + z + 5 * camp - (18 + 0.7 * max(z, 0)) * swell(-2 * k, 20 * k, b) + 8 * swell(0, -30 * k, b)
         }
         erode(2, 0.01)
         finer()
@@ -418,7 +426,7 @@ extension Maker {
         let across = high - low + 1, plates = Sheet<Plate>(across * across, plate(0, 0))
         for y in low...high { for x in low...high { plates[(y - low) * across + x - low] = plate(x, y) } }
         let camp = Sheet<Float>(grid.x * grid.y, 0)
-        broad(camp) { p in yard(p, 26 * k, spill: 20) }
+        broad(camp) { p in yard(p, 110 * k, spill: 60) }
         begin(0) { p in
             let w = p + SIMD2(9 * n.at(p / 58 + 5) + 3 * n.at(p / 17), 9 * n.at(p / 58 + 45) + 3 * n.at(p / 17 + 70)), q = SIMD2((w.x * c + w.y * s) / long, w.y * c - w.x * s), i = (q / wide).rounded(.down)
             var one = Float.infinity, two = Float.infinity, a = plates[0], b = a
@@ -457,7 +465,7 @@ extension Maker {
                 s.course.append(plan.world(SIMD2(p.x, p.y * up)))
                 s.half.append(half * (1 + 0.2 * n.at(p / 60)))
                 a += 0.16 * n.at(SIMD2(Float(s.course.count) / 9, turn)) - 0.05 * a
-                func free(_ b: Float) -> Float { let q = p + 46 * k * SIMD2(sin(a + b), cos(a + b)), w = plan.world(SIMD2(q.x, q.y * up)); return plan.camps.map { $0.off(w) }.min()! }
+                func free(_ b: Float) -> Float { let q = p + 46 * k * SIMD2(sin(a + b), cos(a + b)), w = plan.world(SIMD2(q.x, q.y * up)); return plan.camps.prefix(plan.sides).map { min($0.off(w), simd_distance($0.seat, w) - 70 * k) }.min()! }
                 let left = free(-0.8), right = free(0.8)
                 if min(left, right) < 50 * k { a += left > right ? -0.22 : 0.22 }
                 p += SIMD2(sin(a), cos(a)) * 5

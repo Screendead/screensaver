@@ -54,18 +54,15 @@ private func look(at seed: UInt32, _ size: SIMD2<Int>) -> Finding {
     let depth = simd_distance(f.camps[0].seat, f.camps[1].seat)
     if depth < (a.sides > 2 ? 0.55 : 0.68) * (abs(f.camps[0].face.y) > 0.7 && a.sides == 2 ? extent.y : extent.x) { wrong.append(String(format: "the seats are only %.0f apart", depth)) }
     // The ways between them, and whether one is hidden.
-    var hidden: Float = 0
+    let hidden = f.hidden(0, 1).share
     for i in sides.indices { for j in 0..<i {
         let lanes = f.lanes(j, i)
         if lanes.count < 3 { wrong.append("\(lanes.count) ways for a corps from seat \(j + 1) to seat \(i + 1)") }
         for (k, way) in lanes.enumerated() {
             if !f.places.contains(where: { p in way.contains { simd_distance($0, p.at) < 140 * whole } }) { wrong.append("nothing worth holding on way \(k + 1) from seat \(j + 1) to seat \(i + 1)") }
-            let part = way[(way.count / 6)..<max(way.count * 5 / 6, way.count / 6 + 1)]
-            // Hidden: in the woods, or out of sight from the middle of the battle.
-            if i == 1 { hidden = max(hidden, Float(part.filter { f.cover[f.index($0)] > 0.35 || !f.clear(extent / 2, $0) }.count) / Float(part.count)) }
         }
     } }
-    if hidden < 0.45 { wrong.append(String(format: "no way is hidden for more than %.0f%% of its length", hidden * 100)) }
+    if hidden < 0.5 { wrong.append(String(format: "no way is hidden for more than %.0f%% of its length", hidden * 100)) }
     // The ground between the fronts: how wide it is, and how much of the front can go straight across it.
     var gap: Float = .infinity, straight: Float = 1
     for i in sides.indices {
@@ -136,7 +133,7 @@ private func marked(_ f: Field) -> Field {
     }
     for p in f.places { let r = 4 + 14 * p.worth, n = p.kind == .town ? 4 : p.kind == .height ? 3 : p.kind == .pass ? 2 : 10
         for i in 0..<n { let a = Float(i) * 2 * .pi / Float(n), b = Float(i + 1) * 2 * .pi / Float(n); line(p.at + r * SIMD2(sin(a), -cos(a)), p.at + r * SIMD2(sin(b), -cos(b))) } }
-    for i in 0..<a.sides { for j in 0..<i where i == 1 || a.sides == 2 { for w in f.lanes(j, i) { for i in 1..<max(w.count, 1) { line(w[i - 1], w[i]) } } } }
+    for i in 0..<a.sides { for j in 0..<i where i == 1 || a.sides == 2 { for w in f.lanes(j, i) + (i == 1 ? [f.hidden(j, i).way] : []) { for i in 1..<max(w.count, 1) { line(w[i - 1], w[i]) } } } }
     return f
 }
 
@@ -156,6 +153,25 @@ func lands() {
         print("\(l.rawValue): \(f.strokes.count) strokes, \(f.trees.count) trees, \(f.streams.count) streams, \(f.places.count) places")
     }
     png(px, sheet, a.file)
+}
+
+func map() {
+    let across = Int(a.set["across"] ?? 1728), plain = Field(seed: a.seed, size: SIMD2(across, across * 1120 / 1728 / 16 * 16), landform: a.landform, sides: a.sides), field = a.marks ? marked(plain) : plain, g = field.grid
+    var px = [UInt8](repeating: 0, count: g.x * g.y * 4)
+    for i in 0..<(g.x * g.y) {
+        let line = i % g.x + 1 < g.x && Int(field.height[i] / 5) != Int(field.height[i + 1] / 5) || i + g.x < field.height.count && Int(field.height[i] / 5) != Int(field.height[i + g.x] / 5)
+        let shut = field.going[i] <= 0, wet = field.water[i] > 0
+        px[i * 4] = wet ? (shut ? 230 : 120) : line ? 110 : 0
+        px[i * 4 + 1] = max(wet ? (shut ? 60 : 110) : UInt8(min(field.cover[i] * 90, 255)), line ? 80 : 0)
+        px[i * 4 + 2] = shut && !wet ? 170 : line ? 70 : 0
+    }
+    if a.marks {
+        for s in field.strokes[plain.strokes.count...] {
+            let n = max(Int(simd_distance(s.a, s.b)), 1)
+            for k in 0...n { let i = field.index(simd_clamp(simd_mix(s.a, s.b, SIMD2(repeating: Float(k) / Float(n))), .zero, SIMD2<Float>(field.size) - 1)) * 4; (px[i], px[i + 1], px[i + 2]) = (255, 255, 255) }
+        }
+    }
+    png(px, g, a.file)
 }
 
 func groundBench() {

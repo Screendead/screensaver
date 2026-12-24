@@ -84,7 +84,7 @@ extension Maker {
             if stands { standing(at, way, half); continue }
             // Where the armies stand the ruins are thinner.
             let camp = plan.camps.prefix(plan.sides).contains { $0.off(at) < 0 }, lot = dice.uniform()
-            if lot > (camp ? 0.3 : 0.82) { continue }
+            if lot > (camp ? 0.16 : 0.82) { continue }
             if lot < 0.05 { plot(at, way, half) { c in self.cover[c] = 1 }; outline(at, way, half, .ruin); continue }
             ruins(at, way, half)
         } }
@@ -111,10 +111,10 @@ extension Maker {
     func fortress() {
         // It is the first barrier, and what holds the way past it.
         let k = max(reach, 0.6), n = noise, bar = plan.bars[0], at = (bar.a + bar.b) / 2, line = plan.sides == 2 ? plan.local(at).y : 0
-        let points = 5 + dice.below(2), r = bar.r * 0.79, wide = bar.r * 0.15, slope = 44 * k, start = dice.uniform(0, 6.28), river = dice.uniform() < 0.8, bend = winding(16 * k)
+        let points = 5 + dice.below(2), r = bar.r * 0.79, wide = bar.r * 0.15, slope = 44 * k, start = dice.uniform(0, 6.28), river = dice.uniform() < 0.8, bend = winding(16 * k), way = plan.through, side = SIMD2(-way.y, way.x)
         func course(_ x: Float) -> Float { line + bend(x) * swell(r, 2 * r, abs(x)) }
         begin { p in
-            let q = plan.local(p), d = abs(q.y - course(q.x)), vale = river ? swell(20 * k, 190 * k, d) : 1, fort = 1 - swell(r, r + 90 * k, simd_distance(p, at)), b = plan.bars.dropFirst().map { $0.inside(p) }.max() ?? -999
+            let q = p - plan.mid, d = abs(simd_dot(q, side) - course(simd_dot(q, way))), vale = river ? swell(20 * k, 190 * k, d) : 1, fort = 1 - swell(r, r + 90 * k, simd_distance(p, at)), b = plan.bars.dropFirst().map { $0.inside(p) }.max() ?? -999
             let z = 14 + vale * (8 + 38 * (0.5 + n.fractal(p / (380 * k), 5)) * (1 - 0.45 * yard(p, 80 * k))) + 46 * swell(-24 * k, 26 * k, b + 10 * n.at(p / (34 * k)))
             return z + (22 - z) * fort
         }
