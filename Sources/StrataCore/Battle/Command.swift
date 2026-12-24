@@ -137,7 +137,7 @@ package final class Command {
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.drill.worth }
         (works, laid, surveys.known) = (field.works, field.works.map(\.told), Command.roadworks(field.works))
         schemes = minds.map { _ in Scheme() }
-        if given == nil, Skies.over(field.engagement.era) { skies = Skies(sides: sides, seed: seed, era: field.engagement.era, late: dugIn && field.engagement.era == .greatWar ? 17 : 0) }
+        if given == nil, Skies.over(field.engagement.era) { skies = Skies(sides: sides, seed: seed, era: field.engagement.era) }
         if let orders { obey(orders) } else if night > 0 { encamp(wits, men: men) } else { plan(wits, men: men) }
         if night == 0 { for s in staffs { if dugIn { digIn(s) } else { deploy(s) }; if streets { billet(s) }; if field.setting == nil { dispose(s) } } }
         skies?.embark(self)

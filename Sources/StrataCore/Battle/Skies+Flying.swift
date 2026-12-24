@@ -8,7 +8,10 @@ extension Skies {
         puffs.removeAll(keepingCapacity: true)
         if !s.posted { post(c); s.posted = true }
         for i in s.flyers.indices { s.flyers[i].was = s.flyers[i].now }
-        if c.victor == nil { for k in 0..<c.sides where !c.beaten[k] && (s.ticks + 5 * k) % 12 == 0 { command(c, k) } }
+        // Engines go by the onlooker's clock. While the battle's is let run fast, as the armies march up, nothing takes off, and every hour set for it waits as long.
+        let early = c.tempo > 9.5 && s.flyers.isEmpty
+        if early, c.time >= 0 { for k in s.due.indices { for e in s.due[k].indices { s.due[k][e] += 1 / 30 } } }
+        if c.victor == nil, !early { for k in 0..<c.sides where !c.beaten[k] && (s.ticks + 5 * k) % 12 == 0 { command(c, k) } }
         for b in s.batteries.indices where s.batteries[b].alive { serve(c, b) }
         for f in s.flights.indices { conduct(c, f) }
         // Who has a missile after it, and who a fighter.
@@ -245,7 +248,7 @@ extension Skies {
             if (s.ticks + f.id) % 40 == 0, let to = thick(c, f.side, near: f.now.at, within: 330, guns: true) { barrage(c, f.side, to, 2) }
         case .swarm: search(c, &f, g)
         case .loiter:
-            if f.state == .run { plunge(c, &f, size: 15) } else {
+            if f.state == .run { plunge(c, &f, size: 18) } else {
                 form()
                 if f.clock > 4 + 3 * f.luck, (s.ticks + f.id) % 9 == 0, c.victor == nil, let (to, prey) = shown(c, f, 280) { (f.mark, f.prey, f.state, f.clock) = (to, prey, .run, 0) }
             }
@@ -480,7 +483,7 @@ extension Skies {
     /// One of many looks for something worth its while, hangs over it, and goes down on it.
     private func search(_ c: Command, _ f: inout Flyer, _ g: Flight) {
         let m = f.make
-        if f.state == .run { plunge(c, &f, size: 8); return }
+        if f.state == .run { plunge(c, &f, size: 10.5); return }
         // Each has a stretch of its own, and goes over it in short darts.
         let beat = Int((f.clock + f.luck * 3) / 1.7), a = Float((beat &* 7 &+ f.id &* 13) % 16) * .pi / 8, r = 40 + 120 * abs(sin(Float(beat &* 5 &+ f.id)))
         let far = simd_distance(f.now.at, g.mark)
