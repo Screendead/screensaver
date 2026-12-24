@@ -169,6 +169,16 @@ kernel void settle(device uint2* order [[buffer(0)]], const device uint* start [
         if (j != i) order[j] = a;
     }
 }
+// How many men of each side, or who seem to be, stand in each square of HOST units: what draws a man into a fight beyond his own sight.
+constant float HOST = 8;
+static inline uint hostOf(int2 q, constant Rules& r) { return uint(q.y * ((r.cells.x + 1) / 2) + q.x) * 4; }
+kernel void host(const device Figure* men [[buffer(0)]], const device uint* start [[buffer(1)]], device atomic_uint* hosts [[buffer(2)]], constant Rules& r [[buffer(3)]],
+                 uint i [[thread_position_in_grid]]) {
+    if (i >= start[r.cells.x * r.cells.y] || men[i].tag & RUNS) return;
+    const int2 q = clamp(int2(men[i].at / HOST), int2(0), (r.cells + 1) / 2 - 1);
+    atomic_fetch_add_explicit(&hosts[hostOf(q, r) + ((men[i].tag >> 16) & 3)], 1, memory_order_relaxed);
+}
+kernel void wipe(device uint* a [[buffer(0)]], uint i [[thread_position_in_grid]]) { a[i] = 0; }
 kernel void gather(const device Soldier* men [[buffer(0)]], const device uint2* order [[buffer(1)]], device Soldier* sorted [[buffer(2)]], device Figure* figures [[buffer(3)]],
                    device uint* wounds [[buffer(4)]], const device uint* start [[buffer(5)]], constant Post* posts [[buffer(6)]], constant Rules& r [[buffer(7)]],
                    uint i [[thread_position_in_grid]]) {

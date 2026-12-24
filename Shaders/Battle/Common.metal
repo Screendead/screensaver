@@ -4,11 +4,12 @@ constant uint COLUMN = 0, WEDGE = 3, RING = 4, LOOSE = 5;
 constant uint CHARGE = 1, HOLD_FIRE = 2, HIDDEN = 4, PHANTOM = 8, BEATEN = 16, VICTOR = 32, CUT = 64;
 struct Drill { float pace, rush, reach, blow, beat, range, shot, load, flight, stray, burst, health, weight, gap, men, sight, hides; };
 // orders is for the soldiers alone (Battle.orders): 1 if the unit dresses its ranks in this tick; how much of it is lost, and how much of it
-// runs, each of 127; and the unit its men shoot at, counted from 1.
+// runs, each of 127; the unit its men shoot at, counted from 1; and how much of it has a foe within reach, of 127.
 struct Post { float2 at, face, aim; float around, files, gap, pace; uint side, arm, shape, flags, men, first, colours, orders; };
 static inline float lostOf(uint orders) { return ((orders >> 1) & 127) / 127.0; }
 static inline float runningOf(uint orders) { return ((orders >> 8) & 127) / 127.0; }
-static inline uint targetOf(uint orders) { return orders >> 15; }
+static inline uint targetOf(uint orders) { return (orders >> 15) & 1023; }
+static inline float engagedOf(uint orders) { return (orders >> 25) / 127.0; }
 
 // What every kernel of a battle is told (Battle.Rules).
 struct Rules {
@@ -19,10 +20,9 @@ struct Rules {
     uint units;
     float fear, calm, dread;        // how fast nerve goes as foes crowd in, how fast it comes back, how catching a rout is
     float shove, blast, wrath;      // how hard men push apart, how far a burst throws them, how much a charge adds to a blow
-    float shock;                    // what a burst close by does to nerve
+    float shock, cut;               // what a burst close by does to nerve, and a second cut off from home
     int2 squares, goals;            // the staff's squares, and the goals the roads lead to (Paths.swift)
-    uint open;                      // nothing on the field stops a man: there are no roads
-    uint spare;
+    uint open, spare;               // open: nothing on the field stops a man, and there are no roads
 };
 constant float CELL = 4, DT = 1.0 / 30;
 constant uint TRAIL = 32;
