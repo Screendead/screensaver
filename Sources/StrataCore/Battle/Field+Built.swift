@@ -15,12 +15,12 @@ extension Field {
             guard !works.isEmpty else { return false }
             (bare, built) = (going, [SIMD4<UInt8>](repeating: .zero, count: going.count))
         }
-        var turned = false
+        var any = false
         let reaches = works.map(box)
         for (low, high) in changed.map({ $0.map { reaches[$0] } }) ?? [(.zero, grid &- 1)] {
             let wide = high.x - low.x + 1, n = wide * (high.y - low.y + 1), c = Float(Field.cell)
             // Of each cell: what it stops, how it shelters, how it hinders horse, how high men stand; how much of their pace is left them; whether it is barred, and bridged.
-            var most = [SIMD4<Float>](repeating: .zero, count: n), pace = [Float](repeating: 1, count: n), barred = [Bool](repeating: false, count: n), bridged = barred
+            var turned = false, most = [SIMD4<Float>](repeating: .zero, count: n), pace = [Float](repeating: 1, count: n), barred = [Bool](repeating: false, count: n), bridged = barred
             for (w, (first, last)) in zip(works, reaches) where first.x <= high.x && first.y <= high.y && last.x >= low.x && last.y >= low.y {
                 let ab = w.b - w.a, long = simd_length(ab), way = long > 0.01 ? ab / long : SIMD2(1, 0), left = SIMD2(-way.y, way.x), half = w.half, worth = w.worth
                 let wall = w.kind == .wall && !w.fallen, square = w.kind == .house || w.kind == .bridge
@@ -45,10 +45,11 @@ extension Field {
                 going[k] = to
                 built[k] = SIMD4<UInt8>(simd_clamp(most[i], .zero, .one) * 255, rounding: .toNearestOrAwayFromZero)
             } }
-            ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, going, bare, built)
+            // The ways know only where men can go at all: what merely hinders them leaves the ways as they were.
+            if turned { ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, going, bare); any = true }
             boxes((low, high))
         }
-        return turned
+        return any
     }
 
     /// How much of a shot from one place does its work on a man at another: whatever stands across the last 16 units of its way may stop it, and what he stands in shelters him.
@@ -66,6 +67,23 @@ extension Field {
         var most: UInt8 = 0, back: Float = 0
         while back <= min(40, far) { most = max(most, built[index(to - d / max(far, 0.01) * back)].z); back += 2 }
         return 1 - 0.9 * Float(most) / 255
+    }
+    /// What stands between two bodies of men that would come to blows: 0 nothing, 1 a wall with a ladder or a bridge on it near by, 2 a wall and no way over.
+    package func wall(between a: SIMD2<Float>, _ b: SIMD2<Float>) -> Int {
+        guard !built.isEmpty else { return 0 }
+        let far = simd_distance(a, b), n = max(Int(far / 2), 1)
+        for k in 0...n {
+            let p = simd_mix(a, b, SIMD2(repeating: Float(k) / Float(n))), c = index(p)
+            guard built[c].x > 225, going[c] <= 0 else { continue }
+            // A ladder's cells can be crossed, slowly, and still stop a shot as the wall does.
+            for y in -8...8 { for x in -8...8 {
+                let q = p + SIMD2(Float(x), Float(y)) * Float(Field.cell)
+                guard q.x >= 0, q.y >= 0, q.x < Float(size.x), q.y < Float(size.y), case let i = index(q), built[i].x > 225, going[i] > 0 else { continue }
+                return 1
+            } }
+            return 2
+        }
+        return 0
     }
     /// How much of a shell that bursts near him does its work on a man.
     package func bared(_ p: SIMD2<Float>) -> Float { built.isEmpty ? 1 : 1 - Float(built[index(p)].y) / 255 }
@@ -105,15 +123,17 @@ extension Ways {
             return far[cell(b)]
         }
     }
-    /// Finds the ways again through the squares `low` to `high`, where the ground has changed. Near anything built, a way is whatever leads from square to square; elsewhere
-    /// it is the straight one, as on a field as it was made.
-    mutating func mend(_ low: SIMD2<Int>, _ high: SIMD2<Int>, _ grid: SIMD2<Int>, _ going: [Float], _ bare: [Float], _ built: [SIMD4<UInt8>]) {
+    /// Finds the ways again through the squares `low` to `high`, where men can now go and could not, or the other way round. Near such a place a way is whatever leads from
+    /// square to square; elsewhere it is the straight one, as on a field as it was made.
+    mutating func mend(_ low: SIMD2<Int>, _ high: SIMD2<Int>, _ grid: SIMD2<Int>, _ hindered: [Float], _ bare: [Float]) {
+        // Where men can go they go as fast as the ground alone lets them; over a bridge, as fast as the bridge does.
+        let going = hindered.indices.map { hindered[$0] > 0 ? (bare[$0] > 0 ? bare[$0] : hindered[$0]) : 0 }
         let first = simd_max(low &- 2, .zero), last = simd_min(high &+ 2, squares &- 1), k = Field.square / Field.cell
-        // Whether anything built can be told in a square, for those about to be looked at and the next ones out.
+        // Whether what is built in a square changes where men can go, for those about to be looked at and the next ones out.
         let from = first &- 2, across = last.x - from.x + 3
         var worked = [Bool](repeating: false, count: across * (last.y - from.y + 3))
         for y in max(from.y, 0)...min(last.y + 2, squares.y - 1) { for x in max(from.x, 0)...min(last.x + 2, squares.x - 1) {
-            search: for v in (y * k)..<(y * k + k) { for u in (x * k)..<(x * k + k) where built[v * grid.x + u] != .zero || going[v * grid.x + u] != bare[v * grid.x + u] {
+            search: for v in (y * k)..<(y * k + k) { for u in (x * k)..<(x * k + k) where (going[v * grid.x + u] > 0) != (bare[v * grid.x + u] > 0) {
                 worked[(y - from.y) * across + x - from.x] = true
                 break search
             } }

@@ -50,7 +50,7 @@ package struct Siege: Codable {
         return x < 0.78 ? 0.08 + 0.92 * sin(.pi * x / 0.78) : -0.5 * sin(.pi * (x - 0.78) / 0.22)
     }
     /// Seconds from the dawn of the storm to nightfall, when whoever still holds the keep has held it.
-    package static let last: Float = 115
+    package static let last: Float = 95
 }
 
 extension Siege {
@@ -81,7 +81,7 @@ extension Siege {
         for division in 0..<3 { raise(.foot, max(Int(without * 0.2 / 500), 1), 500, .storm, side: 0) { _ in division }; close() }
         raise(.rifles, max(Int(without * 0.2 / 240), 2), 240, .shot, side: 0); close()
         raise(.horse, max(Int(without * 0.04 / 180), 1), 180, .horse, side: 0); close(horse: true)
-        raise(.foot, max(Int(without * 0.05 / 70), 6), 70, .ladder, side: 0)
+        raise(.foot, max(Int(without * 0.03 / 70), 6), 70, .ladder, side: 0)
         if era != .powder { raise(.foot, 1, 130, .ram, side: 0) }
         if era == .antiquity || era == .medieval { raise(.foot, 2, 200, .belfry, side: 0) }
         for (craft, n, every, burst, weight) in park(era) {
@@ -96,8 +96,8 @@ extension Siege {
         (units, parts, corps, first) = ([], [], 0, 0)
         // Within: a company to each stretch of wall, the reserve, the keep's own, and a few horse to sally with.
         let walls = hold.stretches.count
-        raise(.rifles, walls, min(max(within * 0.46 / Float(walls), 40), 170), .wall, side: 1) { $0 }; close()
-        raise(.foot, 3, within * 0.1, .reserve, side: 1); close()
+        raise(.rifles, walls, min(max(within * 0.3 / Float(walls), 30), 170), .wall, side: 1) { $0 }; close()
+        raise(.foot, 6, within * 0.07, .reserve, side: 1); close()
         raise(.foot, 1, within * 0.14, .keep, side: 1); raise(.rifles, hold.inner.count, min(within * 0.06 / Float(hold.inner.count), 60), .keep, side: 1) { $0 + 1 }; close()
         raise(.horse, 1, max(within * 0.04, 40), .sally, side: 1); close(horse: true)
         out.append((units, parts))

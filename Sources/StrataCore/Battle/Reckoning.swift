@@ -66,6 +66,9 @@ package final class Reckoning {
                     for j in (i + 1)..<n where body[j].side != body[i].side && r[j].men >= 1 && body[j].guise != body[i].side && body[i].guise != body[j].side {
                         let d = r[j].at - r[i].at, far = simd_length(d)
                         guard far < body[i].reach + body[j].reach + 40 else { continue }
+                        // Nobody strikes through a wall; over one, by a ladder, whoever climbs has the worst of it.
+                        let wall = field.wall(between: r[i].at, r[j].at)
+                        if wall == 2 { continue }
                         // How far each reaches towards the other, which depends on how it stands to him.
                         func reach(_ b: Body) -> Float { let along = far > 0.1 ? abs(simd_dot(b.face, d / far)) : 1; return (along * b.deep + (1 - along * along).squareRoot() * b.wide) / 2 }
                         let gap = far - reach(body[i]) - reach(body[j])
@@ -103,8 +106,9 @@ package final class Reckoning {
                             busy[x] = max(busy[x], hold)
                         }
                         let h = min(max(1 + 0.02 * (field.footing(at: r[i].at) - field.footing(at: r[j].at)), 0.7), 1.4)
-                        strike(i, j, to, h, holds.0)
-                        strike(j, i, -to, 1 / h, holds.1)
+                        let up = wall == 0 ? 1 : field.footing(at: r[i].at) >= field.footing(at: r[j].at) ? Float(2.2) : 0.4
+                        strike(i, j, to, h * up, holds.0)
+                        strike(j, i, -to, 1 / (h * up), holds.1)
                     }
                 }
                 // Blows shake men more than bullets do: what fire takes is counted apart.

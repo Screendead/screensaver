@@ -11,7 +11,7 @@ extension Command {
 
     /// All he might try: a breach at each of the likeliest stretches, with a show elsewhere or without; a mine; ladders everywhere at once; the gate.
     func storms() -> [Siege.Storm] {
-        let sites = Array(open.prefix(3)), engines = besieging?.engines.contains { $0.weight > 1.5 } ?? false
+        let sites = Array(open.prefix(2)), engines = besieging?.engines.contains { $0.weight > 1.5 } ?? false
         guard let first = sites.first else { return [Siege.Storm(site: gated ?? 0, way: .ram)] }
         var all: [Siege.Storm] = []
         for k in sites {
@@ -26,7 +26,7 @@ extension Command {
     /// All they might: the reserve behind this stretch or that, a sally by night, into the storm or not at all, and the outer wall held long or given up early.
     func stands() -> [Siege.Stand] {
         let behind = Array(Set([open.first ?? 0, gated ?? 0, open.dropFirst().first ?? 0])).sorted()
-        return behind.flatMap { k in [Siege.Stand(behind: k, sally: 0, yield: 0.3), Siege.Stand(behind: k, sally: 1, yield: 0.5), Siege.Stand(behind: k, sally: 2, yield: 0.3)] }
+        return behind.enumerated().flatMap { n, k in [Siege.Stand(behind: k, sally: n % 2 == 0 ? 0 : 2, yield: 0.3), Siege.Stand(behind: k, sally: 1, yield: 0.5)] }
     }
 
     /// The siege from now to its end by these two plans, on the table: what each side has made of it, 1 for the place and a little for every man saved.

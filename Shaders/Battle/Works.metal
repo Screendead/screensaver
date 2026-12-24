@@ -22,7 +22,7 @@ static float shotThrough(texture2d<float> built, float2 from, float2 to, constan
 [[gnu::noinline]] static float worksReach(texture2d<float> built, float2 at, float range, constant Rules& r) { return range * 1.15 * (1 + 0.4 * builtAt(built, at, r).a); }
 [[gnu::noinline]] static float worksBlow(texture2d<float> built, texture2d<float> relief, float2 at, float2 other, constant Rules& r) {
     const float above = relief.sample(ground, at / r.size, level(0)).r - relief.sample(ground, other / r.size, level(0)).r + 4 * (builtAt(built, at, r).a - builtAt(built, other, r).a);
-    return clamp(1 + 0.2 * above, 0.6, 1.5);
+    return clamp(1 + 0.2 * above, 0.6, 1.5) * (above > 2 ? 1.5 : above < -2 ? 0.6 : 1.0);
 }
 // All else that works do to men is done by kernels of their own, which run only where something is built, between the men's kernels and on what those
 // read: nothing in the men's own is changed for it.
