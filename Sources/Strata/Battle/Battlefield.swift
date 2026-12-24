@@ -74,41 +74,40 @@ final class Battlefield: NSObject, Show {
         }
     }
 
-    /// A battle is its seed, its field's size, the choices it was made under and the league it was drawn from: replay.txt fights it again
-    /// to the same tick.
+    /// A fight is its seed, its field's size, the choices it was made under and the league it was drawn from: replay.txt fights it again to the same tick.
     func report(to dir: URL, binary: String) {
-        let bout = theatre.bout, battle = bout.battle, c = battle.command, grid = battle.lab.grid
+        let bout = theatre.bout, fight = bout.fight, e = fight.engagement, grid = fight.lab.grid
         var league = theatre.league
-        for (i, h) in zip(bout.contenders, c.houses) { league.houses[i] = h }
+        if let battle = fight as? Battle { for (i, h) in zip(bout.contenders, battle.command.houses) { league.houses[i] = h } }
         let file = dir.appendingPathComponent("league.json")
         try? JSONEncoder().encode(league).write(to: file)
-        var state: [String: Any] = [
-            "scene": Scene.battle.rawValue, "seed": bout.seed, "tick": battle.n, "part": Double(theatre.part), "terrain": c.field.landform.rawValue, "terrainChosen": bout.terrain != nil,
-            "armies": c.sides, "men": c.soldiers, "houses": c.houses.map(\.name), "field": [grid.x, grid.y], "display": index, "battery": battery,
-            "headroom": Double(headroom), "created": ISO8601DateFormatter().string(from: Date()),
+        var state = fight.account
+        state.merge([
+            "scene": Scene.battle.rawValue, "seed": bout.seed, "tick": fight.n, "part": Double(theatre.part), "era": e.era.rawValue, "action": e.action.rawValue, "view": theatre.optic.rawValue, "story": fight.story,
+            "field": [grid.x, grid.y], "display": index, "battery": battery, "headroom": Double(headroom), "created": ISO8601DateFormatter().string(from: Date()),
             "clip": ["file": "clip.mp4", "width": recorder?.width ?? 0, "height": recorder?.height ?? 0], "log": BugLog.recent,
-        ]
+        ]) { $1 }
         if let won = bout.won { state["won"] = ["side": won.side, "tick": won.n] }
         if let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: dir.appendingPathComponent("state.json"))
         }
-        // A battle taken up on another display keeps its field, so the picture is given the field's shape.
+        // A fight taken up on another display keeps its field, so the picture is given the field's shape.
         let wide = Int(pixels.width), size = "\(wide)x\(Int((Double(wide * grid.y) / Double(grid.x)).rounded()))"
-        let fight = "--seed \(bout.seed)\(bout.terrain.map { " --terrain \($0.rawValue)" } ?? "") --armies \(c.sides) --league '\(file.path)' --size \(size)"
-        let seconds = (Double(battle.n - 1) + Double(theatre.part)) / Double(Battle.rate)
+        let what = "--seed \(bout.seed) --era \(e.era.rawValue) --action \(e.action.rawValue)\(e.terrain.map { " --terrain \($0.rawValue)" } ?? "") --armies \(bout.contenders.count) --view \(theatre.optic.rawValue) --league '\(file.path)' --size \(size)"
+        let seconds = (Double(fight.n - 1) + Double(theatre.part)) / Double(Battle.rate)
         let text = """
             STRATA bug report \(dir.lastPathComponent), at the battlefield
 
-            clip.mp4: about the last 6 s, at half size and no brighter than white. state.json: the battle's seed, tick, terrain, armies and
+            clip.mp4: about the last 6 s, at half size and no brighter than white. state.json: the fight's seed, tick, age, kind, terrain, armies and
             houses, how many times white the screen could show, and the event log. league.json: every house with the minds that command
             under it, as they were when the battle began. note.txt, if present: what the user saw.
 
-            Both lines fight the same battle again to the same tick and draw what the screen showed, but only in the build that fought it:
+            Both lines fight the same fight again to the same tick and draw what the screen showed, but only in the build that fought it:
             another build's shader rounds differently somewhere, and a battle magnifies that.
 
-            '\(binary)' --scene battle \(fight) --times \(seconds) --screenshot '\(dir.appendingPathComponent("replay.png").path)'
+            '\(binary)' --scene battle \(what) --times \(seconds) --screenshot '\(dir.appendingPathComponent("replay.png").path)'
             # With that build's workbench (make battle), from the repository.
-            tools/vrgpu -- build/battle/battle still build/battle/replay.png \(fight) --at \(seconds)
+            tools/vrgpu -- build/battle/battle still build/battle/replay.png \(what) --at \(seconds)
 
             """
         try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)
@@ -128,10 +127,11 @@ extension Snapshot {
         let w = Int(settings.screenshotSize.width), h = Int(settings.screenshotSize.height)
         let league = settings.league.map { League(contentsOf: URL(fileURLWithPath: $0)) } ?? League()
         guard let league, let device = MTLCreateSystemDefaultDevice(), let gpu = GPU(device: device, library: "Battle"),
-              let theatre = Theatre(gpu: gpu, seed: settings.seed == 0 ? 1 : settings.seed, aspect: Double(w) / Double(h), terrain: settings.terrain, armies: settings.armies, league: league) else {
+              let theatre = Theatre(gpu: gpu, seed: settings.seed == 0 ? 1 : settings.seed, aspect: Double(w) / Double(h), wish: settings.wish, league: league) else {
             FileHandle.standardError.write((league == nil ? "no league in \(settings.league ?? "")\n" : "battle failed to start\n").data(using: .utf8)!)
             return false
         }
+        theatre.optic = settings.optic ?? .strategic
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: false)
         d.usage = [.shaderRead, .shaderWrite]
         d.storageMode = .shared
@@ -141,7 +141,7 @@ extension Snapshot {
             theatre.picture(at: t * settings.timeScale, into: out)
             let to = settings.screenshotTimes.count == 1 ? path : path.replacingOccurrences(of: ".png", with: "_t\(Int(t)).png")
             ok = save(out, to: to, space: CGColorSpace.displayP3) && ok
-            print("battle \(theatre.battle.command.field.landform.rawValue) seed \(theatre.seed) tick \(theatre.battle.n) t=\(t) -> \(to)")
+            print("battle \(theatre.fight.engagement.era.rawValue) \(theatre.fight.engagement.action.rawValue) seed \(theatre.seed) tick \(theatre.fight.n) t=\(t) -> \(to)")
         }
         return ok
     }

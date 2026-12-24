@@ -100,10 +100,10 @@ package final class Ground {
     }
 
     /// All of the picture that no one moves, over the whole target.
-    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Board.Look, _ rules: Battle.Rules, sway: MTLTexture, inks: [SIMD4<Float>]) {
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ rules: Battle.Rules, sway: MTLTexture, inks: [SIMD4<Float>]) {
         var look = look, rules = rules, tint = tint
         e.setRenderPipelineState(gpu.shape("wholeVertex", "groundFragment", Board.light))
-        e.setFragmentBytes(&look, length: MemoryLayout<Board.Look>.stride, index: 0)
+        e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         e.setFragmentBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
         e.setFragmentBytes(&tint, length: MemoryLayout<Tint>.stride, index: 2)
         inks.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
@@ -113,7 +113,7 @@ package final class Ground {
             guard let things, count > 0 else { return }
             e.setRenderPipelineState(gpu.shape(vertex, fragment, Board.light, points: points))
             e.setVertexBuffer(things, offset: 0, index: 0)
-            e.setVertexBytes(&look, length: MemoryLayout<Board.Look>.stride, index: 1)
+            e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
             e.setVertexBytes(&tint, length: MemoryLayout<Tint>.stride, index: 2)
             if let more { e.setVertexBuffer(more, offset: 0, index: 3) }
             if points { e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count) } else { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) }
@@ -126,7 +126,7 @@ package final class Ground {
         if tint.drift > 0 {
             var wind = wind
             e.setRenderPipelineState(gpu.shape("windVertex", "markFragment", Board.light))
-            e.setVertexBytes(&look, length: MemoryLayout<Board.Look>.stride, index: 0)
+            e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
             e.setVertexBytes(&tint, length: MemoryLayout<Tint>.stride, index: 1)
             e.setVertexBytes(&wind, length: 16, index: 2)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: tint.drift)
@@ -134,12 +134,12 @@ package final class Ground {
     }
 
     /// The ground of a field alone, with nobody on it, `seconds` into a battle; how long the GPU took, in ms, as the least of `times`.
-    package static func picture(_ gpu: GPU, _ field: Field, at seconds: Double, into out: MTLTexture, times: Int = 1, fixed: (SIMD2<Double>, Double)? = nil) -> Double? {
+    package static func picture(_ gpu: GPU, _ field: Field, at seconds: Double, into out: MTLTexture, optic: Optic = .strategic, times: Int = 1, fixed: (SIMD2<Double>, Double)? = nil) -> Double? {
         guard let queue = gpu.device.makeCommandQueue(), let lab = Lab(gpu: gpu, queue: queue, seed: field.seed, aspect: 1, grid: field.size) else { return nil }
         let ground = Ground(lab, field), size = out.size, shape = Double(size.x) / Double(size.y), all = SIMD2<Double>(field.size), light = lab.texture(Board.light, size, drawn: true)
         let (center, across) = fixed ?? (all / 2, min(all.x, all.y * shape))
-        var look = Board.Look(center: SIMD2<Float>(center), span: SIMD2(Float(across), Float(across / shape)), out: SIMD2<Float>(size), line: max(1.25 * Float(size.x) / 1728, 1), part: 0,
-                              time: Float(seconds), dawn: 1, dusk: 0, headroom: 1, encoded: out.pixelFormat == .rgba16Float ? 0 : 1, n: 0, rate: 30)
+        var look = Look(center: SIMD2<Float>(center), span: SIMD2(Float(across), Float(across / shape)), out: SIMD2<Float>(size), line: max(1.25 * Float(size.x) / 1728, 1), part: 0,
+                              time: Float(seconds), dawn: 1, dusk: 0, headroom: 1, encoded: out.pixelFormat == .rgba16Float ? 0 : 1, n: 0, rate: 30, optic: optic.number, sun: 1, metre: 2.5)
         let rules = Battle.Rules(size: SIMD2<Float>(field.size), cells: SIMD2(1, 1), seed: 0, shots: 0, bursts: 0, units: 0, fear: 0, calm: 0, dread: 0, shove: 0, blast: 0, wrath: 0, shock: 0,
                                  squares: SIMD2(1, 1), goals: SIMD2(1, 1), open: 1)
         let level = lab.texture(.rg16Float, SIMD2(1, 1), drawn: true), clear = MTLRenderPassDescriptor(), first = queue.makeCommandBuffer()!
@@ -163,7 +163,7 @@ package final class Ground {
         let cb = queue.makeCommandBuffer()!, e = cb.makeComputeCommandEncoder()!
         e.setComputePipelineState(gpu.pipeline("present")!)
         e.setTextures([light, out, level], range: 0..<3)
-        e.setBytes(&look, length: MemoryLayout<Board.Look>.stride, index: 0)
+        e.setBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         e.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         e.endEncoding()
         cb.commit()

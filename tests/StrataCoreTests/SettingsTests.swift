@@ -40,11 +40,12 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(s.scene, .microscope)
         XCTAssertEqual(s.slide, .dividing)
         XCTAssertNil(parse("--scene aquarium").scene)
-        let b = parse("--scene battle --terrain rivers --armies 3")
+        let b = parse("--scene battle --terrain rivers --armies 3 --view thermal")
         XCTAssertEqual(b.scene, .battle)
-        XCTAssertEqual(b.terrain, .rivers)
-        XCTAssertEqual(b.armies, 3)
-        XCTAssertNil(parse("--armies 9").armies)
+        XCTAssertEqual(b.wish.terrain, .rivers)
+        XCTAssertEqual(b.wish.armies, 3)
+        XCTAssertEqual(b.optic, .thermal)
+        XCTAssertNil(parse("--armies 9").wish.armies)
     }
 
     // Taking turns, every view comes up before any comes up again.

@@ -59,7 +59,7 @@ final class Havoc {
     func tick(_ p: Pass, _ battle: Battle) {
         let r = battle.rules
         if atlas == nil { atlas = Atlas(battle.lab.gpu.device, battle.command) }
-        if let b = atlas.tick(battle.command, r.n, pace: battle.pace) { p.run("ruin", SIMD2(Havoc.bursting, 1), buffers: [cinders, head], b, wind) }
+        if let b = atlas.tick(battle.command, r.n, now: battle.seconds, pace: battle.pace) { p.run("ruin", SIMD2(Havoc.bursting, 1), buffers: [cinders, head], b, wind) }
         p.run("mourn", SIMD2(battle.count, 1), buffers: [battle.men, battle.latest, cinders, head], r)
         p.run("trail", SIMD2(Int(r.shots), 1), buffers: [battle.shots, cinders, head], r)
         p.run("shatter", SIMD2(Int(r.bursts), Havoc.bursting), buffers: [battle.bursts, cinders, head], r, wind)
@@ -67,7 +67,7 @@ final class Havoc {
         p.run("burn", fires[0].size, textures: fires, buffers: [battle.bursts, cinders, head, hearths, lit], r, wind)
         fires.swapAt(0, 1)
 
-        let c = battle.command, now = Float(r.n - 1) / battle.pace
+        let c = battle.command, now = battle.seconds
         orders.removeAll { now - $0.born > 3.5 }
         orders += c.signals.map { Order(from: $0.from, to: $0.to, born: now, side: UInt32($0.side), rank: UInt32($0.rank)) }
         before = officers.count == c.officers.count ? officers : c.officers

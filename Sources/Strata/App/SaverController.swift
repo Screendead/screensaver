@@ -17,7 +17,7 @@ final class SaverController {
     }
     /// One of the views with its own settings, and none of the others'.
     private enum Choice: Equatable {
-        case flight(biome: Int), microscope(Slide?), battle(Landform?, armies: Int?)
+        case flight(biome: Int), microscope(Slide?), battle(Wish)
         var scene: Scene {
             switch self {
             case .flight: return .flight
@@ -31,7 +31,7 @@ final class SaverController {
         (settings.scene ?? Prefs.scene).next(after: Prefs.lastShown).map {
             switch $0 {
             case .microscope: return .microscope(settings.slide ?? Prefs.slide)
-            case .battle: return .battle(settings.terrain ?? Prefs.terrain, armies: settings.armies ?? Prefs.armies)
+            case .battle: return .battle(settings.wish == Wish() ? Prefs.wish : settings.wish)
             default: return .flight(biome: settings.biome ?? Prefs.biome)
             }
         }
@@ -92,11 +92,12 @@ final class SaverController {
             dish = gpu.flatMap { Dish(gpu: $0, slide: slide, seed: base, aspect: aspect,
                                       lifetime: 20 * 60 * 60, kept: goesOn ? Resume.world(slide) : nil) }
             sessionSeed = dish?.seed ?? base
-        case .battle(let terrain, let armies):
+        case .battle(let wish):
             gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Battle") }
             // One war for every display.
-            theatre = gpu.flatMap { Theatre(gpu: $0, seed: base, aspect: aspect, terrain: terrain, armies: armies,
+            theatre = gpu.flatMap { Theatre(gpu: $0, seed: base, aspect: aspect, wish: wish,
                                             league: settings.league.flatMap { League(contentsOf: URL(fileURLWithPath: $0)) } ?? Resume.league, truce: goesOn ? Resume.truce : nil, curtain: true) }
+            theatre?.optic = settings.optic ?? Prefs.optic
             if settings.seed == 0, settings.league == nil { theatre?.settled = { Resume.keep($0) } }
             sessionSeed = theatre?.seed ?? base
         }
@@ -164,7 +165,7 @@ final class SaverController {
         NSCursor.hide()
         NSApp.presentationOptions = [.hideDock, .hideMenuBar]
 
-        BugLog.note("show: seed \(sessionSeed), screens \(screens.count), scene \(choice.scene.rawValue)\(dish.map { " \($0.slide.rawValue)" } ?? theatre.map { " \($0.battle.command.field.landform.rawValue)" } ?? ""), \(voyage.map { "on from \(Int($0.time)) s" } ?? (dish?.n ?? theatre?.battle.n).map { "at tick \($0)" } ?? "new"), renderers \(shows.count), battery \(battery), manual \(manual), active \(NSApp.isActive)")
+        BugLog.note("show: seed \(sessionSeed), screens \(screens.count), scene \(choice.scene.rawValue)\(dish.map { " \($0.slide.rawValue)" } ?? theatre.map { " \($0.fight.engagement.era.rawValue) \($0.fight.engagement.action.rawValue)" } ?? ""), \(voyage.map { "on from \(Int($0.time)) s" } ?? (dish?.n ?? theatre?.fight.n).map { "at tick \($0)" } ?? "new"), renderers \(shows.count), battery \(battery), manual \(manual), active \(NSApp.isActive)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { dlog("show+1s: active=\(NSApp.isActive) keyWindow=\(NSApp.keyWindow != nil)") }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 2.0

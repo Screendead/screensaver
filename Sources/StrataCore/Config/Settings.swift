@@ -23,8 +23,8 @@ package struct Settings {
     package var servePath: String?
     package var scene: Scene?
     package var slide: Slide?
-    package var terrain: Landform?
-    package var armies: Int?
+    package var wish = Wish()
+    package var optic: Optic?
     package var league: String?
 
     package static func parse(_ args: [String]) -> Settings {
@@ -56,8 +56,11 @@ package struct Settings {
             case "--serve": s.servePath = next()
             case "--scene": s.scene = Scene(rawValue: next())
             case "--slide": s.slide = Slide(rawValue: next())
-            case "--terrain": s.terrain = Landform(rawValue: next())
-            case "--armies": s.armies = Int(next()).flatMap { (2...4).contains($0) ? $0 : nil }
+            case "--era": s.wish.era = Era(rawValue: next())
+            case "--action": s.wish.action = Action(rawValue: next())
+            case "--terrain": s.wish.terrain = Landform(rawValue: next())
+            case "--armies": s.wish.armies = Int(next()).flatMap { (2...4).contains($0) ? $0 : nil }
+            case "--view": s.optic = Optic(rawValue: next())
             case "--league": s.league = next()
             default: break
             }

@@ -433,7 +433,7 @@ func astray(_ b: Battle) -> String {
 func stuck() {
     let gpu = GPU(device: device!, library: "Battle")!
     for l in Landform.allCases { autoreleasepool {
-        guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: 1.55, terrain: l, armies: 2) else { return }
+        guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: 1.55, wish: Wish(era: .powder, action: .battle, terrain: l, armies: 2)) else { return }
         t.run(to: 90)
         let then = lost(t.battle)
         _ = still(t.battle)

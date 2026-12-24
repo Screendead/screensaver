@@ -1,26 +1,5 @@
 // The ground as a map: contour lines alone, on black, brighter where the slope they run along faces the light.
 
-// How one display looks at the battle (Board.Look).
-struct Look {
-    float2 center, span;        // units
-    float2 out;                 // picture pixels
-    float line;                 // a point of a 1728-point screen and a quarter, in picture pixels
-    float part;                 // how far on from the last tick towards the next
-    float time;                 // seconds since the battle began, for whoever looks on
-    float dawn, dusk;           // how far the battle has come up out of the dark, and gone back into it, each 0 to 1
-    float headroom;             // how many times white the screen can show, 1 if no more than white
-    uint encoded;               // the target holds sRGB-encoded numbers, not linear light
-    uint n;                     // the last tick
-    float rate;                 // ticks a second, for whoever looks on
-};
-// Seconds since something came about in tick `born`, for whoever looks on: what happens in a tick is seen between the last one and it.
-static inline float since(uint born, constant Look& v) { return (float(v.n) + v.part - float(born)) / v.rate; }
-static inline float2 onScreen(float2 at, constant Look& v) { return (at - v.center) / v.span * float2(2, -2); }
-static inline float pixelsPerUnit(constant Look& v) { return v.out.x / v.span.x; }
-
-struct Whole { float4 at [[position]]; };
-vertex Whole wholeVertex(uint i [[vertex_id]]) { return { float4(i == 1 ? 3 : -1, i == 2 ? 3 : -1, 0, 1) }; }
-
 // How a landform is drawn (Ground.Tint): the colours of its lines from the lowest ground to the highest, and of all that lies on it.
 struct Tint {
     float4 low, mid, high, shore, water, road, wall, tree, mote;

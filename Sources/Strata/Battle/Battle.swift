@@ -3,7 +3,7 @@ import simd
 import StrataCore
 
 /// One battle: the soldiers, who live on the GPU (Shaders/Battle, whose Rules and records this mirrors), and the command that posts them.
-package final class Battle {
+package final class Battle: Fight {
     struct Rules {
         var size: SIMD2<Float>, cells: SIMD2<Int32>
         var n: UInt32 = 0, seed: UInt32, shots: UInt32, bursts: UInt32, units: UInt32
@@ -15,12 +15,13 @@ package final class Battle {
     package static let rate = 30
     /// Ticks in a second of whoever looks on. At eight, men go at the pace of men for the size they are drawn: foot jog and run, horse canter and gallop.
     /// All that is not a man, a flash, a flag, a falling shell, keeps the onlooker's time. What happens in a tick is seen between the last one and it.
-    let pace: Float
+    package private(set) var pace: Float
+    package private(set) var seconds: Float
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
     private static let late = 3
 
-    let lab: Lab
+    package let lab: Lab, engagement: Engagement
     package let command: Command
     package internal(set) var n = 0
     private(set) var rules: Rules
@@ -43,10 +44,12 @@ package final class Battle {
     package var bolts: [(at: SIMD2<Float>, size: Float, kind: Strike.Kind)] = []
     package private(set) var reports: [Report]
 
-    package init(_ lab: Lab, _ command: Command) {
+    package init(_ lab: Lab, _ command: Command, _ engagement: Engagement = Engagement(Wish(era: .powder, action: .battle), seed: 0)) {
         self.lab = lab
         self.command = command
+        self.engagement = engagement
         pace = lab.number("pace", 8)
+        seconds = -1 / pace
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
         count = command.soldiers
         paths = Paths(lab, command)
@@ -114,6 +117,8 @@ package final class Battle {
         command.trails.withUnsafeBytes { trails[slot].contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         memset(musters[slot].contents(), 0, musters[slot].length)
     }
+    /// Goes on from where another left off.
+    fileprivate func resume(_ was: Battle) { (n, seconds, also) = (was.n, was.seconds, was.also) }
     /// The posts of the last tick, for drawing.
     var latest: MTLBuffer { posts[max(n - 1, 0) % posts.count] }
 
@@ -153,6 +158,7 @@ package final class Battle {
         let slot = n % posts.count
         tell(slot)
         n += 1
+        seconds += 1 / pace
         rules.n = UInt32(n)
         let p = Pass(cb, lab.gpu), all = SIMD2(count, 1), cells = Int(rules.cells.x * rules.cells.y), lines = SIMD2(Int(rules.cells.y), 1), one = SIMD2(1, 1), was = posts[(slot + posts.count - 1) % posts.count]
         p.run("clearPlaces", all, buffers: [places])
@@ -200,6 +206,58 @@ package final class Battle {
     }
 }
 
+// What the theatre asks of a fight.
+extension Battle {
+    package convenience init?(_ lab: Lab, _ e: Engagement, _ houses: [House], from put: (n: Int, parts: [Data])? = nil) {
+        let sides = houses.count, field = Field(seed: lab.seed, size: lab.grid, landform: e.terrain, sides: sides)
+        guard let put else {
+            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides))) / sides, seed: lab.seed,
+                                   wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)]), e)
+            return
+        }
+        guard put.parts.count > 2, put.parts[1].count == 4, let command = Command(field: field, kept: put.parts[0]) else { return nil }
+        self.init(lab, command, e)
+        guard lab.unpack(Array(put.parts.dropFirst(2)), into: living) else { return nil }
+        n = put.n
+        seconds = put.parts[1].withUnsafeBytes { $0.loadUnaligned(as: Float.self) }
+    }
+    package var kept: [Data]? {
+        guard let command = command.kept, let parts = lab.pack(living) else { return nil }
+        return [command, withUnsafeBytes(of: seconds) { Data($0) }] + parts
+    }
+
+    /// Fights on out of sight until the lines are within musket shot, which at the pace of men takes a minute.
+    package func begin(gently: Bool) {
+        guard let queue = lab.gpu.device.makeCommandQueue() else { return }
+        var last: MTLCommandBuffer?
+        while command.time < 26, command.met < 0.1 { autoreleasepool {
+            let cb = queue.makeCommandBuffer()!
+            tick(cb)
+            cb.commit()
+            last = cb
+            if gently { usleep(1500) }
+        } }
+        last?.waitUntilCompleted()
+        havoc.atlas?.unveil(at: seconds + 1 / pace)
+    }
+
+    package var victor: Int? { command.victor }
+    /// Whoever has the most men in hand.
+    package var leader: Int {
+        var men = [Float](repeating: 0, count: command.sides)
+        for u in command.units where !u.phantom { men[u.side] += u.report.men }
+        return men.indices.max { men[$0] < men[$1] }!
+    }
+    package var longest: Int { Int(lab.number("longest", 240)) * Battle.rate }
+    package func award(to side: Int) { command.award(to: side) }
+    package var plans: [Int?]? { command.kinds }
+    package func easel() -> any Easel { Board(self) }
+    package var story: String { zip(command.houses.indices, command.houses).map { s, h in "\(h.name) \(Int(command.units.reduce(0) { $0 + ($1.side == s && !$1.phantom ? $1.report.men : 0) }))" }.joined(separator: ", ") }
+    package var account: [String: Any] {
+        ["terrain": command.field.landform.rawValue, "terrainChosen": engagement.terrain != nil, "armies": command.sides, "men": command.soldiers, "houses": command.houses.map(\.name)]
+    }
+}
+
 extension Battle {
     package struct Man { package var at: SIMD2<Float>, pace: Float, unit: Int, rank: Int, broken: Bool }
     /// Every man on the field, for the workbench to look into.
@@ -222,27 +280,30 @@ extension Battle {
 package final class Trial {
     package private(set) var battle: Battle
     package let queue: MTLCommandQueue
-    private let board = Board()
+    private var board: Board
 
     package init?(gpu: GPU, seed: UInt32, command: Command, overrides: [String: Float] = [:]) {
         guard let queue = gpu.device.makeCommandQueue(), let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: 1, grid: command.field.size, overrides: overrides) else { return nil }
         self.queue = queue
         battle = Battle(lab, command)
+        board = Board(battle)
     }
     /// Puts the soldiers away and takes them up again, under the same command.
     package func renew() {
-        let also = battle.also
-        battle = Battle(battle.lab, battle.command, n: battle.n, battle.lab.pack(battle.living)!)!
-        battle.also = also
+        let was = battle, parts = was.lab.pack(was.living)!
+        battle = Battle(was.lab, was.command)
+        guard battle.lab.unpack(parts, into: battle.living) else { return }
+        battle.resume(was)
+        board = Board(battle)
     }
     package func tick() {
         let cb = queue.makeCommandBuffer()!
         battle.tick(cb)
         cb.commit()
     }
-    package func draw(_ part: Float, into out: MTLTexture, fixed: (SIMD2<Double>, Double)? = nil) {
+    package func draw(_ part: Float, into out: MTLTexture, optic: Optic = .strategic, fixed: (SIMD2<Double>, Double)? = nil) {
         let cb = queue.makeCommandBuffer()!
-        board.draw(cb, battle, part: part, into: out, headroom: 1, fixed: fixed)
+        board.draw(cb, part: part, into: out, headroom: 1, optic: optic, dawn: 1, dusk: 0, fixed: fixed)
         cb.commit()
         cb.waitUntilCompleted()
     }

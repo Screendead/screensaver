@@ -14,8 +14,9 @@ func theatre(_ truce: Truce? = nil) -> Theatre {
     var league = a.league
     let armies = a.armies ?? (a.minds.isEmpty ? nil : 2)
     if let armies, !a.minds.isEmpty { for (k, h) in league.contenders(a.seed, sides: armies).enumerated() { league.houses[h].genome = genome(a.minds[k % a.minds.count]) } }
-    guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), terrain: a.landform, armies: armies, league: league, overrides: a.set, truce: truce, curtain: a.curtain || a.verb == "live") else { print("the battle failed to start"); exit(1) }
-    print("\(t.battle.command.soldiers) men in \(t.battle.command.units.count) units")
+    guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), wish: Wish(era: a.era, action: a.action, terrain: a.landform, armies: armies), league: league, overrides: a.set, truce: truce, curtain: a.curtain || a.verb == "live") else { print("the battle failed to start"); exit(1) }
+    t.optic = a.optic
+    if let b = t.fight as? Battle { print("\(b.command.soldiers) men in \(b.command.units.count) units") }
     return t
 }
 /// The same battle, put away and taken up again as between two showings.
@@ -23,8 +24,8 @@ func again(_ t: Theatre) -> Theatre {
     let start = CACurrentMediaTime()
     guard let data = t.keep()?.data, let truce = Truce(data) else { print("the battle could not be put away"); exit(1) }
     let away = CACurrentMediaTime(), back = theatre(truce)
-    guard back.seed == t.seed, back.battle.n == t.battle.n else { print("the battle could not be taken up again"); exit(1) }
-    print(String(format: "put away at tick %d: %.1f MB, %.0f ms; taken up in %.0f ms", t.battle.n, Double(data.count) / 1e6, (away - start) * 1000, (CACurrentMediaTime() - away) * 1000))
+    guard back.seed == t.seed, back.fight.n == t.fight.n else { print("the battle could not be taken up again"); exit(1) }
+    print(String(format: "put away at tick %d: %.1f MB, %.0f ms; taken up in %.0f ms", t.fight.n, Double(data.count) / 1e6, (away - start) * 1000, (CACurrentMediaTime() - away) * 1000))
     return back
 }
 func target(_ size: SIMD2<Int>) -> MTLTexture {
@@ -59,6 +60,13 @@ func png(_ bgra: [UInt8], _ size: SIMD2<Int>, _ path: String) {
     CGImageDestinationFinalize(to)
 }
 /// Each side's men in hand, running and lost, in thousands, and how much of it is fighting.
+/// What anyone would want to know of a fight just now.
+func tell(_ f: any Fight, digest: Bool = false, marks: String? = nil) {
+    let end = (digest ? String(format: " %016llx", f.likeness) : "") + (marks.map { " " + $0 } ?? "")
+    guard let b = f as? Battle else { print(String(format: "%5.1f s  ", Double(f.n) / Double(Battle.rate)) + f.story + (f.victor.map { "  won by side \($0)" } ?? "") + end); return }
+    plans(b.command)
+    print(measure(b.command) + end)
+}
 func measure(_ c: Command) -> String {
     let lines = (0..<c.sides).map { s in
         let u = c.units.filter { $0.side == s }, men = u.reduce(0) { $0 + $1.report.men }, broken = u.reduce(0) { $0 + $1.report.broken }, all = Float(u.reduce(0) { $0 + $1.men })
