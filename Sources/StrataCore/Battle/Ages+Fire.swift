@@ -29,7 +29,7 @@ extension Age {
     /// Tanks beat rifles in the open, guns beat tanks, foot takes guns; and foot that is close enough gets the better of a tank.
     static let worldWar = Age(.worldWar, [
         Sort("Platoon", Drill(pace: 21, rush: 36, reach: 6, blow: 0.3, beat: 24, range: 330, shot: 0.46, load: 16, flight: 2600, stray: 0.04, health: 0.9, gap: 7.5, men: 30, sight: 430, hides: 70,
-                              bars: (1.1, 0.5, 0, 0), deep: 2, worth: 13, heads: 15, pierce: 0.2, low: 0.24, arm: .foot, knows: open, missile: bullet, dress: Dress.rifle.rawValue)),
+                              bars: (1.4, 0.6, 0, 0), deep: 2, worth: 13, heads: 15, pierce: 0.2, low: 0.24, arm: .foot, knows: open, missile: bullet, dress: Dress.rifle.rawValue)),
         Sort("Machine Guns", Drill(pace: 18, rush: 26, reach: 3, blow: 0.1, beat: 20, range: 560, shot: 0.51, load: 30, flight: 2600, stray: 0.015, gap: 18, men: 6, sight: 470, hides: 50,
                                    bars: (1.5, 0.42, 0.5, 1.0), deep: 1, worth: 58, heads: 12, armour: 0.3, pierce: 0.4, low: 0.3, rounds: 12, arm: .rifles, knows: shapes(.line, .loose), missile: bullet, dress: Dress.machineGun.rawValue), part: 0.55),
         Sort("Anti-Tank Guns", Drill(pace: 14, rush: 14, reach: 3, blow: 0.1, beat: 20, range: 700, shot: 2.8, load: 62, flight: 4200, stray: 0.011, burst: 2, health: 9, weight: 10, gap: 26, men: 3, sight: 520,
@@ -51,59 +51,59 @@ extension Age {
                                     hides: 90, wide: 3.2, limber: 40, bars: (2, 1, 0, 0), deep: 1, worth: 180, heads: 20, long: 10, turn: 1.0, armour: 0.9, pierce: 1.4, rounds: 16,
                                     arm: .guns, knows: row, craft: Craft.rocketTruck.rawValue, missile: Missile.rocket.rawValue), part: 0.3),
         Sort("Scouts", Drill(pace: 30, rush: 42, reach: 5, blow: 0.25, beat: 20, range: 300, shot: 0.51, load: 22, flight: 2600, stray: 0.025, gap: 11, men: 10, sight: 620, hides: 34, limber: 140,
-                             bars: (1.1, 0.5, 0, 0), worth: 19, heads: 16, low: 0.28, arm: .rangers, knows: open, missile: bullet, dress: Dress.rifle.rawValue)),
+                             bars: (1.4, 0.6, 0, 0), worth: 19, heads: 16, low: 0.28, arm: .rangers, knows: open, missile: bullet, dress: Dress.rifle.rawValue)),
         Sort("Paratroops", Drill(pace: 30, rush: 42, reach: 5, blow: 0.5, beat: 14, health: 2.4, gap: 6, men: 12, sight: 300, hides: 18, limber: 140,
                                  bars: (0.78, 0.24, 0.24, 0.78), worth: 20, heads: 10, pierce: 1, low: 0.3, arm: .raiders, knows: open, dress: Dress.rifle.rawValue)),
     ], beats: [(0, 3, 1.2), (0, 4, 0.9), (0, 5, 1.2), (8, 3, 1), (9, 3, 1.5), (9, 4, 1.5), (9, 6, 3), (9, 7, 3)],
-       usual: [(.foot, 0.38, 1.17), (.rifles, 0.17, 0.79), (.horse, 0.27, 1), (.guns, 0.13, 0.7), (.rangers, 0.05, 1.38)], phantoms: 3, raiders: 4)
+       usual: [(.foot, 0.38, 1.2), (.rifles, 0.17, 0.74), (.horse, 0.27, 0.95), (.guns, 0.13, 0.65), (.rangers, 0.05, 1.7)], phantoms: 3, raiders: 4)
 
     /// Missile teams that see first beat tanks, tanks and carriers beat foot in the open, guns and rockets beat whoever stays where he is.
     static let jets = Age(.jets, [
         Sort("Rifle Squad", Drill(pace: 22, rush: 38, reach: 6, blow: 0.3, beat: 24, range: 380, shot: 0.51, load: 16, flight: 2800, stray: 0.036, health: 1, gap: 8.5, men: 12, sight: 480, hides: 60,
-                                  bars: (1.1, 0.5, 0, 0), deep: 2, worth: 27, heads: 30, armour: 0.4, pierce: 0.4, low: 0.24, rounds: 2, arm: .foot, knows: open, missile: bullet, dress: Dress.squad.rawValue)),
-        Sort("Missile Teams", Drill(pace: 20, rush: 30, reach: 3, blow: 0.1, beat: 20, range: 980, shot: 4.2, load: 210, flight: 620, stray: 0.004, burst: 3, health: 1, gap: 20, men: 5, sight: 700, hides: 45,
+                                  bars: (1.4, 0.6, 0, 0), deep: 2, worth: 27, heads: 30, armour: 0.4, pierce: 0.4, low: 0.2, rounds: 2, arm: .foot, knows: open, missile: bullet, dress: Dress.squad.rawValue)),
+        Sort("Missile Teams", Drill(pace: 20, rush: 30, reach: 3, blow: 0.1, beat: 20, range: 980, shot: 4.2, load: 290, flight: 620, stray: 0.004, burst: 3, health: 1, gap: 20, men: 5, sight: 700, hides: 45,
                                     bars: (1.5, 0.42, 0.5, 1.0), deep: 1, worth: 66, heads: 16, armour: 0.4, pierce: 4.4, low: 0.28, arm: .rifles, knows: open, missile: Missile.steered.rawValue, dress: Dress.tube.rawValue)),
-        Sort("Battle Tanks", Drill(pace: 74, rush: 98, reach: 9, blow: 0.4, beat: 8, range: 820, shot: 3.2, load: 76, flight: 4800, stray: 0.007, burst: 4, health: 12, weight: 90, gap: 30, men: 4, sight: 560,
+        Sort("Battle Tanks", Drill(pace: 74, rush: 98, reach: 9, blow: 0.4, beat: 8, range: 820, shot: 3.2, load: 96, flight: 4800, stray: 0.007, burst: 4, health: 14, weight: 90, gap: 30, men: 4, sight: 560,
                                    hides: 160, wide: 4.6, limber: 44, bars: (2, 1, 0, 0), deep: 1, worth: 540, heads: 90, long: 10, turn: 1.8, swing: 2.4, armour: 4, pierce: 4,
                                    arm: .horse, knows: tracks, craft: Craft.battleTank.rawValue, missile: gun), part: 0.55),
-        Sort("Fighting Vehicles", Drill(pace: 72, rush: 90, reach: 8, blow: 0.3, beat: 8, range: 560, shot: 1.0, load: 44, flight: 3400, stray: 0.018, burst: 2, health: 8.5, weight: 60, gap: 26, men: 4, sight: 520,
+        Sort("Fighting Vehicles", Drill(pace: 72, rush: 90, reach: 8, blow: 0.3, beat: 8, range: 560, shot: 1.0, load: 60, flight: 3400, stray: 0.018, burst: 2, health: 10, weight: 60, gap: 26, men: 4, sight: 520,
                                         hides: 150, wide: 4.1, limber: 44, bars: (2, 1, 0, 0), deep: 1, worth: 290, heads: 60, long: 8.2, turn: 1.7, swing: 2.6, armour: 2.3, pierce: 2.1, rounds: 4,
                                         arm: .horse, knows: tracks, craft: Craft.fightingVehicle.rawValue, missile: gun), part: 0.25),
         Sort("Troop Carriers", Drill(pace: 70, rush: 86, reach: 8, blow: 0.25, beat: 8, range: 440, shot: 0.6, load: 28, flight: 2800, stray: 0.028, health: 7, weight: 40, gap: 22, men: 4, sight: 480,
                                      hides: 140, wide: 3.5, limber: 44, bars: (2, 1, 0, 0), deep: 1, worth: 190, heads: 50, long: 6.6, turn: 1.6, swing: 2.6, armour: 1.8, pierce: 0.9, rounds: 9,
                                      arm: .horse, knows: tracks, craft: Craft.troopCarrier.rawValue, missile: bullet), part: 0.2),
-        Sort("Self-Propelled Guns", Drill(pace: 40, rush: 40, reach: 3, blow: 0.1, beat: 12, range: 1700, shot: 1.6, load: 80, flight: 1200, stray: 0.014, burst: 11, health: 11, weight: 40, gap: 28, men: 4, sight: 260,
+        Sort("Self-Propelled Guns", Drill(pace: 40, rush: 40, reach: 3, blow: 0.1, beat: 12, range: 1700, shot: 1.6, load: 112, flight: 1200, stray: 0.014, burst: 11, health: 11, weight: 40, gap: 28, men: 4, sight: 260,
                                 hides: 80, wide: 4.1, limber: 30, bars: (2, 1, 0, 0), deep: 1, worth: 280, heads: 24, long: 8.5, turn: 1.5, swing: 1.2, armour: 1.6, pierce: 2.4,
                                 arm: .guns, knows: row, craft: Craft.selfPropelledGun.rawValue, missile: shell), part: 0.65),
         Sort("Rocket Trucks", Drill(pace: 50, rush: 50, reach: 3, blow: 0.1, beat: 12, range: 1700, shot: 0.6, load: 760, flight: 1100, stray: 0.04, burst: 10, health: 7, weight: 40, gap: 28, men: 3, sight: 260,
                                     hides: 90, wide: 3.2, limber: 40, bars: (2, 1, 0, 0), deep: 1, worth: 330, heads: 24, long: 10, turn: 1.0, armour: 0.9, pierce: 2.2, rounds: 18,
                                     arm: .guns, knows: row, craft: Craft.rocketTruck.rawValue, missile: Missile.rocket.rawValue), part: 0.35),
         Sort("Scouts", Drill(pace: 32, rush: 44, reach: 5, blow: 0.25, beat: 20, range: 420, shot: 0.6, load: 26, flight: 2800, stray: 0.016, gap: 13, men: 6, sight: 780, hides: 30, limber: 140,
-                             bars: (1.1, 0.5, 0, 0), worth: 44, heads: 28, armour: 0.3, pierce: 0.4, low: 0.24, arm: .rangers, knows: open, missile: bullet, dress: Dress.squad.rawValue)),
+                             bars: (1.4, 0.6, 0, 0), worth: 44, heads: 28, armour: 0.3, pierce: 0.4, low: 0.24, arm: .rangers, knows: open, missile: bullet, dress: Dress.squad.rawValue)),
         Sort("Commandos", Drill(pace: 32, rush: 46, reach: 5, blow: 0.6, beat: 12, health: 2.6, gap: 6, men: 8, sight: 340, hides: 16, limber: 140,
                                 bars: (0.78, 0.24, 0.24, 0.78), worth: 34, heads: 16, pierce: 1.5, low: 0.28, arm: .raiders, knows: open, dress: Dress.squad.rawValue)),
     ], beats: [(0, 2, 1), (0, 3, 1.2), (0, 4, 1.3), (8, 2, 2), (8, 5, 3), (8, 6, 3)],
-       usual: [(.foot, 0.32, 1.4), (.rifles, 0.14, 1.64), (.horse, 0.36, 0.93), (.guns, 0.13, 0.95), (.rangers, 0.05, 1.28)], phantoms: 3, raiders: 4)
+       usual: [(.foot, 0.32, 1.55), (.rifles, 0.14, 1.48), (.horse, 0.36, 0.96), (.guns, 0.13, 0.86), (.rangers, 0.05, 1.22)], phantoms: 3, raiders: 4)
 
     /// Whoever is seen is hit: few men, far apart, and little four-winged things that look for whatever moves.
     static let drones = Age(.drones, [
         Sort("Squad", Drill(pace: 23, rush: 38, reach: 6, blow: 0.3, beat: 24, range: 400, shot: 0.56, load: 18, flight: 2800, stray: 0.034, health: 1.1, gap: 11, men: 6, sight: 520, hides: 50,
-                            bars: (1.1, 0.5, 0, 0), deep: 1, worth: 56, heads: 60, armour: 0.5, pierce: 0.5, low: 0.2, rounds: 3, arm: .foot, knows: open, missile: bullet, dress: Dress.squad.rawValue)),
-        Sort("Drone Team", Drill(pace: 20, rush: 30, reach: 3, blow: 0.1, beat: 20, range: 1300, shot: 3.2, load: 230, flight: 215, stray: 0.002, burst: 3, health: 1, gap: 14, men: 4, sight: 900, hides: 34,
+                            bars: (1.4, 0.6, 0, 0), deep: 1, worth: 56, heads: 60, armour: 0.5, pierce: 0.5, low: 0.17, rounds: 3, arm: .foot, knows: open, missile: bullet, dress: Dress.squad.rawValue)),
+        Sort("Drone Team", Drill(pace: 20, rush: 30, reach: 3, blow: 0.1, beat: 20, range: 1300, shot: 3.2, load: 310, flight: 215, stray: 0.002, burst: 3, health: 1, gap: 14, men: 4, sight: 900, hides: 34,
                                  bars: (1.2, 0.42, 0.5, 1.0), deep: 1, worth: 88, heads: 24, armour: 0.4, pierce: 4.0, low: 0.24, arm: .rifles, knows: open, missile: Missile.copter.rawValue, dress: Dress.tube.rawValue)),
-        Sort("Tanks", Drill(pace: 66, rush: 84, reach: 9, blow: 0.4, beat: 8, range: 860, shot: 3, load: 80, flight: 4800, stray: 0.007, burst: 4, health: 13, weight: 90, gap: 40, men: 2, sight: 560,
+        Sort("Tanks", Drill(pace: 66, rush: 84, reach: 9, blow: 0.4, beat: 8, range: 860, shot: 3, load: 100, flight: 4800, stray: 0.007, burst: 4, health: 13, weight: 90, gap: 40, men: 2, sight: 560,
                             hides: 150, wide: 4.6, limber: 42, bars: (2, 1, 0, 0), deep: 1, worth: 800, heads: 250, long: 10, turn: 1.8, swing: 2.4, armour: 4.3, pierce: 4,
                             arm: .horse, knows: tracks, craft: Craft.cagedTank.rawValue, missile: gun), part: 0.4),
-        Sort("Fighting Vehicles", Drill(pace: 70, rush: 88, reach: 8, blow: 0.3, beat: 8, range: 580, shot: 1.0, load: 42, flight: 3400, stray: 0.016, burst: 2, health: 11, weight: 60, gap: 34, men: 3, sight: 540,
+        Sort("Fighting Vehicles", Drill(pace: 70, rush: 88, reach: 8, blow: 0.3, beat: 8, range: 580, shot: 1.0, load: 58, flight: 3400, stray: 0.016, burst: 2, health: 13, weight: 60, gap: 34, men: 3, sight: 540,
                                         hides: 140, wide: 4.1, limber: 44, bars: (2, 1, 0, 0), deep: 1, worth: 420, heads: 160, long: 8.2, turn: 1.7, swing: 2.6, armour: 2.4, pierce: 2.1, rounds: 4,
                                         arm: .horse, knows: tracks, craft: Craft.fightingVehicle.rawValue, missile: gun), part: 0.6),
-        Sort("Self-Propelled Guns", Drill(pace: 40, rush: 40, reach: 3, blow: 0.1, beat: 12, range: 1700, shot: 1.7, load: 110, flight: 1200, stray: 0.006, burst: 11, health: 12, weight: 40, gap: 34, men: 2, sight: 260,
+        Sort("Self-Propelled Guns", Drill(pace: 40, rush: 40, reach: 3, blow: 0.1, beat: 12, range: 1700, shot: 1.7, load: 150, flight: 1200, stray: 0.006, burst: 11, health: 12, weight: 40, gap: 34, men: 2, sight: 260,
                                 hides: 70, wide: 4.1, limber: 30, bars: (2, 1, 0, 0), deep: 1, worth: 520, heads: 120, long: 8.5, turn: 1.5, swing: 1.2, armour: 1.6, pierce: 2.6,
                                 arm: .guns, knows: row, craft: Craft.selfPropelledGun.rawValue, missile: shell)),
         Sort("Scouts", Drill(pace: 32, rush: 44, reach: 5, blow: 0.25, beat: 20, range: 440, shot: 0.6, load: 28, flight: 2800, stray: 0.012, gap: 16, men: 4, sight: 950, hides: 24, limber: 140,
-                             bars: (1.1, 0.5, 0, 0), worth: 72, heads: 45, armour: 0.4, pierce: 0.5, low: 0.2, arm: .rangers, knows: open, missile: bullet, dress: Dress.squad.rawValue)),
+                             bars: (1.4, 0.6, 0, 0), worth: 72, heads: 45, armour: 0.4, pierce: 0.5, low: 0.2, arm: .rangers, knows: open, missile: bullet, dress: Dress.squad.rawValue)),
         Sort("Ground Robots", Drill(pace: 36, rush: 52, reach: 6, blow: 1.2, beat: 14, health: 1.6, weight: 5, gap: 8, men: 5, sight: 300, hides: 14, wide: 1.5, limber: 60,
                                     bars: (1, 0.5, 0, 0), worth: 50, heads: 20, long: 2.25, turn: 2, armour: 0.9, pierce: 3, arm: .raiders, knows: open, craft: Craft.robot.rawValue)),
     ], beats: [(0, 2, 1), (0, 3, 1.2), (6, 2, 3), (6, 3, 3), (6, 4, 3)],
-       usual: [(.foot, 0.37, 1.62), (.rifles, 0.2, 1.02), (.horse, 0.27, 0.92), (.guns, 0.11, 0.63), (.rangers, 0.05, 1.27)], phantoms: 0, raiders: 4)
+       usual: [(.foot, 0.37, 1.55), (.rifles, 0.2, 1.13), (.horse, 0.27, 0.97), (.guns, 0.11, 0.53), (.rangers, 0.05, 1.2)], phantoms: 0, raiders: 4)
 }

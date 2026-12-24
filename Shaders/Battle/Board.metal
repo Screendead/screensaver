@@ -172,7 +172,7 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
                 const float2 a = WEAVES(back_), b = WEAVES(t);
                 #undef WEAVES
                 const float wide = max(v.line * 1.7, 1.3 * pixelsPerUnit(v));
-                return strokeAt(a, b, wake ? v.line * 0.5 : wide, wake ? v.line * 0.2 : wide, wake ? seen(v, c * 0.30, float3(0), 0) : seen(v, mix(c, float3(1), 0.35) * 3.2, float3(0.03), 0.8), corner, v);
+                return strokeAt(a, b, wake ? v.line * 0.5 : wide, wake ? v.line * 0.2 : wide, wake ? seen(v, c * 0.30, float3(0), 0) : seen(v, mix(c, float3(1), 0.35) * 3.2, float3(0.34) * daylight(v, 1), 0.8), corner, v);
             }
         }
     }
