@@ -333,7 +333,7 @@ extension Armada {
             }
             if ships[i].state == .sinks {
                 ships[i].gone += dt / (rig.bomb > 0 && rig.drive != .sail ? 1.5 : sinks)
-                if rig.bomb > 0, rig.drive == .sail, ships[i].gone < 0.3 { ships[i].gone += 0; ships[i].fire = 1 }
+                if rig.bomb > 0, rig.drive == .sail, ships[i].gone < 0.3 { ships[i].fire = 1 }
                 if ships[i].gone >= 1 {
                     ships[i].state = .gone
                     if !dream { wrecks.append(Wreck(at: ships[i].at, head: heading(ships[i].head), born: time, side: UInt32(ships[i].first), long: rig.long)) }

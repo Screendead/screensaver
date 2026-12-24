@@ -137,7 +137,7 @@ package struct Navy {
                         haste: 1.5, near: 620, sun: (0.42, 0.5), hail: 9999, deaf: 0.05, radio: true, heart: 0.66)
         case .drones:
             let m: Float = 0.13
-            let close = Gun(kind: .flak, range: 125, load: 0.14, shots: 1, speed: 420, spread: 4, power: 0.13), shield = Gun(kind: .shield, range: 260, load: 2.2, shots: 1, speed: 170, spread: 0, power: 0.62)
+            let close = Gun(kind: .flak, range: 125, load: 0.14, shots: 1, speed: 420, spread: 4, power: 0.06), shield = Gun(kind: .shield, range: 260, load: 2.2, shots: 1, speed: 170, spread: 0, power: 0.62)
             let quick = Gun(kind: .quick, range: 190, load: 1.0, shots: 1, speed: 300, spread: 9, power: 0.02)
             return Navy(metre: m, rigs: [Rig(.missileDestroyer, m, 2.2, .screw, speed: 12, turn: 1.7, gather: 4, hull: 2.7, worth: 3, sight: 420, guns: [quick, close, shield, Gun(kind: .missile, range: 900, load: 30, shots: 2, speed: 80, spread: 0, power: 0.45)]),
                                          Rig(.corvette, m, 2.1, .screw, speed: 15, turn: 1.4, gather: 3, hull: 1.4, worth: 2, sight: 360, guns: [quick, close, Gun(kind: .missile, range: 700, load: 34, shots: 2, speed: 80, spread: 0, power: 0.4)]),
@@ -148,7 +148,7 @@ package struct Navy {
                                  [Muster(rig: 2, count: 13, duty: .strike, form: .abreast, gap: 2.6, name: "SWARM ONE"), Muster(rig: 2, count: 13, duty: .strike, form: .abreast, gap: 2.6, name: "SWARM TWO"),
                                   Muster(rig: 2, count: 13, duty: .strike, form: .abreast, gap: 2.6, name: "SWARM THREE"), Muster(rig: 2, count: 11, duty: .reserve, form: .abreast, gap: 2.6, name: "SWARM FOUR"),
                                   Muster(rig: 1, count: 2, duty: .line, form: .ahead, gap: 2, name: "CORVETTES")]],
-                        haste: 1.5, near: 380, sun: (0.16, 0.36), hail: 9999, deaf: 0.05, radio: true, heart: 0.7)
+                        haste: 1.5, near: 380, sun: (0.16, 0.36), hail: 9999, deaf: 0.05, radio: true, heart: 0.6)
         }
     }
 }

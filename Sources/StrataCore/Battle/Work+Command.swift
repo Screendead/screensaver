@@ -1,0 +1,52 @@
+import simd
+
+/// What the soldiers' roads know of the works (Paths, in Strata). They were made when the works listed in `known` barred the way or carried men over; once others do,
+/// new roads are made from those, `next`, and taken up at tick `due`, however long they took: so a battle is always the same battle.
+package struct Surveys: Codable {
+    package var known: [Int] = [], next: [Int]?, due = 0
+}
+
+/// Works as command keeps them. Whoever builds or batters changes `works`; what that means for the ground, the ways over it and the staff's table follows at the end of
+/// each advance, and for the soldiers with their next tick. A work's place and kind stay as they were when it was raised.
+extension Command {
+    /// Something is begun, or stands already: its number, for whoever works on it.
+    @discardableResult package func raise(_ w: Work) -> Int { works.append(w); return works.count - 1 }
+    /// Men at work on it add to it, `by` of the whole; whoever pulls it down takes from it.
+    package func labour(on i: Int, by: Float) { works[i].stands = min(max(works[i].stands + by, 0), 1) }
+    /// So many shells of a field gun have struck it.
+    package func wear(_ i: Int, _ shells: Float) { works[i].stands = max(works[i].stands - shells / works[i].worth.tough, 0) }
+
+    /// What a burst `size` units wide either way, as heavy as `hurt` (a field gun's shell: 1.12), does to a work: in shells of a field gun, most where it bursts on it.
+    /// The soldiers count the same (Works.metal).
+    static func battered(_ w: Work, at: SIMD2<Float>, size: Float, hurt: Float) -> Float {
+        let ab = w.b - w.a, t = min(max(simd_dot(at - w.a, ab) / max(simd_length_squared(ab), 1e-6), 0), 1), off = max(simd_distance(at, w.a + ab * t) - w.half, 0)
+        return off < size ? hurt * size / 4 * (1 - off / size) : 0
+    }
+    /// A burst on the staff's table. The soldiers' own bursts are counted where they fall, and heard with their reports.
+    package func batter(at: SIMD2<Float>, size: Float, hurt: Float) {
+        for i in works.indices { let shells = Command.battered(works[i], at: at, size: size, hurt: hurt); if shells > 0 { wear(i, shells) } }
+    }
+
+    /// The works that decide where men can go at all.
+    package static func roadworks(_ works: [Work]) -> [Int] { works.indices.filter { works[$0].bars || works[$0].carries } }
+    /// The ground as the soldiers' roads are to know it: with those works whole, and nothing else on it.
+    package static func ground(_ field: Field, _ works: [Work], roads: [Int]) -> Field {
+        var f = field
+        f.lay(roads.map { var w = works[$0]; (w.stands, w.open) = (1, false); return w })
+        return f
+    }
+
+    /// The ground, and the ways over it, take up what has changed among the works since they were last told.
+    func relay() {
+        guard works.count != laid.count || zip(works, laid).contains(where: { $0.told != $1 }) else { return }
+        let changed = works.indices.filter { $0 >= laid.count || laid[$0] != works[$0].told }
+        laid = works.map(\.told)
+        // A bank, a ditch or a row of stakes bars nobody: the ways stay as they are.
+        let turned = field.lay(works, changed: changed, mended: changed.contains { [.wall, .tower, .gate, .bridge, .house].contains(works[$0].kind) }) { relaid.append($0) }
+        router.ways = field.ways
+        guard turned else { return }
+        for s in staffs { for c in s.corps.indices where !s.corps[c].wary { router.distances(to: s.corps[c].objective, into: s.far[c]) } }
+        // Whoever is thinking a plan over keeps the map he began with.
+        if !imagined, let old = atlas { atlas = Atlas(old, over: field.ways, router: router); council = atlas.map(Council.init) }
+    }
+}

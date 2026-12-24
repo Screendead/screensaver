@@ -33,6 +33,7 @@ package struct Din {
     /// calls, for a call; for something that goes on and moves, a number of its own above 0 if it is to be heard apart from the others of its kind, as an aircraft is.
     package struct Noise {
         package var sound: Sound, at: SIMD2<Float>, power: Float, many: Float, whose: Int
+        package init(sound: Sound, at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0) { (self.sound, self.at, self.power, self.many, self.whose) = (sound, at, power, many, whose) }
     }
     package var noises: [Noise] = []
     package init() {}
