@@ -108,6 +108,8 @@ struct Tone {
     var level: Float = 0.3, turn: Float = 0, pitch: Float = 0, amp: Float = 0, attack: Float = 0.002, release: Float = 0.0006
     /// How much brighter it gets blown hard; breath in it; how fast and how far the pitch wavers; how flat a note begins; whether it is a whistle.
     var bright: Float = 6, breath: Float = 0.05, waver: Float = 5, depth: Float = 0.004, scoop: Float = 0.94, pea: Float = 0
+    /// How far the pitch sinks as the breath gives out, and how far it strays with the breath while it lasts.
+    var sag: Float = 0.96, stray: Float = 0.006
     var lung: Float = 0, lungTo: Float = 0, shake: Float = 0, sieve = Sieve(), bell = Sieve(), bellHz: Float = 900, air = Sieve()
     var place: Place
 
@@ -118,7 +120,8 @@ struct Tone {
     }
     mutating func add(_ pitch: Float, at seconds: Float, for long: Float) {
         guard count < 16 else { return }
-        (hz[count], from[count], held[count]) = (pitch / Synth.rate, seconds * Synth.rate, long * Synth.rate)
+        // No note is blown quite true.
+        (hz[count], from[count], held[count]) = (pitch * (1 + 0.006 * noise(&rng)) / Synth.rate, seconds * Synth.rate, long * Synth.rate)
         count += 1
     }
 
@@ -134,10 +137,10 @@ struct Tone {
             let blown = now >= from[note] && now < from[note] + held[note]
             if t == 0 { pitch = hz[0] * scoop }
             amp += ((blown ? 1 + 0.08 * lung : 0) - amp) * (blown ? attack : release)
-            pitch += (hz[note] - pitch) * 0.0012
+            pitch += (hz[note] * (blown ? 1 : sag) - pitch) * (blown ? 0.0012 : 0.0002)
             shake += waver / Synth.rate
             if shake >= 1 { shake -= 1 }
-            let f = pitch * (1 + depth * wave(shake) * amp + 0.003 * lung)
+            let f = pitch * (1 + depth * wave(shake) * amp + stray * lung)
             turn += f
             if turn >= 1 { turn -= 1 }
             var s: Float

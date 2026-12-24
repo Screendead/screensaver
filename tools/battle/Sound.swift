@@ -117,6 +117,19 @@ func din() {
     } else if !a.sound.isEmpty {
         print("no such sound: \(a.sound). There are: " + Din.Sound.allCases.map { "\($0)" }.joined(separator: " "))
         exit(2)
+    } else if a.scene == "stop" {
+        // What `stop()` does to a battery in full cry, a second in: how far down it is 0.1, 0.15 and 0.2 s later, and the largest step between two samples on the way.
+        let script = scripts.first { $0.name == "tanks" }!
+        script.play(on: track, seconds: 1)
+        let before = track.samples.suffix(9600).map { $0 * $0 }.reduce(0, +) / 9600
+        track.orchestra.fade(to: 0, quick: true)
+        let from = track.samples.count
+        script.play(on: track, seconds: 0.4, from: 1)
+        func level(_ a: Double, _ b: Double) -> Float { let s = track.samples[(from + Int(a * 96000))..<(from + Int(b * 96000))]; return 10 * log10(max(s.map { $0 * $0 }.reduce(0, +) / Float(s.count), 1e-20) / before) }
+        var step: Float = 0
+        for i in stride(from: from + 2, to: track.samples.count, by: 1) { step = max(step, abs(track.samples[i] - track.samples[i - 2])) }
+        print(String(format: "stopped: %.0f dB after 0.1 s, %.0f dB after 0.15 s, %.0f dB after 0.2 s; the largest step on the way down %.4f of full scale", level(0.09, 0.1), level(0.14, 0.15), level(0.19, 0.2), step))
+        track.write(a.file, rise: 0.01, fall: 0.001)
     } else if !a.scene.isEmpty {
         guard let scene = scripts.first(where: { $0.name == a.scene }) else { print("no such scene: \(a.scene). There are: " + scripts.map(\.name).joined(separator: " ")); exit(2) }
         scene.play(on: track, seconds: a.secs)

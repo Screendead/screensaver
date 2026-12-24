@@ -191,7 +191,7 @@ extension Hit {
             m.echo = 0.5
         case .incoming:
             // A shell on its way down: a rush that grows and falls in pitch, and stops where the burst begins. `p` is how long it is heard, in seconds.
-            body(0.34, from: 2900 * l.v(0.15), to: 620, 3, rise: 0.45 * p, glide: 0.9 * p, q: 3.2, band: 0.92)
+            body(0.34, from: 2900 * l.v(0.35), to: 620 * l.v(0.25), 3, rise: (0.3 + 0.3 * l.u()) * p, glide: (0.6 + 0.6 * l.u()) * p, q: 2.4 + 1.6 * l.u(), band: 0.92)
             left = Int(p * Synth.rate)
             m.wet = 0.4
         case .blast:
@@ -270,7 +270,7 @@ extension Tone {
             let root = (era == 0 ? 128 : era == 2 ? 164 : 146) * pow(2, Float(house) / 14) * l.v(0.012), notes = SIMD4<Float>(1, 1.5, 1, 1.5), beat = 0.62 * l.v(0.08)
             var at: Float = 0
             for k in 0..<length { add(root * notes[Int(which[k])], at: at, for: beats[k] * beat * 0.9); at += beats[k] * beat }
-            (level, bright, breath, waver, depth, attack, release, scoop, bellHz) = (0.3, 2.6, 0.14, 4.2, 0.006, 0.0007, 0.0003, 0.93, 520)
+            (level, bright, breath, waver, depth, attack, release, scoop, bellHz, sag, stray) = (0.3, 2.6, 0.14, 4.2, 0.006, 0.0007, 0.0003, 0.93, 520, 0.94, 0.011)
         default:
             // Brass, which has only the notes of its own length: a legion's, a herald's, a cavalry trumpet, a bugle.
             let tube = (era <= 1 ? 76 : era == 2 ? 98 : 131) * pow(2, Float(house) / 24) * l.v(0.006), notes = SIMD4<Float>(3, 4, 5, 6), beat = (era <= 2 ? 0.42 : 0.27) * l.v(0.06)
@@ -279,7 +279,7 @@ extension Tone {
             (level, bright, breath, waver, depth, attack, release, scoop, bellHz) = (0.22, era <= 1 ? 5 : 8, 0.05, 5.5, 0.004, 0.003, 0.0012, 0.965, era <= 1 ? 900 : 1350)
         }
         level *= 0.5 + 0.5 * p
-        return Manner(wet: 1.2, echo: 0.35)
+        return Manner(wet: 0.7, echo: 0.35)
     }
 }
 

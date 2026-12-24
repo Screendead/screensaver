@@ -57,15 +57,15 @@ package final class Orchestra: Ears {
         guard !playing else { return }
         (playing, turn) = (true, turn + 1)
         if engine == nil { rewire() }
-        synth.set(gain: volume * light)
+        synth.set(gain: volume * light, quick: false)
     }
-    /// Goes down over a second, then lets the output go.
+    /// Silent within a fifth of a second, without a click, as fast as the picture goes when a key is touched; then it lets the output go.
     package func stop() {
         guard playing else { return }
         (playing, turn) = (false, turn + 1)
-        synth.set(gain: 0)
+        synth.set(gain: 0, quick: true)
         let now = turn
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { [weak self] in
             guard let self, turn == now else { return }
             engine?.stop()
             engine = nil
@@ -119,7 +119,7 @@ package final class Orchestra: Ears {
         return out
     }
     /// From here on it is as loud as this, whatever is on and however light it is.
-    package func fade(to gain: Float) { held = gain; synth.set(gain: gain) }
+    package func fade(to gain: Float, quick: Bool = false) { held = gain; synth.set(gain: gain, quick: quick) }
     private var held: Float?
     /// How many voices and beds sounded at once at most, and how many cues found no room.
     /// Each voice's share of what was heard, in dB below a full-scale sine over `seconds`, loudest first: said only if `audit` was set before.

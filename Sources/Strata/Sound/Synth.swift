@@ -78,7 +78,7 @@ final class Synth {
     // What the score has handed over and the render has not yet taken; and the render's clock as the score may read it.
     private var lock = os_unfair_lock()
     private let inbox: UnsafeMutablePointer<Cue>, room = 4096
-    private var waiting = 0, told = 0, ground = Acoustic.open, newGround: Space.Suit?, toGain: Float = 0
+    private var waiting = 0, told = 0, ground = Acoustic.open, newGround: Space.Suit?, toGain: Float = 0, hurry = false
     // The render's own.
     private let pending: UnsafeMutablePointer<Cue>
     private var due = 0
@@ -127,11 +127,13 @@ final class Synth {
         for c in cues where waiting < room { inbox[waiting] = c; waiting += 1 }
         os_unfair_lock_unlock(&lock)
     }
-    /// The ground it is heard on, and how loud all of it is to be: both come about smoothly.
-    func set(ground g: Acoustic? = nil, gain: Float? = nil) {
+    /// The ground it is heard on, and how loud all of it is to be: both come about smoothly, over a second or so. `quick`: what goes down is gone in a fifth
+    /// of a second, for a saver that is gone as fast.
+    func set(ground g: Acoustic? = nil, gain: Float? = nil, quick: Bool? = nil) {
         os_unfair_lock_lock(&lock)
         if let g, g != ground { (ground, newGround) = (g, Space.Suit(g)) }
         if let gain { toGain = gain }
+        if let quick { hurry = quick }
         os_unfair_lock_unlock(&lock)
     }
 
@@ -146,7 +148,7 @@ final class Synth {
         waiting = 0
         told = clock
         if let g = newGround { newGround = nil; space.suit = g }
-        master.toGain = toGain
+        (master.toGain, master.quick) = (toGain, hurry)
         os_unfair_lock_unlock(&lock)
     }
 
@@ -357,7 +359,7 @@ struct Space {
 /// The last of it: what is loudest makes the rest duck; a stun grenade leaves the ears ringing; nothing leaves louder than the ceiling, and nothing begins or ends with a click.
 struct Master {
     private static let ahead = 240
-    var gain: Float = 0, toGain: Float = 0
+    var gain: Float = 0, toGain: Float = 0, quick = false
     private var ducked: Float = 1, duckTo: Float = 1, duckFor = 0
     var stun: Float = 0
     private var ringing: Float = 0, deafL: Float = 0, deafR: Float = 0
@@ -381,7 +383,8 @@ struct Master {
         let deaf = stun > 0 ? 1 - exp(-2 * .pi * (16000 * pow(0.03, min(stun * 1.4, 1)) + 300) / Synth.rate) : 1, hush = 1 - 0.75 * min(stun * 1.3, 1)
         for i in 0..<n {
             ducked += (duckTo - ducked) * (duckTo < ducked ? 0.004 : 0.0006)
-            gain += (toGain - gain) * 0.00008
+            // Down in a hurry: 50 dB in a seventh of a second, which is still no step.
+            gain += (toGain - gain) * (quick && toGain < gain ? 0.0008 : 0.00008)
             var a = l[i] * ducked * hush, b = r[i] * ducked * hush
             if stun > 0 {
                 deafL += deaf * (a - deafL); deafR += deaf * (b - deafR)

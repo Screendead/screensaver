@@ -28,10 +28,11 @@ struct Script {
     /// What is said in a tick. Time begins two and a half seconds below 0, which nobody hears, so that what goes on is under way.
     let says: (inout Din, inout Beat) -> Void
 
-    func play(on track: Track, seconds: Double) {
+    /// `from`: goes on from so many seconds in, where an earlier call left off.
+    func play(on track: Track, seconds: Double, from: Double? = nil) {
         let pace = Double(venue.pace), lead = Int(2.5 * pace)
         var dice = Dice(a.seed, 77)
-        for k in -lead..<Int(seconds * pace) {
+        for k in (from.map { Int($0 * pace) } ?? -lead)..<Int(((from ?? 0) + seconds) * pace) {
             var d = Din(), b = Beat(t: Float(Double(k) / pace), k: k, pace: venue.pace, dice: dice)
             says(&d, &b)
             dice = b.dice
