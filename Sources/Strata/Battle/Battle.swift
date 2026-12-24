@@ -8,11 +8,14 @@ package final class Battle {
         var size: SIMD2<Float>, cells: SIMD2<Int32>
         var n: UInt32 = 0, seed: UInt32, shots: UInt32, bursts: UInt32, units: UInt32
         var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float, shock: Float = 0, cut: Float = 0
-        var squares = SIMD2<Int32>(), goals = SIMD2<Int32>(), open: UInt32 = 1, spare: UInt32 = 0
+        var squares = SIMD2<Int32>(), goals = SIMD2<Int32>(), open: UInt32 = 1, pace: Float = 8
     }
     static let soldier = 48, figure = 16, sense = 32, shot = 32, burst = 32, grave = 16, burstTicks = 64, fallen = 1024
-    /// A thirtieth of a second.
+    /// Ticks in a second of battle, by which soldiers and command reckon.
     package static let rate = 30
+    /// Ticks in a second of whoever looks on. At eight, men go at the pace of men for the size they are drawn: foot jog and run, horse canter and gallop.
+    /// All that is not a man, a flash, a flag, a falling shell, keeps the onlooker's time. What happens in a tick is seen between the last one and it.
+    let pace: Float
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
     private static let late = 3
@@ -43,13 +46,14 @@ package final class Battle {
     package init(_ lab: Lab, _ command: Command) {
         self.lab = lab
         self.command = command
+        pace = lab.number("pace", 8)
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
         count = command.soldiers
         paths = Paths(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
                       fear: lab.number("fear", 0.035), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.32),
                       shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22), cut: lab.number("cut", 0.028),
-                      squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0)
+                      squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace)
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
         let cells = Int(rules.cells.x * rules.cells.y)

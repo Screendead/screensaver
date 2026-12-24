@@ -37,6 +37,11 @@ package final class Command {
     let imagined: Bool
     /// What part of its strength a side has left.
     func standing(_ s: Int) -> Float { beaten[s] ? -0.4 : units.reduce(Float(0)) { $0 + ($1.side == s && !$1.phantom ? $1.report.men * $1.arm.worth : 0) } / max(began[s], 1) }
+    /// What part of all the foot has an enemy within musket shot, skirmishers apart.
+    package var met: Float {
+        let foot = units.filter { $0.fights && $0.arm == .foot }, all = units.filter { $0.fights && [.foot, .rifles, .horse].contains($0.arm) }
+        return Float(foot.filter { u in all.contains { $0.side != u.side && simd_distance_squared($0.report.at, u.report.at) < 150 * 150 } }.count) / Float(max(foot.count, 1))
+    }
     /// What each side means to do, what it fights to keep, and who has the upper hand where.
     package internal(set) var schemes: [Scheme] = [], seats: [Seat] = [], sway: Sway
 

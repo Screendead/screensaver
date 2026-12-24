@@ -244,7 +244,8 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     const float went = length(a.step) * (1 / DT), meant = length(a.speed);
     if (went < meant && !charging) a.speed *= mix(1.0, went / meant, 0.4);
     a.wait = (did == 1 ? uint(d.beat) : max(a.wait & 255, 1u) - 1) | way | proven | scared << SCARED;
-    const uint flash = did ? (did == 1 ? 4 : 6) : max(flashOf(a.mood), 1u) - 1, sore = hurt > 0.02 ? 6 : max(hurtOf(a.mood), 1u) - 1;
+    // A shot is seen from 12 down to 9, a blow from 4 down to 1.
+    const uint faded = max(flashOf(a.mood), 1u) - 1, flash = did ? (did == 1 ? 4 : 12) : faded == 8 ? 0 : faded, sore = hurt > 0.02 ? 6 : max(hurtOf(a.mood), 1u) - 1;
     a.mood = LIVING | (broken ? BROKEN : 0) | side << 2 | arm << 5 | flash << 8 | sore << 16 | self << 24;
     men[i] = a;
 

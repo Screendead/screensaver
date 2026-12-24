@@ -14,7 +14,7 @@ vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& 
     const Grave g = graves[i];
     const float3 u = rand3(uint3(i, g.born, 2));
     if ((v.dusk > 0 && 0.35 + 0.6 * u.x < v.dusk) || 0.5 + 0.5 * u.x > v.dawn) return noMan();
-    const float age = (float(v.n) - 1 + v.part - float(g.born)) / 30;
+    const float age = since(g.born, v);
     const float2 bar = max(float2(0.62, 0.24) * v.line, 0.5);
     return { float4(onScreen(g.at, v), 0, 1), 2 * length(bar) + 2, length(bar) + 1, turned(6.2831853 * u.y), float4(bar, 0, 0), 0,
              float4(inkOf(g.side, inks) * mix(0.065 + 0.05 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)) };
@@ -52,10 +52,12 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
         light *= all.x < 0.2 ? 0.25 : 0.72;
     }
     // Hit; striking; firing, with fire at the muzzle.
-    if (hurt) light = max(light, 0.6 * hurt);
-    if (flash) {
-        light = max(light, flash >= 3 ? 4.0 : 2.4);
-        if (arm != FOOT && arm != HORSE && p.aim.x >= 0 && flash >= 5) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
+    if (hurt) light = max(light, 3.6 * exp(-9 * (6 - hurt + v.part) / v.rate));
+    const bool fires = flash > 8;
+    const float ago = flash ? ((fires ? 12.0 : 4.0) - flash + v.part - own.z) / v.rate : -1;
+    if (ago >= 0 && ago < 0.13) {
+        light = max(light, ago < 0.07 ? 4.0 : 2.4);
+        if (fires && p.aim.x >= 0 && ago < 0.07) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
     }
     for (uint k = 0; k < 4; k++) {
         const Tale::Fall f = tale.falls[k];
@@ -115,7 +117,7 @@ vertex Speck wakeVertex(const device Soldier* men [[buffer(0)]], constant Look& 
 vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& tail [[buffer(3)]],
                          uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Shot s = shots[i];
-    const float now = float(v.n) - 1 + v.part, lasts = float(s.lands - s.born), t = (now - float(s.born)) / lasts;
+    const float lasts = float(s.lands - s.born), t = (since(s.born, v) * v.rate - momentOf(s.side >> 5)) / lasts;
     if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s)) return noStroke();
     const bool wake = tail > 1;
     const float back = max(t - tail / lasts, 0.0);

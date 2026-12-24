@@ -22,7 +22,8 @@ struct Rules {
     float shove, blast, wrath;      // how hard men push apart, how far a burst throws them, how much a charge adds to a blow
     float shock, cut;               // what a burst close by does to nerve, and a second cut off from home
     int2 squares, goals;            // the staff's squares, and the goals the roads lead to (Paths.swift)
-    uint open, spare;               // open: nothing on the field stops a man, and there are no roads
+    uint open;                      // nothing on the field stops a man, and there are no roads
+    float pace;                     // ticks in a second of whoever looks on
 };
 constant float CELL = 4, DT = 1.0 / 30;
 constant uint TRAIL = 32;
@@ -44,6 +45,9 @@ static inline uint armOf(uint mood) { return (mood >> 5) & 7; }
 static inline uint flashOf(uint mood) { return (mood >> 8) & 255; }
 static inline uint hurtOf(uint mood) { return (mood >> 16) & 255; }
 static inline uint selfOf(uint mood) { return mood >> 24; }
+// The moment within a tick, 0 to 1, that is a man's own (his unit, and from bit 0 to 9 his rank): he is seen to strike and to fire then, and what
+// he fired comes down then. Or all that is done in a tick would be seen at once.
+static inline float momentOf(uint who) { return rand3(uint3((who >> 10) & 1023, who & 1023, 3)).z; }
 
 // A man as those near him see him. 16 bytes.
 struct Figure { float2 at; half2 speed; uint tag; };                // tag: his unit, arm, side, whose man he seems, and what follows

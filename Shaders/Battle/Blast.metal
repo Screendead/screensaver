@@ -12,7 +12,7 @@ constant float LASTS[4] = { 0.75, 2.0, 1.5, 0.4 }, RINGS[4] = { 3.2, 2.9, 3.4, 2
 struct Heat { float age, x, ring; uint kind; };
 static inline Heat heatOf(Burst b, constant Look& v) {
     const uint kind = min(b.kind, 3u);
-    const float age = (float(v.n) - 1 + v.part - float(b.born)) / 30, x = age / LASTS[kind];
+    const float age = since(b.born, v) - momentOf(b.seed) / v.rate, x = age / LASTS[kind];
     return { age, b.size <= 0 || age < 0 || x >= lingers(v) ? -1.0 : x, b.size * (0.35 + (RINGS[kind] - 0.35) * (1 - exp(-3.6 * x))), kind };
 }
 

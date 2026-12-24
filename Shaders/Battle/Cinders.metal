@@ -1,7 +1,8 @@
 // The small things that fly: sparks, earth, smoke, embers. Each is thrown once and never touched again; where it is and what it
 // looks like follow from its age alone.
 
-struct Cinder { float2 at, speed; uint born, side; float size; ushort life, kind; };   // life in ticks; size in points of `line`; 32 bytes
+// 32 bytes. size in points of `line`; life in thirtieths of a second, and from bit 3 of kind how long after its tick it is thrown.
+struct Cinder { float2 at, speed; uint born, side; float size; ushort life, kind; };
 constant uint CINDERS = 65536;
 constant ushort SPARK = 0, DIRT = 1, SMOKE = 2, EMBER = 3, INK = 4;
 constant float DRAG[5] = { 4.5, 6.0, 0.35, 9.0, 6.0 };
@@ -26,7 +27,7 @@ static inline float2 aloft(Shot s, float t) {
 static inline bool flies(Shot s) { return s.burst == 0 || distance(s.from, s.to) > 4; }
 
 // What a burst throws out. No two alike: each has a few jets of its own, and its own share of fire and earth.
-static void scatter(Burst b, uint k, device Cinder* cinders, device atomic_uint* head, float2 wind) {
+static void scatter(Burst b, uint k, device Cinder* cinders, device atomic_uint* head, float2 wind, uint late) {
     const uint kind = min(b.kind, 3u);
     if (b.size <= 0) return;
     // Sparks, earth, smoke, embers, sparks in the colour of whoever fired.
@@ -54,7 +55,7 @@ static void scatter(Burst b, uint k, device Cinder* cinders, device atomic_uint*
         m.life = ushort((8 + 30 * w.x * w.x) * (kind == 0 || kind == 3 ? 1.0 : 1.9));
         m.size = 0.28 + 0.34 * w.z;
         m.kind = SPARK;
-        if (kind == 2) m.born += uint(18 * u.z * u.z);
+        if (kind == 2) m.kind |= ushort(18 * u.z * u.z) << 3;
     } else if (what == 1) {
         const float far = b.size * strong * (0.5 + 1.7 * u.y);
         m.at += dir * b.size * 0.25 * u.z;
@@ -65,38 +66,46 @@ static void scatter(Burst b, uint k, device Cinder* cinders, device atomic_uint*
     } else if (what == 2) {
         m.at += dir * b.size * (0.2 + 0.8 * sqrt(u.y));
         m.speed = wind * (0.5 + 0.8 * w.y) + dir * b.size * 0.1;
-        m.born += uint(4 + 22 * u.z);
         m.life = ushort(50 + 80 * w.x);
         m.size = 0.4 + 0.3 * w.z;
-        m.kind = SMOKE;
+        m.kind = SMOKE | ushort(4 + 22 * u.z) << 3;
     } else if (what == 3) {
         m.at += dir * b.size * 0.75 * sqrt(u.y);
-        m.born += 6;
         m.life = ushort(60 + 170 * w.x * w.x);
         m.size = 0.28 + 0.2 * w.z;
-        m.kind = EMBER;
+        m.kind = EMBER | 6 << 3;
     } else {
         m.speed = dir * b.size * strong * (1.2 + 2.2 * u.y) * DRAG[INK];
         m.life = ushort(8 + 16 * w.x);
         m.size = 0.34;
         m.kind = INK;
     }
+    m.kind += ushort(late << 3);
     fling(cinders, head, m);
 }
 kernel void shatter(const device Burst* bursts [[buffer(0)]], device Cinder* cinders [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
-                    constant float2& wind [[buffer(4)]], uint2 id [[thread_position_in_grid]]) { scatter(bursts[(r.n % BURST_TICKS) * r.bursts + id.x], id.y, cinders, head, wind); }
+                    constant float2& wind [[buffer(4)]], uint2 id [[thread_position_in_grid]]) {
+    const Burst b = bursts[(r.n % BURST_TICKS) * r.bursts + id.x];
+    scatter(b, id.y, cinders, head, wind, uint(momentOf(b.seed) * 30 / r.pace));
+}
 // A seat that falls: a burst for the eye alone.
 kernel void ruin(device Cinder* cinders [[buffer(0)]], device atomic_uint* head [[buffer(1)]], constant Burst& b [[buffer(2)]], constant float2& wind [[buffer(3)]],
-                 uint k [[thread_position_in_grid]]) { scatter(b, k, cinders, head, wind); }
+                 uint k [[thread_position_in_grid]]) { scatter(b, k, cinders, head, wind, 0); }
 // A rocket burns as it flies.
 kernel void trail(const device Shot* shots [[buffer(0)]], device Cinder* cinders [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
                   uint i [[thread_position_in_grid]]) {
     const Shot s = shots[i];
     if (s.burst >> 10 != 3 || s.lands <= r.n || s.born >= r.n || !flies(s)) return;
-    const float3 u = rand3(uint3(i, r.n, 5));
-    const float t = float(r.n - s.born) / float(s.lands - s.born), d = 1.0 / float(s.lands - s.born);
-    const float2 at = aloft(s, t), on = (at - aloft(s, max(t - d, 0.0))) * 30;
-    fling(cinders, head, { at, on * 0.25 + 26 * (u.xy - 0.5), r.n, s.side & 3, 0.3f + 0.25f * u.z, ushort(5 + 14 * u.z), SPARK });
+    // Thirty sparks to a second of whoever looks on.
+    const uint sparks = max(uint(30 / r.pace + 0.5), 1u);
+    const float lasts = float(s.lands - s.born), d = 1 / (lasts * sparks);
+    for (uint k = 0; k < sparks; k++) {
+        const float3 u = rand3(uint3(i, r.n * 32 + k, 5));
+        const float t = (float(r.n - s.born) - momentOf(s.side >> 5)) / lasts + k * d;
+        if (t < 0 || t > 1) continue;
+        const float2 at = aloft(s, t), on = (at - aloft(s, max(t - d, 0.0))) * 30;
+        fling(cinders, head, { at, on * 0.25 + 26 * (u.xy - 0.5), r.n, s.side & 3, 0.3f + 0.25f * u.z, ushort(5 + 14 * u.z), ushort(SPARK | k << 3) });
+    }
 }
 // A man's end, in his own colour; an illusion's is a pop. What `move` leaves of the dead is there for one tick only, so it is told once.
 kernel void mourn(device Soldier* men [[buffer(0)]], constant Post* posts [[buffer(1)]], device Cinder* cinders [[buffer(2)]], device atomic_uint* head [[buffer(3)]],
@@ -104,9 +113,10 @@ kernel void mourn(device Soldier* men [[buffer(0)]], constant Post* posts [[buff
     if (men[i].mood & LIVING || men[i].health > 0) return;
     men[i].health = 1;
     const bool phantom = posts[men[i].unit].flags & PHANTOM;
+    const uint late = uint(rand3(uint3(i, r.n, 6)).x * 30 / r.pace);
     for (uint k = 0; k < (phantom ? 5 : 2); k++) {
         const float3 u = rand3(uint3(i, k, r.n));
-        fling(cinders, head, { men[i].at, turned(6.2831853 * (phantom ? (k + 0.3 * u.x) / 5 : u.x)) * (phantom ? 34 : 14 + 30 * u.y), r.n, posts[men[i].unit].side, 0.3, ushort(phantom ? 6 : 6 + 8 * u.z), INK });
+        fling(cinders, head, { men[i].at, turned(6.2831853 * (phantom ? (k + 0.3 * u.x) / 5 : u.x)) * (phantom ? 34 : 14 + 30 * u.y), r.n, posts[men[i].unit].side, 0.3, ushort(phantom ? 6 : 6 + 8 * u.z), ushort(INK | late << 3) });
     }
 }
 
@@ -139,16 +149,17 @@ static inline float3 ember(float x) {
 
 vertex Stroke cinderVertex(const device Cinder* cinders [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Cinder m = cinders[i];
-    const float age = (float(v.n) - 1 + v.part - float(m.born)) / 30, life = m.life / 30.0, x = age / life;
+    const uint kind = m.kind & 7;
+    const float age = since(m.born, v) - (m.kind >> 3) / 30.0, life = m.life / 30.0, x = age / life;
     if (m.life == 0 || age < 0) return noStroke();
     const float3 u = rand3(uint3(i, m.born, 17));
     if (u.z < v.dusk * 1.6 || x >= lingers(v)) return noStroke();
-    const float drag = DRAG[m.kind], gone = exp(-drag * age), dot_ = m.size * v.line;
+    const float drag = DRAG[kind], gone = exp(-drag * age), dot_ = m.size * v.line;
     const float2 at = m.at + m.speed * (1 - gone) / drag, now = m.speed * gone;
     // A dot is as long as it is wide; what is fast is drawn as far as it goes in a sixtieth.
     const float2 near = float2(1, 0) * max(dot_ * 0.9, 0.2) / pixelsPerUnit(v);
     const float2 streak = length(now) / 60 * pixelsPerUnit(v) > dot_ * 1.5 ? now / 60 : near;
-    switch (m.kind) {
+    switch (kind) {
         case SPARK: return strokeAt(at - streak * 1.4, at, dot_ * 2 * mix(1.0, 0.6, x), dot_ * 0.4, ember(x), corner, v);
         case INK: return strokeAt(at - streak, at, dot_ * 2, dot_, inkOf(m.side, inks) * mix(3.6, 0.5, x), corner, v);
         case DIRT: return strokeAt(at - streak, at, dot_ * 2 * min(1.0, 3 * (1 - x)), dot_ * 2 * min(1.0, 3 * (1 - x)), mix(float3(0.62, 0.11, 0.05), float3(0.13, 0.045, 0.085), saturate(age * 2)), corner, v);

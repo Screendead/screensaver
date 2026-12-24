@@ -14,7 +14,7 @@ func theatre(_ truce: Truce? = nil) -> Theatre {
     var league = a.league
     let armies = a.armies ?? (a.minds.isEmpty ? nil : 2)
     if let armies, !a.minds.isEmpty { for (k, h) in league.contenders(a.seed, sides: armies).enumerated() { league.houses[h].genome = genome(a.minds[k % a.minds.count]) } }
-    guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), terrain: a.landform, armies: armies, league: league, overrides: a.set, truce: truce) else { print("the battle failed to start"); exit(1) }
+    guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), terrain: a.landform, armies: armies, league: league, overrides: a.set, truce: truce, curtain: a.curtain || a.verb == "live") else { print("the battle failed to start"); exit(1) }
     print("\(t.battle.command.soldiers) men in \(t.battle.command.units.count) units")
     return t
 }
