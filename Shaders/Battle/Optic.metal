@@ -36,6 +36,12 @@ static inline float3 clothOf(float3 ink) {
     const float3 hue = ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3);
     return mix(float3(dot(hue, float3(0.33))), hue, 0.80) * 0.40 + 0.012;
 }
+// The same as the camera sees it: wool and linen that have been out in all weathers.
+static inline float3 coatOf(constant Look& v, float3 ink) {
+    if (v.optic != SATELLITE) return clothOf(ink);
+    const float3 hue = ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3);
+    return mix(float3(dot(hue, float3(0.33))), hue, 0.46) * 0.26 + 0.012;
+}
 static inline float3 marked(constant Look& v, float3 ink) {
     if (v.optic == STRATEGIC) return ink;
     const float top = max(max(ink.r, max(ink.g, ink.b)), 1e-3);

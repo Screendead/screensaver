@@ -22,6 +22,7 @@ using namespace metal;
 #include "Blaze.metal"
 #include "Blast.metal"
 #include "Scape.metal"
+#include "Feed.metal"
 #include "Troop.metal"
 #include "Reek.metal"
 #include "Banner.metal"

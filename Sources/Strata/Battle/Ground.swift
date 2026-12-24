@@ -200,12 +200,7 @@ package final class Ground {
             e.setFragmentTextures([scape.coat, scape.lie, blank, ground.grain, blank], range: 0..<5)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             e.endEncoding()
-            let last = cb.makeComputeCommandEncoder()!
-            last.setComputePipelineState(gpu.pipeline("expose")!)
-            last.setTextures([light, out], range: 0..<2)
-            last.setBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
-            last.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
-            last.endEncoding()
+            Feed().take(cb, lab, light, look, into: out)
             cb.commit()
             cb.waitUntilCompleted()
             return least

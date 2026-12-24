@@ -14,7 +14,7 @@ final class FleetChart: Easel {
     struct Call { var from: SIMD2<Float>, to: SIMD2<Float>, sent: Float, comes: Float, side: UInt32, manner: UInt32 }
 
     private unowned let fleet: Fleet
-    private let lettering: Lettering
+    private let lettering: Lettering, feed = Feed()
     private var picture: MTLTexture!, haze: MTLTexture!, folds: [MTLTexture] = [], still: MTLTexture
 
     init(_ fleet: Fleet) {
@@ -117,7 +117,7 @@ final class FleetChart: Easel {
         }, each: 10)
         let bangs = a.bangs.filter { $0.born <= now }
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.splash, .boil, .plume].map(\.rawValue).contains($0.kind) })
-        for x in fleet.plans.arrows {
+        for x in optic == .satellite ? [] : fleet.plans.arrows {
             guard let points = buffer(Atlas.points(x.line, x.last)) else { continue }
             var sweep = x.sweep
             bind(e, "planVertex", "planFragment", [points])
@@ -149,15 +149,18 @@ final class FleetChart: Easel {
         })
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { $0.kind == Armada.Bang.Kind.flak.rawValue })
         Pieces.draw(e, gpu, a.runners.compactMap { r in FleetChart.flier(r, a.era, part, navy.metre) }, look, inks)
+        if optic != .satellite {
         list(e, "fleetCallVertex", "fleetCallFragment", a.dispatches.map { d in Call(from: d.from, to: d.to, sent: Float(d.sent) / 30, comes: Float(d.comes) / 30, side: UInt32(d.side), manner: d.manner.rawValue) }, each: 2)
         captions(a, now, look, inks)
         lettering.draw(e, gpu, look)
+        }
         if optic == .strategic, dawn < 1 || dusk > 0 { whole(e, "fleetVeilFragment", [], .veil) }
         e.endEncoding()
 
+        guard optic == .strategic else { feed.take(cb, lab, picture, look, into: out); return }
         let last = cb.makeComputeCommandEncoder()!
-        last.setComputePipelineState(gpu.pipeline(optic == .strategic ? "present" : "expose")!)
-        last.setTextures(optic == .strategic ? [picture, out, still] : [picture, out], range: 0..<(optic == .strategic ? 3 : 2))
+        last.setComputePipelineState(gpu.pipeline("present")!)
+        last.setTextures([picture, out, still], range: 0..<3)
         withUnsafeBytes(of: look) { last.setBytes($0.baseAddress!, length: $0.count, index: 0) }
         last.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         last.endEncoding()

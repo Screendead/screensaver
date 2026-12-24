@@ -224,6 +224,6 @@ final class Flares: Layer {
             lay(all, "flareVertex", "flareLight", 0, .veil)
             lay(all, "flareVertex", "flareStar", 1)
         }
-        lay(battle.command.galleries.map { Gallery(from: $0.from, to: $0.to, part: $0.part, side: UInt32($0.side)) }, "galleryVertex", "galleryFragment", 0)
+        if look.optic != Optic.satellite.number { lay(battle.command.galleries.map { Gallery(from: $0.from, to: $0.to, part: $0.part, side: UInt32($0.side)) }, "galleryVertex", "galleryFragment", 0) }
     }
 }

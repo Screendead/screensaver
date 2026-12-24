@@ -133,7 +133,11 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
     const uint kind = in.kind & 255;
     const bool fallen = in.kind & WORK_FALLEN, open = in.kind & WORK_OPEN, square = kind == W_HOUSE || kind == W_BRIDGE;
     // How far outside its ground a place is, in units.
-    const float out = square && !fallen ? max(abs(y) - half_, max(-x, x - in.long_)) : far - half_;
+    float out = square && !fallen ? max(abs(y) - half_, max(-x, x - in.long_)) : far - half_;
+    // Earth that men threw up in a night has no straight edge, and is of two minds about where it ends.
+    const bool dug = v.optic == SATELLITE && !fallen && kind <= W_PIT;
+    const float clods = dug ? 0.6 * lattice(in.p / 3.1, in.seed) + 0.4 * lattice(in.p / 1.2, in.seed + 5) : 0.5;
+    if (dug) out += (clods - 0.35) * min(half_, 3.0) * 1.5;
     if (any(in.cast != 0)) {
         // The ground its top's shadow passes over, from the work to where it ends.
         const float2 b = in.a + in.way * in.long_, c = in.cast;
@@ -211,6 +215,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
             default: a = inked(y * px, 0.5 * line) * step(0.22, fract(x / 5.5)) * ends; glow = 0.8;
         }
     }
+    if (dug) { skin *= 0.30 + 0.62 * clods; a *= 0.92; }
     // Stone is pale; earth and timber wear their side's colour, dimly, so that the men stand out against them.
     const float3 ink = (kind >= W_WALL && kind != W_HOUSE ? mix(in.ink, float3(0.62, 0.6, 0.56), 0.6) * 1.1 : in.ink * 0.62) * glow;
     return float4(seen(v, ink, skin, warmth) * a, a);

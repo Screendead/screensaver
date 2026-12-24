@@ -2,10 +2,10 @@ import Metal
 import simd
 import StrataCore
 
-/// A battle as a satellite's camera sees it, and as a thermal camera does (Shaders/Battle/Scape.metal, Troop.metal and Reek.metal): one display's, in place of the strategist's map.
-/// What command knows and wants lies over the photograph as an analyst's marks.
+/// A battle as an aircraft's camera sees it, and as its thermal sight does (Shaders/Battle/Scape.metal, Troop.metal and Reek.metal): one display's, in place of the strategist's map.
+/// What command knows and wants lies over the thermal picture as an analyst's marks; the camera's has nothing on it that is not in the field.
 final class Camera {
-    private let scape = Scape()
+    private let scape = Scape(), feed = Feed()
     private var umbra: MTLTexture!, picture: MTLTexture!
 
     func draw(_ cb: MTLCommandBuffer, _ look: Look, _ battle: Battle, sway: MTLTexture, into out: MTLTexture) {
@@ -102,6 +102,9 @@ final class Camera {
         strips(e, Havoc.cinders)
         lay(.air, e)
 
+        defer { feed.take(cb, lab, picture, look, into: out) }
+        // The camera sees the field and nothing else.
+        guard look.optic != Optic.satellite.number else { e.endEncoding(); return }
         inks.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         whole(e, "frontFragment", [sway])
         for a in atlas.arrows {
@@ -116,12 +119,5 @@ final class Camera {
         list(e, "bannerVertex", "bannerFragment", havoc.officers(part))
         lay(.chart, e)
         e.endEncoding()
-
-        let last = cb.makeComputeCommandEncoder()!
-        last.setComputePipelineState(gpu.pipeline("expose")!)
-        last.setTextures([picture, out], range: 0..<2)
-        last.setBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
-        last.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
-        last.endEncoding()
     }
 }

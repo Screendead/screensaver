@@ -16,6 +16,7 @@ final class RaidEasel: Easel {
 
     private unowned let raid: Raid
     private var picture: MTLTexture!
+    private let feed = Feed()
     private let plan: MTLBuffer, planned: Int, still: MTLTexture, lettering: Lettering
 
     init(_ raid: Raid) {
@@ -40,7 +41,7 @@ final class RaidEasel: Easel {
         // What is drawn under the people: doors where they hang, rounds, ways in, marks; and what is hatched.
         var under: [Line] = [], over: [Line] = [], hatch: [Point] = []
         // What the leader drew goes from the picture in the second after the mark: `found` is then the tick at which it begins to.
-        let quiet = m.phase < .assault, gone: Float = quiet ? -1 : Float(m.mark ?? 0), chart = quiet || now < gone + 36
+        let quiet = m.phase < .assault, gone: Float = quiet ? -1 : Float(m.mark ?? 0), chart = optic != .satellite && (quiet || now < gone + 36)
         func ring(_ c: SIMD2<Float>, _ r: Float, kind: UInt32, ink: UInt32, born: Float, steps: Int = 16, into list: inout [Line]) {
             for k in 0..<steps { let a = Float(k) / Float(steps) * 2 * .pi, b = Float(k + 1) / Float(steps) * 2 * .pi; list.append(Line(a: c + SIMD2(cos(a), sin(a)) * r, b: c + SIMD2(cos(b), sin(b)) * r, found: gone, born: born, kind: kind, ink: ink)) }
         }
@@ -68,7 +69,7 @@ final class RaidEasel: Easel {
                 let b = site.rooms[site.goal].box, c = [SIMD2(Float(b.x0), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y1)), SIMD2(Float(b.x0), Float(b.y1))]
                 let f = min((now - born) / 30, 1) * 0.6 * left, ink = SIMD4<Float>(0.5 * f, 0.55 * f, 0.7 * f, 0.7)
                 for k in [0, 1, 2, 0, 2, 3] { hatch.append(Point(at: c[k], uv: SIMD2(c[k].x + c[k].y + 0.7, 0), ink: ink)) }
-            } else if site.goal < 0 { ring(m.prize, 4.5, kind: Kind.chalk, ink: Ink.white, born: born, into: &under) }
+            } else if site.goal < 0, optic != .satellite { ring(m.prize, 4.5, kind: Kind.chalk, ink: Ink.white, born: born, into: &under) }
         }
         // The council: each way in is laid over the plan in its turn, and then only the one the leader has settled on.
         if !m.schemes.isEmpty, m.n > Mission.survey, chart {
@@ -165,14 +166,14 @@ final class RaidEasel: Easel {
         Pieces.draw(e, gpu, pieces, look, inks)
         strips(e, "raidLineVertex", "raidStrokeFragment", over, each: 2)
         strips(e, "blastVertex", "blastFragment", bursts)
-        words(now, look)
-        lettering.draw(e, gpu, look)
+        if optic != .satellite { words(now, look); lettering.draw(e, gpu, look) }
         e.endEncoding()
 
-        // The map as it is; a photograph and a picture by warmth through the camera, which exposes them.
+        // The map as it is; the others through the camera.
+        guard map else { feed.take(cb, raid.lab, picture, look, into: out); return }
         let last = cb.makeComputeCommandEncoder()!
-        last.setComputePipelineState(gpu.pipeline(map ? "present" : "expose")!)
-        last.setTextures(map ? [picture, out, still] : [picture, out], range: 0..<(map ? 3 : 2))
+        last.setComputePipelineState(gpu.pipeline("present")!)
+        last.setTextures([picture, out, still], range: 0..<3)
         withUnsafeBytes(of: look) { last.setBytes($0.baseAddress!, length: $0.count, index: 0) }
         last.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         last.endEncoding()
