@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Makes the battlefield's bank of recorded sounds from the table beside this file.
+
+    tools/sound/gather.py <folder that holds the Sonniss GDC bundles> [<out folder>] [--voices cannon,musket]
+
+Writes bank.pcm (16-bit mono, 48 kHz, take after take) and bank.json (what is where) to build/sounds/. The recordings may be used in one's own
+projects but not passed on as sounds, so neither they nor the bank are ever committed.
+
+A row of takes.json:
+  voice, near, eras, loop    as in the bank: a case of Voice, metres from the source, the ages it belongs to (left out: all), whether it goes round
+  file, from, to             the recording, below the folder of bundles, and what is taken of it, in seconds. In a loop the last `cross` seconds are not
+                             heard by themselves: they are laid over its beginning
+  channel                    a channel's number, or mid: the mean of the first two
+  speed                      played slower (below 1) and so deeper: a pistol becomes a cannon
+  high, low                  what is cut off below and above, in Hz: 25 and nothing if not said
+  fade                       seconds the end of a single sound takes to die away
+  even                       the level is held steady, over about this many seconds
+  crest                      dB its peaks may stand above its mean level: what stands higher is turned down, softly, for as long as it does
+  cross                      seconds of a loop's seam: 1 if not said
+  parts                      instead of one recording several, laid over each other: each its own file, from, to, channel, speed, high, low and fade, and
+                             `dB` and `at`, how loud and how many seconds in
+  strew                      the parts are thrown about a loop at random, a great many of them, wherever they fall, so that it has no seam: `seconds` long,
+                             `each` of them a second, their `speed`, `dB` and `low` between two bounds (the soft ones are the dull ones: they are far off),
+                             `seed` for another throw of the same
+"""
+import argparse, json, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+import numpy as np
+
+RATE = 48000
+LEAD = 0.25
+
+
+@lru_cache(None)
+def shape(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate,channels", "-of", "csv=p=0", str(path)],
+                         capture_output=True, text=True, check=True).stdout
+    return [int(v) for v in out.strip().split(",")[:2]]
+
+
+def cut(folder, row, seconds=None):
+    """A recording as it will be heard: resampled, filtered, one channel."""
+    path, start, speed = folder / row["file"], row["from"], row.get("speed", 1)
+    seconds = seconds or (row["to"] - start) / speed
+    rate, channels = shape(path)
+    lead = min(LEAD, start)
+    chain = [f"asetrate={round(rate * speed)}"] if speed != 1 else []
+    chain += [f"aresample={RATE}:filter_size=64:phase_shift=10:cutoff=0.96"] + [f"highpass=f={row.get('high', 25)}"] * 2
+    chain += [f"lowpass=f={row['low']}"] * 2 if "low" in row else []
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{start - lead:.4f}", "-t", f"{lead + seconds * speed + 0.05:.4f}", "-i", str(path), "-map", "0:a:0",
+                          "-af", ",".join(chain), "-f", "f32le", "-c:a", "pcm_f32le", "-"], capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32).reshape(-1, channels).astype(np.float64)
+    x = x[:, :2].mean(1) if row["channel"] == "mid" else x[:, row["channel"]]
+    first, count = round(lead / speed * RATE), round(seconds * RATE)
+    if len(x) < first + count - RATE // 10:
+        raise ValueError(f"{path.name} ends before {start + seconds * speed:.2f} s")
+    x = x[first:first + count]
+    return np.pad(x, (0, count - len(x))) * 10 ** (row.get("dB", 0) / 20)
+
+
+def faded(x, seconds):
+    n, m = min(round(seconds * RATE), len(x)), round(0.0015 * RATE)
+    x[:m] *= 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, m))
+    x[-n:] *= 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, n))
+    return x
+
+
+def strewn(folder, row):
+    s = row["strew"]
+    dice, size, count = np.random.default_rng(s.get("seed", 1)), round(s["seconds"] * RATE), round(s["seconds"] * s["each"])
+    # Every part as loud as the rest: how near each falls is for the dice to say.
+    parts = [faded(cut(folder, p), p.get("fade", 0.1)) for p in row["parts"]]
+    parts = [p / rms(p, 0.05) * 10 ** (r.get("dB", 0) / 20) for p, r in zip(parts, row["parts"])]
+    out, order = np.zeros(size), []
+    for k in range(count):
+        order = order or list(dice.permutation(len(parts)))
+        x, speed, far = parts[order.pop()], dice.uniform(*s.get("speed", [1, 1])), dice.uniform()
+        x = np.interp(np.arange(int((len(x) - 1) / speed)) * speed, np.arange(len(x)), x)
+        if "low" in s:
+            near, dull = s["low"][1], s["low"][0]
+            n = len(x) + 2048
+            x = np.fft.irfft(np.fft.rfft(x, n) / (1 + (np.fft.rfftfreq(n, 1 / RATE) / (near * (dull / near) ** far)) ** 2), n)[:len(x)]
+        x = x * 10 ** ((s["dB"][1] + (s["dB"][0] - s["dB"][1]) * far) / 20)
+        np.add.at(out, (int((k + dice.uniform()) / count * size) + np.arange(len(x))) % size, x)
+    return out
+
+
+def smooth(x, n, mode):
+    c = np.cumsum(np.pad(x, (n // 2 + 1, n - n // 2 - 1), mode=mode))
+    return (c[n:] - c[:-n])[:len(x)] / n
+
+
+def pressed(x, crest, mode):
+    """Peaks held at `crest` dB over the mean level: from 5 ms before one to 60 ms after it."""
+    n = round(0.005 * RATE)
+    blocks = np.abs(np.pad(x, (0, -len(x) % n))).reshape(-1, n).max(1)
+    near = np.max([np.roll(blocks, k) for k in range(-1, 13)], axis=0)
+    turn = np.minimum(1, np.sqrt((x * x).mean()) * 10 ** (crest / 20) / (near + 1e-12))
+    return x * smooth(np.repeat(turn, n)[:len(x)], 2 * n, mode)
+
+
+def rms(x, seconds):
+    """The loudest stretch of that length."""
+    n = min(round(seconds * RATE), len(x))
+    c = np.cumsum(np.concatenate([[0.0], x * x]))
+    return float(np.sqrt((c[n:] - c[:-n]).max() / n))
+
+
+def take(folder, row):
+    if "strew" in row:
+        x = strewn(folder, row)
+    elif "parts" in row:
+        parts = [(round(p.get("at", 0) * RATE), cut(folder, p)) for p in row["parts"]]
+        if not row.get("loop"):
+            parts = [(at, faded(x, p.get("fade", 0.1))) for (at, x), p in zip(parts, row["parts"])]
+        size = (min if row.get("loop") else max)(at + len(x) for at, x in parts)
+        x = sum(np.pad(x, (at, size))[:size] for at, x in parts)
+    else:
+        x = cut(folder, row)
+    mode = "wrap" if "strew" in row else "reflect"
+    if "even" in row:
+        level = np.sqrt(smooth(x * x, round(row["even"] * RATE), mode) + 1e-12)
+        x = x * np.clip(np.median(level) / level, 0.2, 5)
+    if "crest" in row:
+        x = pressed(pressed(x, row["crest"], mode), row["crest"], mode)
+    if row.get("loop") and "strew" not in row:
+        n = round(row.get("cross", 1) * RATE)
+        t = np.linspace(0, np.pi / 2, n)
+        head, tail, rise, fall = x[:n], x[-n:], np.sin(t), np.cos(t)
+        # Where the two are alike they add up to more than equal power allows for.
+        alike = float((head * tail).sum() / np.sqrt((head ** 2).sum() * (tail ** 2).sum() + 1e-20))
+        x = np.concatenate([(head * rise + tail * fall) / np.sqrt(1 + 2 * alike * rise * fall), x[n:-n]])
+    elif not row.get("loop"):
+        x = faded(x, row.get("fade", 0.1))
+    x *= 10 ** (-1 / 20) / np.abs(x).max()
+    return np.round(x * 32767).astype("<i2")
+
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    a.add_argument("bundles", type=Path)
+    a.add_argument("out", type=Path, nargs="?", default=Path(__file__).resolve().parents[2] / "build/sounds")
+    a.add_argument("--voices", help="only these, with commas between them")
+    a = a.parse_args()
+    rows = json.loads(Path(__file__).with_name("takes.json").read_text())
+    if a.voices:
+        rows = [r for r in rows if r["voice"] in a.voices.split(",")]
+    with ThreadPoolExecutor(4) as pool:
+        sounds = list(pool.map(lambda r: take(a.bundles, r), rows))
+    a.out.mkdir(parents=True, exist_ok=True)
+    first, takes = 0, []
+    for row, s in zip(rows, sounds):
+        loop = row.get("loop", False)
+        entry = {"voice": row["voice"], "first": first, "frames": len(s), "loop": loop, "near": row["near"]}
+        if "eras" in row:
+            entry["eras"] = row["eras"]
+        entry["gain"] = round(-18 - 20 * float(np.log10(rms(s / 32768, 0.5 if loop else 0.05))), 1)
+        entry["from"] = Path(row["file"] if "file" in row else row["parts"][0]["file"]).stem + (f" and {len(row['parts']) - 1} more" if "parts" in row else "")
+        takes.append(entry)
+        first += len(s)
+    (a.out / "bank.pcm").write_bytes(b"".join(s.tobytes() for s in sounds))
+    lines = ",\n  ".join(json.dumps(t, ensure_ascii=False) for t in takes)
+    (a.out / "bank.json").write_text(f'{{"rate": {RATE}, "takes": [\n  {lines}\n]}}\n')
+    for v in dict.fromkeys(t["voice"] for t in takes):
+        of = [t for t in takes if t["voice"] == v]
+        print(f"{v:12} {len(of):3} takes  {sum(t['frames'] for t in of) / RATE:6.1f} s  {min(t['near'] for t in of)} to {max(t['near'] for t in of)} m")
+    print(f"{len(takes)} takes, {first / RATE / 60:.1f} minutes, {first * 2 / 1e6:.0f} MB in {a.out}")
+
+
+if __name__ == "__main__":
+    main()
