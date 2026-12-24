@@ -6,7 +6,7 @@ extension Ground {
     /// What a landform is made of (Country in Shaders/Battle/Scape.metal): what each stuff reflects, in linear light.
     struct Country {
         var dry: SIMD4<Float>, lush: SIMD4<Float>, soil: SIMD4<Float>, rock: SIMD4<Float>, sand: SIMD4<Float>, leaf: SIMD4<Float>, deep: SIMD4<Float>, roof: SIMD4<Float>
-        var farms: Float = 0, crag: Float = 0.62, snow: Float = 9, strata: Float = 0, ripple: Float = 0, fir: Float = 0.15, dust: Float = 0.3, stony: Float = 0
+        var farms: Float = 0, crag: Float = 0.62, snow: Float = 9, strata: Float = 0, ripple: Float = 0, fir: Float = 0.15, dust: Float = 0.3, stony: Float = 0, scrub: Float = 0.5, crown: Float = 1
         var bottom: Float = 0, top: Float = 1, turn: Float, paved: UInt32 = 0
 
         init(_ l: Landform, seed: UInt32, wind: SIMD2<Float>) {
@@ -14,35 +14,35 @@ extension Ground {
             dry = of(0.155, 0.132, 0.066)
             lush = of(0.052, 0.080, 0.026)
             soil = of(0.120, 0.086, 0.056)
-            rock = of(0.170, 0.160, 0.142)
+            rock = of(0.150, 0.138, 0.115)
             sand = of(0.250, 0.210, 0.150)
-            leaf = of(0.032, 0.052, 0.018)
+            leaf = of(0.036, 0.050, 0.020)
             deep = of(0.012, 0.028, 0.030)
-            roof = of(0.200, 0.080, 0.045)
+            roof = of(0.170, 0.086, 0.056)
             var d = StrataCore.Dice(seed, 43)
             turn = d.uniform(0, 1.5)
             switch l {
             case .rivers: (farms, sand) = (0.75, of(0.27, 0.25, 0.21))
-            case .ranges: (rock, dry, snow, fir, stony) = (of(0.185, 0.180, 0.175), of(0.135, 0.120, 0.062), 0.62, 0.85, 0.5)
+            case .ranges: (rock, dry, snow, fir, stony) = (of(0.165, 0.157, 0.145), of(0.135, 0.120, 0.062), 0.62, 0.85, 0.55)
             case .mesas:
                 (rock, soil, sand) = (of(0.300, 0.125, 0.062), of(0.250, 0.125, 0.070), of(0.330, 0.200, 0.120))
                 (dry, lush, leaf) = (of(0.235, 0.155, 0.085), of(0.120, 0.105, 0.050), of(0.050, 0.055, 0.026))
-                (strata, stony, crag, dust, fir) = (0.55, 0.7, 0.42, 0.9, 0)
+                (strata, stony, crag, dust, fir, scrub, crown) = (0.55, 0.7, 0.42, 0.9, 0, 0.9, 0.55)
             case .islands: (farms, sand, deep, lush) = (0.3, of(0.42, 0.36, 0.26), of(0.006, 0.050, 0.062), of(0.055, 0.092, 0.026))
             case .craters: (rock, soil, dry, lush, stony, dust) = (of(0.150, 0.138, 0.125), of(0.125, 0.105, 0.085), of(0.165, 0.142, 0.095), of(0.085, 0.092, 0.042), 0.6, 0.6)
             case .volcano:
-                (rock, soil, sand) = (of(0.050, 0.044, 0.042), of(0.070, 0.054, 0.046), of(0.060, 0.056, 0.054))
+                (rock, soil, sand) = (of(0.052, 0.045, 0.039), of(0.072, 0.056, 0.044), of(0.060, 0.056, 0.054))
                 (dry, lush, stony, crag, dust) = (of(0.115, 0.100, 0.050), of(0.045, 0.078, 0.024), 0.9, 0.40, 0.5)
             case .city: (soil, dry, dust, stony, paved, fir) = (of(0.200, 0.172, 0.138), of(0.170, 0.150, 0.092), 0.8, 0.3, 1, 0)
             case .fortress: (farms, rock) = (0.85, of(0.235, 0.215, 0.180))
             case .dunes:
-                (sand, soil, rock) = (of(0.440, 0.290, 0.155), of(0.380, 0.245, 0.130), of(0.170, 0.110, 0.075))
+                (sand, soil, rock) = (of(0.400, 0.285, 0.165), of(0.345, 0.238, 0.135), of(0.170, 0.110, 0.075))
                 (dry, lush, leaf) = (of(0.400, 0.265, 0.140), of(0.090, 0.110, 0.035), of(0.045, 0.068, 0.022))
-                (ripple, dust, crag, fir, turn) = (1, 1, 0.9, 0, atan2(wind.y, wind.x))
+                (ripple, dust, crag, fir, scrub, crown, turn) = (1, 1, 0.9, 0, 0.12, 0.6, atan2(wind.y, wind.x))
             case .fjords: (rock, dry, lush, deep, snow, fir, stony) = (of(0.140, 0.142, 0.145), of(0.110, 0.104, 0.052), of(0.045, 0.075, 0.028), of(0.006, 0.022, 0.032), 0.80, 0.7, 0.4)
-            case .basalt: (rock, soil, dry, lush, stony, crag, strata) = (of(0.066, 0.064, 0.068), of(0.085, 0.072, 0.060), of(0.125, 0.115, 0.058), of(0.058, 0.090, 0.026), 0.8, 0.36, 0.2)
+            case .basalt: (rock, soil, dry, lush, stony, crag, strata) = (of(0.066, 0.061, 0.054), of(0.085, 0.072, 0.056), of(0.125, 0.115, 0.058), of(0.058, 0.090, 0.026), 0.8, 0.36, 0.2)
             case .delta: (farms, sand, deep, lush, soil, dust) = (0.55, of(0.160, 0.135, 0.100), of(0.034, 0.040, 0.028), of(0.050, 0.088, 0.026), of(0.092, 0.070, 0.048), 0.05)
-            case .lakes: (farms, deep, fir, dust) = (0.35, of(0.008, 0.018, 0.022), 0.55, 0.1)
+            case .lakes: (farms, deep, fir, dust) = (0.45, of(0.008, 0.018, 0.022), 0.55, 0.1)
             }
         }
     }

@@ -114,7 +114,7 @@ vertex Trooper fallenVertex(const device Grave* graves [[buffer(0)]], constant L
     const float3 u = rand3(uint3(i, g.born, 2));
     const float age = since(g.born, v) - u.z / v.rate, px = pixelsPerUnit(v);
     if (age < 0) return noTrooper();
-    return { float4(onScreen(g.at, v), 0, 1), 2 * (2.3 * px + 1), 2.3 + 1 / px, turned(6.2831853 * u.y), clothOf(inkOf(g.side, inks)) * (0.62 + 0.25 * u.x), u, float2(age, 0), px, 9, 1 };
+    return { float4(onScreen(g.at, v), 0, 1), 2 * (2.3 * px + 1), 2.3 + 1 / px, turned(6.2831853 * u.y), mix(clothOf(inkOf(g.side, inks)), float3(0.05, 0.042, 0.034), 0.45) * (0.55 + 0.25 * u.x), u, float2(age, 0), px, 9, 1 };
 }
 fragment float4 fallenFragment(Trooper in [[stage_in]], constant Look& v [[buffer(0)]], texture2d<float> lie [[texture(7)]], float2 p [[point_coord]]) {
     const float2 o = (p - 0.5) * 2 * in.reach, q = float2(dot(o, in.along), dot(o, float2(-in.along.y, in.along.x)));

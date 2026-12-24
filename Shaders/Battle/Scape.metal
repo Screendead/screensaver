@@ -10,6 +10,7 @@ struct Country {
     float strata, ripple;       // how plainly the rock lies in beds, and the sand in ripples
     float fir;                  // how many of its trees are conifers
     float dust, stony;          // how readily it blows away; how much of the level ground is bare stone
+    float scrub, crown;         // how many bushes and boulders are strewn over it; how broad its trees grow, against those of a wet country
     float bottom, top;          // units of height
     float turn;                 // which way its fields lie
     uint paved;                 // a city stood here
@@ -44,7 +45,8 @@ kernel void grain(texture2d<float, access::write> out [[texture(0)]], uint2 id [
             const float2 c = i + float2(x, y), w = c - period * floor(c / period);
             near = min(near, distance(p, c + rand3(uint3(uint2(w), period)).xy));
         }
-        billow += a * (1 - near);
+        // Round at the top, or every billow would have a speck of light in its middle.
+        billow += a * (1.02 - sqrt(near * near + 0.02));
         a *= 0.42;
     }
     out.write(float4(woundUp(q, 5, 7, 11), woundUp(q, 7, 6, 57), saturate(billow), woundUp(q, 64, 3, 91)), id);
@@ -121,15 +123,15 @@ fragment float4 castFragment(Cast in [[stage_in]]) {
 
 // Trees: how broad one's crown is and how high, in units, and whether it is a fir.
 static inline bool firOf(Tree t, constant Country& c) { return fract(t.shade * 7.31 + t.at.x * 0.013) < c.fir; }
-static inline float crownOf(Tree t, bool fir) { return fir ? 2.2 + 1.5 * t.size : 2.4 + 2.9 * t.size; }
-static inline float tallOf(Tree t, bool fir) { return fir ? 16 + 10 * t.size : 9 + 7 * t.size; }
+static inline float crownOf(Tree t, bool fir, constant Country& c) { return c.crown * (fir ? 2.2 + 1.5 * t.size : 1.6 + 1.9 * t.size * t.size + 1.6 * t.size); }
+static inline float tallOf(Tree t, bool fir) { return fir ? 11 + 7 * t.size : 8 + 6 * t.size; }
 struct Crown { float4 at [[position]]; float2 on; float radius [[flat]]; float px [[flat]]; float2 own [[flat]]; float burnt [[flat]]; uint fir [[flat]]; };
 static inline float4 blazeAt(texture2d<float> blaze, float2 at) { return blaze.read(uint2(clamp(at / 8, float2(0), float2(blaze.get_width(), blaze.get_height()) - 1))); }
 vertex Crown crownCastVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant Country& c [[buffer(2)]], texture2d<float> blaze [[texture(0)]],
                              uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Tree t = trees[i];
     const bool fir = firOf(t, c);
-    const float burnt = smoothstep(0.1, 0.5, blazeAt(blaze, t.at).b), radius = crownOf(t, fir) * mix(1.0, 0.3, burnt), tall = tallOf(t, fir);
+    const float burnt = smoothstep(0.1, 0.5, blazeAt(blaze, t.at).b), radius = crownOf(t, fir, c) * mix(1.0, 0.14, burnt), tall = tallOf(t, fir) * mix(1.0, 0.6, burnt) * c.crown;
     // A crown is a ball on a stem, a fir a cone; each falls as a long oval.
     const float2 falls = shadowOf(v), way = SUNWARD, side = float2(-way.y, way.x);
     const float long_ = length(falls), low = fir ? 0.0 : (tall - radius * 1.5) * long_, high = tall * long_ + (fir ? 0.0 : radius * 0.4), half_ = 0.5 * (high - low) + radius * 0.5;
@@ -148,9 +150,9 @@ fragment float4 crownCastFragment(Crown in [[stage_in]]) {
 struct Plate { float4 coat [[color(0)]]; float4 lie [[color(1)]]; };
 
 // Ploughland: in which plot a place lies, how far from its hedge, and how far along its rows and across them.
-struct Plot { float2 on; float edge; uint own; };
+struct Plot { float2 on, mid; float edge; uint own; };
 static inline Plot plotAt(float2 at, constant Country& c, texture2d<float> grain) {
-    const float2 w = at + 70 * (grainAt(grain, at, 1900).rg - 0.5), q = float2(w.x * cos(c.turn) + w.y * sin(c.turn), w.y * cos(c.turn) - w.x * sin(c.turn));
+    const float2 w = at + 90 * (grain.sample(again, at / 1900, level(6)).rg - 0.5), q = float2(w.x * cos(c.turn) + w.y * sin(c.turn), w.y * cos(c.turn) - w.x * sin(c.turn));
     const float row = floor(q.y / 118), v = q.y - row * 118;
     const float3 u = rand3(uint3(uint(int(row) + 512), 3, 77));
     const float wide = 150 + 90 * u.x, x = q.x + u.y * wide, col = floor(x / wide), s = x - col * wide;
@@ -160,7 +162,36 @@ static inline Plot plotAt(float2 at, constant Country& c, texture2d<float> grain
     const bool parts = w3.x < 0.55, along = w3.y < 0.5;
     const float cut = parts ? (along ? wide : 118.0) * (0.35 + 0.3 * w3.z) : -1, z = along ? s : v;
     const float edge = min(min(min(s, wide - s), min(v, 118 - v)), parts ? abs(z - cut) : 1e3);
-    return { along ? float2(v, s) : float2(s, v), edge, own + (parts && z > cut ? 77777u : 0u) };
+    const float2 m = float2((col + 0.5) * wide - u.y * wide, (row + 0.5) * 118);
+    return { along ? float2(v, s) : float2(s, v), m.x * float2(cos(c.turn), sin(c.turn)) + m.y * float2(-sin(c.turn), cos(c.turn)), edge, own + (parts && z > cut ? 77777u : 0u) };
+}
+
+// How much of a hedge there is at a place, 0 to 1: not every plot has one.
+static inline float hedgeOf(Plot p, float2 at, texture2d<float> grain) {
+    return step(0.35, fract(rand3(uint3(p.own, 1, 1)).z * 7 + 0.2)) * smoothstep(2.6, 1.7, p.edge + 3.4 * (grainAt(grain, at, 57).b - 0.42));
+}
+// A plot is worked or it is not, by what lies in its middle.
+static inline bool worked(Plot p, constant Country& c, constant Rules& r, texture2d<float> grain, texture2d<float> relief, texture2d<float> land) {
+    return rand3(uint3(p.own, 1, 1)).x < c.farms * smoothstep(0.40, 0.52, grain.sample(again, p.mid / 1150, level(0)).g + 0.08) * smoothstep(0.26, 0.14, length(slopeAt(relief, p.mid, r.size).yz))
+        && land.sample(ground, p.mid / r.size, level(0)).g < 0.2;
+}
+// Bushes and boulders, one at the most to each square of `apart` units: rgb how it faces the light, its share of the pixel, and what it is; a its shadow on the ground.
+static inline float4 strewn(float2 at, float apart, float many, uint seed, constant Look& v) {
+    const float2 g = floor(at / apart), falls = shadowOf(v);
+    const float px = pixelsPerUnit(v);
+    float4 s = 0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        const float3 u = rand3(uint3(uint2(int2(g) + int2(x, y) + 4096), seed)), w = rand3(uint3(uint2(int2(g) + int2(x, y) + 4096), seed + 1));
+        if (u.z > many) continue;
+        const float2 o = at - (g + float2(x, y) + 0.15 + 0.7 * u.xy) * apart;
+        const float size = apart * (0.045 + 0.13 * w.x * w.x), a = atan2(o.y, o.x), edge = size * (0.85 + 0.16 * sin(a * 3 + 6 * w.y) + 0.10 * sin(a * 7 + 6 * w.z)), far = length(o);
+        // The shadow lies from its foot to where its top falls.
+        const float2 to = falls * size * 1.1;
+        s.a = max(s.a, saturate((size * 0.85 - length(o - to * saturate(dot(o, to) / max(dot(to, to), 1e-3)))) * px + 0.5));
+        const float on = saturate((edge - far) * px + 0.5);
+        if (on > s.g) s.rgb = float3(max(facingOf(v, -o / size * 1.1), 0.0), on, w.y);
+    }
+    return s;
 }
 
 static inline float roughOf(float2 at, float2 size, texture2d<float> grain) { return size.x * (grainAt(grain, at, 41).a + 0.8 * grainTurned(grain, at, 73).b) + size.y * grainTurned(grain, at, 230).r; }
@@ -180,19 +211,21 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     float3 skin = mix(c.dry.rgb, c.lush.rgb, smoothstep(0.15, 0.85, moist));
     skin *= 1 + 0.9 * (n1.r - 0.5) + 1.1 * fine + 0.7 * (n3.a - 0.5);
     skin = mix(skin, skin * float3(0.62, 0.70, 0.55), smoothstep(0.60, 0.80, n2.g + 0.25 * (n0.g - 0.5)) * 0.8);
-    float2 lumps = float2(0.5, 1.2);
+    float4 strew = 0;
+    float strewnOn = 0;
+    float2 lumps = float2(0.8, 1.2);
     float holds = 0.25, damp = moist;
 
     // Fields, on level land that is clear.
-    const float level_ = smoothstep(0.17, 0.10, steep) * smoothstep(-6.0, -15.0, shore) * step(woods, 0.12);
-    float hedge = 0;
-    if (c.farms > 0 && level_ > 0.5) {
+    float hedge = 0, wild = 1, shade = on.r;
+    if (c.farms > 0 && steep < 0.34 && shore < -7 && woods < 0.2) {
         const Plot p = plotAt(at, c, grain);
         const float3 u = rand3(uint3(p.own, 1, 1));
-        if (u.x < c.farms * smoothstep(0.34, 0.56, n0.g + 0.25)) {
-            const float rows = sin(p.on.y * 2.1), far = smoothstep(1.8, 4.0, 3 * pixelsPerUnit(v));
+        if (worked(p, c, r, grain, relief, land)) {
+            wild = 0;
+            const float rows = sin(p.on.y * 2.8), far = smoothstep(1.8, 4.0, 2.2 * pixelsPerUnit(v));
             float3 crop;
-            if (u.y < 0.26) { crop = c.soil.rgb * (0.80 + 0.22 * rows * far + 0.5 * (n1.g - 0.5)); lumps = float2(0.7, 0.4); holds = 0.55; }
+            if (u.y < 0.26) { crop = c.soil.rgb * (0.80 + 0.16 * rows * far + 0.5 * (n1.g - 0.5)); lumps = float2(0.7, 0.4); holds = 0.55; }
             else if (u.y < 0.50) { crop = float3(0.30, 0.225, 0.10) * (1 + 0.12 * rows * far); lumps = float2(0.25, 0.2); }
             else if (u.y < 0.68) { crop = float3(0.20, 0.175, 0.085); lumps = float2(0.3, 0.5); }
             else { crop = mix(c.lush.rgb, float3(0.075, 0.115, 0.030), 0.6) * (1 + 0.10 * rows * far); lumps = float2(0.3, 0.3); damp += 0.2; }
@@ -201,15 +234,17 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
             crop *= 1 - 0.22 * smoothstep(0.55, 0.25, abs(cart - 1.6)) * step(0.3, u.y);
             crop *= 1 + 0.35 * (n1.r - 0.5) + 0.8 * fine;
             skin = mix(skin, crop, smoothstep(0.8, 1.8, p.edge));
-            hedge = smoothstep(2.4, 1.4, p.edge + 2.4 * (n2.b - 0.45)) * step(0.35, fract(u.z * 7 + 0.2));
+            hedge = hedgeOf(p, at, grain);
+            const float2 back = at - shadowOf(v) * 2.6;
+            shade = max(shade, hedgeOf(plotAt(back, c, grain), back, grain) * 0.9);
         }
     }
     // Under trees, dead leaves and shade.
     skin = mix(skin, c.leaf.rgb * 0.8 + c.soil.rgb * 0.25, 0.75 * smoothstep(0.12, 0.45, woods + 0.3 * (n2.r - 0.5)));
 
     // Bare stone and earth, where it is steep, or stony; and beds in the rock.
-    const float bare = smoothstep(c.crag, c.crag + 0.16, steep + 0.42 * (n1.b - 0.5) + 0.30 * (n2.r - 0.5)), stones = c.stony * smoothstep(0.50, 0.66, n1.r + 0.35 * (n2.g - 0.5) + 0.012 * up.g);
-    float3 rock = c.rock.rgb * (0.82 + 0.9 * (n2.b - 0.4) + 0.9 * fine);
+    const float bare = smoothstep(c.crag, c.crag + 0.16, steep + 0.42 * (n1.b - 0.5) + 0.30 * (n2.r - 0.5)), stones = 0.8 * c.stony * wild * smoothstep(0.50, 0.72, n1.r + 0.45 * (n2.g - 0.5) + 0.5 * (n3.b - 0.45) + 0.012 * up.g);
+    float3 rock = c.rock.rgb * (0.85 + 0.9 * (n2.b - 0.4) + 1.1 * fine + 0.5 * (n3.r - 0.5));
     if (c.strata > 0) {
         const float bed = grain.sample(again, float2((h.x + 3 * (n1.r - 0.5)) / 47, 0.31)).a, broad_ = grain.sample(again, float2(h.x / 260, 0.77)).r;
         rock *= 1 + c.strata * (1.7 * (bed - 0.5) + 1.8 * (broad_ - 0.5));
@@ -221,8 +256,8 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     // Sand that the wind has combed.
     if (c.ripple > 0) {
         const float open = c.ripple * (1 - rocky) * smoothstep(-2.0, -12.0, shore);
-        skin = mix(skin, c.sand.rgb * (1 + 0.28 * (n1.r - 0.5) + 0.35 * fine), open);
-        lumps = mix(lumps, float2(0.10, 0.5), open);
+        skin = mix(skin, c.sand.rgb * (1 + 0.22 * (n1.r - 0.5) + 0.35 * fine), open);
+        lumps = mix(lumps, float2(0.10, 0.4), open);
         holds = mix(holds, 0.4, open);
     }
     if (c.paved) {
@@ -230,8 +265,8 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
         skin = mix(skin, c.soil.rgb * (0.95 + 0.8 * fine + 0.5 * (n1.g - 0.5)), 0.85 * worn);
         holds = mix(holds, 0.6, worn);
     }
-    const float white = smoothstep(c.snow, c.snow + 0.10, high + 0.35 * (n1.r - 0.5) + 0.12 * (n2.g - 0.5) - 0.25 * smoothstep(0.7, 1.3, steep));
-    skin = mix(skin, float3(0.80, 0.84, 0.90) * (0.94 + 0.16 * fine), white);
+    const float white = smoothstep(c.snow, c.snow + 0.10, high + 0.35 * (n1.r - 0.5) + 0.12 * (n2.g - 0.5) - 0.4 * smoothstep(0.6, 1.2, steep));
+    skin = mix(skin, float3(0.60, 0.63, 0.67) * (0.94 + 0.3 * fine + 0.3 * (n1.g - 0.5)), white);
     lumps = mix(lumps, float2(0.15, 1.2), white);
 
     // What men have laid on it, worn into it, and blown out of it.
@@ -253,26 +288,40 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     skin = mix(skin, float3(0.032, 0.030, 0.029) * (1 + 1.4 * fine), 0.92 * smoothstep(0.15, 0.7, ash + 0.6 * (n2.r - 0.5)));
 
     // The shore: a strip of sand or mud, darker where it is wet; then water, which shows its bed only where it is shallow.
-    const float bank = smoothstep(-6.5, -2.0, shore + 7 * (n1.r - 0.5) + 2 * (n2.g - 0.5));
+    const float bank = smoothstep(-2.4, -0.6, shore - 1.2 + 16 * max(n1.r + 0.5 * (n2.g - 0.5) - 0.47, 0.0));
     skin = mix(skin, c.sand.rgb * (0.85 + 0.7 * fine) * mix(1.0, 0.55, smoothstep(-1.6, -0.3, shore)), bank * (1 - 0.8 * rocky) * (1 - track));
-    const float lot = max(shore, 0.0), swims = saturate(shore * pixelsPerUnit(v) + 0.5), clear_ = exp(-lot / 5.0);
-    const float3 pool = mix(c.deep.rgb * (0.9 + 0.5 * (n1.r - 0.5)), c.sand.rgb * 0.42, 0.85 * clear_);
+    const float lot = max(shore, 0.0), swims = saturate(shore * pixelsPerUnit(v) + 0.5), clear_ = exp(-lot / 2.2);
+    const float3 pool = mix(c.deep.rgb * (0.9 + 0.5 * (n1.r - 0.5)), c.sand.rgb * 0.36, 0.7 * clear_);
     skin = mix(skin, pool, swims);
     lumps *= 1 - swims;
     float2 slope = h.yz * (1 - swims);
+    // Bushes, or boulders where the ground is stony, thin on the fields and none on a track.
+    if (c.scrub > 0 && swims < 0.5) {
+        const float many = c.scrub * (0.04 + 0.96 * wild) * (1 - 0.9 * max(track, mud)) * smoothstep(-1.0, -5.0, shore) * smoothstep(0.42, 0.66, n1.g + 0.5 * (n0.g - 0.5));
+        const float4 low = strewn(at, 19, 0.8 * many, 301, v), small = strewn(at, 6.1, 0.6 * many * many, 302, v);
+        shade = max(shade, max(low.a, small.a));
+        for (int k = 0; k < 2; k++) {
+            const float4 s = k ? small : low;
+            const bool stone = fract(s.b * 5.3) < saturate(rocky * 1.5 + 0.45 * c.stony);
+            const float3 of = stone ? c.rock.rgb * 1.15 : mix(c.leaf.rgb, c.dry.rgb, 0.45 * s.b);
+            strew = mix(strew, float4(of * (0.8 + 1.2 * fine), s.r), s.g);
+            strewnOn = max(strewnOn, s.g);
+        }
+    }
 
-    const float e = max(0.45, 1 / pixelsPerUnit(v)), rough = (roughOf(at + SUNWARD * e, lumps, grain) - roughOf(at, lumps, grain)) / e + (c.ripple > 0 ? c.ripple * (1 - swims) * (1 - rocky) * 0.16 * cos((dot(at, float2(cos(c.turn), sin(c.turn))) + 11 * (n1.r - 0.5) + 2.4 * (n2.g - 0.5)) * 2.3) : 0);
+    const float e = max(0.45, 1 / pixelsPerUnit(v)), rough = (roughOf(at + SUNWARD * e, lumps, grain) - roughOf(at, lumps, grain)) / e + (c.ripple > 0 ? c.ripple * (1 - swims) * (1 - rocky) * 0.09 * smoothstep(0.35, 0.6, n1.g + 0.4 * (n2.r - 0.5)) * cos((dot(at, float2(cos(c.turn), sin(c.turn))) + 16 * (n1.r - 0.5) + 5 * (n2.g - 0.5)) * 2.9) : 0);
     slope += SUNWARD * clamp(rough, -1.2, 1.2) * 0.75;
     // Hedges are walls of leaves, with a shadow of their own.
     if (hedge > 0) skin = mix(skin, c.leaf.rgb * (0.8 + 1.2 * fine), hedge);
-    const float shade = max(on.r, 0.0), hollow = 1 - 0.25 * saturate(-up.b * 0.12);
+    const float hollow = 1 - 0.25 * saturate(-up.b * 0.12);
     const float3 light = skylight(v) * hollow + sunlight(v) * (1 - shade) * max(facingOf(v, slope), 0.0);
     float3 coat = max(skin, 0.004) * light;
+    coat = mix(coat, strew.rgb * (skylight(v) + sunlight(v) * (1 - on.r) * strew.a), strewnOn);
     float lies = swims > 0.5 ? min(0.02 + lot / 60, 0.5) : 0;
     // By its warmth: the sun on dry slopes by day; by night stone and roads still give back what they took, wet grass has given all it had, and water is warmer than either.
     const float day = smoothstep(-0.05, 0.6, v.sun), dry_ = saturate(1.1 - damp), sunny = (1 - shade) * max(facingOf(v, slope), 0.0);
-    float warm = mix(0.05 + 0.13 * holds + 0.03 * dry_, 0.10 + 0.10 * holds + 0.20 * sunny * (0.55 + 0.6 * dry_) + 0.05 * dry_, day) + 0.05 * fine + 0.05 * (n1.r - 0.5) - 0.06 * white + 0.02 * h.x / 100;
-    warm = mix(warm, mix(0.175, 0.11, day) + 0.012 * (n1.r - 0.5), swims) + 0.10 * trod.b * (1 - swims) + 0.02 * mud;
+    float warm = mix(0.07 + 0.15 * holds + 0.04 * dry_, 0.12 + 0.09 * holds + 0.17 * sunny * (0.55 + 0.6 * dry_) + 0.05 * dry_, day) + 0.05 * fine + 0.05 * (n1.r - 0.5) - 0.06 * white + 0.02 * h.x / 100;
+    warm = mix(warm, mix(0.175, 0.11, day) + 0.012 * (n1.r - 0.5), swims) + 0.055 * min(trod.b, 1.2) * (1 - swims) + 0.02 * mud;
     warm += 0.9 * trod.a;
     // Lava, under a crust that has cracked.
     if (in_.y > -4) {
@@ -307,10 +356,11 @@ fragment Plate courseFragment(Course in [[stage_in]], constant Look& v [[buffer(
         skin = float3(0.19, 0.145, 0.095) * (0.75 + 0.5 * unit(pcg3(uint3(uint(int(floor(in.on.x / 1.3)) + 999), in.own, 2)).x)) * (1 - 0.5 * smoothstep(0.14, 0.02, plank) * saturate(in.px - 1)) * (1 + 0.6 * (n.a - 0.5));
         skin = mix(skin, float3(0.24, 0.19, 0.13), rail);
     } else if (in.kind == FORD) {
-        // Stones under the water, and white where it breaks over them.
-        const float stone = smoothstep(0.52, 0.66, grainTurned(grain, at, 41).b);
-        a *= stone * 0.75 * smoothstep(0.0, 6.0, min(d.x, d.y));
-        skin = mix(c.sand.rgb * 0.7, float3(0.7), 0.5 * step(0.60, n.g));
+        // The bed shows through, and the water breaks white over it, drawn out along the stream.
+        const float2 run = float2(in.on.x, in.on.y);
+        const float foam = smoothstep(0.60, 0.70, grain.sample(again, run / float2(34, 150) + 0.13).a + 0.25 * (grain.sample(again, run / float2(60, 190)).r - 0.5)), shoal = smoothstep(0.42, 0.62, grainTurned(grain, at, 63).b);
+        a *= smoothstep(0.0, 15.0, d.y + 9 * (n.r - 0.5)) * smoothstep(1.0, 9.0, d.x + 6 * (n.g - 0.5)) * max(0.30 + 0.25 * shoal, 0.6 * foam);
+        skin = mix(c.sand.rgb * 0.45, float3(0.55), foam);
         warm = 0.13;
     } else if (in.kind == RUIN) a *= step(0.30, n.r + 0.2 * (n.b - 0.5) + 0.12);
     Plate p;
@@ -357,23 +407,24 @@ vertex Crown crownVertex(const device Tree* trees [[buffer(0)]], constant Look& 
                          uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Tree t = trees[i];
     const bool fir = firOf(t, c);
-    const float burnt = smoothstep(0.1, 0.5, blazeAt(blaze, t.at).b), radius = crownOf(t, fir) * mix(1.0, 0.4, burnt), px = pixelsPerUnit(v), reach = radius * 1.12 + 1 / px;
+    const float burnt = smoothstep(0.1, 0.5, blazeAt(blaze, t.at).b), radius = crownOf(t, fir, c) * mix(1.0, 0.4, burnt), px = pixelsPerUnit(v), reach = radius * 1.12 + 1 / px;
     const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * reach;
     return { float4(onScreen(t.at + o, v), 0, 1), o / radius, radius, px, float2(t.shade, fract(t.at.x * 0.37)), burnt, fir };
 }
 fragment Plate crownFragment(Crown in [[stage_in]], constant Look& v [[buffer(0)]], constant Country& c [[buffer(1)]], texture2d<float> grain [[texture(0)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float far = length(in.on), a = atan2(in.on.y, in.on.x);
-    const float4 n = grainAt(grain, at + in.own * 90, 34);
+    const float4 n = grainAt(grain, at + in.own * 90, 34), stand = grainAt(grain, at, 420);
+    const float leaves = grainTurned(grain, at + in.own * 50, 19).a - 0.5;
     float edge, puffs;
     if (in.fir) { const float arm = 0.5 + 0.5 * cos(a * (7 + floor(in.own.x * 4)) + in.own.y * 9); edge = 0.72 + 0.36 * arm; puffs = 0.55 * arm + 0.8 * (n.a - 0.5) + 0.3; }
-    else { edge = 0.88 + 0.10 * sin(a * 5 + in.own.x * 40) + 0.08 * sin(a * 9 + in.own.y * 60) + 0.35 * (n.b - 0.45); puffs = 1.5 * (n.b - 0.4) + 0.7 * (n.a - 0.5) + 0.35; }
+    else { edge = 0.88 + 0.10 * sin(a * 5 + in.own.x * 40) + 0.08 * sin(a * 9 + in.own.y * 60) + 0.35 * (n.b - 0.45); puffs = 1.3 * (n.b - 0.4) + 0.6 * (n.a - 0.5) + 1.3 * leaves + 0.35; }
     if (in.burnt > 0.5) edge *= 0.4 + 0.6 * step(0.8, cos(a * 5 + in.own.x * 9));
     const float solid = saturate((edge - far) * in.radius * in.px + 0.5);
     // A ball, or a cone, of leaves, that is brightest where it looks at the sun and dark where it does not.
     const float2 slope = in.fir ? -in.on / max(far, 0.05) * 1.6 : -in.on * 1.15 / sqrt(max(1.15 - far * far, 0.12));
     const float sunny = max(facingOf(v, slope), 0.0) * saturate(0.35 + 1.1 * puffs);
-    const float3 hue = c.leaf.rgb * mix(float3(0.72, 0.82, 0.9), float3(1.35, 1.12, 0.8), in.own.x) * (in.fir ? float3(0.62, 0.74, 0.85) : 1.0) * (0.7 + 0.7 * puffs);
+    const float3 hue = c.leaf.rgb * mix(float3(0.80, 0.82, 0.86), float3(1.42, 1.18, 0.95), saturate(in.own.x * 0.7 + 1.6 * (stand.r - 0.4))) * (in.fir ? float3(0.62, 0.74, 0.85) : 1.0) * (0.7 + 0.7 * puffs);
     const float3 skin = mix(hue, float3(0.022, 0.020, 0.020), in.burnt);
     Plate p;
     const float warm = mix(0.105, 0.13 + 0.09 * sunny, smoothstep(-0.05, 0.5, v.sun)) + 0.035 * (puffs - 0.4) + 0.15 * in.burnt;
@@ -397,13 +448,13 @@ fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
         c *= mix(float3(1), sky / all, dim * (l.b > 0 ? 0.4 : 1.0));
     }
     if (l.b > 0 && l.b < 0.6) {
-        // Two trains of small waves that cross; where they stand steep enough together they throw the sun up.
-        const float2 way = wind / max(length(wind), 1e-3), a = at - way * v.time * 1.9, b = at + float2(-way.y, way.x) * v.time * 1.2 - way * v.time * 0.7;
-        const float one = grainAt(grain, a, 118).r, two = grainTurned(grain, b, 83).g, fine = grainTurned(grain, at - way * v.time * 2.6, 27).r, wave = one + two + 0.5 * fine - 1.25;
-        if (v.optic == THERMAL) return float4(c * (1 + 0.5 * wave), 1);
-        const float3 sky = skylight(v);
-        c += sky * (0.05 + 0.13 * max(wave + 0.1, 0.0)) * saturate(l.b * 6);
-        c += sunlight(v) * l.r * smoothstep(0.30, 0.42, wave + 0.06 * v.sun) * 0.9 * saturate(l.b * 8);
+        // Two trains of small waves that cross. Where they stand steep enough together they throw the sun up, oftener towards the side it stands on.
+        const float2 way = wind / max(length(wind), 1e-3), across = float2(-way.y, way.x), a = at - way * v.time * 1.7 + across * v.time * 0.5, b = at - way * v.time * 0.9 - across * v.time * 0.8;
+        const float one = grainAt(grain, a, 118).r, two = grainTurned(grain, b, 83).g, wave = one + two - 1;
+        if (v.optic == THERMAL) return float4(c * (1 + 0.6 * wave), 1);
+        const float glint = grainAt(grain, a, 45).a + grainTurned(grain, b, 38).a + 0.7 * wave - 0.10 * dot((at - v.center) / v.span, SUNWARD);
+        c += skylight(v) * (0.05 + 0.16 * max(wave + 0.15, 0.0)) * saturate(l.b * 6);
+        c += sunlight(v) * l.r * smoothstep(1.34, 1.46, glint) * 0.8 * saturate(l.b * 8);
     }
     return float4(c, 1);
 }
