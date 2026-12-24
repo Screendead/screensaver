@@ -16,7 +16,7 @@ extension Command {
         var all: [Siege.Storm] = []
         for k in sites {
             let other = hold.moat ? nil : sites.first { $0 != k }, far = hold.moat ? nil : open.last { $0 != k }
-            if engines { all.append(Siege.Storm(site: k, way: .breach, show: nil, again: other)); if let far { all.append(Siege.Storm(site: k, way: .breach, show: far, again: other)) } }
+            if engines { all.append(Siege.Storm(site: k, way: .breach, show: nil, again: other)); if let far, k == first { all.append(Siege.Storm(site: k, way: .breach, show: far, again: other)) } }
             all.append(Siege.Storm(site: k, way: .mine, show: nil, again: other))
         }
         all.append(Siege.Storm(site: first, way: .escalade, show: nil, again: nil))
@@ -25,7 +25,7 @@ extension Command {
     }
     /// All they might: the reserve behind this stretch or that, a sally by night, into the storm or not at all, and the outer wall held long or given up early.
     func stands() -> [Siege.Stand] {
-        let behind = Array(Set([open.first ?? 0, gated ?? 0, open.dropFirst().first ?? 0])).sorted()
+        let behind = Array(Set([open.first ?? 0, gated ?? 0])).sorted()
         return behind.enumerated().flatMap { n, k in [Siege.Stand(behind: k, sally: n % 2 == 0 ? 0 : 2, yield: 0.3), Siege.Stand(behind: k, sally: 1, yield: 0.5)] }
     }
 
@@ -85,6 +85,9 @@ extension Command {
         entrench()
         emplace()
         settle()
+        // What is marked out is laid on the ground before anybody looks.
+        relay()
+        relaid = []
         for s in schemes.indices { schemes[s].made = time }
         bid(0, words(besieging!.storm).capitalizedFirst + ".")
         bid(1, words(besieging!.stand).capitalizedFirst + ".")

@@ -209,9 +209,9 @@ extension Command {
         }
         for k in stride(from: Float(-0.34), to: 0.34, by: 24 / second) { dig(.trench, before(second, about + k), before(second, about + k + 24 / second), 5, 1.9 + 0.6 * abs(k), 2.25 + 0.7 * abs(k)) }
         for e in siege.engines where e.craft != .ballista { let p = e.at - e.head * 3, across = SIMD2(-e.head.y, e.head.x) * 5; dig(.pit, p - across, p + across, 9, 0.1, 0.4) }
-        if plan.way == .mine, let tower = hold.towers[plan.site] ?? hold.towers[(plan.site + 1) % hold.towers.count] {
-            // The gallery goes from the second parallel to under the corner tower, and nobody on the wall sees it.
-            let to = works[tower].a, from = before(second, round(to))
+        if plan.way == .mine {
+            // The gallery goes from the second parallel to under the corner tower, or the middle of the wall, and nobody on the wall sees it.
+            let to = (hold.towers[plan.site] ?? hold.towers[(plan.site + 1) % hold.towers.count]).map { works[$0].a } ?? foot(middle(s), 0), from = before(second, round(to))
             siege.gallery = raise(Work(.trench, from: from, to: to + simd_normalize(from - to) * 9, width: 1.6, side: 0, stands: 0))
             siege.digs.append(Siege.Dig(work: siege.gallery!, from: 1.2 * Siege.day, to: 2.9 * Siege.day))
         }

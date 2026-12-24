@@ -41,10 +41,11 @@ extension Command {
         units[i].charges = false
     }
     /// And by the ways of the field to where its corps is bound.
-    private func march(_ s: Staff, _ c: Int, _ i: Int, to goal: SIMD2<Float>, aside: SIMD2<Float> = .zero) {
+    /// `straight`: where the ways know none, as at the foot of a wall, straight there.
+    private func march(_ s: Staff, _ c: Int, _ i: Int, to goal: SIMD2<Float>, aside: SIMD2<Float> = .zero, straight: Bool = false) {
         if simd_distance(s.corps[c].objective, goal) > 3 || found[s.side * 64 + c] != turnings { s.corps[c].objective = goal; found[s.side * 64 + c] = turnings; router.distances(to: goal, into: s.far[c]) }
         let far = s.far[c][field.ways.footing(units[i].at)]
-        guard far < .infinity else { units[i].way = []; return }
+        guard far < .infinity else { units[i].way = straight ? [goal] : []; return }
         units[i].way = far < 34 ? (simd_distance(units[i].at, goal + aside) > 6 ? [goal + aside] : []) : router.way(from: units[i].at, down: s.far[c], reach: 130)
         units[i].shape = far > 150 ? .column : .block
         units[i].charges = false
@@ -95,10 +96,17 @@ extension Command {
         if let began = siege.began, time >= began + 3, !siege.sprung, siege.storm.way == .mine {
             siege.sprung = true
             let k = siege.storm.site, n = hold.stretches.count
-            if dice.uniform() < 0.75, let tower = hold.towers[k] ?? hold.towers[(k + 1) % n] {
-                let corner = hold.towers[k] != nil ? k : (k + 1) % n
-                for w in [tower, hold.stretches[corner].works.lowerBound, hold.stretches[(corner + n - 1) % n].works.upperBound - 1] { works[w].stands = 0 }
-                strikes.append(Strike(from: works[tower].a, to: works[tower].a, delay: 0.1, size: 26, side: 0, kind: .mine))
+            if dice.uniform() < 0.75 {
+                // Under the corner tower, where there is one, and the wall on either hand of it; or under the middle of the wall.
+                let tower = hold.towers[k] ?? hold.towers[(k + 1) % n], corner = hold.towers[k] != nil ? k : (k + 1) % n, mid = middle(site)
+                let down = tower.map { [$0, hold.stretches[corner].works.lowerBound, hold.stretches[(corner + n - 1) % n].works.upperBound - 1] } ?? [mid - 1, mid, mid + 1].filter(site.works.contains)
+                for w in down { works[w].stands = 0 }
+                let at = tower.map { works[$0].a } ?? foot(mid, 0)
+                strikes.append(Strike(from: at, to: at, delay: 0.1, size: 26, side: 0, kind: .mine))
+            } else {
+                // Found, or failed: then it is ladders, where they stand.
+                siege.storm.way = .escalade
+                bid(0, "The mine has failed. Ladders.")
             }
         }
         // What comes down comes down in a cloud, on whoever stood on it.
@@ -164,7 +172,8 @@ extension Command {
         let was = time - dt
         func due(_ every: Float, _ phase: Int) -> Bool { let p = Float(phase) * 0.618; return ((time / every + p).rounded(.down)) != ((was / every + p).rounded(.down)) }
         let reach = hold.reach, plan = siege.storm, site = hold.stretches[plan.site], about = round(site.mid), began = siege.began, since = began.map { time - $0 } ?? -1
-        let entry = way(through: site), inner = hold.inner.compactMap { way(through: $0) }.first
+        // Where there is a way in, that is the way: the one the plan made, or any other.
+        let entry = way(through: site) ?? hold.stretches.lazy.compactMap { self.way(through: $0) }.first, inner = hold.inner.compactMap { way(through: $0) }.first
         // How much comes at each stretch, for the besieged to tell where they are wanted.
         let alarm: [Float] = s.side == 0 ? [] : hold.stretches.map { k in strength(0, near: k.mid + k.out * 30, 85) * (way(through: k) != nil ? 4 : 1) }
         var ladder = 0, column = [0, 0, 0], shot = 0, spare = 0
@@ -219,7 +228,9 @@ extension Command {
                     send(i, before(reach + 150, round(foot(piece, 0))))
                     if since > hour, began != nil || hour < 0 && time > Siege.dawn + hour { t.step = 1 }
                 case 1:
-                    send(i, foot(piece, half + 4), .block)
+                    // By the ways of the field: round a ravelin, over the fascines.
+                    march(s, c, i, to: foot(piece, half + 4), straight: true)
+                    units[i].shape = .block
                     units[i].look = simd_normalize(foot(piece, 0) - here + SIMD2(1e-3, 0))
                     if simd_distance(here, foot(piece, half + 4)) < 13 {
                         t.step = 2
