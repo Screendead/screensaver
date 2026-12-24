@@ -6,7 +6,7 @@ import simd
 package struct Eve: Codable {
     /// Seconds of battle from the first fire to sunrise; how long before sunrise the councils begin to lay their plans on the map, they are heard and the
     /// orders go out, and the sky begins to lighten.
-    package static let night: Float = 118, weighs: Float = -98, heard: Float = -58, greys: Float = -12
+    package static let night: Float = 114, weighs: Float = -96, heard: Float = -58, greys: Float = -12
     /// Units a second that a scout rides, and from joint to joint of his way and of a plan's.
     package static let gallop: Float = 110, joint: Float = 8
     /// Men round a fire and units from fire to fire; horses on a picket line, units from horse to horse and from line to line; units from gun to gun in
@@ -84,6 +84,7 @@ final class Sitting {
     private var found: (choices: [Choice], weighed: [[Weighed]]) = ([], [])
     init(_ sit: @escaping () -> (choices: [Choice], weighed: [[Weighed]])) { DispatchQueue.global(qos: .userInitiated).async(group: made) { self.found = sit() } }
     var verdict: (choices: [Choice], weighed: [[Weighed]]) { made.wait(); return found }
+    var ready: Bool { made.wait(timeout: .now()) == .success }
 }
 
 extension Command {
@@ -277,7 +278,8 @@ extension Command {
             let s = staffs.first { $0.side == f.side }!, foe = staffs.first { $0.side == f.foe }!
             for j in foe.corps[f.corps].units { s.sightings[j] = Sighting(at: units[j].report.at, face: units[j].face, strength: units[j].phantom ? Float(units[j].men) / 500 : units[j].strength, time: time) }
         }
-        if was < Eve.weighs, time >= Eve.weighs, let sitting {
+        // The plans are laid on the map from a set moment on, or as soon after it as the council has done: nobody waits for that but whoever is to hear it.
+        if time >= Eve.weighs, let sitting, sitting.ready || time > Eve.heard - 0.05 {
             let verdict = sitting.verdict
             eve!.choices = verdict.choices
             self.sitting = nil

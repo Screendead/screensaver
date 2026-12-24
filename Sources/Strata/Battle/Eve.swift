@@ -106,11 +106,11 @@ final class Night {
             let neck = max(n - 3, 1)
             for j in 0..<min(Int(Float(n) * drawn), neck) where !k.secret || j % 2 == 0 {
                 let x = Float(j) / Float(n)
-                for e: Float in [-1, 1] { out.append(Stroke(a: k.way[j] + aside(j) * e, b: k.way[j + 1] + aside(j + 1) * e, ink: ink * (x < went ? 2.2 : 0.8) * fade, wide: x < went ? 0.9 : 0.6)) }
+                for e: Float in [-1, 1] { out.append(Stroke(a: k.way[j] + aside(j) * e, b: k.way[j + 1] + aside(j + 1) * e, ink: ink * (x < went ? 2.6 : 1.1) * fade, wide: x < went ? 1.1 : 0.8)) }
             }
             if drawn >= 1 { for e: Float in [-1, 1] {
-                out.append(Stroke(a: k.way[neck] + aside(neck) * e, b: k.way[neck] + aside(neck) * e * 2.4, ink: ink * 0.8 * fade, wide: 0.6))
-                out.append(Stroke(a: k.way[neck] + aside(neck) * e * 2.4, b: k.way[n], ink: ink * 0.8 * fade, wide: 0.6))
+                out.append(Stroke(a: k.way[neck] + aside(neck) * e, b: k.way[neck] + aside(neck) * e * 2.4, ink: ink * 1.1 * fade, wide: 0.8))
+                out.append(Stroke(a: k.way[neck] + aside(neck) * e * 2.4, b: k.way[n], ink: ink * 1.1 * fade, wide: 0.8))
             } }
             // Where its body stood at the end of that battle: a bright bead on the way there, and a cross where it broke.
             if went > 0 {
