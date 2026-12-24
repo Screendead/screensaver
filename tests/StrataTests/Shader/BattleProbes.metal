@@ -22,7 +22,9 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(Country), AT(Country, roof), AT(Country, farms), AT(Country, fir), AT(Country, scrub), AT(Country, bottom), AT(Country, paved), SIZE(Roof), AT(Roof, half_), AT(Roof, high), SIZE(Mark), AT(Mark, width), AT(Mark, kind),
         SIZE(FrontSpan), AT(FrontSpan, width), AT(FrontSpan, stands), AT(FrontSpan, since), AT(FrontSpan, kind), AT(FrontSpan, side), SIZE(FrontHouse), AT(FrontHouse, half_), AT(FrontHouse, height), AT(FrontHouse, since), AT(FrontHouse, roof), AT(FrontHouse, side),
         SIZE(FrontPlot), AT(FrontPlot, kind), AT(FrontPlot, tone), SIZE(FrontCoat), AT(FrontCoat, layer), SIZE(FrontFlare), AT(FrontFlare, lit), AT(FrontFlare, side), SIZE(FrontGallery), AT(FrontGallery, part), AT(FrontGallery, side), SIZE(FrontCloud), AT(FrontCloud, wide), AT(FrontCloud, thick),
+        SIZE(EveHour), AT(EveHour, now), SIZE(EveFate), AT(EveFate, torch), SIZE(EveStroke), AT(EveStroke, ink), int(CAMPFIRE), int(CAMPED),
         SIZE(Rig), SIZE(Crew), SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), int(TRAIL), int(BURST_TICKS),
+        int(DIN_ACROSS), int(DIN_DOWN), int(DIN_COUNTS), int(DIN_FIRED), int(DIN_MOVING), int(DIN_SPEED), int(DIN_HAND), int(DIN_BURSTS),
     };
     for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];
 }

@@ -48,9 +48,8 @@ final class Atlas {
         fell = made
     }
 
-    /// What fell in this tick, if a seat did. Times are the onlooker's from here on, `slow` of his seconds to one of battle.
-    func tick(_ c: Command, _ n: UInt32, now: Float, pace: Float) -> Burst? {
-        let slow = Float(Battle.rate) / pace
+    /// What fell in this tick, if a seat did. Times are the onlooker's from here on: `seen` says when he sees a moment of the battle's clock.
+    func tick(_ c: Command, _ n: UInt32, now: Float, pace: Float, seen: (Float) -> Float) -> Burst? {
         var fall: Burst?
         arrows.removeAll { $0.sweep.ends > 0 && now - $0.sweep.ends > 1.6 }
         for s in 0..<c.sides {
@@ -71,12 +70,12 @@ final class Atlas {
             for i in arrows.indices where arrows[i].sweep.side == s && arrows[i].sweep.ends == 0 && !bodies.contains(where: { $0.key == arrows[i].key }) { arrows[i].sweep.ends = now }
             for (n, b) in bodies.enumerated() {
                 if let i = arrows.firstIndex(where: { $0.sweep.side == s && $0.sweep.ends == 0 && $0.key == b.key }) {
-                    arrows[i].sweep.sets = b.sets * slow
+                    arrows[i].sweep.sets = seen(b.sets)
                     arrows[i].sweep.wide += (Atlas.breadth(b) - arrows[i].sweep.wide) * 0.1
                     if arrows[i].way != b.way, let to = line(b) { (arrows[i].way, arrows[i].to) = (b.way, to) }
                 } else if let to = line(b), let points = points(to, to, b.kind) {
                     arrows.append(Arrow(key: b.key, sweep: Sweep(kind: b.kind.rawValue, side: UInt32(s), great: b.great ? 1 : 0, seed: UInt32(s * 64 + n), wide: Atlas.breadth(b),
-                                                                 made: max(b.made * slow, 0.5) + 0.12 * Float(n), sets: b.sets * slow), points: points, way: b.way, to: to, line: to, last: to))
+                                                                 made: max(seen(b.made), 0.5) + 0.12 * Float(n), sets: seen(b.sets)), points: points, way: b.way, to: to, line: to, last: to))
                 }
             }
             made[s] = c.schemes[s].made
@@ -109,9 +108,6 @@ final class Atlas {
         }
         return fall
     }
-
-    /// The plans are drawn afresh, one after another, as the light comes up on a battle that has already begun.
-    func unveil(at time: Float) { for i in arrows.indices { arrows[i].sweep.made = time + 0.6 + 0.12 * Float(i % 8) } }
 
     private static func breadth(_ b: Scheme.Body) -> Float {
         let strong = max(b.weight, 0.5).squareRoot()

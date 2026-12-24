@@ -39,8 +39,12 @@ final class BattleTests: XCTestCase {
             ("FrontHouse", fh.stride), ("FrontHouse.half", fh.offset(of: \.half)!), ("FrontHouse.height", fh.offset(of: \.height)!), ("FrontHouse.since", fh.offset(of: \.since)!), ("FrontHouse.roof", fh.offset(of: \.roof)!), ("FrontHouse.side", fh.offset(of: \.side)!),
             ("FrontPlot", fp.stride), ("FrontPlot.kind", fp.offset(of: \.kind)!), ("FrontPlot.tone", fp.offset(of: \.tone)!), ("FrontCoat", fc.stride), ("FrontCoat.layer", fc.offset(of: \.layer)!), ("FrontFlare", ff.stride), ("FrontFlare.lit", ff.offset(of: \.lit)!), ("FrontFlare.side", ff.offset(of: \.side)!),
             ("FrontGallery", fg.stride), ("FrontGallery.part", fg.offset(of: \.part)!), ("FrontGallery.side", fg.offset(of: \.side)!), ("FrontCloud", fw.stride), ("FrontCloud.wide", fw.offset(of: \.wide)!), ("FrontCloud.thick", fw.offset(of: \.thick)!),
+            ("EveHour", MemoryLayout<Night.Hour>.stride), ("EveHour.now", MemoryLayout<Night.Hour>.offset(of: \.now)!), ("EveFate", MemoryLayout<Night.Fate>.stride), ("EveFate.torch", MemoryLayout<Night.Fate>.offset(of: \.torch)!),
+            ("EveStroke", MemoryLayout<Night.Stroke>.stride), ("EveStroke.ink", MemoryLayout<Night.Stroke>.offset(of: \.ink)!), ("CAMPFIRE", Eve.hearth), ("CAMPED", Int(Post.camped)),
             // Buffers only the shader writes, and what both sides count by.
             ("Rig", c.stride), ("Crew", Rigs.crew), ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
+            ("DIN_ACROSS", Battle.heardAcross), ("DIN_DOWN", Battle.heardDown), ("DIN_COUNTS", Battle.heardCounts), ("DIN_FIRED", Battle.heardFired), ("DIN_MOVING", Battle.heardMoving),
+            ("DIN_SPEED", Battle.heardSpeed), ("DIN_HAND", Battle.heardHand), ("DIN_BURSTS", Battle.heardBursts),
         ]
     }
 
@@ -52,7 +56,7 @@ final class BattleTests: XCTestCase {
 
     // Two small armies on a quarter of a field, near enough to be fighting within seconds: both go by the drill book, which no schooling changes.
     private func theatre(_ numbers: [String: Float] = [:], truce: Truce? = nil) throws -> Theatre {
-        let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2]
+        let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2, "eve": 0]
         var league = League()
         for h in league.houses.indices { league.houses[h].genome = Minds.drilled(7) }
         return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, wish: Wish(era: .powder, action: .battle, armies: 2), league: league, overrides: small.merging(numbers) { $1 }, truce: truce))

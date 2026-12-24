@@ -18,6 +18,19 @@ package struct Idea: Codable, Equatable {
     /// Where the phantoms make their show.
     var feint: Int
 
+    /// In as few words as a general notes it on his map, of `ways` sectors.
+    func title(_ ways: Int) -> String {
+        func way(_ k: Int) -> String { ways == 1 ? "THE FRONT" : k == 0 ? "THE LEFT" : k == ways - 1 ? "THE RIGHT" : "THE CENTRE" }
+        switch kind {
+        case .through: return "BREAK THROUGH \(way(main))"
+        case .hook: return "ROUND THEIR \(main == 0 ? "RIGHT" : "LEFT")"
+        case .pincers: return "ROUND BOTH THEIR FLANKS"
+        case .oblique: return "CRUSH \(way(main)), ROLL THEM UP"
+        case .feint: return "A SHOW, THEN STRIKE \(way(main))"
+        case .counter: return "LET THEM COME, THEN STRIKE"
+        case .storm: return "STORM THE WHOLE FRONT"
+        }
+    }
     /// In words, of `ways` sectors.
     func words(_ ways: Int) -> String {
         func way(_ k: Int) -> String { ways == 1 ? "the front" : k == 0 ? "the left" : k == ways - 1 ? "the right" : 2 * k == ways - 1 ? "the centre" : 2 * k < ways - 1 ? "the centre left" : "the centre right" }
@@ -40,6 +53,10 @@ struct Choice: Codable {
     var legs: [[Leg]]
     var value: Float
 }
+
+/// A plan that a council tried on the table: what it was worth, how often it was tried, and of each corps where it had got to in the end and what part of its
+/// strength it had left, on average.
+struct Weighed { var idea: Idea, legs: [[Leg]], worth: Float, tried: Int, ends: [SIMD3<Float>] }
 
 /// How a house likes to win: what it is glad to find as good as anything else. Two plans may be worth the same; which one it is tells whose they are.
 struct Temper {
@@ -188,11 +205,13 @@ package final class Council {
     }
 
     /// Every side's opening. Each idea of each is tried against several of all the others', at first any of them and then those that have done well; so each
-    /// general reckons with an enemy who thinks as well as he does. `fight`: what each side makes of a battle in which they go by these orders.
-    func openings(_ all: [Counter], _ tempers: [Temper], rounds: [Int] = [3, 2, 2], _ dice: inout Dice, fight: @escaping (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> [Choice] {
+    /// general reckons with an enemy who thinks as well as he does. `fight`: what each side makes of a battle in which they go by these orders, and how every
+    /// corps of each fares in it. With the choices, all that each side weighed.
+    func openings(_ all: [Counter], _ tempers: [Temper], rounds: [Int] = [3, 2, 2], _ dice: inout Dice,
+                  fight: @escaping (_ orders: [[[Leg]]], _ luck: UInt32) -> (SIMD4<Float>, [[SIMD3<Float>]])) -> (choices: [Choice], weighed: [[Weighed]]) {
         let sides = atlas.sides, lists = (0..<sides).map { ideas($0, all, &dice) }, plans = lists.enumerated().map { s, l in l.map { orders($0, s, all, now: 0) } }
-        guard lists.allSatisfy({ !$0.isEmpty }) else { return whims(all, tempers, &dice) }
-        var sum = lists.map { $0.map { _ in Float(0) } }, tried = lists.map { $0.map { _ in Float(0) } }
+        guard lists.allSatisfy({ !$0.isEmpty }) else { return (whims(all, tempers, &dice), []) }
+        var sum = lists.map { $0.map { _ in Float(0) } }, tried = lists.map { $0.map { _ in Float(0) } }, ends = plans.map { $0.map { $0.map { _ in SIMD3<Float>() } } }
         /// Few trials say little: what has been tried less counts for nearer to nothing.
         func worth(_ s: Int) -> [Float] { lists[s].indices.map { sum[s][$0] / (tried[s][$0] + 0.7) + tempers[s].fancy(lists[s][$0]) } }
         for (r, each) in rounds.enumerated() {
@@ -201,22 +220,31 @@ package final class Council {
                 // The first time round every idea has its turn.
                 hands.append((0..<sides).map { s in r == 0 ? (hands.count * (s + 1) + hands.count / lists[s].count) % lists[s].count : most(worth(s), heat: 0.09, &dice) })
             }
-            let came = UnsafeMutablePointer<SIMD4<Float>>.allocate(capacity: hands.count), luck = dice.bits32(), list = hands
-            defer { came.deallocate() }
+            let came = UnsafeMutablePointer<(SIMD4<Float>, [[SIMD3<Float>]])>.allocate(capacity: hands.count), luck = dice.bits32(), list = hands
+            came.initialize(repeating: (.zero, []), count: hands.count)
+            defer { came.deinitialize(count: hands.count); came.deallocate() }
             // Whoever is at work on the Mac keeps half of it.
             let heads = max(ProcessInfo.processInfo.activeProcessorCount / 2, 2)
             DispatchQueue.concurrentPerform(iterations: heads) { t in
                 for h in stride(from: t, to: list.count, by: heads) { came[h] = fight((0..<sides).map { plans[$0][list[h][$0]] }, luck &+ UInt32(h)) }
             }
-            for (h, hand) in hands.enumerated() { for s in 0..<sides { sum[s][hand[s]] += came[h][s]; tried[s][hand[s]] += 1 } }
+            for (h, hand) in hands.enumerated() { for s in 0..<sides {
+                sum[s][hand[s]] += came[h].0[s]
+                tried[s][hand[s]] += 1
+                for (c, end) in came[h].1[s].enumerated() where c < ends[s][hand[s]].count { ends[s][hand[s]][c] += end }
+            } }
         }
         if let minutes = Council.minutes { for s in 0..<sides { let v = worth(s); for i in v.indices.sorted(by: { v[$0] > v[$1] }) {
             minutes(s, lists[s][i].words(atlas.approaches(of: s, to: lists[s][i].foe).count), sum[s][i] / max(tried[s][i], 1), Int(tried[s][i]))
         } } }
-        return (0..<sides).map { s in
+        let choices = (0..<sides).map { s in
             let v = worth(s), i = most(v, heat: 0.03, &dice)
             return Choice(idea: lists[s][i], legs: plans[s][i], value: v[i])
         }
+        return (choices, (0..<sides).map { s in
+            let v = worth(s)
+            return lists[s].indices.map { i in Weighed(idea: lists[s][i], legs: plans[s][i], worth: v[i], tried: Int(tried[s][i]), ends: ends[s][i].map { $0 / max(tried[s][i], 1) }) }
+        })
     }
 
     /// Whether one side should change something in the midst of it: send one corps elsewhere, or, if it is `turning`, the whole army. Each change is tried against
