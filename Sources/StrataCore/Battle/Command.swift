@@ -106,10 +106,11 @@ package final class Command {
         for s in staffs { look(s); gather(s); chart(s) }
         for s in staffs { lead(s, 0); for c in s.corps.indices where !s.corps[c].units.isEmpty { general(s, c); if s.corps[c].legs.isEmpty { marshal(s, c) } else { direct(s, c) } } }
         signals = []
-        schemes = given == nil ? staffs.map(scheme) : minds.map { _ in Scheme() }
+        schemes = minds.map { _ in Scheme() }
         settle()
         sway.count(units)
         sway.shift(1)
+        if given == nil, !imagined { sketch() }
     }
     deinit { units.deallocate(); sway.free() }
     package let soldiers: Int
@@ -212,15 +213,7 @@ package final class Command {
         guard !imagined else { return }
         if due(0.5, 5) { sway.count(units) }
         sway.shift(min(dt * 1.2, 1))
-        for s in staffs { for c in s.corps.indices where s.corps[c].strength > 0 { follow(s.side, c, s.corps[c].at) } }
-    }
-    /// How far a corps has come along the way it was given.
-    private func follow(_ side: Int, _ c: Int, _ at: SIMD2<Float>) {
-        let m = schemes[side].moves[c], n = m.way.count
-        guard n > 1 else { return }
-        var near = Float.infinity, k = 0
-        for i in 0..<n where Float(i) / Float(n - 1) >= m.done { let d = simd_distance_squared(m.way[i], at); if d < near { (near, k) = (d, i) } }
-        if near < 120 * 120 { schemes[side].moves[c].done = Float(k) / Float(n - 1) }
+        if victor == nil, staffed, due(0.5, 9) { sketch() }
     }
 
     /// Who holds what, what that and the losses have cost each side's will, and who is beaten.

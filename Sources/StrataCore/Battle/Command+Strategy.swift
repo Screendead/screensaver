@@ -230,7 +230,8 @@ extension Command {
                 if let g = officers.first(where: { $0.side == s.side && $0.rank == 0 }) {
                     for k in s.corps where k.strength > 0 { signals.append(Signal(from: g.at, to: officers[k.marshal].at, side: s.side, rank: 0)) }
                 }
-                schemes[s.side] = scheme(s)
+                schemes[s.side].made = time
+                sketch()
             }
         }
         guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
@@ -242,22 +243,6 @@ extension Command {
             func fight(_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float> { Command(field: field, imagined: now, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
             return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, turning: turning, &dice, fight: fight)
         }
-    }
-
-    /// The plan for the eye: for each corps the road it has before it.
-    func scheme(_ s: Staff) -> Scheme {
-        guard let atlas else { return Scheme(moves: s.corps.map { Scheme.Move(kind: .hold, way: [$0.standard], sets: time, weight: 0) }, made: time) }
-        return Scheme(moves: s.corps.map { k in
-            let legs = k.ahead, from = k.strength > 0 && time > 0 ? k.at : k.standard
-            var square = field.ways.footing(from), way = [from], hour = time
-            for l in legs {
-                hour = max(hour, l.wait)
-                let next = atlas.next[Int(l.spot)]
-                while case let q = Int(next[square]), q != square, way.count < 400 { square = q; way.append(field.ways.stand[q]) }
-            }
-            let kinds = legs.map(\.kind), kind: Scheme.Kind = kinds.contains(.flank) ? .flank : kinds.last == .strike ? .strike : kinds.first ?? .hold
-            return Scheme.Move(kind: kind, way: way, sets: hour, weight: k.phantom ? 4 : k.strength)
-        }, made: time)
     }
 
     /// The kind of plan each side began with, for the league to remember.
