@@ -23,8 +23,7 @@ extension Command {
         for i in 0..<net.inputs { net.add(w, x[i], i, &sum) }
         var y = net.finish(w, sum)
         for i in 0..<8 { y[i] = i < Minds.plan ? tanh(y[i]) : 0 }
-        s.corps[c].plan = y
-        signals.append(Signal(from: officers[staff].at, to: officers[corps.marshal].at, side: s.side, rank: 0))
+        bid(s, c, plan: y)
     }
 
     /// What a corps's marshal knows of his own.
@@ -371,6 +370,7 @@ extension Command {
                 guard (general ? s.quiet : s.corps[c].silent) < time else { continue }
                 // Whoever takes over does it where the men are, not where the last one fell.
                 (officers[o].alive, officers[o].at) = (true, want)
+                succeed(o)
             }
             let to = want - officers[o].at, far = simd_length(to)
             if time < 1 { officers[o].at += to } else if far > 1 { officers[o].at += to / far * min(far, 32 * dt) }
@@ -384,6 +384,7 @@ extension Command {
     }
     func fall(_ o: Int) {
         officers[o].alive = false
+        mourn(o)
         guard let s = staffs.first(where: { $0.side == officers[o].side }) else { return }
         guard let c = s.corps.firstIndex(where: { $0.marshal == o }) else {
             s.quiet = time + 25

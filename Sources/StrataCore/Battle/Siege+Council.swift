@@ -31,7 +31,7 @@ extension Command {
 
     /// The siege from now to its end by these two plans, on the table: what each side has made of it, 1 for the place and a little for every man saved.
     private func tried(_ k: Kept, _ storm: Siege.Storm, _ stand: Siege.Stand, _ luck: UInt32, _ minds: [Minds], _ lie: Lie, _ field: Field) -> SIMD2<Float> {
-        let c = Command(field: field, imagined: k, orders: [], luck: luck, minds: minds, lie: lie, atlas: nil)
+        let c = Command(field: field, imagined: k, of: 0, orders: [], luck: luck, minds: minds, lie: lie, atlas: nil)
         (c.besieging!.storm, c.besieging!.stand) = (storm, stand)
         c.entrench()
         c.emplace()
