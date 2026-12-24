@@ -20,16 +20,17 @@ package struct Venue {
 /// silence between them. How many small arms' shots a second are heard singly in a spell, and how loud; how many big things a second, and how loud; how
 /// long a spell and the silence after it are, in seconds, from and to; whether a spell opens with a volley as it was recorded; how loud everything else
 /// is under the guns; how near it is all heard from, of what there is in metres, which chooses the recordings: those made about so far off; how much the
-/// ground gives back, of its wash and of its echoes; and the ground it is, if not the field's own.
+/// ground gives back, of its wash and of its echoes, which is little: a recording has its own, and dies away with what is seen; and the ground it is,
+/// if not the field's own.
 struct Mix {
-    var shots: Float = 7, small: Float = 1, bigs: Float = 1.2, big: Float = 1, spell = SIMD2<Float>(1.2, 2.2), lull = SIMD2<Float>(0.7, 1.4), volley = true
-    var season: Float = 0.4, reach: Float = 0.12, wet: Float = 0.5, echo: Float = 0.6, ground: Acoustic?
+    var shots: Float = 7, small: Float = 1, bigs: Float = 1, big: Float = 1, spell = SIMD2<Float>(1.2, 2.2), lull = SIMD2<Float>(1.1, 1.9), volley = true
+    var season: Float = 0.4, reach: Float = 0.12, wet: Float = 0.25, echo: Float = 0.25, ground: Acoustic?
     init(_ taste: Int) {
         switch taste {
         // Close: near, dry and bright, every shot distinct; a gun only now and then.
         case 1: (shots, bigs, big, spell, lull, volley, reach, wet, echo) = (11, 0.35, 0.8, [1, 2], [1.4, 2.2], false, 0.035, 0.2, 0.25)
         // Cannon: almost only the artillery, far and deep, and the musketry a sparkle.
-        case 3: (shots, small, bigs, spell, lull, volley, reach, wet, echo, ground) = (2.5, 0.25, 1, [2.6, 4], [2.2, 3], false, 1.5, 1.2, 1.4, .rolling)
+        case 3: (shots, small, bigs, spell, lull, volley, reach, wet, echo, ground) = (2.5, 0.25, 1, [2.6, 4], [2.2, 3], false, 1.5, 0.6, 0.6, .rolling)
         // As it is played: firearms in front, each thing seen one clear sound, and gaps.
         default: break
         }
@@ -136,16 +137,6 @@ final class Score {
         case .sea: return 0.02
         case .siren: return 0.03
         default: return 0.015
-        }
-    }
-    /// How many samples a single thing seen from above is heard for before it falls away: it belongs to the picture, and is gone with it. 0: all of it.
-    private func lasts(_ v: Voice) -> Int32 {
-        switch v {
-        case .musket, .rifle, .round: return Int32(0.7 * Synth.rate)
-        case .cannon, .gun, .mortar, .launch, .blast: return Int32(1.2 * Synth.rate)
-        case .bomb: return Int32(1.6 * Synth.rate)
-        case .magazine: return Int32(4 * Synth.rate)
-        default: return 0
         }
     }
     /// The voices of what is big enough to be seen from above, and of the place itself: what the mix's `big` and `bed` turn up or down; the rest is the mass.
@@ -268,7 +259,7 @@ final class Score {
             // From far above the far side of the field is hardly farther off than the near: what is there is a little softer, and no less a shot.
             let soft = above ? (0.6 + 0.4 * min(n.power, 1)) * pow(h.gain, 0.4) / h.gain : 0.35 + 0.65 * min(n.power, 1), when = cursor - Master.ahead + Int((n.moment >= 0 ? n.moment : luck()) * Float(window)) + Int(after * Synth.rate)
             cues.append(Cue(when: max(when, now + Score.lead), voice: v, seed: seed(), gain: gain * soft * h.gain * (0.82 + 0.18 * luck()), pan: h.pan, far: h.far, power: power ?? n.power,
-                            hold: above ? lasts(v) : 0, era: era, whose: Int8(truncatingIfNeeded: n.whose)))
+                            era: era, whose: Int8(truncatingIfNeeded: n.whose)))
             if journal != nil { places[cues[cues.count - 1].seed] = n.at }
         }
         /// Feeds the bed of `v`: one of its two halves of the field, or the place of its own that is given.
@@ -402,7 +393,7 @@ final class Score {
             func loudest(_ all: [Din.Noise], atLeast: Float) -> Din.Noise? {
                 all.filter { $0.many >= atLeast }.max { let a = hears($0.at, s).gain, b = hears($1.at, s).gain; return $0.many * a * a < $1.many * b * b }
             }
-            (bursts, bouts) = (min(bursts + 0.55 / s.pace, 1), min(bouts + 0.5 / s.pace, 1))
+            (bursts, bouts) = (min(bursts + 0.9 / s.pace, 1), min(bouts + 0.5 / s.pace, 1))
             if volleys >= 1, let n = loudest(single.filter { $0.0 == .musket }.map(\.1), atLeast: 4) { volleys -= 1; one(.musketry, n, power: 1) }
             if volleys >= 1, let n = loudest(single.filter { $0.0 == .rifle }.map(\.1), atLeast: 3) { volleys -= 1; one(.rifles, n, power: 1) }
             if bursts >= 1, let n = loudest(fire.filter { $0.0 == .rattle }.map(\.1), atLeast: 0) { bursts -= 1; one(.rattle, n, power: 1, spread: 0.05) }

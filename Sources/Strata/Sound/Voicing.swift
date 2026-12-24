@@ -561,9 +561,9 @@ extension Synth {
                     if clips[k].end - clips[k].at < least { (least, i) = (clips[k].end - clips[k].at, k) }
                 }
                 (clips[i].on, clips[i].at, clips[i].part, clips[i].end, clips[i].step, clips[i].scale) = (true, t.first + Int(bank.onsets[Int(c.take)]), 0, t.first + t.frames, c.pitch, t.scale)
-                (clips[i].loud, clips[i].hold, clips[i].fall) = (1, Int(c.hold), c.hold > 0 ? 1 / (0.3 * Synth.rate) : 0)
+                (clips[i].loud, clips[i].fall) = (1, 0)
                 // Tails do not pile up: when a gun or a burst begins, those still ringing give way to it in a tenth of a second.
-                if c.voice.big { for k in 0..<Synth.clipCount where k != i && clips[k].on && Voice(rawValue: clips[k].place.voice)?.big ?? false { (clips[k].hold, clips[k].fall) = (0, max(clips[k].fall, 1 / (0.1 * Synth.rate))) } }
+                if c.voice.big { for k in 0..<Synth.clipCount where k != i && clips[k].on && Voice(rawValue: clips[k].place.voice)?.big ?? false { clips[k].fall = 1 / (0.1 * Synth.rate) } }
                 // The place answers it as it would the synthesizer's own.
                 var m = Manner(wet: c.voice == .radio ? 0.15 : 0.8)
                 if v < Voice.horn.rawValue { scratch.pointee.clear(c.seed); m = scratch.pointee.make(c.voice, era: era, power: c.power, &l); scratch.pointee.on = false }
