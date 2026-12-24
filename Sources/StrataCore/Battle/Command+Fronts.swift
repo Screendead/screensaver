@@ -356,7 +356,8 @@ extension Command {
         }
         // Half of them move while the others cover them; and nobody moves whom the enemy has well in sight, unless he is close enough to be stormed.
         let turn = close > 420 || (Int(time / 2.6) + i) % 2 == 0, pinned = u.target != nil && (u.report.nerve < 0.7 || u.arm == .rifles)
-        guard turn, !pinned || (i * 7 + Int(time / 5)) % 4 == 0 else { return }
+        // Where there is no wall to stand behind nobody stops.
+        guard field.bared(here) > 0.8 || turn && (!pinned || (i * 7 + Int(time / 5)) % 4 == 0) else { return }
         let route = router.way(from: here, down: s.far[c], reach: close < 300 ? 60 : 120)
         guard let next = route.last else { return }
         units[i].way = [house(near: next, for: i, s)]

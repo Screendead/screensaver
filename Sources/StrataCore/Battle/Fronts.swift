@@ -7,7 +7,7 @@ package struct Setting {
     /// and the others follow in order.
     package struct Building { package var at: SIMD2<Float>, way: SIMD2<Float>, half: SIMD2<Float>, height: Float, roof: Roof, tone: Float }
     package struct Line {
-        package enum Kind: UInt32 { case street, kerb, rail, tram, path, hedge }
+        package enum Kind: UInt32 { case street, kerb, rail, tram }
         package var a: SIMD2<Float>, b: SIMD2<Float>, width: Float, kind: Kind
         /// How far along its way it begins.
         package var from: Float = 0
