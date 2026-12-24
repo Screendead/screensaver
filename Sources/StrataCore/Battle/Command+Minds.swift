@@ -143,6 +143,12 @@ extension Command {
     /// broadside to the enemy whichever way it goes. It does not wheel, so nobody waits for anybody.
     private func flow(_ s: Staff, _ c: Int, _ dt: Float, look: Bool) {
         let k = s.corps[c]
+        if pours(k) {
+            s.corps[c].standard = k.at
+            let go = k.objective - k.at, far = simd_length(go)
+            if far > 60 { s.corps[c].heading = go / far }
+            return
+        }
         var lag: Float = 0, come: Float = 0, all: Float = 0
         for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers {
             let w = max(units[i].strength, 0.02)
@@ -201,8 +207,9 @@ extension Command {
             withUnsafeBytes(of: x) { let v = $0.assumingMemoryBound(to: Float.self); for n in 0..<Minds.unitInputs { net.add(w, v[n], n, &base) } }
         }
         // Far from its corps's ground it goes by the roads and passes; near it, straight for its own place in the line.
-        let far = UnsafePointer(s.far[c]), left = far[sq], away = simd_distance(here, u.station), direct = !(left > 170) || (away < 120 || !k.legs.isEmpty) && open(here, u.station)
-        func toGo(_ p: SIMD2<Float>) -> Float { direct ? simd_distance(p, u.station) : min(far[lie.square(p)], 6000) }
+        let pours = pours(k), assault = pours && (u.arm == .foot || u.arm == .horse) && !u.phantom, axis = k.heading
+        let far = UnsafePointer(s.far[c]), left = far[sq], away = pours ? 0 : simd_distance(here, u.station), direct = !pours && (!(left > 170) || (away < 120 || !k.legs.isEmpty) && open(here, u.station))
+        func toGo(_ p: SIMD2<Float>) -> Float { direct ? simd_distance(p, u.station) : pours ? max(min(far[lie.square(p)], 6000), 150) : min(far[lie.square(p)], 6000) }
         let ahead: Route = direct && open(here, u.station) ? [u.station] : router.way(from: here, down: far, reach: 130)
         let goal = ahead.last ?? here, way = goal - here, along = simd_length(way) > 1 ? simd_normalize(way) : u.front, now = toGo(here)
         let going = u.way.last ?? here
@@ -243,16 +250,26 @@ extension Command {
                      n == 0 ? Float(1) : 0, n == 15 ? Float(1) : 0, min(crowd, 3), near(simd_distance(p, going), 30))
             var sum = base
             withUnsafeBytes(of: x) { let v = $0.assumingMemoryBound(to: Float.self); for f in 0..<Minds.placeInputs { net.add(w, v[f], Minds.unitInputs + f, &sum) } }
-            // What he was told weighs with what he sees. Out of place he only goes where he belongs, and keeps clear of the others as he does.
-            let score = strays ? 3 * x.0 - 1.6 * x.16 : net.finish(w, sum)[0] + zeal * x.0
+            // What he was told weighs with what he sees. Out of place he only goes where he belongs, and keeps clear of the others as he does; and in an
+            // assault he pushes on wherever there is a gap.
+            let score = strays ? 3 * x.0 - 1.6 * x.16 : pours ? 1.4 * x.0 + 1.4 * simd_dot(p - here, axis) / 110 - 1.5 * x.16 + 0.35 * net.finish(w, sum)[0] : net.finish(w, sum)[0] + zeal * x.0
             if score > best { best = score; chosen = n; place = p }
         }
-        switch chosen {
+        // Foot and horse sent to break through each go for an enemy of their own, so that they lap round his flanks and nobody waits his turn.
+        units[i].quarry = assault && close < 270 ? self.quarry(s, i) : nil
+        if let q = units[i].quarry {
+            let g = s.sightings[q], to = g.at - here, far = max(simd_length(to), 1), flank = SIMD2(-g.face.y, g.face.x), side: Float = simd_dot(here - g.at, flank) > 0 ? 1 : -1
+            // Not all into the same front: whoever comes second goes round.
+            let round = units.indices.contains { units[$0].quarry == q && $0 != i && units[$0].side == u.side } && far > 70 && simd_dot(g.face, -to / far) > 0.3
+            let p = round ? g.at + flank * side * 85 - g.face * 10 : u.arm == .horse ? g.at + to / far * 70 : g.at
+            units[i].way = open(here, p) ? [p] : ahead
+            units[i].look = to / far
+        } else { switch chosen {
         case 0: units[i].way = []
         case 14: units[i].way = ahead
         default: units[i].way = [place]
-        }
-        units[i].look = foe >= 0 && close < 320 ? simd_normalize(enemy.at - here + 0.01) : u.front
+        } }
+        if units[i].quarry == nil { units[i].look = foe >= 0 && close < 320 ? simd_normalize(enemy.at - here + 0.01) : u.front }
 
         let stance = Minds.stance
         var sum = stance.begin(w)
@@ -275,8 +292,7 @@ extension Command {
         // Nobody marches any distance in line.
         units[i].shape = close > 280 && away > 130 && chosen == 14 ? .column : u.arm == .guns ? .line : shape
         // Whoever is sent to break through goes in; the others charge when their captain sees fit.
-        let storms = knobs["storm"] != 0 && !k.legs.isEmpty && k.legs[k.leg].kind == .strike && (u.arm == .foot || u.arm == .horse) && !u.phantom
-        units[i].charges = (y[5] > 0 || storms) && close < (storms ? 130 : 110) && u.arm != .guns
+        units[i].charges = (y[5] > 0 || assault) && close < (assault ? 140 : 110) && u.arm != .guns
         units[i].holdsFire = y[6] > 0
     }
 
@@ -290,6 +306,29 @@ extension Command {
         case .flank, .reserve: return 45
         }
     }
+
+    /// Whom a unit goes for: someone near whom not too many others have picked already; horse likes guns, rifles and backs, and nobody rides at pikes.
+    private func quarry(_ s: Staff, _ i: Int) -> Int? {
+        let u = units[i], here = u.at
+        var best: Float = 330, chosen: Int?
+        for g in s.known where time - g.time < 5 {
+            let to = g.at - here, far = simd_length(to)
+            guard far < 280, units[g.unit].report.men >= 1 else { continue }
+            var cost = far + (g.unit == u.quarry ? -40 : 0)
+            for j in s.corps[u.corps < s.corps.count ? u.corps : 0].units where j != i && units[j].quarry == g.unit && units[j].report.men >= 1 { cost += 55 }
+            let faced = simd_dot(g.face, -to / max(far, 1))
+            if u.arm == .horse {
+                cost += g.arm == .guns || g.arm == .rifles || g.arm == .rangers ? -90 : g.arm == .foot && faced > 0.3 ? 120 : 0
+                if units[g.unit].shape == .ring { cost += 200 }
+            }
+            cost += 25 * faced
+            if cost < best { best = cost; chosen = g.unit }
+        }
+        return chosen
+    }
+
+    /// Whether a corps is in the midst of its assault: then it keeps no line, and every battalion pushes on for itself.
+    func pours(_ k: Corps) -> Bool { !k.legs.isEmpty && k.legs[k.leg].kind == .strike && time >= k.legs[k.leg].wait }
 
     /// How much it weighs with a captain to get where his corps is going.
     private func zeal(_ k: Corps) -> Float {

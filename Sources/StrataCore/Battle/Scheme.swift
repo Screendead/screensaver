@@ -47,7 +47,7 @@ extension Sway {
         let n = held.count
         heavy.update(repeating: 0, count: 4 * n)
         for u in units where u.fights {
-            let c = simd_clamp(SIMD2<Int>(u.report.at / 32), .zero, size &- 1)
+            let c = simd_clamp(SIMD2(whole: u.report.at / 32), .zero, size &- 1)
             heavy[u.side * n + c.y * size.x + c.x] += u.strength
         }
         for s in 0..<4 { Chart.blur(heavy + s * n, size, 2.6) }

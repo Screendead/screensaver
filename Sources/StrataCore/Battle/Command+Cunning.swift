@@ -4,7 +4,7 @@ import simd
 /// Subterfuge, and what goes off without a gun: saboteurs in the enemy's colours, mines under the places he must pass, and rockets.
 extension Command {
     func cunning(_ s: Staff, _ dt: Float) {
-        for k in s.raids.indices where Int((time + Float(k)) / 2.5) != Int((time - dt + Float(k)) / 2.5) { raid(s, k) }
+        for k in s.raids.indices where !imagined && Int((time + Float(k)) / 2.5) != Int((time - dt + Float(k)) / 2.5) { raid(s, k) }
         for k in s.mines.indices where !s.mines[k].spent {
             // Sappers count heads; phantoms have heads.
             var foes: Float = 0, friends: Float = 0

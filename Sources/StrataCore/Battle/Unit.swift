@@ -30,8 +30,8 @@ package struct Unit: Codable {
     /// the corps marches, how far to the right of its standard and behind it.
     package var station: SIMD2<Float>, front: SIMD2<Float>, post: SIMD2<Float>, facing: SIMD2<Float>, berth = SIMD2<Float>()
     package var charges = false, holdsFire = false, phantom = false
-    /// The enemy unit its men shoot at.
-    package var target: Int?
+    /// The enemy unit its men shoot at, and the one it has gone for.
+    package var target: Int?, quarry: Int?
     package var report: Report
     /// The sides that see it, a bit for each.
     package var seenBy: UInt8 = 0

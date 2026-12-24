@@ -26,6 +26,7 @@ struct Corps: Codable {
     var silent: Float = 0
     /// What the general's plan has it do, which of that it is at, and whether it has set out for it.
     var legs: [Leg] = [], leg = 0, sent = false
+    var ahead: [Leg] { Array(legs.dropFirst(leg)) }
     /// Whether it marches by a way found to keep it out of sight.
     var wary = false
     /// Its units taken together, as they last reported.

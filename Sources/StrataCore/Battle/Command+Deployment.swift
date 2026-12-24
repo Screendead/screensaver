@@ -174,7 +174,7 @@ extension Command {
                 let p = army.place(k.x, back: behind), look = simd_normalize(p.face + camp.face)
                 (s.corps[k.corps].objective, s.corps[k.corps].face, s.corps[k.corps].standard, s.corps[k.corps].heading, s.corps[k.corps].wide) = (p.at, look, p.at, look, k.wide)
                 reaches = max(reaches, arrange(s, k.corps, on: army, middle: k.x, wide: k.wide, back: behind, room: room(k.x), now: true))
-                router.distances(to: p.at, into: s.far[k.corps])
+                if s.corps[k.corps].legs.isEmpty { router.distances(to: p.at, into: s.far[k.corps]) }
             }
             behind = reaches + (line == 0 ? 10 : 0)
         }

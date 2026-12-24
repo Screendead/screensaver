@@ -25,7 +25,7 @@ final class Chart {
     }
     func clear() { maps.update(repeating: 0, count: count * Chart.layers) }
     @inline(__always) func put(_ layer: Int, _ at: SIMD2<Float>, _ x: Float) {
-        let c = simd_clamp(SIMD2<Int>(at / Chart.square), .zero, size &- 1)
+        let c = simd_clamp(SIMD2(whole: at / Chart.square), .zero, size &- 1)
         maps[layer * count + c.y * size.x + c.x] += x
     }
     func spread() {
@@ -55,7 +55,7 @@ final class Chart {
     }
     /// All layers at a place, between the middles of four squares.
     @inline(__always) func read(_ at: SIMD2<Float>) -> SIMD8<Float> {
-        let q = simd_clamp(at / Chart.square - 0.5, .zero, SIMD2<Float>(size &- 1)), i = simd_min(SIMD2<Int>(q), size &- 2), f = q - SIMD2<Float>(i)
+        let q = simd_clamp(at / Chart.square - 0.5, .zero, SIMD2<Float>(size &- 1)), i = simd_min(SIMD2(whole: q), size &- 2), f = q - SIMD2<Float>(i)
         let wa = (1 - f.x) * (1 - f.y), wb = f.x * (1 - f.y), wc = (1 - f.x) * f.y, wd = f.x * f.y
         var out = SIMD8<Float>(), p = maps + i.y * size.x + i.x
         for l in 0..<Chart.layers {
@@ -97,7 +97,12 @@ final class Lie {
     }
     deinit { for p in [height, prominence, cover, going, wet] { p.deallocate() } }
     @inline(__always) func square(_ p: SIMD2<Float>) -> Int {
-        let c = simd_clamp(SIMD2<Int>(p / Float(Field.square)), .zero, squares &- 1)
+        let c = simd_clamp(SIMD2(whole: p / Float(Field.square)), .zero, squares &- 1)
         return c.y * squares.x + c.x
     }
+}
+
+extension SIMD2<Int> {
+    /// What `SIMD2<Int>(p)` gives, forty times as fast.
+    @inline(__always) init(whole p: SIMD2<Float>) { self.init(Int(p.x), Int(p.y)) }
 }

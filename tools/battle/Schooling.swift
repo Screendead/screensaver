@@ -79,27 +79,12 @@ func market() {
     }
 }
 
-/// Whether the generals foresee what comes of their plans, and with `--set fit=200` what odds would make them see further.
-func foresee() {
-    if a.marks { Foresight.beside(a.seed, genome: League().houses[1].genome, whole: a.set["whole"] == 1); return }
-    knobs = a.set
-    if a.set["twice"] == 1 { print(String(format: "fought twice, they go together %.2f", Foresight.ceiling(Int(a.set["battles"] ?? 100), genome: League().houses[1].genome, seed: a.seed &* 1000, whole: a.set["whole"] == 1, threads: a.threads))); return }
-    let f = Foresight(), start = CACurrentMediaTime()
-    f.fight(Int(a.set["battles"] ?? 150), genome: League().houses[1].genome, seed: a.seed &* 1000, whole: a.set["whole"] == 1, threads: a.threads)
-    print(String(format: "foretold and came go together %.2f, a corps's strength off by %.2f (%.0f s)", f.truth().sees, f.truth().off, CACurrentMediaTime() - start))
-    guard let fit = a.set["fit"] else { return }
-    print(f.fit(Int(fit), seed: a.seed))
-    let other = Foresight(), was = f.truth()
-    other.fight(Int(a.set["battles"] ?? 150), genome: League().houses[1].genome, seed: a.seed &* 1000 &+ 500_000, whole: a.set["whole"] == 1, threads: a.threads)
-    print(String(format: "now %.2f, off by %.2f; on battles it has not seen %.2f, off by %.2f", was.sees, was.off, other.truth().sees, other.truth().off))
-}
-
 /// One battle of a general who plans against one who does not, as it goes.
 func toll() {
     knobs = a.set
     let c = Table(a.seed, size: SIMD2(1728, 1120)).duel(Minds(League().houses[1].genome), seed: a.seed), r = Reckoning(c)
     print(c.intent(0))
-    for t in stride(from: Float(10), through: 120, by: 10) {
+    for t in stride(from: Float(a.every), through: Float(a.secs), by: Float(a.every)) {
         while c.time < t, c.victor == nil { r.tick() }
         var line = String(format: "%3.0f s", t)
         for s in 0..<2 {
@@ -122,6 +107,7 @@ func toll() {
             line += String(format: "  | %5.1f left, engaged %4.1f, %2d charge, %2d of %2d shoot, %3d of %3d on the way, half within %3.0f, %2d rings, crowd %.1f", left, engaged, charge, shoot, armed, moving, gaps.count, gaps.isEmpty ? 0 : gaps[gaps.count / 2], rings, crowd / Float(max(gaps.count, 1)))
         }
         print(line)
+        if a.marks { print(c.muster(0)) }
     }
 }
 

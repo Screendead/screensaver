@@ -29,7 +29,7 @@ final class Atlas {
         for a in 0..<sides { for b in (a + 1)..<max(sides, a + 1) {
             let one = field.camps[a], two = field.camps[b], from = one.at + one.face * one.depth / 2, to = two.at + two.face * two.depth / 2
             let ahead = simd_normalize(to - from + SIMD2(1e-3, 0)), right = SIMD2(-ahead.y, ahead.x), wide = min(one.width * abs(simd_dot(one.along, right)), two.width * abs(simd_dot(two.along, right))) * 0.94
-            let n = min(max(Int((wide / 205).rounded()), 1), 5), each = wide / Float(n)
+            let n = min(max(Int((wide / 320).rounded()), 1), 4), each = wide / Float(n)
             for k in 0..<n {
                 let across = right * ((Float(k) + 0.5) * each - wide / 2), first = spots.count, straight = simd_distance(from, to)
                 spot(from + across, router, breadth: each)
