@@ -22,7 +22,7 @@ package final class Battle: Fight {
     /// The onlooker's seconds at each whole second of the fight so far: when he saw what the battle's clock says was done.
     private var clock: [Float] = []
     /// `hour`: where a trial has the sun stand, if it is not -9.
-    package var sun: Float { hour > -9 ? hour : command.sun }
+    package var sun: Float { hour > -9 ? hour : command.light ?? command.sun }
     private let hour: Float
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
@@ -44,6 +44,10 @@ package final class Battle: Fight {
     private let fallen: MTLBuffer, versus: MTLBuffer, unitOf: MTLBuffer, places: MTLBuffer, ranks: MTLBuffer, dressed: MTLBuffer, hosts: MTLBuffer
     /// How many men each unit had in hand when it last dressed its ranks.
     let numbers: MTLBuffer
+    /// The way from each place to the nearest where men can take cover.
+    private let lodge: MTLTexture
+    /// Where whatever drives can go in a city, which is not into its houses.
+    private let lanes: MTLTexture?
     /// What is built on the field, and the roads round it, which change when that does.
     let works: Works
     private var paths: Paths
@@ -65,7 +69,7 @@ package final class Battle: Fight {
         self.command = command
         self.engagement = engagement
         (life, haste) = (lab.number("pace", 8), lab.number("haste", 60))
-        pace = command.night > 0 ? haste : life
+        pace = command.cadence ?? (command.night > 0 ? haste : life)
         seconds = -1 / pace
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
         count = command.soldiers
@@ -78,6 +82,8 @@ package final class Battle: Fight {
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace, kinds: UInt32(command.era.troops.count), rigs: UInt32(rigs.count))
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
+        lodge = Fronts.lodgings(lab, field)
+        lanes = engagement.action == .streets ? Paths.shore(lab, field.grid, field.driven.map { !$0 }) : nil
         reek = Reek(lab, field)
         hour = lab.number("sun", -9)
         let cells = Int(rules.cells.x * rules.cells.y)
@@ -119,6 +125,8 @@ package final class Battle: Fight {
         layers = [works, mail]
         if command.night > 0 { layers += Night(self, among: mail.couriers).parts }
 
+        if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
+        if let f = Flares(field) { layers.append(f) }
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
         rigs.harness(self)
@@ -198,7 +206,7 @@ package final class Battle: Fight {
         tell(slot)
         if n % Battle.rate == 0 { clock.append(seconds + 1 / pace) }
         if let roads = works.lay(cb, self) { (paths, rules.squares, rules.goals, rules.open) = (roads, roads.squares, roads.goals, roads.open ? 1 : 0) }
-        rules.works = command.field.built.isEmpty ? 0 : 1
+        rules.works = command.field.built.isEmpty ? 0 : engagement.action == .streets ? 2 : 1
         n += 1
         // The pace changes within about half a second of the onlooker's, never at once.
         pace += (wanted - pace) * min(2 / pace, 1)
@@ -226,7 +234,10 @@ package final class Battle: Fight {
         p.run(rigs.plain ? "land" : "landRich", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, figures, start, drills, wounds, fallen, heads] + rigs.about(n).prefix(3), rules)
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
         if rules.works != 0 { p.run(rigs.plain ? "shield" : "shieldRich", all, textures: [works.built, ground.land], buffers: [sorted, start, drills, bursts], rules) }
-        p.run(rigs.plain ? "move" : "moveRich", all, textures: [ground.land, paths.shore],
+        if case let gas = Flares.gas(command), !gas.isEmpty, let b = gas.withUnsafeBytes({ lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) {
+            p.run("choke", all, buffers: [sorted, start, drills, b], UInt32(gas.count), rules)
+        }
+        p.run(rigs.plain ? "move" : "moveRich", all, textures: [ground.land, paths.shore, lodge, lanes ?? paths.shore],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules)
         p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot]], rules)
@@ -241,6 +252,7 @@ package final class Battle: Fight {
 
     /// Ticks a second the onlooker ought to see just now.
     private var wanted: Float {
+        if let c = command.cadence { return c }
         let t = command.time, dawn: Float = 28
         guard command.night > 0, t < 26 else { return life }
         if t < 0 { let x = min(max(1 + t / 6, 0), 1); return haste + (dawn - haste) * x * x * (3 - 2 * x) }
@@ -279,8 +291,9 @@ extension Battle {
         // Nobody built star forts before there were guns to keep off.
         let field = Field(seed: lab.seed, size: lab.grid, landform: e.terrain ?? (old && Landform(drawnBy: lab.seed) == .fortress ? .mesas : nil), sides: sides, for: e)
         guard let put else {
-            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides))) / sides, seed: lab.seed,
-                                   wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)], eve: lab.number("eve", 1) > 0), e)
+            // On a front the night before is part of the battle, and in a city both sides are still feeling their way in.
+            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides) * (e.action == .trenches ? 1.4 : 1))) / sides, seed: lab.seed,
+                                   wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)], eve: field.setting == nil && lab.number("eve", 1) > 0), e)
             return
         }
         guard put.parts.count > 2, put.parts[1].count >= 8, put.parts[1].count % 4 == 0, let command = Command(field: field, kept: put.parts[0]) else { return nil }

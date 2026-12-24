@@ -160,7 +160,7 @@ extension Command {
                 gone = foe && !friend
             } else if d.manner == .wire {
                 guard (ticks &* 31 &+ d.id &* 17) % 29 == 0 else { continue }
-                let shelled = units.indices.filter { units[$0].side != s.side && units[$0].arm == .guns && units[$0].report.men >= 3 }.compactMap { units[$0].target.map { units[$0].report.at } }
+                let shelled = units.indices.filter { units[$0].side != s.side && units[$0].arm == .guns && units[$0].report.men >= 3 }.compactMap { units[$0].target.map { units[$0].report.at } } + strikes.filter { $0.side != s.side }.map(\.to)
                 gone = shelled.contains { p in stride(from: Float(0.1), through: 0.9, by: 0.1).contains { simd_distance_squared(d.place($0), p) < 34 * 34 } }
             }
             guard gone else { continue }

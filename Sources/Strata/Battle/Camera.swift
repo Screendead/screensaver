@@ -57,6 +57,8 @@ final class Camera {
         e = target(picture, .dontCare)
         // How the land lies (`lie` in Scape.metal) is there for all that is drawn from here on.
         e.setFragmentTexture(scape.lie, index: 7)
+        // And where no sun comes, for whatever lays ground of its own over the land.
+        e.setFragmentTexture(umbra, index: 6)
         whole(e, "plateFragment", [scape.coat, scape.lie, umbra, ground.grain, reek.now])
         var country = ground.country
         e.setFragmentBytes(&country, length: MemoryLayout<Ground.Country>.stride, index: 1)
@@ -82,8 +84,8 @@ final class Camera {
         lay(.men, e)
         var tail = 0.6 * battle.pace / 30, cells = UInt32(havoc.blaze.width), dust = simd_mix(ground.country.soil, ground.country.sand, SIMD4(repeating: 0.6)) * 1.25
         bind(e, "shotVertex", "strokeFragment", [battle.shots])
-        e.setVertexBytes(&tail, length: 4, index: 3)
         var cools: UInt32 = 0
+        e.setVertexBytes(&tail, length: 4, index: 3)
         e.setVertexBytes(&cools, length: 4, index: 4)
         strips(e, shots)
         whole(e, "pyreFragment", [havoc.blaze, ground.grain])

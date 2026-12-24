@@ -51,13 +51,15 @@ static inline bool sight(const device Figure* men, const device Post* posts, con
     return true;
 }
 // Where a flat shot ends: at its mark, at a hill, or at the first body in its way, which shelters whoever is behind it.
-static inline float2 stopped(texture2d<float> relief, const device Rig* rigs, const device Crew* crews, constant Drill* drills, const device uint* near, uint own, float2 from, float2 to, constant Rules& r) {
+static inline float2 stopped(texture2d<float> relief, const device Rig* rigs, const device Crew* crews, constant Drill* drills, const device uint* near, texture2d<float> built, uint own, float2 from, float2 to, constant Rules& r) {
     const float up = relief.sample(ground, from / r.size, level(0)).r + 2, there = relief.sample(ground, to / r.size, level(0)).r + 2, far = distance(from, to);
     const int steps = clamp(int(far / 3), 1, 400);
     for (int k = 1; k <= steps; k++) {
         const float t = float(k) / steps;
         const float2 at = mix(from, to, t);
         if (k % 4 == 0 && k < steps && relief.sample(ground, at / r.size, level(0)).r > mix(up, there, t)) return at;
+        // In a city a bullet goes no further than the first wall, but for the one it is fired from and the one it is meant to come through.
+        if (r.works > 1 && t * far > 14 && (1 - t) * far > 14 && builtAt(built, at, r).r > 0.6) return at;
         const uint2 by = nearby(near, at, r);
         for (uint j = 0; j < 2; j++) {
             if (by[j] == NONE || by[j] == own) continue;
@@ -263,7 +265,7 @@ kernel void fightOf(const device Figure* men [[buffer(0)]], const device uint* s
                 const float far = distance(to, a.at);
                 if (ready_ && far < (r.works ? worksReach(built, a.at, d.range, r) : d.range * 1.15)) {
                     to += h * far * d.stray;
-                    if (RICH && (d.missile == BOLT || d.missile == BULLET || d.missile == GUN)) to = stopped(relief, rigs, crews, drills, near, own, from_, to, r);
+                    if (RICH && (d.missile == BOLT || d.missile == BULLET || d.missile == GUN)) to = stopped(relief, rigs, crews, drills, near, built, own, from_, to, r);
                     else if ((!RICH || d.missile == BALL) && d.burst == 0) {
                         // A straight shot stops at the first hill in its way.
                         const float from = relief.sample(ground, a.at / r.size, level(0)).r + 2, there = relief.sample(ground, to / r.size, level(0)).r + 2;

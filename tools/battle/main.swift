@@ -16,6 +16,7 @@ let usage = """
   map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
                                    --marks 1: and how many men are astray, or tremble
+        --corps 1                  and what each corps has been told and how far it has come
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
   live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
@@ -62,7 +63,7 @@ let usage = """
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
-    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, curtain = false
+    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, curtain = false, corps = false
     var era: Era?, action: Action?, optic = Optic.strategic, turn: Double?, sound = "", power: Float = 1
     /// How many armies a field alone is made for.
     var sides: Int { armies ?? 2 }
@@ -104,6 +105,7 @@ struct Arguments {
             case "--count": count = Int(next()) ?? 200
             case "--threads": threads = Int(next()) ?? 0
             case "--marks": marks = next() != "0"
+            case "--corps": corps = next() != "0"
             case "--curtain": curtain = next() != "0"
             case "--eve": set["eve"] = Float(next()) ?? 1
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
@@ -155,6 +157,8 @@ case "play":
     while s < a.secs {
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
+        if a.corps, let c = (t.fight as? Battle)?.command, case let cut = c.dispatches.filter({ $0.lost != nil }), !cut.isEmpty { print("        \(cut.count) messages lost on the way just now, \(cut.filter { $0.manner == .wire }.count) by wire") }
+        if a.corps, let c = (t.fight as? Battle)?.command { for s in 0..<c.sides { for l in c.corps(of: s) { print("        \(c.houses[s].name) " + l) } } }
         tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) } : nil)
         s += a.every
     }

@@ -4,6 +4,8 @@ import simd
 /// Subterfuge, and what goes off without a gun: saboteurs in the enemy's colours, mines under the places he must pass, and rockets.
 extension Command {
     func cunning(_ s: Staff, _ dt: Float) {
+        // In trenches sappers and raiders go by the hour of the assault (Command+Fronts.swift).
+        if dugIn { return }
         // Before powder nothing goes off.
         let powder = era.number >= Era.powder.number
         for k in s.raids.indices where !imagined && Int((time + Float(k)) / 2.5) != Int((time - dt + Float(k)) / 2.5) { raid(s, k) }

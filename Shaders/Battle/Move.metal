@@ -125,7 +125,8 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
                  device Grave* graves [[buffer(12)]], device atomic_uint* heads [[buffer(13)]], const device ushort* roads [[buffer(14)]], const device float2* stands [[buffer(15)]],
                  constant Post* before [[buffer(16)]], const device uint* hosts [[buffer(17)]],
                  const device Rig* rigs [[buffer(18)]], device Rig* driven [[buffer(19)]], device Crew* crews [[buffer(20)]], constant uint* rigOf [[buffer(21)]], device Shot* shots [[buffer(22)]],
-                 constant Rules& r [[buffer(23)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], uint i [[thread_position_in_grid]]) {
+                 constant Rules& r [[buffer(23)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], texture2d<float> lodge [[texture(2)]], texture2d<float> lanes [[texture(3)]],
+                 uint i [[thread_position_in_grid]]) {
     if (i >= start[r.cells.x * r.cells.y]) { men[i].mood = 0; return; }
     Soldier a = sorted[i];
     const Sense s = senses[i];
@@ -233,7 +234,11 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         if (p.shape != RING && p.shape != LOOSE && arm != GUNS) o.y *= 1 + 0.3 * smoothstep(0.1, 0.5, haste);
         if (loose > 0.02) o += ragged(o, self, a.unit, p.gap, r) * loose * (p.shape == COLUMN ? float2(0.6, 1) : 1);
         const Stand stand = standOf(o, p, trails + a.unit * TRAIL);
-        const float2 from = stand.from, place = stand.off;
+        const float2 from = stand.from;
+        float2 place = stand.off;
+        // Men who stay where they are get down into the trench beside them, or to the windows of the house (Fronts.lodgings).
+        if (lodge.get_width() > 1 && gait < 4 && !(p.flags & CHARGE) && arm != HORSE)
+            place += lodge.sample(ground, (from + place) / r.size, level(0)).xy + 1.3 * (rand3(uint3(self, a.unit, 15)).xy * 2 - 1);
         if (looks && scared == 0) {
             // Those whose place is over the water crowd in among the others.
             const float some = walk(shore, from, from + place, 0.7, r);
@@ -291,9 +296,9 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         if (!r.open) for (int k = -1; k <= 1; k++) {
             // Neither its nose nor its tail goes where nobody can stand.
             const float2 end = next + q.head * d.long_ * 0.8 * k;
-            const float free = room(shore, end, r), least = d.wide * 0.8;
+            const float free = room(lanes, end, r), least = d.wide * 0.8;
             if (free >= least) continue;
-            const float2 out = inland(shore, end, r);
+            const float2 out = inland(lanes, end, r);
             next += out * min(least - free, 1.5);
             if (dot(q.head, out) * v < 0) v *= 0.8;
             q.head = normalize(q.head + out * 0.03 * sign(v + 0.01));

@@ -69,7 +69,7 @@ template [[host_name("shieldRich")]] kernel decltype(shieldOf<true>) shieldOf<tr
 
 // A work as the GPU is told of it (Works.Laid). kind: Work.Kind, and from bit 8 that it is open, that it is down, that it carries men over.
 struct Laid { float2 a, b; float half_, stands; uint kind, side; };
-constant uint WORK_OPEN = 256, WORK_FALLEN = 512, WORK_CARRIES = 1024;
+constant uint WORK_OPEN = 256, WORK_FALLEN = 512, WORK_CARRIES = 1024, WORK_ELSEWHERE = 2048;
 // What the bursts of this tick do to each work, in 256ths of a field gun's shell (Command.battered): whole numbers, which add up the same in any order.
 kernel void batter(const device Burst* bursts [[buffer(0)]], const device Laid* works [[buffer(1)]], device atomic_uint* worn [[buffer(2)]], constant Rules& r [[buffer(3)]],
                    uint2 id [[thread_position_in_grid]]) {
@@ -111,7 +111,7 @@ vertex WorkStrip workVertex(const device Laid* works [[buffer(0)]], constant Loo
     const float high = W_HIGH[kind] * (w.kind & WORK_FALLEN ? 0.2 : kind >= W_WALL ? 1.0 : w.stands);
     const float2 cast = shadow ? shadowOf(v) * high : 0;
     WorkStrip out = { float4(0, 0, -9, 1), 0, w.a, way, cast, far, w.half_, w.stands, px, v.line, w.kind, k, w.side < 4 ? inkOf(w.side, inks) : float3(0.5, 0.47, 0.42) };
-    if (shadow && (v.optic != SATELLITE || high <= 0 || v.sun <= 0)) return out;
+    if (w.kind & WORK_ELSEWHERE || shadow && (v.optic != SATELLITE || high <= 0 || v.sun <= 0)) return out;
     // A shadow reaches from the work to where its top is thrown: the box round both.
     const float2 low = min(min(w.a, w.b), min(w.a, w.b) + cast) - reach, top = max(max(w.a, w.b), max(w.a, w.b) + cast) + reach;
     out.p = shadow ? float2(corner & 2 ? top.x : low.x, corner & 1 ? top.y : low.y) : w.a + way * (corner & 2 ? far + reach : -reach) + left * (corner & 1 ? reach : -reach);

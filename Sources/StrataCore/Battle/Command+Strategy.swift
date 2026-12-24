@@ -51,9 +51,9 @@ extension Command {
         return { dice in
             let whims = council.whims(all, tempers, &dice)
             guard wits.contains(.full) else { return (whims, []) }
-            let (taken, weighed) = council.openings(all, tempers, &dice) { orders, luck in
+            let (taken, weighed) = council.openings(all, tempers, rounds: atlas?.dugIn == true ? [2, 2, 1] : [3, 2, 2], &dice) { orders, luck in
                 let c = Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders)
-                return (c.outcome(after: 60), c.staffs.map { $0.corps.map { SIMD3($0.at.x, $0.at.y, $0.strength / max($0.whole, 0.1)) } })
+                return (c.outcome(after: atlas?.dugIn == true ? 80 : 60), c.staffs.map { $0.corps.map { SIMD3($0.at.x, $0.at.y, $0.strength / max($0.whole, 0.1)) } })
             }
             return (zip(wits, zip(whims, taken)).map { $0 == .full ? $1.1 : $1.0 }, weighed.enumerated().map { wits[$0] == .full ? $1 : [] })
         }
@@ -178,7 +178,7 @@ extension Command {
 
     /// Sends a corps to a place, to draw up there facing one way. `wary`: by a way where the enemy does not see it, if there is one.
     func march(_ s: Staff, _ c: Int, to at: SIMD2<Float>, face: SIMD2<Float>, most: Float = .infinity, reach: Float, wary: Bool = false) {
-        let wide = footprint(s, c, most: most).x, f = front(s, c, at, face, wide, reach: reach)
+        let wide = dugIn && !s.corps[c].horse && most < .infinity ? most : footprint(s, c, most: most).x, f = front(s, c, at, face, wide, reach: reach)
         (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there, s.corps[c].wary) = (at, face, wide, false, wary)
         if wary { stealthily(s, to: at, into: s.far[c]) } else { router.distances(to: at, into: s.far[c]) }
         // How far back it can stand there before it comes to the edge of the field.
@@ -234,11 +234,11 @@ extension Command {
                 sketch()
             }
         }
-        guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
+        guard s.thought == nil, time >= s.ponders, !waits(s), officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
         let (all, now) = belief(s), going = s.corps.map(bidden), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
         let done = idea.map { beaten[$0.foe] } ?? true
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
-        let turning = at > s.turned + 25
+        let turning = at > (dugIn ? lull(s) : s.turned + 25)
         s.thought = Thought(due: at + 3) {
             func fight(_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float> { Command(field: field, imagined: now, of: side, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
             return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, turning: turning, &dice, fight: fight)

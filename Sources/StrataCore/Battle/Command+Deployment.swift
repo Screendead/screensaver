@@ -219,6 +219,7 @@ extension Command {
     /// guns behind the first of it; horse in lines of its own. How far back that reaches.
     /// If it would reach further than `room`, its lines close up on each other.
     @discardableResult func arrange(_ s: Staff, _ c: Int, on f: Front, middle: Float = 0, wide width: Float? = nil, back: Float = 0, room: Float = .infinity, now: Bool = false) -> Float {
+        if dugIn { man(s, c, on: f, middle: middle, wide: width ?? f.width, now: now); return back }
         let mine = s.corps[c].units.filter { units[$0].report.men >= 1 && !(now && units[$0].arm == .rangers) }, most = width ?? f.width
         func of(_ arm: Arm) -> [Int] { mine.filter { units[$0].arm == arm } }
         func size(_ i: Int) -> SIMD2<Float> {
