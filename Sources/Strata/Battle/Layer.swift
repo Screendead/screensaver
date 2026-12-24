@@ -8,8 +8,11 @@ protocol Layer: AnyObject {
     /// The end of a tick, once the men have moved.
     func tick(_ p: Pass, _ battle: Battle)
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle)
+    /// Its shadow, for the satellite alone: one channel (.r8Unorm), 1 where it lets no sun through, laid with GPU.Laying.most so that two shadows are no darker than one.
+    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle)
 }
 enum Depth { case ground, men, air, chart }
 extension Layer {
     func tick(_ p: Pass, _ battle: Battle) {}
+    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {}
 }

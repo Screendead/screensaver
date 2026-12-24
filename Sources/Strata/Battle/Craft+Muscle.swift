@@ -4,7 +4,6 @@ import StrataCore
 // Of wood, iron and muscle.
 extension Pen {
     func draw(_ craft: Craft) {
-        let s = craft.size
         switch craft {
         case .chariot: chariot()
         case .elephant: elephant()
@@ -18,15 +17,67 @@ extension Pen {
         case .bombard: bombard()
         case .fieldGun: fieldGun()
         case .mortar: mortar()
-        default: box(-s.x / 2, s.x / 2, -s.y / 2, s.y / 2, .olive, ink: 1, stands: 2)
+        case .rhomboid: rhomboid()
+        case .lightTank: lightTank()
+        case .mediumTank: mediumTank()
+        case .heavyTank: heavyTank()
+        case .halftrack: halftrack()
+        case .truck: truck()
+        case .howitzer: howitzer()
+        case .flak: flak()
+        case .battleTank: battleTank(caged: false)
+        case .cagedTank: battleTank(caged: true)
+        case .selfPropelledGun: selfPropelledGun()
+        case .troopCarrier: troopCarrier()
+        case .fightingVehicle: fightingVehicle()
+        case .rocketTruck: rocketTruck()
+        case .missileTruck: missileTruck()
+        case .jeep: jeep()
+        case .robot: robot()
+        case .car: car()
+        case .bus: bus()
+        case .balloon: balloon()
+        case .biplane: biplane()
+        case .fighter: fighter()
+        case .diveBomber: diveBomber()
+        case .heavyBomber: heavyBomber()
+        case .transport: transport()
+        case .jet: jet()
+        case .strikeJet: strikeJet()
+        case .strategicBomber: strategicBomber()
+        case .gunship: gunship()
+        case .liftHelicopter: liftHelicopter()
+        case .spyDrone: spyDrone()
+        case .quadcopter: quadcopter()
+        case .loiterer: loiterer()
+        case .missile: missile()
+        case .galley: galley()
+        case .longship: longship()
+        case .cog: cog()
+        case .galleon: galleon()
+        case .frigate: frigate()
+        case .shipOfTheLine: shipOfTheLine()
+        case .dreadnought: dreadnought()
+        case .battleship: battleship()
+        case .cruiser: cruiser()
+        case .destroyer: destroyer()
+        case .torpedoBoat: torpedoBoat()
+        case .submarine: submarine()
+        case .carrier: carrier()
+        case .landingCraft: landingCraft()
+        case .missileDestroyer: missileDestroyer()
+        case .corvette: corvette()
+        case .supercarrier: supercarrier()
+        case .seaDrone: seaDrone()
+        case .dinghy: dinghy()
         }
-        finish(s, flies: Craft.balloon.rawValue <= craft.rawValue && craft.rawValue <= Craft.missile.rawValue, smokes: craft.rawValue >= Craft.rhomboid.rawValue)
+finish(flies: craft.flies, scars: ![.chariot, .elephant, .wagon].contains(craft), smokes: craft.rawValue >= Craft.rhomboid.rawValue, scorches: craft.rolls)
     }
 
     // Who drives, pulls and serves them.
 
     /// A man from above, who faces along +x: shoulders, arms, a head or a helmet.
-    func man(_ x: Float, _ y: Float, turn: Float = 0, _ coat: Made = .cloth, helmet: Made? = nil, tall: Float = 0.5, wreck: (Float, Float, Float)? = nil) {
+    func man(_ x: Float, _ y: Float, turn: Float = 0, _ coat: Made = .tunic, helmet: Made? = nil, tall: Float = 0.5, wreck: (Float, Float, Float)? = nil) {
         on(.fixed, x, y, wreck: wreck.map { (turn: $0.0, x: $0.1, y: $0.2) }, gone: wreck == nil) { place(x, y, turn: turn) {
             fill(oval(0, 0, 0.17, 0.29, 14), coat, ink: 0, glow: 1.1, dome: 1.6, tall: tall, fine: 0.5)
             both { bar([0.04, 0.23], [0.30, 0.13], 0.10, 0.08, .crew, ink: 0, fine: 0.10) }
@@ -47,10 +98,10 @@ extension Pen {
         }
     }
     /// A wheel seen from above, on its axle: a rim that goes round.
-    func wheel(_ x: Float, _ y: Float, across r: Float, wide w: Float, _ made: Made = .oak, spokes: Int = 6, ink: Float = 0.7) {
+    func wheel(_ x: Float, _ y: Float, across r: Float, wide w: Float, _ made: Made = .oak, spokes: Int = 4, ink: Float = 0.7) {
         fill([[x - r, y - w / 2], [x + r, y - w / 2], [x + r, y + w / 2], [x - r, y + w / 2]], made, ink: 0, fine: 9, slopes: [[-1.6, 0], [1.6, 0], [1.6, 0], [-1.6, 0]])
         if w < 0.3 { line([[x - r, y], [x + r, y]], ink: ink, fine: r, for: .map) } else { line([[x - r, y - w / 2], [x + r, y - w / 2], [x + r, y + w / 2], [x - r, y + w / 2]], ink: ink, fine: r, for: .map, closed: true) }
-        for i in 0..<spokes { on(.crawl, x - r, y, a: 2 * r, b: 1) { line([[x - r + 2 * r * (Float(i) + 0.5) / Float(spokes), y - w / 2], [x - r + 2 * r * (Float(i) + 0.5) / Float(spokes), y + w / 2]], .iron, ink: 0.4, wide: 0.05, fine: max(w, 0.14), for: .all) } }
+        for i in 0..<spokes { on(.crawl, x - r, y, a: 2 * r, b: 1) { line([[x - r + 2 * r * (Float(i) + 0.5) / Float(spokes), y - w / 2], [x - r + 2 * r * (Float(i) + 0.5) / Float(spokes), y + w / 2]], .iron, ink: 0.4, wide: 0.05, fine: max(w, 0.14), for: w < 0.2 ? .map : .all) } }
     }
     func wheels(_ spots: [(Float, Float)], across r: Float, wide w: Float, _ made: Made = .oak) { for (x, y) in spots { wheel(x, y, across: r, wide: w, made) } }
     /// A frame of beams, each from here to there.
@@ -92,29 +143,29 @@ extension Pen {
         }
         on(.sway, -2.05, 0, a: 0.22) { bar([-2.0, 0], [-2.65, 0], 0.10, 0.05, .hide, ink: 0.35, fine: 0.3); bar([-2.62, 0], [-2.78, 0], 0.09, 0.05, .mane, ink: 0, fine: 0.15) }
         on(.sway, 2.05, 0, a: 0.20, phase: 0.3) {
-            bar([2.0, 0], [2.42, 0], 0.34, 0.24, .hide, ink: 0.7, fine: 0.5)
-            on(.sway, 2.42, 0, a: 0.35, phase: 0.45) { bar([2.40, 0], [2.86, 0], 0.24, 0.12, .hide, ink: 0.7, fine: 0.5) }
+            bar([2.0, 0], [2.42, 0], 0.34, 0.24, .hide, ink: 0.9, fine: 2)
+            on(.sway, 2.42, 0, a: 0.35, phase: 0.45) { bar([2.40, 0], [2.86, 0], 0.24, 0.12, .hide, ink: 0.9, fine: 2) }
         }
         both { fill(smoothed([[2.02, 0.20], [2.30, 0.27], [2.62, 0.24], [2.60, 0.30], [2.28, 0.36], [2.00, 0.32]], 3), .ivory, ink: 0, glow: 2.0, dome: 1.5, fine: 0.35) }
         fill(whole([1.42, 0, 1.40, 0.42, 1.10, 0.74, 0.40, 0.84, -0.50, 0.92, -1.35, 0.86, -1.90, 0.52, -2.08, 0], smooth: 4), .hide, ink: 0.95, dome: 2.0, stands: 2.6, fine: 9)
         // The ears, and the brow between them.
-        both { on(.sway, 1.45, 0.38, a: 0.10, phase: 0.2) { fill(smoothed([[1.70, 0.32], [1.74, 0.62], [1.52, 1.02], [1.16, 1.14], [0.98, 0.92], [1.12, 0.55], [1.36, 0.34]], 4), .hide, ink: 0.8, bevel: 0.08, tilt: [-0.35, 0.3], tall: 0.25, fine: 1.2) } }
+        both { on(.sway, 1.45, 0.38, a: 0.10, phase: 0.2) { fill(smoothed([[1.70, 0.32], [1.74, 0.62], [1.52, 1.02], [1.16, 1.14], [0.98, 0.92], [1.12, 0.55], [1.36, 0.34]], 4), .hide, ink: 0.8, bevel: 0.08, tilt: [-0.35, 0.3], tall: 0.25, fine: 2.4) } }
         fill(whole([2.22, 0, 2.16, 0.20, 1.92, 0.40, 1.55, 0.44, 1.28, 0.30, 1.18, 0], smooth: 4), .hide, ink: 0.9, dome: 1.8, fine: 1.2)
         fill(whole([2.02, 0, 1.92, 0.20, 1.62, 0.16, 1.50, 0], smooth: 2), .badge, ink: 0, glow: 0.7, bevel: 0.03, fine: 0.35)
         man(1.12, 0, tall: 0.5)
         // The cloth, and the tower on its back with its fighters.
-        fill(whole([0.62, 0.98, 0.62, 0.98, -1.32, 1.04, -1.32, 1.04]), .cloth, ink: 0.7, bevel: 0.12, fine: 1.4)
-        line([[0.50, 0.86], [-1.20, 0.92]], .bronze, ink: 0, wide: 0.05, fine: 0.2)
-        line([[0.50, -0.86], [-1.20, -0.92]], .bronze, ink: 0, wide: 0.05, fine: 0.2)
-        both { line([[0.2, 0.66], [0.3, 1.0]], .rope, ink: 0.3, wide: 0.05, fine: 0.4); line([[-0.95, 0.66], [-1.05, 1.02]], .rope, ink: 0.3, wide: 0.05, fine: 0.4) }
+        fill(whole([0.42, 0.90, 0.42, 0.90, -1.12, 0.97, -1.12, 0.97]), .cloth, ink: 0.7, bevel: 0.12, fine: 1.4)
+        line([[0.34, 0.80], [-1.02, 0.86]], .bronze, ink: 0, wide: 0.05, fine: 0.2)
+        line([[0.34, -0.80], [-1.02, -0.86]], .bronze, ink: 0, wide: 0.05, fine: 0.2)
+        both { line([[0.1, 0.55], [0.2, 0.92]], .rope, ink: 0.3, wide: 0.05, fine: 0.4); line([[-0.80, 0.55], [-0.90, 0.98]], .rope, ink: 0.3, wide: 0.05, fine: 0.4) }
         on(.fixed, -0.36, 0, wreck: (0.5, -0.4, 1.7)) {
-            box(-1.12, 0.40, -0.68, 0.68, .oak, ink: 1.0, tall: 1.0, fine: 9)
-            box(-1.00, 0.28, -0.56, 0.56, .plank, ink: 0.4, fine: 0.5)
-            hatch(6, from: ([-1.0, -0.56], [0.28, -0.56]), to: ([-1.0, 0.56], [0.28, 0.56]), fine: 0.25)
-            for x: Float in [-1.06, 0.34] { for y: Float in [-0.62, 0.62] { disc(x, y, 0.11, .badge, ink: 0.4, glow: 1, dome: 1.5, fine: 0.25) } }
-            man(-0.02, -0.26, helmet: .bronze)
-            man(-0.62, 0.24, turn: 2.4, helmet: .bronze)
-            on(.aim, -0.12, 0.28) { place(-0.12, 0.28) {
+            box(-0.98, 0.26, -0.56, 0.56, .oak, ink: 1.0, tall: 0.9, fine: 2)
+            box(-0.89, 0.17, -0.47, 0.47, .plank, ink: 0.4, fine: 0.5)
+            hatch(5, from: ([-0.89, -0.47], [0.17, -0.47]), to: ([-0.89, 0.47], [0.17, 0.47]), fine: 0.25)
+            for x: Float in [-0.93, 0.21] { for y: Float in [-0.51, 0.51] { disc(x, y, 0.09, .badge, ink: 0.4, glow: 1, dome: 1.5, fine: 0.25) } }
+            man(-0.06, -0.22, helmet: .bronze)
+            man(-0.62, 0.14, turn: 2.4, helmet: .bronze)
+            on(.aim, -0.10, 0.24) { place(-0.10, 0.24) {
                 bar([-0.7, 0.2], [1.5, 0.2], 0.05, nil, .oak, ink: 0.8, aloft: (1, 1), fine: 1.0)
                 fill([[1.46, 0.12], [1.80, 0.2], [1.46, 0.28]], .bronze, ink: 0, glow: 2.2, fine: 0.5)
                 man(0, 0, helmet: .bronze)
@@ -146,8 +197,7 @@ extension Pen {
             fill(whole([4.42, 0, 4.42, 0.26, 4.20, 0.36, 3.55, 0.33, 3.55, 0.33]), .iron, ink: 0.8, glow: 1.2, bevel: 0.12, fine: 0.9)
             for x: Float in [3.15, 3.35] { line([[x, -0.27], [x, 0.27]], .iron, ink: 0.4, wide: 0.07, fine: 0.4) }
         }
-        shadow([[-4.3, -1.45], [2.95, -1.45], [2.95, 1.45], [-4.3, 1.45]], to: 2.0)
-        shadow([-4.3, 0], [2.95, 0], 0.3, from: 3.2, to: 3.2)
+        shadow([[-4.3, -1.45], [2.95, -1.45], [2.95, 1.45], [-4.3, 1.45]], to: 2.8)
         for s: Float in [-1, 1] {
             fill([[-4.3, 0], [2.95, 0], [2.95, 1.48 * s], [-4.3, 1.48 * s]], .hide, ink: 0, tilt: [0, 0.95 * s], fine: 9, for: .day)
             fill([[-4.3, 0], [2.95, 0], [2.95, 1.48 * s], [-4.3, 1.48 * s]], .oak, ink: 0, fine: 9, for: [.map, .heat])
@@ -166,17 +216,16 @@ extension Pen {
 
     private func siegeTower() {
         // Its bridge, let down in front.
-        shadow([[3.0, -1.3], [4.5, -1.3], [4.5, 1.3], [3.0, 1.3]], from: 8, to: 8)
         box(2.7, 4.45, -1.25, 1.25, .plank, ink: 0.9, fine: 9)
         hatch(8, from: ([2.7, -1.25], [2.7, 1.25]), to: ([4.45, -1.25], [4.45, 1.25]), ink: 0, fine: 0.3)
         hatch(4, from: ([2.7, -1.25], [2.7, 1.25]), to: ([4.45, -1.25], [4.45, 1.25]), ink: 0.3, fine: 0.8, for: .map, alpha: 1)
         both { line([[2.7, 1.6], [4.4, 1.2]], .rope, ink: 0.5, wide: 0.06, fine: 0.8); wheel(1.9, 3.28, across: 0.7, wide: 0.34); wheel(-3.1, 3.28, across: 0.7, wide: 0.34) }
         // Broader at the foot than at the top: hides on all four sides, the parapet, the deck.
         let foot: [Spot] = [[-4.4, -3.1], [2.95, -3.1], [2.95, 3.1], [-4.4, 3.1]], top: [Spot] = [[-3.75, -2.45], [2.6, -2.45], [2.6, 2.45], [-3.75, 2.45]], lean: [Spot] = [[0, -5], [5, 0], [0, 5], [-5, 0]]
-        shadow(foot, to: 1); shadow(top, to: 11)
+        shadow(top, to: 11)
         for i in 0..<4 {
             let j = (i + 1) % 4
-            fill([foot[i], foot[j], top[j], top[i]], .leather, ink: 0.0, tilt: lean[i] * 0.3, fine: 9)
+            fill([foot[i], foot[j], top[j], top[i]], .leather, ink: 0, tilt: lean[i] * 0.3, fine: 9, for: .all)
             hatch(9, from: (foot[i], foot[j]), to: (top[i], top[j]), ink: 0, fine: 0.35)
         }
         line(foot, ink: 1.0, fine: 9, for: .map, closed: true)

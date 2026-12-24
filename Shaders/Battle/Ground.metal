@@ -32,18 +32,26 @@ static inline float4 smoothAt(texture2d<float> t, float2 at, float2 size) {
 // A line `half_` pixels to either side of where `far`, in pixels, is nothing.
 static inline float inked(float far, float half_) { return saturate(half_ + 0.5 - abs(far)); }
 
-fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant Tint& t [[buffer(2)]], constant float4* inks [[buffer(3)]],
-                               texture2d<float> relief [[texture(0)]], texture2d<float> wet [[texture(1)]], texture2d<float> sway [[texture(2)]]) {
-    const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
-    const float px = pixelsPerUnit(v);
-    const float2 in_ = smoothAt(wet, at, r.size).xy;
-    // Whose it is: the two who have most of it, taken in order, so that what lies between them runs smoothly through nothing.
+// Whose a place is: the two who have most of it, taken in order, so that what lies between them runs smoothly through nothing; and how much of it both have.
+struct Held { uint one; float lead, between, both; };
+static inline Held heldAt(texture2d<float> sway, float2 at) {
     const float4 held = smoothAt(sway, at, float2(sway.get_width(), sway.get_height()) * 32);
     uint one = 0, two = 1;
     if (held.y > held.x) { one = 1; two = 0; }
     if (held.z > held[one]) { two = one; one = 2; } else if (held.z > held[two]) two = 2;
     if (held.w > held[one]) { two = one; one = 3; } else if (held.w > held[two]) two = 3;
-    const float lead = held[one] - held[two], between = one < two ? lead : -lead, lean = smoothstep(0.04, 0.45, lead);
+    const float lead = held[one] - held[two];
+    return { one, lead, one < two ? lead : -lead, held[one] + held[two] };
+}
+
+fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant Tint& t [[buffer(2)]], constant float4* inks [[buffer(3)]],
+                               texture2d<float> relief [[texture(0)]], texture2d<float> wet [[texture(1)]], texture2d<float> sway [[texture(2)]]) {
+    const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
+    const float px = pixelsPerUnit(v);
+    const float2 in_ = smoothAt(wet, at, r.size).xy;
+    const Held w = heldAt(sway, at);
+    const uint one = w.one;
+    const float lead = w.lead, between = w.between, lean = smoothstep(0.04, 0.45, lead);
     const float3 own = inks[one].rgb;
     float3 c = 0;
     if (in_.x < 1.5 && in_.y < 1.5) {
@@ -74,13 +82,21 @@ fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(
     }
     // Where two sides meet, a line half in the ink of each, and behind it, on either side, three more that thin out, as a chart draws a coast.
     // `between` leaps where the second of the two changes, though `lead` does not.
-    const float met = smoothstep(0.55, 0.8, held[one] + held[two]), steep = max(length(float2(dfdx(between), dfdy(between))), 1e-6), back = lead / max(length(float2(dfdx(lead), dfdy(lead))), 1e-6) / px;
+    const float met = smoothstep(0.55, 0.8, w.both), steep = max(length(float2(dfdx(between), dfdy(between))), 1e-6), back = lead / max(length(float2(dfdx(lead), dfdy(lead))), 1e-6) / px;
     const float front = inked(between / steep, 0.85 * v.line) * met * step(lead, 0.2);
     float shade = 0;
     for (int k = 1; k < 4; k++) shade = max(shade, inked((back - (2.5 * k + 1.5 * k * k)) * px, 0.16 * v.line) * (0.62 - 0.15 * k));
     c = max(c, own * shade * met * step(lead, 0.7));
     c = mix(c, own * 1.7, front);
     return float4(c, 1);
+}
+
+// The same line on a photograph, thin, with a dark edge on either side.
+fragment float4 frontFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant float4* inks [[buffer(3)]], texture2d<float> sway [[texture(0)]]) {
+    const Held w = heldAt(sway, v.center + (in.at.xy / v.out - 0.5) * v.span);
+    const float off = abs(w.between) / max(length(float2(dfdx(w.between), dfdy(w.between))), 1e-6), on = smoothstep(0.55, 0.8, w.both) * step(w.lead, 0.2);
+    const float line = saturate(0.8 * v.line + 0.5 - off) * on, rim = saturate(1.6 * v.line + 0.5 - off) * on * 0.45;
+    return float4(marked(v, inks[w.one].rgb * 2) * line, max(line, rim));
 }
 
 struct Tree { float2 at; float size, shade; };

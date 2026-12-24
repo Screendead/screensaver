@@ -17,14 +17,14 @@ struct Stuff {
     }
 }
 enum Made: UInt32, CaseIterable {
-    case oak, plank, tarred, canvas, hide, coat, mane, crew, bronze, iron, steel, olive, green, sand, dun, grey, navy, deck, teak, tarmac, rubber, track, glass, cloth, badge, leather, rope, silver, white, red, soot, hole, engine, barrel, straw, ivory, dark, lamp, sea
+    case oak, plank, tarred, canvas, hide, coat, mane, crew, bronze, iron, steel, olive, green, sand, dun, grey, navy, deck, teak, tarmac, rubber, track, glass, cloth, tunic, badge, leather, rope, silver, white, red, soot, hole, haze, engine, barrel, straw, ivory, dark, lamp, sea, paint, flame
 
     var stuff: Stuff {
         switch self {
         case .oak: return Stuff(0.20, 0.115, 0.055)
         case .plank: return Stuff(0.36, 0.245, 0.135)
         case .tarred: return Stuff(0.050, 0.034, 0.024)
-        case .canvas: return Stuff(0.62, 0.55, 0.42)
+        case .canvas: return Stuff(0.70, 0.63, 0.50)
         case .hide: return Stuff(0.165, 0.145, 0.130, warmth: 0.58)
         case .coat: return Stuff(0.125, 0.060, 0.030, gloss: 0.10, warmth: 0.64, coat: 1)
         case .mane: return Stuff(0.022, 0.014, 0.010, warmth: 0.5)
@@ -32,8 +32,8 @@ enum Made: UInt32, CaseIterable {
         case .bronze: return Stuff(0.42, 0.245, 0.075, gloss: 0.9)
         case .iron: return Stuff(0.060, 0.058, 0.060, gloss: 0.5)
         case .steel: return Stuff(0.26, 0.27, 0.29, gloss: 0.9)
-        case .olive: return Stuff(0.088, 0.092, 0.044, gloss: 0.10)
-        case .green: return Stuff(0.050, 0.075, 0.034, gloss: 0.10)
+        case .olive: return Stuff(0.115, 0.118, 0.058, gloss: 0.10)
+        case .green: return Stuff(0.075, 0.105, 0.052, gloss: 0.10)
         case .sand: return Stuff(0.34, 0.265, 0.160, gloss: 0.10)
         case .dun: return Stuff(0.150, 0.115, 0.065, gloss: 0.08)
         case .grey: return Stuff(0.105, 0.115, 0.120, gloss: 0.14)
@@ -45,6 +45,7 @@ enum Made: UInt32, CaseIterable {
         case .track: return Stuff(0.052, 0.045, 0.038, gloss: 0.12, heat: 0.24)
         case .glass: return Stuff(0.022, 0.032, 0.040, gloss: 3.0)
         case .cloth: return Stuff(0.30, 0.27, 0.23, dye: 0.85)
+        case .tunic: return Stuff(0.16, 0.14, 0.11, warmth: 0.46, dye: 0.72)
         case .badge: return Stuff(0.34, 0.33, 0.31, dye: 0.95)
         case .leather: return Stuff(0.115, 0.055, 0.028)
         case .rope: return Stuff(0.27, 0.20, 0.115)
@@ -53,12 +54,15 @@ enum Made: UInt32, CaseIterable {
         case .red: return Stuff(0.33, 0.030, 0.018)
         case .soot: return Stuff(0.014, 0.012, 0.011)
         case .hole: return Stuff(0.008, 0.008, 0.009)
+        case .haze: return Stuff(0.27, 0.29, 0.31, gloss: 0.3)
         case .engine: return Stuff(0.060, 0.058, 0.052, gloss: 0.1, heat: 0.95)
         case .barrel: return Stuff(0.066, 0.068, 0.062, gloss: 0.4, heat: 0.60)
         case .straw: return Stuff(0.42, 0.31, 0.13)
         case .ivory: return Stuff(0.66, 0.60, 0.46, gloss: 0.4, warmth: 0.3)
         case .dark: return Stuff(0.034, 0.036, 0.036)
         case .lamp: return Stuff(0.9, 0.62, 0.25, gloss: 0.5, heat: 0.4)
+        case .flame: return Stuff(3.2, 1.7, 0.6, heat: 2.2)
+        case .paint: return Stuff(0.3, 0.3, 0.3, gloss: 1.2, coat: 2)
         case .sea: return Stuff(0.75, 0.80, 0.82)
         }
     }
@@ -96,7 +100,9 @@ struct Eyes: OptionSet {
 final class Pen {
     private(set) var points: [CraftPoint] = [], parts: [CraftPart] = [], nodes = [Joint()], body: [[UInt32]] = [], ground: [[UInt32]] = []
     /// Where what is drawn next goes: about which point, turned and scaled how, on which joint.
-    private var frame = matrix_identity_float3x3, node: UInt32 = 0, outlines: [([Spot], Float)] = []
+    private var frame = matrix_identity_float3x3, node: UInt32 = 0, outlines: [([Spot], Float)] = [], riding = false
+    /// What it covers of the ground, roughly.
+    private var hide: [Spot]?
 
     // Where.
 
@@ -109,6 +115,8 @@ final class Pen {
         draw()
         within(simd_float3x3(diagonal: SIMD3(1, -1, 1)), draw)
     }
+    /// Craft drawn on the deck of another, on which their shadows fall.
+    func aboard(_ draw: () -> Void) { riding = true; draw(); riding = false }
     private func within(_ m: simd_float3x3, _ draw: () -> Void) {
         let old = frame
         frame = frame * m
@@ -124,6 +132,7 @@ final class Pen {
         var j = Joint(parent: old, kind: kind.rawValue, a: a, b: b, pivot: put([x, y]), phase: phase, gone: gone ? 1 : 0)
         switch kind {
         case .swing, .oar, .draw, .sway: j.a *= hand
+        case .aim: j.phase *= hand
         case .stride: let d = frame * SIMD3(a, b, 0); (j.a, j.b) = (d.x, d.y)
         case .recoil, .crawl: j.a *= size
         default: break
@@ -139,12 +148,16 @@ final class Pen {
 
     /// A solid shape. bevel: how far in from its edge it is rounded; tilt: which way and how steeply it falls away; dome: rounded all over, that steep at its rim; tall:
     /// how far it stands above what is under it, on which its shadow falls; stands: how high above the ground it is, which it shades.
+    /// What has neither an outline nor light of its own is not on the map, unless it is asked for to hide what is under it.
     func fill(_ outline: [Spot], _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, tilt: Spot = .zero, dome: Float = 0, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1,
-              for eyes: Eyes = .all, when: CraftPart.When = .always, slopes: [Spot]? = nil) {
+              for eyes: Eyes? = nil, when: CraftPart.When = .always, slopes: [Spot]? = nil) {
+        // What rides on another's deck has its engines off.
+        guard !(riding && when == .running) else { return }
+        let eyes = eyes ?? (ink == 0 && glow == 0 ? .real : .all)
         var o = outline.map(put), lean = slopes?.map(turned)
         if area(o) < 0 { o.reverse(); lean?.reverse() }
         let n = o.count, m = miters(o), thick = 2 * abs(area(o)) / max(girth(o), 1e-4), fall = turned(tilt)
-        if let stands { outlines.append((o, stands * size)) }
+        if let stands { if riding { shade(o, low: stands * size, high: stands * size, into: &body, fine: .infinity) } else { outlines.append((o, stands * size)) } }
         if tall > 0 { shade(o, low: 0, high: tall * size, into: &body, fine: fine ?? .infinity) }
         let p = part(.fill, made, eyes, ink: 0, glow: glow, wide: 0, thick: thick, fine: fine ?? thick * 1.4, alpha: alpha, when: when, anchor: middle(o))
         let round = bevel * size
@@ -183,7 +196,8 @@ final class Pen {
     }
     /// A line: `wide` metres, or as thin as the pen draws.
     func line(_ spots: [Spot], _ made: Made = .dark, ink: Float = 0.4, wide: Float = 0, fine: Float = 0.5, tall: Float = 0, for eyes: Eyes = .all, when: CraftPart.When = .always, alpha: Float = 1, closed: Bool = false) {
-        let o = spots.map(put)
+        guard !(riding && when == .running) else { return }
+        let o = spots.map(put), eyes = ink == 0 ? eyes.subtracting(.map) : eyes
         trace(o, closed: closed, made, ink: ink, wide: wide * size, thick: wide > 0 ? wide * size : 1, fine: fine * size, for: eyes, when: when, alpha: alpha)
     }
     private func trace(_ o: [Spot], closed: Bool, _ made: Made, ink: Float, wide: Float, thick: Float, fine: Float, for eyes: Eyes, when: CraftPart.When, alpha: Float) {
@@ -199,18 +213,21 @@ final class Pen {
         let d = simd_normalize(b - a), s = Spot(-d.y, d.x), w1 = w1 ?? w0, o = [a - s * w0 / 2, b - s * w1 / 2, b + s * w1 / 2, a + s * w0 / 2]
         if let aloft { beam(o, low: aloft.0, high: aloft.1, into: &body, fine: fine ?? .infinity) }
         // What is thin is one line on the map, not two.
-        fill(o, made, ink: 0, glow: 0, fine: 9, alpha: alpha, for: eyes, when: when, slopes: flat ? nil : [-s * 2, -s * 2, s * 2, s * 2])
-        guard eyes.contains(.map) else { return }
+        fill(o, made, ink: 0, glow: glow, fine: 9, alpha: alpha, for: ink == 0 ? eyes.subtracting(.map) : eyes, when: when, slopes: flat ? nil : [-s * 2, -s * 2, s * 2, s * 2])
+        guard ink > 0, eyes.contains(.map) else { return }
         if max(w0, w1) > 0.3 { trace(o.map(put), closed: true, made, ink: ink, wide: 0, thick: 1, fine: (fine ?? 9) * size, for: .map, when: when, alpha: alpha) }
         else { trace([a, b].map(put), closed: false, made, ink: ink, wide: 0, thick: 1, fine: (fine ?? 9) * size, for: .map, when: when, alpha: alpha) }
     }
     /// The shadow of a beam on what is drawn already, or on the ground.
     func shadow(_ a: Spot, _ b: Spot, _ wide: Float, from low: Float, to high: Float) {
+        guard !riding else { return }
         let d = simd_normalize(b - a), s = Spot(-d.y, d.x) * wide / 2
         beam([a - s, b - s, b + s, a + s], low: low, high: high, onGround: 1, into: &ground, fine: .infinity)
     }
     /// The shadow of something that stands on the ground.
-    func shadow(_ outline: [Spot], from low: Float = 0, to high: Float) { shade(outline.map(put), low: low * size, high: high * size, onGround: 1, into: &ground, fine: .infinity) }
+    func shadow(_ outline: [Spot], from low: Float = 0, to high: Float) { if !riding { hide = hide ?? outline.map(put); shade(outline.map(put), low: low * size, high: high * size, onGround: 1, into: &ground, fine: .infinity) } }
+    /// The same on what is drawn already.
+    func fall(_ outline: [Spot], from low: Float, to high: Float) { shade(outline.map(put), low: low * size, high: high * size, into: &body, fine: .infinity) }
 
     private func shade(_ outline: [Spot], low: Float, high: Float, onGround fallen: Float = 0, into list: inout [[UInt32]], fine: Float) {
         var o = outline
@@ -220,9 +237,8 @@ final class Pen {
         let n = o.count, p = part(.shade, .soot, .day, ink: 0, glow: fallen, wide: 0, thick: 2 * area(o) / girth(o), fine: fine, alpha: 1, when: .always, anchor: middle(o), low: low, high: high), first = UInt32(points.count)
         // Every corner twice, once for each of its edges: those that face away from the sun go with the top.
         for i in 0..<n { for e in [(i + n - 1) % n, i] {
-            let a = o[e], b = o[(e + 1) % n], d = simd_normalize(b - a), out = Spot(d.y, -d.x)
-            points.append(CraftPoint(at: o[i], out: out * 0.5, slope: out, across: 1, part: p))
-            points.append(CraftPoint(at: o[i], out: -out * 0.5, slope: out, across: 0, part: p))
+            let own = edge(o[e], o[(e + 1) % n]), f = e == i ? (i + n - 1) % n : i
+            for s: Float in [1, 0] { points.append(CraftPoint(at: o[i], out: edge(o[f], o[(f + 1) % n]), slope: own, across: s, part: p)) }
         } }
         var index: [UInt32] = []
         let k = 2 * n
@@ -243,10 +259,10 @@ final class Pen {
 
     // Shapes there are many of.
 
-    func disc(_ x: Float, _ y: Float, _ r: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, dome: Float = 0, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes = .all, when: CraftPart.When = .always) {
-        fill(oval(x, y, r, r), made, ink: ink, glow: glow, dome: dome, tall: tall, stands: stands, fine: fine, alpha: alpha, for: eyes, when: when)
+    func disc(_ x: Float, _ y: Float, _ r: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, dome: Float = 0, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes? = nil, when: CraftPart.When = .always) {
+        fill(oval(x, y, r, r), made, ink: ink, glow: glow, bevel: bevel, dome: dome, tall: tall, stands: stands, fine: fine, alpha: alpha, for: eyes, when: when)
     }
-    func box(_ x0: Float, _ x1: Float, _ y0: Float, _ y1: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, tilt: Spot = .zero, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes = .all, when: CraftPart.When = .always) {
+    func box(_ x0: Float, _ x1: Float, _ y0: Float, _ y1: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, tilt: Spot = .zero, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes? = nil, when: CraftPart.When = .always) {
         fill([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], made, ink: ink, glow: glow, bevel: bevel, tilt: tilt, tall: tall, stands: stands, fine: fine, alpha: alpha, for: eyes, when: when)
     }
     /// Lines side by side between two others: planks, slats, treads.
@@ -254,36 +270,32 @@ final class Pen {
         for i in 0..<count { let t = SIMD2<Float>(repeating: (Float(i) + 0.5) / Float(count)); line([simd_mix(a.0, b.0, t), simd_mix(a.1, b.1, t)], made, ink: ink, wide: wide, fine: fine, for: eyes, alpha: alpha) }
     }
 
-    /// What the finished drawing needs besides: its shadow on the ground, its scars and its smoke.
-    func finish(_ size: SIMD2<Float>, flies: Bool, smokes: Bool) {
-        if !outlines.isEmpty {
-            if flies {
-                let all = outlines.dropFirst().reduce(path(outlines[0].0)) { $0.union(path($1.0)) }
-                for o in loops(all) { shade(o, low: 0, high: 0, onGround: 1, into: &ground, fine: .infinity) }
-            } else { for (o, high) in outlines { shade(o, low: 0, high: high, onGround: 1, into: &ground, fine: .infinity) } }
-        }
-        guard let main = outlines.first?.0 else { return }
-        var dice = StrataCore.Dice(UInt32(size.x * 100), 77)
-        let lo = main.reduce(main[0]) { simd_min($0, $1) }, hi = main.reduce(main[0]) { simd_max($0, $1) }, middle = path(main), girth = min(size.x, size.y)
+    /// What the finished drawing needs besides: its shadow on the ground, its scars, its smoke, and the scorched earth a wreck lies on.
+    func finish(flies: Bool, scars: Bool, smokes: Bool, scorches: Bool) {
         node = 0
-        let scars = 9
-        var k = 0
-        for _ in 0..<200 where k < scars {
-            let c = lo + (hi - lo) * Spot(dice.uniform(), dice.uniform())
-            guard middle.contains(CGPoint(x: Double(c.x), y: Double(c.y))) else { continue }
-            let r = girth * (0.05 + 0.13 * dice.uniform() * dice.uniform()), o = (0..<11).map { i -> Spot in let a = Float(i) / 11 * 2 * .pi, d = r * (0.55 + 0.75 * dice.uniform()); return c + Spot(cos(a), sin(a)) * d }
-            blot(o, .scar, seed: (Float(k) + 0.6) / Float(scars + 2))
-            k += 1
+        if flies, !outlines.isEmpty {
+            let all = loops(outlines.dropFirst().reduce(path(outlines[0].0)) { $0.union(path($1.0)) }), high = outlines.map(\.1).max()!
+            for o in all { shade(o, low: high, high: high, onGround: 1, into: &ground, fine: .infinity) }
+            hide = all.max { area($0) < area($1) }
+        } else { for (o, high) in outlines { shade(o, low: 0, high: high, onGround: 1, into: &ground, fine: .infinity) } }
+        guard let main = hide ?? outlines.first?.0 else { return }
+        var dice = StrataCore.Dice(UInt32(points.count), 77)
+        let lo = main.reduce(main[0]) { simd_min($0, $1) }, hi = main.reduce(main[0]) { simd_max($0, $1) }, inside = path(main), broad = abs(area(main)).squareRoot() / 2
+        func ragged(_ c: Spot, _ r: Spot) -> [Spot] { smoothed((0..<13).map { let a = Float($0) / 13 * 2 * .pi; return c + Spot(cos(a), sin(a)) * r * dice.uniform(0.6, 1.25) }, 3) }
+        for k in 0..<(scars ? 9 : 0) {
+            // Where it has a wound's breadth of itself about it.
+            let spots = (0..<40).map { _ in lo + (hi - lo) * Spot(dice.uniform(), dice.uniform()) }.filter { inside.contains(CGPoint(x: Double($0.x), y: Double($0.y))) }
+            guard let (c, room) = spots.prefix(4).map({ c in (c, main.indices.map { away(c, main[$0], main[($0 + 1) % main.count]) }.min()!) }).max(by: { $0.1 < $1.1 }) else { continue }
+            blot(ragged(c, Spot(repeating: min(broad * dice.uniform(0.12, 0.42), room * 0.8))), .scar, seed: (Float(k) + 0.6) / 11)
         }
-        if smokes { for i in 0..<14 { blot(oval(0, 0, 1, 1, 14), .smoke, seed: (Float(i) + 0.5) / 14, wide: girth, anchor: lo + (hi - lo) * (0.35 + 0.3 * Spot(dice.uniform(), dice.uniform()))) } }
+        if scorches { blot(ragged((lo + hi) / 2, (hi - lo) * 0.62), .scar, seed: 0.80); body.insert(body.removeLast(), at: 0) }
+        if smokes { for i in 0..<18 { blot(oval(0, 0, 1, 1, 14), .smoke, seed: (Float(i) + 0.5) / 18, wide: broad, anchor: lo + (hi - lo) * (0.38 + 0.24 * Spot(dice.uniform(), dice.uniform()))) } }
     }
     private func blot(_ o: [Spot], _ kind: CraftPart.Kind, seed: Float, wide: Float = 0, anchor: Spot? = nil) {
-        var p = CraftPart(node: 0, stuff: Made.soot.rawValue, kind: kind.rawValue, mask: 7, ink: 0, glow: 0, wide: wide, thick: 9, fine: .infinity, when: 0, anchor: anchor ?? middle(o), alpha: 1, seed: seed)
-        p.thick = 2 * abs(area(o)) / girth(o)
-        parts.append(p)
-        let first = UInt32(points.count), m = miters(area(o) < 0 ? o.reversed() : o), n = o.count
-        for i in 0..<n { for s: Float in [1, 0] { points.append(CraftPoint(at: o[i], out: m[i] * (s - 0.5), slope: .zero, across: s, part: UInt32(parts.count - 1))) } }
-        points.append(CraftPoint(at: middle(o), out: .zero, slope: .zero, across: kind == .smoke ? -1 : 0, part: UInt32(parts.count - 1)))
+        parts.append(CraftPart(node: 0, stuff: Made.soot.rawValue, kind: kind.rawValue, mask: Eyes.all.rawValue, ink: 0, glow: 0, wide: wide, thick: 2 * abs(area(o)) / girth(o), fine: .infinity, when: 0, anchor: anchor ?? middle(o), alpha: 1, seed: seed))
+        let first = UInt32(points.count), m = miters(o), n = o.count, p = UInt32(parts.count - 1)
+        for i in 0..<n { for s: Float in [1, 0] { points.append(CraftPoint(at: o[i], out: m[i] * (s - 0.5), slope: o[i], across: s, part: p)) } }
+        points.append(CraftPoint(at: middle(o), out: .zero, slope: .zero, across: 0, part: p))
         var index: [UInt32] = []
         for i in 0..<n { let a = first + UInt32(2 * i), b = first + UInt32(2 * ((i + 1) % n)); index += [a, b, a + 1, a + 1, b, b + 1, a + 1, b + 1, first + UInt32(2 * n)] }
         body.append(index)
@@ -328,6 +340,7 @@ func smoothed(_ p: [Spot], _ steps: Int, closed: Bool = true) -> [Spot] {
 }
 func area(_ o: [Spot]) -> Float { o.indices.reduce(0) { let a = o[$1], b = o[($1 + 1) % o.count]; return $0 + a.x * b.y - a.y * b.x } / 2 }
 private func girth(_ o: [Spot]) -> Float { o.indices.reduce(0) { $0 + simd_distance(o[$1], o[($1 + 1) % o.count]) } }
+private func away(_ p: Spot, _ a: Spot, _ b: Spot) -> Float { let d = b - a; return simd_distance(p, a + d * simd_clamp(simd_dot(p - a, d) / max(simd_dot(d, d), 1e-9), 0, 1)) }
 private func middle(_ o: [Spot]) -> Spot { o.reduce(.zero, +) / Float(o.count) }
 private func edge(_ a: Spot, _ b: Spot) -> Spot { let d = b - a, l = simd_length(d); return l > 1e-6 ? Spot(d.y, -d.x) / l : .zero }
 private func normals(_ o: [Spot], _ i: Int) -> Spot { let n = o.count, s = edge(o[(i + n - 1) % n], o[i]) + edge(o[i], o[(i + 1) % n]), l = simd_length(s); return l > 1e-4 ? s / l : .zero }

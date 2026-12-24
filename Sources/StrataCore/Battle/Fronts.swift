@@ -14,6 +14,8 @@ package struct Setting {
     }
     /// The ground between streets, with its corners in order: a yard, a park, a square paved over, or a railway's.
     package struct Plot { package enum Kind: UInt32 { case yard, park, square, rails }; package var corners: [SIMD2<Float>], kind: Kind }
+    /// Guns in a battery, and pits in a row.
+    static let battery = 4
     package var buildings: [Building] = [], first = 0, lines: [Line] = [], plots: [Plot] = [], cars: [Piece] = []
     /// Shell holes that were there before the battle: where, and how wide either side.
     package var craters: [SIMD3<Float>] = []
@@ -27,4 +29,8 @@ package struct Setting {
 extension Engagement {
     /// The country a front or a city lies in; nil where the seed draws one.
     var country: Landform? { switch action { case .trenches: return .craters; case .streets: return .city; default: return nil } }
+}
+
+extension Array {
+    func randomElement(_ dice: inout Dice) -> Element { self[dice.below(count)] }
 }

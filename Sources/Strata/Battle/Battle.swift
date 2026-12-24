@@ -17,6 +17,9 @@ package final class Battle: Fight {
     /// All that is not a man, a flash, a flag, a falling shell, keeps the onlooker's time. What happens in a tick is seen between the last one and it.
     package private(set) var pace: Float
     package private(set) var seconds: Float
+    /// They meet an hour or two after sunrise, and it is towards noon when the last of them have had enough. `hour`: where a trial has the sun stand, if it is not -9.
+    package var sun: Float { hour > -9 ? hour : command.light ?? 0.36 + 0.5 * (1 - exp(-max(seconds, 0) / 300)) }
+    private let hour: Float
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
     private static let late = 3
@@ -25,7 +28,7 @@ package final class Battle: Fight {
     package let command: Command
     package internal(set) var n = 0
     private(set) var rules: Rules
-    let count: Int, ground: Ground, havoc: Havoc, rigs: Rigs
+    let count: Int, ground: Ground, havoc: Havoc, rigs: Rigs, reek: Reek
     /// What else there is to see, lowest first.
     private(set) var layers: [any Layer] = []
     /// The men as the last tick left them, and room to sort them in.
@@ -57,7 +60,7 @@ package final class Battle: Fight {
         self.lab = lab
         self.command = command
         self.engagement = engagement
-        pace = lab.number("pace", 8)
+        pace = command.tempo ?? lab.number("pace", 8)
         seconds = -1 / pace
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
         count = command.soldiers
@@ -71,6 +74,8 @@ package final class Battle: Fight {
         ground = Ground(lab, field)
         havoc = Havoc(lab, field)
         lodge = Fronts.lodgings(lab, field)
+        reek = Reek(lab, field)
+        hour = lab.number("sun", -9)
         let cells = Int(rules.cells.x * rules.cells.y)
         men = lab.buffer(count * Battle.soldier)
         sorted = lab.buffer(count * Battle.soldier)
@@ -181,6 +186,8 @@ package final class Battle: Fight {
         n += 1
         seconds += 1 / pace
         rules.n = UInt32(n)
+        if let t = command.tempo { pace = t }
+        rules.pace = pace
         let p = Pass(cb, lab.gpu), all = SIMD2(count, 1), cells = Int(rules.cells.x * rules.cells.y), lines = SIMD2(Int(rules.cells.y), 1), one = SIMD2(1, 1), was = posts[(slot + posts.count - 1) % posts.count]
         p.run("clearPlaces", all, buffers: [places])
         p.run("stand", all, buffers: [men, places, posts[slot], trails[slot]])
@@ -209,6 +216,7 @@ package final class Battle: Fight {
         for l in layers { l.tick(p, self) }
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
+        reek.tick(cb, self)
         flying[slot] = cb
     }
 
@@ -252,7 +260,8 @@ extension Battle {
 
     /// Fights on out of sight until the lines are within musket shot, which at the pace of men takes a minute.
     package func begin(gently: Bool) {
-        guard let queue = lab.gpu.device.makeCommandQueue() else { return }
+        // The night in the trenches and the way into a city are there to be seen.
+        guard command.tempo == nil, let queue = lab.gpu.device.makeCommandQueue() else { return }
         var last: MTLCommandBuffer?
         while command.time < 26, command.met < 0.1 { autoreleasepool {
             let cb = queue.makeCommandBuffer()!

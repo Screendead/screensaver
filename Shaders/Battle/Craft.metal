@@ -13,23 +13,27 @@ struct CraftPoint { float2 at, out, slope; float across; uint part; };
 constant uint AIMS = 1, SPINS = 2, SWINGS = 3, STRIDES = 4, ROLLS = 5, CRAWLS = 6, RECOILS = 7, ROWS = 8, HURLS = 9, DRAWN = 10, SWAYS = 11;
 constant uint CRAFT_FILL = 0, CRAFT_LINE = 1, CRAFT_SHADE = 2, CRAFT_BEAM = 3, CRAFT_SCAR = 4, CRAFT_SMOKE = 5;
 constant uint RUNNING = 1, RESTING = 2;
+// CraftSeen.lit, how a part comes by its light: by daylight, 1; of its own, 2; by its warmth, 3; a shadow, 4; smoke, 5.
+constant uint SHADES = 4, SMOKES = 5;
 
 struct CraftSeen { float4 at [[position]]; float2 slope; float across; float half_ [[flat]]; float4 light [[flat]]; float gloss [[flat]]; uint lit [[flat]]; };
 static inline CraftSeen craftUnseen() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0 }; }
 
 static inline float2 craftTurn(float2 p, float a) { const float c = cos(a), s = sin(a); return float2(c * p.x - s * p.y, s * p.x + c * p.y); }
 static inline float2 craftOnto(float2 p, float2 way) { return p.x * way + p.y * float2(-way.y, way.x); }
+// Where the sun is, for what is lit by it: never so low that all goes black.
+static inline float3 craftSun(constant Look& v) { const float z = clamp(v.sun, 0.30, 0.96); return float3(-SUNWARD * sqrt(1 - z * z), z); }
 // How far a throwing arm has swung, in radians from where it is held down: it is loosed as its beat begins, and wound back before the next.
 static inline float craftHurled(float beat) { const float f = fract(beat); return 2.35 * smoothstep(0.0, 0.09, f) * (1 - smoothstep(0.35, 0.93, f)); }
 
 vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const device Piece* before [[buffer(1)]], constant Look& v [[buffer(2)]], constant float4* inks [[buffer(3)]],
                              const device CraftPoint* points [[buffer(4)]], const device CraftPart* parts [[buffer(5)]], const device CraftNode* nodes [[buffer(6)]], constant CraftStuff* stuffs [[buffer(7)]],
-                             constant uint& craft [[buffer(8)]], uint k [[vertex_id]], uint i [[instance_id]]) {
+                             constant uint3& asked [[buffer(8)]], uint k [[vertex_id]], uint i [[instance_id]]) {
     const CraftPoint q = points[k];
     const CraftPart part = parts[q.part];
     if (!(part.mask >> v.optic & 1)) return craftUnseen();
     Piece p = pieces[i];
-    if (p.craft != craft || p.scale <= 0) return craftUnseen();
+    if (p.craft != asked.x || p.scale <= 0) return craftUnseen();
     if (v.part < 1) {
         const Piece b = before[i];
         if (b.craft == p.craft && b.scale > 0) {
@@ -57,11 +61,11 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         // It drifts over the field, whichever way the craft turns.
         const float thick = smoothstep(0.15, 0.6, p.harm) * (0.35 + 0.65 * saturate(p.heat)), t = fract(v.time * 0.16 + part.seed + who * 0.37);
         if (part.seed > thick) return craftUnseen();
-        const float puff = part.wide * (0.12 + 0.42 * t), size = (chart ? 0.55 * v.line / u : puff) , fades = min(1.0, 5 * t) * (1 - t);
-        const float2 sway = float2(sin(part.seed * 40 + v.time * 0.7), cos(part.seed * 57 + v.time * 0.5)) * part.wide * 0.12;
-        const float2 at = p.at + (craftOnto(part.anchor, p.head) + (float2(0.85, -0.40) * part.wide * 2.2 * t + sway) + q.at * size) * v.metre * p.scale;
-        CraftSeen o = { float4(onScreen(at, v), 0, 1), 0, q.across, 0, 0, 0, 2 };
-        o.light = v.optic == SATELLITE ? float4(daylight(v, 0.4) * 0.05, 0.5 * fades) : chart ? float4(float3(0.10, 0.085, 0.13), fades) : float4(heatOf(0.30), 0.25 * fades);
+        const float puff = part.wide * (0.22 + 0.80 * t), size = chart ? 0.55 * v.line / u : puff, fades = min(1.0, 6 * t) * (1 - t);
+        const float2 sway = float2(sin(part.seed * 40 + v.time * 0.7), cos(part.seed * 57 + v.time * 0.5)) * part.wide * 0.16 * (0.3 + t);
+        const float2 at = p.at + (craftOnto(part.anchor, p.head) + (float2(0.85, -0.40) * part.wide * 2.6 * t + sway) + q.at * size) * v.metre * p.scale;
+        CraftSeen o = { float4(onScreen(at, v), 0, 1), chart ? float2(0) : q.at, chart ? q.across : 0.0f, 0, 0, 0, SMOKES };
+        o.light = v.optic == SATELLITE ? float4(daylight(v, 0.4) * mix(0.04, 0.16, t), 0.75 * fades) : chart ? float4(float3(0.20, 0.18, 0.24), fades) : float4(heatOf(0.32), 0.35 * fades);
         o.light.a *= there;
         return o;
     }
@@ -75,7 +79,7 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         const float turn = 6.2831853 * (p.beat * (j.kind == SPINS || j.kind == ROLLS ? j.a : 1.0) + j.phase);
         float angle = 0;
         switch (j.kind) {
-            case AIMS: { const float2 to = float2(dot(p.aim, p.head), dot(p.aim, float2(-p.head.y, p.head.x))); angle = atan2(to.y, to.x); if (j.a > 0) angle = clamp(angle, -j.a, j.a); break; }
+            case AIMS: { const float2 to = float2(dot(p.aim, p.head), dot(p.aim, float2(-p.head.y, p.head.x))); const float2 off = craftTurn(to, -j.phase); angle = atan2(off.y, off.x); angle = j.phase + (j.a > 0 ? clamp(angle, -j.a, j.a) : angle); break; }
             case SPINS: angle = turn; break;
             case SWINGS: angle = j.a * sin(turn); break;
             case SWAYS: angle = j.a * sin(v.time * 2.2 + j.phase * 6.28 + who); break;
@@ -98,31 +102,43 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         n = j.parent;
     }
     if (there <= 0) return craftUnseen();
+    // What sinks lies over on its side.
+    if (asked.z) { at.y *= 1 - 0.20 * wreck; if (part.kind <= CRAFT_LINE) slope.y += 0.55 * wreck; }
     slope = craftOnto(slope, p.head);
     out = craftOnto(out, p.head);
     float2 on = p.at + craftOnto(at, p.head) * v.metre * p.scale;
 
     if (part.kind == CRAFT_SHADE || part.kind == CRAFT_BEAM) {
+        if (part.kind == CRAFT_SHADE) {
+            // A corner of what is swept moves out with both its edges; where the sweep begins or ends, with its own and that of the sweep.
+            const bool swept = part.low < part.high;
+            const float own = dot(slope, SUNWARD);
+            if (swept && (own > 0) != (dot(out, SUNWARD) > 0)) { const float2 side = float2(-SUNWARD.y, SUNWARD.x); out = dot(side, slope) < 0 ? -side : side; }
+            out = (slope + out) / max(1 + dot(slope, out), 0.4) * (q.across - 0.5);
+        }
         const float high = part.kind == CRAFT_BEAM ? mix(part.low, part.high, q.slope.x) : part.low < part.high ? (dot(slope, SUNWARD) > 0 ? part.high : part.low) : part.low;
         // glow: 1 if it falls on the ground, however high the craft flies; 0 if on the craft itself.
-        const float3 lit = daylight(v, max(v.sun, 0.3)), dark = daylight(v, 0);
         on += shadowOf(v) * ((high + up) * v.metre * p.scale + p.lift * part.glow);
-        there *= saturate(1 - dark.g / max(lit.g, 1e-4)) * 0.92 * min(1.0, part.thick * u) * smoothstep(-0.02, 0.06, v.sun);
-        return { float4(onScreen(on + out / px, v), 0, 1), 0, q.across, 0, float4(0, 0, 0, there), 0, 2 };
+        there *= min(1.0, part.thick * u) * smoothstep(-0.02, 0.06, v.sun);
+        return { float4(onScreen(on + out / px, v), 0, 1), 0, q.across, 0, float4(daylight(v, 0) / daylight(v, craftSun(v).z), there), 0, SHADES };
     }
 
     CraftSeen o = { 0, slope, q.across, 0, 0, stuff.gloss, 1 };
-    const float3 ink = inkOf(p.side, inks);
+    // A side that is not in the fight is nobody's: its craft are grey.
+    const float3 ink = p.side < asked.y ? inkOf(p.side, inks) : float3(0.16, 0.18, 0.22);
     const float hot = stuff.heat * p.heat;
     float3 skin = stuff.skin;
-    if (stuff.coat > 0) {
+    if (stuff.coat > 1) {
+        const float3 paints[7] = { float3(0.46, 0.46, 0.45), float3(0.030, 0.032, 0.036), float3(0.20, 0.21, 0.22), float3(0.23, 0.032, 0.026), float3(0.045, 0.085, 0.17), float3(0.33, 0.31, 0.26), float3(0.60, 0.60, 0.58) };
+        skin = paints[uint(7 * unit(pcg3(uint3(who, 11, 5)).x))];
+    } else if (stuff.coat > 0) {
         const float3 coats[5] = { float3(0.125, 0.058, 0.028), float3(0.21, 0.095, 0.035), float3(0.055, 0.032, 0.022), float3(0.40, 0.375, 0.34), float3(0.026, 0.022, 0.021) };
         skin = coats[uint(5 * unit(pcg3(uint3(who, uint(int(round(part.anchor.y * 1.6)) + 40), 5)).x))];
     }
     if (stuff.dye > 0) { const float3 c = ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3); skin = mix(skin, mix(c, float3(dot(c, float3(0.33))), 0.30) * 0.45, stuff.dye); }
     // No two alike, and a wreck burnt black.
     skin *= 0.90 + 0.20 * unit(pcg3(uint3(who, part.stuff, 9)).x);
-    skin = mix(skin, float3(0.020, 0.017, 0.015) + skin * 0.12, 0.92 * smoothstep(0.55, 1.0, p.harm));
+    if (stuff.warmth > 0) skin *= 1 - 0.45 * wreck; else skin = mix(skin, float3(0.017, 0.014, 0.012) + skin * float3(0.16, 0.12, 0.10), smoothstep(0.45, 1.0, p.harm));
 
     if (part.kind == CRAFT_SCAR) {
         // It eats its way out from where it was hit.
@@ -132,7 +148,7 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         on = p.at + craftOnto(at, p.head) * v.metre * p.scale;
         o.at = float4(onScreen(on + out / px, v), 0, 1);
         const float glows = saturate(p.heat) * (1 - smoothstep(0.0, 0.5, p.harm - part.seed));
-        o.light = float4(chart ? ember(0.75) * glows : v.optic == SATELLITE ? daylight(v, 0.6) * 0.012 : heatOf(0.12 + 0.9 * glows), there * min(1.0, part.thick * u) * (v.optic == SATELLITE ? 0.8 : 1.0));
+        o.light = float4(chart ? float3(0) : v.optic == SATELLITE ? daylight(v, 0.6) * 0.012 : heatOf(0.12 + 0.9 * glows), there * min(1.0, part.thick * u) * (v.optic == SATELLITE ? 0.8 : 1.0));
         o.lit = 2;
         return o;
     }
@@ -166,22 +182,49 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
     }
     return o;
 }
-fragment float4 craftFragment(CraftSeen in [[stage_in]], constant Look& v [[buffer(0)]]) {
+// What a part's surface sends up to whoever looks down on it, and how much of the pixel it covers.
+static inline float4 craftLight(CraftSeen in, constant Look& v) {
     const float a = in.light.a * saturate(in.half_ + 1 - abs(in.across));
-    if (in.lit == 2) return float4(in.light.rgb * a, a);
+    if (in.lit == 2) return float4(in.light.rgb, a);
+    if (in.lit == SMOKES) return float4(in.light.rgb, a * pow(saturate(1 - length_squared(in.slope)), 1.5));
     const float3 n = normalize(float3(in.slope, 1));
-    if (in.lit == 3) { const float w = in.light.r * (0.72 + 0.28 * n.z); return float4(heatOf(w + 0.05 * (1 - n.z)) * a, a); }
-    const float z = clamp(v.sun, 0.30, 0.96);
-    const float3 sun = float3(-SUNWARD * sqrt(1 - z * z), z), halfway = normalize(sun + float3(0, 0, 1));
-    const float3 c = in.light.rgb * daylight(v, dot(n, sun)) + in.gloss * 0.55 * pow(max(dot(n, halfway), 0.0), 60.0) * daylight(v, 1);
-    return float4(c * a, a);
+    if (in.lit == 3) return float4(heatOf(in.light.r * (0.72 + 0.28 * n.z) + 0.05 * (1 - n.z)), a);
+    const float3 sun = craftSun(v), halfway = normalize(sun + float3(0, 0, 1));
+    return float4(min(in.light.rgb * daylight(v, dot(n, sun)) + in.gloss * 0.55 * pow(max(dot(n, halfway), 0.0), 60.0) * daylight(v, 1), 3.0), a);
 }
+fragment float4 craftFragment(CraftSeen in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float4 c = craftLight(in, v);
+    return in.lit == SHADES ? float4(0, 0, 0, c.a * (1 - in.light.g)) : float4(c.rgb * c.a, c.a);
+}
+// By daylight what lies in one shadow already takes no other. The target has no room to say so, but its numbers have: what is in shadow is kept so many times
+// brighter than anything can be, and what is on a shadow's edge less many times, which costs them nothing, until all is drawn (craftUnveiled). x, how many
+// times; y, above what that shows.
+constant float2 VEILS[3] = { float2(1, 0), float2(256, 8), float2(16384, 128) };
+static inline uint craftVeil(float3 c) { const float m = max(c.r, max(c.g, c.b)); return m > VEILS[2].y ? 2 : m > VEILS[1].y ? 1 : 0; }
+// What is too dark or too bright to be kept so, with room for what the target rounds off, is left as it is.
+static inline float4 craftVeiled(float3 c, uint veil) {
+    const float m = max(c.r, max(c.g, c.b)) * VEILS[veil].x;
+    return float4(veil > 0 && m > 1.1 * VEILS[veil].y && m < (veil == 1 ? VEILS[2].y / 1.1 : 60000) ? c * VEILS[veil].x : c, 1);
+}
+fragment float4 craftDayFragment(CraftSeen in [[stage_in]], float4 under [[color(0)]], constant Look& v [[buffer(0)]]) {
+    const uint veil = craftVeil(under.rgb);
+    const float3 there = under.rgb / VEILS[veil].x;
+    if (in.lit == SHADES) {
+        const float a = in.light.a * saturate(1 - abs(in.across));
+        if (veil == 2 || (veil == 1 && a < 0.85)) return under;
+        const float3 whole = veil == 1 ? there / mix(float3(1), in.light.rgb, 0.5) : there;
+        return craftVeiled(whole * mix(float3(1), in.light.rgb, a), a >= 0.85 ? 2 : a > 0.2 ? 1 : 0);
+    }
+    const float4 c = craftLight(in, v);
+    return c.a >= 0.999 ? float4(c.rgb, 1) : craftVeiled(mix(there, c.rgb, c.a), veil);
+}
+fragment float4 craftUnveiled(Whole in [[stage_in]], float4 under [[color(0)]]) { return float4(under.rgb / VEILS[craftVeil(under.rgb)].x, 1); }
 
 // The workbench's sheet of them: plain ground, and the picture as the screen has it.
 fragment float4 craftGroundFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float rough = unit(pcg3(uint3(uint2(int2(floor(at * 4)) + 100000), 3)).x) * 0.5 + unit(pcg3(uint3(uint2(int2(floor(at * 0.7)) + 100000), 4)).x) * 0.5;
-    return float4(seen(v, float3(0), float3(0.135, 0.125, 0.075) * (0.88 + 0.24 * rough) * daylight(v, clamp(v.sun, 0.30, 0.96)), (0.10 + 0.25 * smoothstep(-0.05, 0.6, v.sun)) * (0.97 + 0.06 * rough)), 1);
+    return float4(seen(v, float3(0), float3(0.135, 0.125, 0.075) * (0.88 + 0.24 * rough) * daylight(v, craftSun(v).z), (0.10 + 0.25 * smoothstep(-0.05, 0.6, v.sun)) * (0.97 + 0.06 * rough)), 1);
 }
 kernel void craftPresent(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> out [[texture(1)]], constant Look& v [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
     const float3 c = shown(picture.read(id).rgb, v.headroom);

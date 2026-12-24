@@ -178,12 +178,11 @@ extension Maker {
     }
     /// The guns, far back, each in its pit.
     private func batteries(_ s: Int, _ e: Float, _ u: Float, _ place: (Float, Float, Float) -> SIMD2<Float>) {
-        let seat = plan.camps[s].seat
-        for k in 0..<4 {
-            let y = ((Float(k) + 0.5) / 4 - 0.5) * extent.y * 0.86 + dice.uniform(-30, 30) * u, d = (k % 2 == 0 ? dice.uniform(300, 350) : dice.uniform(400, 450)) * u, slant = dice.uniform(-0.25, 0.25)
-            for i in 0..<5 {
-                let x = (Float(i) - 2) * 25 * u, p = place(e, d + slant * x, y + x)
-                if simd_distance(p, seat) > 40 * u { dig([p - plan.axis * (5 * u), p + plan.axis * (5 * u)], s, width: 12, .pit) }
+        for k in 0..<8 {
+            let y = ((Float(k) + 0.5) / 8 - 0.5) * extent.y * 0.9 + dice.uniform(-14, 14) * u, d = (k % 2 == 0 ? dice.uniform(290, 330) : dice.uniform(370, 420)) * u, slant = dice.uniform(-0.25, 0.25)
+            for i in 0..<Setting.battery {
+                let x = (Float(i) - 1.5) * 24 * u, p = place(e, d + slant * x, y + x)
+                dig([p - plan.axis * (4.5 * u), p + plan.axis * (4.5 * u)], s, width: 12, .pit)
             }
         }
     }

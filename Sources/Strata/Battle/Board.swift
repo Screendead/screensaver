@@ -11,11 +11,13 @@ final class Board: Easel {
     private var trail: MTLTexture!, picture: MTLTexture!, bend: MTLTexture!, drawn: Double?
     /// Who holds the ground, for each of the frames that may be on their way.
     private var sways: [MTLTexture] = [], frame = 0
+    /// In place of all of these while the battle is seen through a camera.
+    private var camera: Camera?
 
     init(_ battle: Battle) { self.battle = battle }
 
     func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
-        let inks = battle.command.houses.map(\.ink), lab = battle.lab, gpu = lab.gpu, size = out.size, fresh = picture?.size != size
+        let inks = battle.command.houses.map(\.ink), lab = battle.lab, gpu = lab.gpu, size = out.size, fresh = optic == .strategic && picture?.size != size
         if fresh {
             trail = lab.texture(Board.light, size, drawn: true)
             picture = lab.texture(Board.light, size, drawn: true)
@@ -37,6 +39,12 @@ final class Board: Easel {
         let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4), gone = Float(ticks) * 30 / battle.pace
         drawn = now
         let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed)
+        guard optic == .strategic else {
+            (picture, camera) = (nil, camera ?? Camera())
+            camera!.draw(cb, look, battle, sway: sway, into: out)
+            return
+        }
+        camera = nil
         let havoc = battle.havoc, shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
         var tale = havoc.tale
         // Buffers bind to the vertex function in the order given, then the look and the inks; the look to the fragment as well.
@@ -171,8 +179,8 @@ final class Board: Easel {
 
 extension GPU {
     /// How a shape is laid on what is there: over it, as far as its alpha says; added to it; as so many times what is there; or taken from
-    /// so much of it as the encoder's blend colour says.
-    enum Laying { case over, sum, veil, cooling }
+    /// so much of it as the encoder's blend colour says; or only where it is more than what is there.
+    enum Laying { case over, sum, veil, cooling, most }
 
     func shape(_ vertex: String, _ fragment: String, _ target: MTLPixelFormat, points: Bool = false, _ laying: Laying = .over) -> MTLRenderPipelineState {
         pipeline("shape \(vertex) \(fragment) \(target.rawValue) \(laying)") {
@@ -182,8 +190,9 @@ extension GPU {
             d.inputPrimitiveTopology = points ? .point : .triangle
             a.pixelFormat = target
             a.isBlendingEnabled = true
-            let (from, to): (MTLBlendFactor, MTLBlendFactor) = switch laying { case .over: (.one, .oneMinusSourceAlpha); case .sum: (.one, .one); case .veil: (.destinationColor, .zero); case .cooling: (.one, .blendColor) }
+            let (from, to): (MTLBlendFactor, MTLBlendFactor) = switch laying { case .over: (.one, .oneMinusSourceAlpha); case .sum: (.one, .one); case .veil: (.destinationColor, .zero); case .cooling: (.one, .blendColor); case .most: (.one, .one) }
             if case .cooling = laying { a.rgbBlendOperation = .reverseSubtract }
+            if case .most = laying { (a.rgbBlendOperation, a.alphaBlendOperation) = (.max, .max) }
             (a.sourceRGBBlendFactor, a.destinationRGBBlendFactor, a.sourceAlphaBlendFactor, a.destinationAlphaBlendFactor) = (from, to, from, to)
             return d
         }!

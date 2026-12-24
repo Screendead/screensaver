@@ -143,7 +143,8 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
                          uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Shot s = shots[i];
     const float lasts = float(s.lands - s.born), t = (since(s.born, v) * v.rate - momentOf(s.side >> 5)) / lasts;
-    if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s)) return noStroke();
+    // No camera is quick enough for a bullet.
+    if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s) || (v.optic != STRATEGIC && s.burst == 0)) return noStroke();
     const bool wake = tail > 1;
     const float back = max(t - tail / lasts, 0.0);
     const float3 c = inkOf(s.side & 3, inks);
@@ -167,9 +168,9 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
         }
     }
     if (s.burst == 0) return strokeAt(mix(s.from, s.to, back), mix(s.from, s.to, t), v.line * 0.42, v.line * (wake ? 0.42 : 0.1), c * (wake ? 0.20 : 3.6), corner, v);
-    if (blastOf(s.burst) == 3) return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.4, wake ? float3(0.9, 0.16, 0.02) : float3(4.0, 2.6, 0.8), corner, v);
+    if (blastOf(s.burst) == 3) return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.4, seen(v, wake ? float3(0.9, 0.16, 0.02) : float3(4.0, 2.6, 0.8), float3(2.4, 1.3, 0.4) / exposureOf(v), 2.4), corner, v);
     const float up = 4 * t * (1 - t);
-    return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.7 + 1.2 * up), v.line * (wake ? 0.42 : 0.45 + 0.8 * up), c * (wake ? 0.22 : 3.4), corner, v);
+    return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.7 + 1.2 * up), v.line * (wake ? 0.42 : 0.45 + 0.8 * up), seen(v, c * (wake ? 0.22 : 3.4), float3(0.03) * daylight(v, flatOf(v)), 0.9), corner, v);
 }
 
 // The trails, cooling where they lie.

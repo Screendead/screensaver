@@ -11,7 +11,7 @@ final class Fronts: Layer {
 
     let depth = Depth.ground
     private let field: Field, setting: Setting, gpu: GPU, city: Bool, wet: MTLTexture
-    private let plots: MTLBuffer?, lines: MTLBuffer?, holes: MTLBuffer?, cars: MTLBuffer?, plotCount: Int, lineCount: Int, runs: [Pieces.Run]
+    private let plots: MTLBuffer?, lines: MTLBuffer?, holes: MTLBuffer?, cars: MTLBuffer?, trees: MTLBuffer?, plotCount: Int, lineCount: Int, runs: [Pieces.Run]
     /// Which of the works are dug, which are wire and which are houses.
     private let dug: [Int], wire: [Int], houses: [Int]
     private var spans: [Span], strung: [Span], roofs: [House], made: (dug: MTLBuffer?, wire: MTLBuffer?, roofs: MTLBuffer?)
@@ -41,6 +41,7 @@ final class Fronts: Layer {
         holes = filled(setting.craters.flatMap { [$0.x, $0.y, $0.z] })
         let parked = setting.cars.enumerated().map { i, c in var c = c; c.side = 4 + UInt32(i * 7 % 4); return c }.sorted { $0.craft < $1.craft }
         cars = filled(parked)
+        trees = filled(field.trees)
         var runs: [Pieces.Run] = []
         for (i, c) in parked.enumerated() { if runs.last?.craft.rawValue == c.craft { runs[runs.count - 1].count += 1 } else { runs.append(Pieces.Run(Craft(rawValue: c.craft)!, i, 1)) } }
         self.runs = runs
@@ -78,9 +79,9 @@ final class Fronts: Layer {
     private func paints(_ inks: [SIMD4<Float>]) -> [SIMD4<Float>] {
         inks + Array(repeating: SIMD4(0.1, 0.1, 0.12, 1), count: max(4 - inks.count, 0)) + [SIMD4(0.11, 0.12, 0.15, 1), SIMD4(0.14, 0.13, 0.12, 1), SIMD4(0.10, 0.13, 0.15, 1), SIMD4(0.15, 0.12, 0.11, 1)]
     }
-    private func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ look: Look, _ inks: [SIMD4<Float>]) {
+    private func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ look: Look, _ inks: [SIMD4<Float>], _ laying: GPU.Laying = .over, into: MTLPixelFormat = Board.light) {
         var look = look
-        e.setRenderPipelineState(gpu.shape(vertex, fragment, Board.light))
+        e.setRenderPipelineState(gpu.shape(vertex, fragment, into, laying))
         e.setVertexBuffer(b, offset: 0, index: 0)
         e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
         inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
@@ -113,18 +114,26 @@ final class Fronts: Layer {
         coat("spanVertex", "digFragment", made.dug, spans.count, look.optic == 0 ? Coat(units: 0, points: 0.55, layer: 1) : Coat(units: 5, points: 0, layer: 0))
         coat("spanVertex", "digFragment", made.dug, spans.count, Coat(units: 0, points: 0, layer: 2))
     }
-    /// The houses.
-    func rise(_ e: MTLRenderCommandEncoder, _ look: Look, _ inks: [SIMD4<Float>]) {
+    /// The houses, or their shadows, and in a photograph a city's trees.
+    func rise(_ e: MTLRenderCommandEncoder, _ look: Look, _ inks: [SIMD4<Float>], shadow: Bool = false) {
         let inks = paints(inks)
-        if let cars { Pieces.draw(e, gpu, cars, runs, look, inks) }
-        for shadow in look.optic == 1 ? [1, 0] : [0] as [UInt32] {
-            var shadow = shadow
-            bind(e, "houseVertex", shadow == 1 ? "houseShade" : "houseFragment", made.roofs, look, inks)
-            e.setVertexBytes(&shadow, length: 4, index: 3)
-            strips(e, roofs.count)
+        var shades: UInt32 = shadow ? 1 : 0
+        func draw(_ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ n: Int) {
+            bind(e, vertex, fragment, b, look, inks, shadow ? .most : .over, into: shadow ? .r8Unorm : Board.light)
+            e.setVertexBytes(&shades, length: 4, index: 3)
+            strips(e, n)
         }
+        if !shadow, let cars { Pieces.draw(e, gpu, cars, runs, look, inks) }
+        if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
+        draw("houseVertex", shadow ? "houseShade" : "houseFragment", made.roofs, roofs.count)
     }
-    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink)) }
+    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink), shadow: true) }
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
+        let inks = battle.command.houses.map(\.ink)
+        // On the map the ground lays the floor, under its trees; in a photograph there is only this.
+        if look.optic != 0 { floor(e, look, inks) }
+        rise(e, look, inks)
+    }
 
     /// For each cell of the ground the way to the nearest trench, or to the inside of the nearest wall of a house; nothing where none is near, and a single cell for a field without any.
     static func lodgings(_ lab: Lab, _ field: Field) -> MTLTexture {

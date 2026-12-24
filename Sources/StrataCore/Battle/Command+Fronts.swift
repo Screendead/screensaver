@@ -5,6 +5,8 @@ import simd
 extension Command {
     /// Whether both sides have dug themselves in, in lines one behind the other.
     var dugIn: Bool { field.setting?.trace.isEmpty == false }
+    /// Whether they fight in a city.
+    var streets: Bool { field.setting?.trace.isEmpty == true }
 
     // MARK: Where they stand
 
@@ -70,11 +72,16 @@ extension Command {
             let x = across(c) * camp.width / 2, f = Front(centre: camp.at - camp.face * (camp.depth / 2 + (s.corps[c].horse ? 70 : 20)) + right * x, face: camp.face, width: 300, offsets: [0])
             set(s, c, f, 300)
         }
-        // The batteries, each to a row of pits.
+        // The batteries, each to a row of pits; what cannot reach that far behind the second trench; whoever has none, beside them.
         let pits = field.works.filter { $0.kind == .pit && $0.side == s.side && $0.width > 11 }.map { ($0.a + $0.b) / 2 }, guns = units.indices.filter { units[$0].side == s.side && units[$0].arm == .guns }
-        for (k, i) in guns.enumerated() where pits.count >= 5 {
-            let b = k % (pits.count / 5), row = pits[(b * 5)..<(b * 5 + 5)], at = row.reduce(.zero, +) / 5 - camp.face * Float(k / (pits.count / 5)) * 26
-            station(i, at + camp.face * units[i].extent.x / 2, camp.face, now: true)
+        let great = guns.filter { units[$0].drill.range > 1000 || pits.isEmpty }, small = guns.filter { !great.contains($0) }, rows = pits.count / Setting.battery
+        for (k, i) in great.enumerated() where rows > 0 {
+            let row = pits[((k % rows) * Setting.battery)..<((k % rows + 1) * Setting.battery)], at = row.reduce(.zero, +) / Float(Setting.battery) - camp.face * Float(k / rows) * 30
+            station(i, at + camp.face * units[i].extent.x / 2, simd_normalize(SIMD2(row.first!.y - row.last!.y, row.last!.x - row.first!.x)) * (simd_dot(SIMD2(row.first!.y - row.last!.y, row.last!.x - row.first!.x), camp.face) < 0 ? -1 : 1), now: true)
+        }
+        for (k, i) in small.enumerated() {
+            let x = ((Float(k) + 0.5) / Float(small.count) - 0.5) * camp.width * 0.92, trace = field.setting!.trace[s.side][1], p = trace.min { abs(simd_dot($0 - camp.at, right) - x) < abs(simd_dot($1 - camp.at, right) - x) }!
+            station(i, p - camp.face * 24, camp.face, now: true)
         }
         // Storm troops in the saps and the foremost trench.
         for i in units.indices where units[i].side == s.side && units[i].arm == .rangers {
@@ -83,10 +90,19 @@ extension Command {
             station(i, p + camp.face * 6, camp.face, now: true)
             units[i].berth = SIMD2(simd_dot(p - s.corps[c].standard, right), 0)
         }
+        // Wire cutters behind the front trench, each to a stretch where men are to go over.
+        for i in units.indices where units[i].side == s.side && units[i].arm == .raiders { station(i, field.setting!.trace[s.side][0].randomElement(&dice) - camp.face * 12, camp.face, now: true) }
+        // Under the enemy's foremost trench, where the blow is to fall, sappers have laid a mine.
+        if let l = s.corps.compactMap({ k in k.legs.first { $0.kind == .strike && $0.wait > 0 } }).min(by: { $0.wait < $1.wait }), let atlas, let foe = field.setting!.trace.indices.first(where: { $0 != s.side }) {
+            let at = atlas.spots[Int(l.spot)]
+            s.mines = [Mine(at: field.setting!.trace[foe][0].min { simd_distance_squared($0, at) < simd_distance_squared($1, at) }!)]
+        }
         gather(s)
         s.whole = s.strength
         for c in s.corps.indices { s.corps[c].whole = max(s.corps[c].strength, 0.1) }
     }
+    /// The hour of a side's first assault, in seconds; nil if it means to make none.
+    func hour(_ s: Staff) -> Float? { s.corps.flatMap(\.legs).filter { $0.kind == .strike && $0.wait > 0 }.map(\.wait).min() }
     private func set(_ s: Staff, _ c: Int, _ f: Front, _ wide: Float) {
         (s.corps[c].objective, s.corps[c].face, s.corps[c].standard, s.corps[c].heading, s.corps[c].wide) = (f.centre, f.face, f.centre, f.face, wide)
         man(s, c, on: f, middle: 0, wide: wide, now: true)
@@ -105,7 +121,22 @@ extension Command {
     // MARK: What a company does
 
     /// How far one sees, for how far one does by day: less in the last of the night.
-    var seeing: Float { dugIn ? 0.35 + 0.65 * swell(17, 27, time) : 1 }
+    var seeing: Float { dugIn ? 0.30 + 0.70 * swell(14, 23, time) : 1 }
+    /// Ticks a second whoever looks on should see just now; nil where a battle has no say in it. The last of the night goes by fast, and so do the first streets of a city.
+    package var tempo: Float? { dugIn ? 8 + 26 * (1 - swell(5, 15, time)) : streets ? 8 + 10 * (1 - swell(1, 9, time)) : nil }
+    /// How high the sun stands over trenches, or a city: 1 at noon, 0 on the horizon.
+    package var light: Float? {
+        guard field.setting != nil else { return nil }
+        return dugIn ? -0.30 + 0.34 * swell(9, 21, time) + 0.62 * (1 - exp(-max(time - 17, 0) / 60)) : 0.16 + 0.6 * (1 - exp(-time / 80))
+    }
+    /// Galleries that sappers drive under the enemy, for whoever looks on: from where to where, how far they have come, and whose.
+    package var galleries: [(from: SIMD2<Float>, to: SIMD2<Float>, part: Float, side: Int)] {
+        guard dugIn else { return [] }
+        return staffs.flatMap { s in s.mines.filter { !$0.spent }.map { m in
+            let near = field.setting!.trace[s.side][0].min { simd_distance_squared($0, m.at) < simd_distance_squared($1, m.at) }!
+            return (near, m.at, min(time / 14, 1), s.side)
+        } }
+    }
 
     /// By the book of trench warfare. Until the hour every unit stands in its trench and looks out. Then they climb out, line after line, and walk straight on behind their
     /// shells, each keeping its place in the line; whoever comes upon the enemy's trench goes in and clears it, and goes on once it is clear. Machine guns follow when the line is won.
@@ -119,8 +150,9 @@ extension Command {
         units[i].charges = false
         let at = foe >= 0 ? s.sightings[foe].at : .zero
         func away(_ p: SIMD2<Float>) { units[i].way = simd_distance(p, here) < 5 ? [] : [p] }
-        if u.arm == .guns { units[i].look = u.facing; if simd_distance(here, u.post) > 40, !u.post.x.isNaN { units[i].way = [u.post] }; return }
-        guard pours(k) else {
+        if u.arm == .guns { units[i].look = u.facing; return }
+        if u.arm == .raiders || u.arm == .rangers, let hour = hour(s), time < hour - 5 { return patrol(s, c, i, until: hour) }
+        guard u.arm != .raiders, pours(k) else {
             // In the line. An enemy who has come into it, or up to it, is met there.
             units[i].look = close < 400 ? simd_normalize(at - here + 0.01) : u.front
             if close < 75, u.arm != .rifles, simd_distance(at, u.station) < 120 { units[i].way = [at]; units[i].charges = true } else { away(u.station) }
@@ -143,6 +175,18 @@ extension Command {
         // Straight on, but where the ground bars the way or the end of it is near.
         let step = here + on * 90, off = simd_dot(goal - here, on)
         if last || off < 60 && !last || !passable(here, step) { units[i].way = router.way(from: here, down: s.far[c], reach: 130) } else { units[i].way = [step] }
+    }
+    /// By night a few go out through the wire: they lie and listen, and cut lanes in the enemy's where the others are to go through. Before the hour they are back.
+    private func patrol(_ s: Staff, _ c: Int, _ i: Int, until hour: Float) {
+        let u = units[i], camp = field.camps[s.side], out = Float((i * 37) % 11) * 0.5
+        units[i].holdsFire = true
+        units[i].look = camp.face
+        guard time > 2 + out, time < hour - 9, let foe = field.setting!.trace.indices.first(where: { $0 != s.side }) else { units[i].way = simd_distance(u.station, u.at) < 5 ? [] : [u.station]; return }
+        // Straight across from where he stands, a little to one side each time.
+        let right = camp.along, x = simd_dot(u.station - camp.at, right) + 26 * sin(time * 0.4 + Float(i)), across = field.setting!.trace[foe][0].min { abs(simd_dot($0 - camp.at, right) - x) < abs(simd_dot($1 - camp.at, right) - x) }!
+        units[i].way = [across - camp.face * (u.arm == .raiders ? 44 : 110)]
+        guard u.arm == .raiders else { return }
+        for w in works.indices where works[w].kind == .wire && works[w].side != s.side && works[w].off(u.report.at) < 16 { labour(on: w, by: -0.14) }
     }
     private func camp(_ s: Int) -> Field.Camp { field.camps[s] }
     private func passable(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
@@ -180,11 +224,13 @@ extension Command {
             if let l = k.ahead.first(where: { $0.kind == .feint }) { false_.append(atlas.spots[Int(l.spot)]) }
         }
         guard !goals.isEmpty else { return }
-        let guns = units.indices.filter { units[$0].side == s.side && units[$0].arm == .guns && units[$0].report.men >= 1 && units[$0].report.engaged < 0.05 }
+        let guns = units.indices.filter { units[$0].side == s.side && units[$0].arm == .guns && units[$0].drill.range > 1000 && units[$0].report.men >= 1 && units[$0].report.engaged < 0.05 }
         guard !guns.isEmpty, let foe = field.setting?.trace.indices.first(where: { $0 != s.side }) else { return }
         let hour = goals.map(\.wait).min()!, left = hour - time
+        // The mine goes up as the whistles go.
+        for k in s.mines.indices where !s.mines[k].spent && left <= 0.4 { s.mines[k].spent = true; strikes.append(Strike(from: s.mines[k].at, to: s.mines[k].at, delay: 0.1, size: 52, side: s.side, kind: .mine)) }
         // Shells a second from each gun.
-        let rate: Float = left > 14 ? 0.05 : left > 0 ? 0.30 : 0.26
+        let rate: Float = left > 14 ? 0.05 : left > 0 ? 0.42 : 0.32
         var due = guns.reduce(Float(0)) { $0 + units[$1].report.men } * rate * dt
         while due > 0 {
             defer { due -= 1 }
@@ -206,13 +252,13 @@ extension Council {
         var out: [Idea] = []
         for main in 0..<k {
             let far = main < k / 2 ? k - 1 : 0
-            out.append(Idea(kind: .through, foe: foe, main: main, hour: 26, feint: far))
-            out.append(Idea(kind: .feint, foe: foe, main: main, hour: 34, feint: far))
-            out.append(Idea(kind: .counter, foe: foe, main: main, hour: 30, feint: main))
-            if k > 1 { out.append(Idea(kind: .oblique, foe: foe, main: main, hour: 28, feint: far)) }
+            out.append(Idea(kind: .through, foe: foe, main: main, hour: 23, feint: far))
+            out.append(Idea(kind: .feint, foe: foe, main: main, hour: 28, feint: far))
+            out.append(Idea(kind: .counter, foe: foe, main: main, hour: 20, feint: main))
+            if k > 1 { out.append(Idea(kind: .oblique, foe: foe, main: main, hour: 25, feint: far)) }
         }
-        if k > 1 { out.append(Idea(kind: .pincers, foe: foe, main: 0, hour: 30, feint: k / 2)) }
-        out.append(Idea(kind: .storm, foe: foe, main: dice.below(k), hour: 32, feint: 0))
+        if k > 1 { out.append(Idea(kind: .pincers, foe: foe, main: 0, hour: 26, feint: k / 2)) }
+        out.append(Idea(kind: .storm, foe: foe, main: dice.below(k), hour: 27, feint: 0))
         return out
     }
     /// What each corps is to do in trenches. Nobody leaves them before the hour, and until then the guns prepare the way: where no blow is to fall, the line holds.
@@ -237,12 +283,12 @@ extension Council {
             case .pincers: legs[c.corps] = k > 1 && (w == 0 || w == k - 1) ? press(w, hour, then: k > 2 ? [leg(ways[k / 2].beyond, .strike)] : []) : hold(w)
             case .oblique, .hook: legs[c.corps] = w == main ? press(w, hour, then: k > 1 ? [leg(ways[turn].beyond, .strike)] : []) : w == turn ? press(w, hour + 9) : hold(w)
             case .through, .feint: legs[c.corps] = w == main ? press(w, hour) : hold(w)
-            case .counter: legs[c.corps] = hold(w) + (w == main ? press(w, hour + 22) : [])
+            case .counter: legs[c.corps] = hold(w) + (w == main ? press(w, hour + 14) : [])
             }
         }
         for (n, c) in (free + horse).enumerated() {
             let w = idea.kind == .pincers && n % 2 == 1 ? k - 1 : idea.kind == .pincers ? 0 : main, late: Float = c.horse ? 1 : 8
-            legs[c.corps] = idea.kind == .counter ? [leg(ways[w].near, .reserve)] + press(w, hour + 22 + late) : press(w, hour + late)
+            legs[c.corps] = idea.kind == .counter ? [leg(ways[w].near, .reserve)] + press(w, hour + 14 + late) : press(w, hour + late)
         }
         for c in mine where c.show { legs[c.corps] = [leg(ways[min(idea.feint, k - 1)].gate, .feint), leg(ways[min(idea.feint, k - 1)].near, .feint)] }
         return legs
