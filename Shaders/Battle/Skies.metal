@@ -28,7 +28,7 @@ vertex Stroke wispVertex(const device Wisp* wisps [[buffer(0)]], constant Look& 
             const float2 drift = float2(6, 4) * age * (w.life > 3 ? 0.35 : 0.0);
             a += drift; b += drift;
             broad = tip = wide * (0.5 + 1.9 * x);
-            there = (1 - x) * (1 - x) * smoothstep(0.0, 0.10, x) * (v.optic == SATELLITE ? 0.34 : 1.0);
+            there = (1 - x) * (1 - x) * smoothstep(0.0, 0.10, x) * (v.optic == SATELLITE ? 0.22 : 1.0);
             ink = mix(own, 0.6, 0.35) * 0.42; skin = daylight(v, 0.9) * 0.95; warm = 0.42;
             break;
         }
@@ -131,10 +131,10 @@ fragment float4 fallFragment(Fallen in [[stage_in]], constant Look& v [[buffer(0
     const float px = pixelsPerUnit(v);
     if (in.kind == 2) {
         const float far = length(in.from), r = in.half_.x, a = saturate((r - far) * px + 0.5);
-        if (in.shade) return float4(seen(v, in.own * 0.16, float3(0.02), 0.2) * a, a) * (v.optic == THERMAL ? 0.0 : v.optic == SATELLITE ? 0.55 : 1.0);
+        if (in.shade) return float4(seen(v, in.own * 0.07, float3(0.02), 0.2) * a, a) * (v.optic == THERMAL ? 0.0 : v.optic == SATELLITE ? 0.55 : 1.0);
         const float gore = abs(fract(atan2(in.from.y, in.from.x) / 6.2831853 * 8 + in.turn) - 0.5) * 2, rib = saturate(1.2 - gore * far * 0.8 * px / max(v.line, 1.0)), rim = saturate(1.3 - (r - far) * px / max(v.line * 0.8, 1.0));
         const float lit = 0.75 + 0.35 * dot(in.from / max(r, 1e-3), -SUNWARD);
-        return float4(seen(v, in.own * (rim > 0.3 ? 2.6 * rim : rib > 0.4 ? 0.7 : 0.10), daylight(v, lit) * mix(float3(0.46, 0.45, 0.40), in.own, 0.10), 0.5 + 0.12 * (1 - far / r)) * a, a);
+        return float4(seen(v, in.own * (rim > 0.3 ? 2.6 * rim : rib > 0.4 ? 0.7 : 0.10), daylight(v, lit) * mix(float3(0.24, 0.235, 0.20), in.own, 0.10) * (0.75 + 0.25 * gore), 0.5 + 0.12 * (1 - far / r)) * a, a);
     }
     // A bomb is blunt before and has fins behind.
     const float2 q = in.from / in.half_;

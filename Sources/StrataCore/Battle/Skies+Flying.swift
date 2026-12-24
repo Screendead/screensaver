@@ -212,10 +212,10 @@ extension Skies {
         case .dive: dive(c, &f, g)
         case .carpet:
             form(1)
-            // A whole box lets go together, and each box a little further on than the one before.
+            // A whole box lets go together, and each box a little further on than the one before, just as that has done: so the carpet rolls on without a break.
             let box = Float(f.seat / 6), back = Skies.slot(.carpet, f.seat).x - box * 176, along = simd_dot(f.now.at + f.now.ahead * back - g.mark, g.way) + f.now.pace * Drops.fall(f.now.lift) * 0.72
-            let deep: Float = f.craft == .strategicBomber ? 170 : 125, start = -deep + (box - 1.5) * 52
-            if along > start, f.rounds > 0, c.victor == nil, Int(f.clock / dt) % (f.craft == .strategicBomber ? 1 : 2) == 0 {
+            let start = f.craft == .strategicBomber ? -170 : -100 + box * 74
+            if along > start, f.rounds > 0, c.victor == nil, Int(f.clock / dt) % (f.craft == .strategicBomber ? 1 : 4) == f.seat % (f.craft == .strategicBomber ? 1 : 4) {
                 f.rounds -= 1
                 bomb(c, &f, size: f.craft == .strategicBomber ? 17 : 15, stray: 11)
             }
