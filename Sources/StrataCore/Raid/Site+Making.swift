@@ -415,7 +415,8 @@ extension Site {
         if radio == .zero { radio = rooms[0].box.mid }
         // The rest are in bed, or sit about where the beds are.
         for (p, r) in beds where posts.count < all { stand(.sleeper, p, SIMD2(1, 0), room: r) }
-        for r in rooms.indices where rooms[r].use == .barracks || rooms[r].use == .mess { while posts.count < all, let p = spot(r, &dice) { stand(.idler, p, face(&dice), room: r) } }
+        // And if there are more of them than beds, a few more sit up, here and there about the house.
+        for round in 0..<3 { for r in rooms.indices where r != goal && [.barracks, .mess, .hall, .office].contains(rooms[r].use) && posts.count < all && posts.filter({ $0.room == r && $0.duty != .sleeper }).count <= round { if let p = spot(r, &dice) { stand(.idler, p, face(&dice), room: r) } } }
     }
 
     /// Where a team can come from, where it is fetched, where its marksmen lie, and where the mains are cut.

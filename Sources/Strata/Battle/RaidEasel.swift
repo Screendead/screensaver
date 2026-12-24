@@ -1,0 +1,170 @@
+import Metal
+import simd
+import StrataCore
+
+/// One display's picture of a raid (Shaders/Battle/Raid.metal): the place, what the leader has drawn over it, the people, and what goes off among them.
+final class RaidEasel: Easel {
+    // As the shader has them: RaidView, RaidLine, RaidMan, RaidPoint, RaidTrace, and the battle's Burst.
+    struct View { var size: SIMD2<Float>, survey: Float, power: Float, since: Float, goal: UInt32, prize: SIMD2<Float> }
+    struct Line { var a: SIMD2<Float>, b: SIMD2<Float>, found: Float = -1, born: Float = 0, kind: UInt32, ink: UInt32 = 0 }
+    struct Man { var at: SIMD2<Float>, face: SIMD2<Float>, stride: Float, fired: Float, lit: Float, notice: Float, side: UInt32, element: UInt32, pose: UInt32, flags: UInt32 }
+    struct Point { var at: SIMD2<Float>, uv: SIMD2<Float>, ink: SIMD4<Float> }
+    struct Trace { var at: SIMD2<Float>, age: Float, size: Float, kind: UInt32, ink: UInt32, spare = SIMD2<Float>() }
+    struct Burst { var at: SIMD2<Float>, size: Float, hurt: Float = 0, born: UInt32, side: UInt32 = 0, seed: UInt32, kind: UInt32 }
+    private enum Kind { static let door: UInt32 = 11, route: UInt32 = 12, round: UInt32 = 13, chalk: UInt32 = 14, shot: UInt32 = 15 }
+    private enum Ink { static let team: UInt32 = 8, garrison: UInt32 = 9, white: UInt32 = 10 }
+
+    private unowned let raid: Raid
+    private var picture: MTLTexture!
+    private let plan: MTLBuffer, planned: Int, still: MTLTexture
+
+    init(_ raid: Raid) {
+        self.raid = raid
+        let lines = raid.site.lines.map { Line(a: $0.a, b: $0.b, found: $0.found, kind: $0.kind) }
+        (plan, planned) = (lines.withUnsafeBytes { raid.lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }, lines.count)
+        // Nothing bends a raid's picture.
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rg16Float, width: 1, height: 1, mipmapped: false)
+        still = raid.lab.gpu.device.makeTexture(descriptor: d)!
+        still.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: [UInt32(0)], bytesPerRow: 4)
+    }
+
+    func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
+        let m = raid.mission, site = raid.site, gpu = raid.lab.gpu, size = out.size, inks = raid.inks
+        if picture?.size != size { picture = raid.lab.texture(Board.light, size, drawn: true) }
+        let look = Look(raid, field: site.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: 1, fixed: fixed)
+        let now = Float(m.n - 1) + part, map = optic == .strategic, far = simd_length(site.size)
+        var view = View(size: site.size, survey: min(now / Float(Mission.survey), 1.2), power: m.power ? 1 : 0, since: 0, goal: UInt32(site.goal + 1), prize: m.prize)
+        func found(_ p: SIMD2<Float>) -> Float { min(simd_distance(p, site.ways[0]) / far * 1.05, 1) }
+
+        // What is drawn under the people: doors where they hang, rounds, ways in, marks; and what is hatched.
+        var under: [Line] = [], over: [Line] = [], hatch: [Point] = []
+        func ring(_ c: SIMD2<Float>, _ r: Float, kind: UInt32, ink: UInt32, born: Float, steps: Int = 16, into list: inout [Line]) {
+            for k in 0..<steps { let a = Float(k) / Float(steps) * 2 * .pi, b = Float(k + 1) / Float(steps) * 2 * .pi; list.append(Line(a: c + SIMD2(cos(a), sin(a)) * r, b: c + SIMD2(cos(b), sin(b)) * r, born: born, kind: kind, ink: ink)) }
+        }
+        func trail(_ way: [SIMD2<Float>], kind: UInt32, ink: UInt32, born: Float, closed: Bool = false) {
+            for (a, b) in zip(way, way.dropFirst() + (closed ? [way[0]] : [])) { under.append(Line(a: a, b: b, born: born, kind: kind, ink: ink)) }
+        }
+        for (i, d) in site.doors.enumerated() where m.doors[i] < 2 {
+            let t = d.north ? SIMD2<Float>(1, 0) : SIMD2(0, 1), hinge = d.at - t * 0.5
+            under.append(Line(a: hinge, b: hinge + (m.doors[i] == 0 ? t : d.through * 0.92), found: found(d.at), kind: Kind.door))
+        }
+        let quiet = m.phase < .assault
+        for p in m.people where p.side == 1 && p.known && p.able && quiet {
+            let born = Float(min(p.spotted, m.n)), post = p.unit >= 0 ? site.posts[p.unit] : nil
+            if let post, post.round.count > 1 { trail(post.round, kind: Kind.round, ink: Ink.garrison, born: born, closed: post.round.count > 2) }
+            // Found: four corners in chalk about him.
+            let at = p.at - p.step * (1 - part)
+            for c in [SIMD2<Float>(-1, -1), SIMD2(1, -1), SIMD2(1, 1), SIMD2(-1, 1)] {
+                under.append(Line(a: at + c * 1.1, b: at + c * 1.1 - SIMD2(c.x * 0.5, 0), born: born, kind: Kind.chalk, ink: p.marked ? 0 : Ink.white))
+                under.append(Line(a: at + c * 1.1, b: at + c * 1.1 - SIMD2(0, c.y * 0.5), born: born, kind: Kind.chalk, ink: p.marked ? 0 : Ink.white))
+            }
+        }
+        // What it is all about: the room hatched, or a ring about the thing.
+        if m.n > Mission.survey - 90, m.secured == nil {
+            let born = Float(Mission.survey - 90)
+            if site.goal >= 0, map {
+                let b = site.rooms[site.goal].box, c = [SIMD2(Float(b.x0), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y1)), SIMD2(Float(b.x0), Float(b.y1))]
+                let f = min((now - born) / 30, 1) * 0.6, ink = SIMD4<Float>(0.5 * f, 0.55 * f, 0.7 * f, 0.7)
+                for k in [0, 1, 2, 0, 2, 3] { hatch.append(Point(at: c[k], uv: SIMD2(c[k].x + c[k].y + 0.7, 0), ink: ink)) }
+            } else if site.goal < 0 { ring(m.prize, 4.5, kind: Kind.chalk, ink: Ink.white, born: born, into: &under) }
+        }
+        // The council: each way in is laid over the plan in its turn, and then only the one the leader has settled on.
+        if !m.schemes.isEmpty, m.n > Mission.survey, quiet {
+            let first = Mission.survey + 20, each = (Mission.sets - 240 - first) / m.schemes.count, turn = (m.n - first) / max(each, 1)
+            let shown = turn < m.schemes.count ? turn : m.chosen, born = Float(turn < m.schemes.count ? first + turn * each : first + m.schemes.count * each)
+            for (k, way) in raid.routes[shown].enumerated() { trail(way, kind: Kind.route, ink: UInt32(k == raid.routes[shown].count - 1 && way.last == site.perches.first ? 7 : k), born: born + Float(k) * 6) }
+            if turn >= m.schemes.count {
+                for (k, entry) in m.schemes[m.chosen].entries.enumerated() { ring(entry.stack, 1.6, kind: Kind.chalk, ink: UInt32(k), born: born + 30, steps: 10, into: &under) }
+                ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: born + 40, into: &under)
+                // The marksmen's arcs.
+                for p in site.perches.prefix(m.people.filter { $0.side == 0 }.count >= 12 ? 1 : 0) {
+                    let aim = simd_normalize(site.rooms[0].box.mid - p), ink = SIMD4<Float>(0.16, 0.17, 0.2, 6)
+                    for k in 0..<8 {
+                        let a = (Float(k) / 8 - 0.5) * 0.9, b = (Float(k + 1) / 8 - 0.5) * 0.9
+                        func ray(_ a: Float) -> SIMD2<Float> { let d = SIMD2(aim.x * cos(a) - aim.y * sin(a), aim.x * sin(a) + aim.y * cos(a)); return d * 60 * site.reach(p, p + d * 60, m.north, m.west) }
+                        hatch += [Point(at: p, uv: .zero, ink: ink), Point(at: p + ray(a), uv: SIMD2(simd_length(ray(a)), 0), ink: ink), Point(at: p + ray(b), uv: SIMD2(simd_length(ray(b)), 0), ink: ink)]
+                    }
+                }
+            }
+        }
+        // What every guard who is up can see, as far as the walls let him: arcs a pace apart, brighter as he makes somebody out.
+        if map {
+            let ink = inks[1]
+            for p in m.people where p.side == 1 && p.able && p.mode != .rises && (p.known || !quiet) {
+                let at = p.at - p.step * (1 - part), wide: Float = p.mode == .fights || p.mode == .holds || p.mode == .seeks ? 1.2 : 0.95, reach: Float = 10
+                let light = SIMD4<Float>(ink.x, ink.y, ink.z, 0) * (0.1 + 1.2 * min(p.notice, 1)) + SIMD4(0, 0, 0, 2.5)
+                var last: SIMD2<Float>?
+                for k in 0...10 {
+                    let a = (Float(k) / 10 - 0.5) * 2 * wide, d = SIMD2(p.face.x * cos(a) - p.face.y * sin(a), p.face.x * sin(a) + p.face.y * cos(a)), end = d * reach * site.reach(at, at + d * reach, m.north, m.west)
+                    if let last { hatch += [Point(at: at, uv: .zero, ink: light), Point(at: at + last, uv: SIMD2(simd_length(last), 0), ink: light), Point(at: at + end, uv: SIMD2(simd_length(end), 0), ink: light)] }
+                    last = end
+                }
+            }
+        }
+        for s in m.shots { over.append(Line(a: s.from, b: s.to, born: Float(s.born), kind: Kind.shot, ink: s.side == 0 ? Ink.team : Ink.garrison)) }
+
+        // The people: the fallen and the sleeping first, so that whoever stands is drawn over them.
+        var men: [Man] = []
+        for lying in [true, false] {
+            for (i, p) in m.people.enumerated() where p.mode != .gone && (p.mode == .down || p.mode == .sleeps) == lying {
+                let carried = p.mode == .down && m.people.contains { $0.load == i }
+                let pose: UInt32 = p.mode == .down ? 2 : p.mode == .sleeps ? 3 : p.mode == .yields ? 4 : p.mode == .bound || p.mode == .sits ? 5 : p.crouch ? 1 : 0
+                let armed = p.side < 2 && p.mode != .yields && p.mode != .sleeps && p.mode != .rises && p.mode != .sits
+                let element = p.side == 0 && p.unit >= 0 && p.unit < m.elements.count ? UInt32(m.elements[p.unit].colour) : 255
+                men.append(Man(at: p.at - p.step * (1 - part) + (carried ? SIMD2(0.3, 0.2) : .zero), face: p.face, stride: p.stride, fired: (now - Float(p.fired)) / 30, lit: m.power ? site.lit[site.cell(p.at)] : 0,
+                               notice: p.side == 1 && quiet ? p.notice : p.stun > m.n ? 0.5 : 0, side: UInt32(p.side), element: element, pose: pose,
+                               flags: (armed ? 1 : 0) | (p.known ? 2 : 0) | (p.marked ? 4 : 0) | (p.duty == Person.leader && p.side == 0 ? 8 : 0) | (p.stun > m.n ? 16 : 0)))
+            }
+        }
+        var traces = m.traces.map { Trace(at: $0.at, age: (now - Float($0.born)) / 30, size: $0.kind == 0 ? 0.3 : $0.kind == 1 ? 4.5 : 7, kind: UInt32($0.kind), ink: 0) }
+        for (r, c) in m.cleared.enumerated() where c > 0 { if let d = site.rooms[r].doors.first { traces.append(Trace(at: site.doors[d].at + (site.rooms[r].box.mid - site.doors[d].at) * 0.16, age: (now - Float(m.when[r])) / 30, size: 0.3, kind: 3, ink: UInt32(c - 1))) } }
+        let bursts = m.bangs.map { Burst(at: $0.at, size: [2.2, 1.2, 8, 1.0][Int($0.kind.rawValue)], born: UInt32($0.born), seed: UInt32(truncatingIfNeeded: $0.born &* 31 &+ Int($0.at.x * 7)), kind: [3, 0, 2, 3][Int($0.kind.rawValue)]) }
+        let pieces = site.parked + m.craft.compactMap { v in Craft(rawValue: v.craft).map { Piece($0, side: Int(v.side), at: v.at - v.step * (1 - part), head: v.head, lift: v.lift, heat: v.role == .lorry || v.role == .lift ? 0.8 : 0.3, beat: v.beat) } }
+
+        func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ buffer: MTLBuffer?) {
+            var look = look
+            e.setRenderPipelineState(gpu.shape(vertex, fragment, Board.light))
+            if let buffer { e.setVertexBuffer(buffer, offset: 0, index: 0) }
+            e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
+            inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
+            e.setVertexBytes(&view, length: MemoryLayout<View>.stride, index: 3)
+            e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+        }
+        func strips<T>(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ values: [T], each: Int = 1, _ more: ((MTLRenderCommandEncoder) -> Void)? = nil) {
+            guard !values.isEmpty, let b = values.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
+            bind(e, vertex, fragment, b)
+            more?(e)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: values.count * each)
+        }
+
+        let d = MTLRenderPassDescriptor()
+        d.colorAttachments[0].texture = picture
+        d.colorAttachments[0].loadAction = .clear
+        d.colorAttachments[0].storeAction = .store
+        let e = cb.makeRenderCommandEncoder(descriptor: d)!
+        bind(e, "wholeVertex", "raidGroundFragment", nil)
+        e.setFragmentBytes(&view, length: MemoryLayout<View>.stride, index: 1)
+        e.setFragmentTextures([raid.cells, raid.glow], range: 0..<2)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        if !hatch.isEmpty, let b = hatch.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) {
+            bind(e, "raidHatchVertex", "raidHatchFragment", b)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: hatch.count)
+        }
+        bind(e, "raidLineVertex", "raidStrokeFragment", plan)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: planned * 2)
+        strips(e, "raidLineVertex", "raidStrokeFragment", under, each: 2)
+        strips(e, "raidTraceVertex", "raidTraceFragment", traces)
+        for shade in [1, 0] as [UInt32] { strips(e, "raidManVertex", "raidManFragment", men) { var shade = shade; $0.setVertexBytes(&shade, length: 4, index: 3) } }
+        Pieces.draw(e, gpu, pieces, look, inks)
+        strips(e, "raidLineVertex", "raidStrokeFragment", over, each: 2)
+        strips(e, "blastVertex", "blastFragment", bursts)
+        e.endEncoding()
+
+        let last = cb.makeComputeCommandEncoder()!
+        last.setComputePipelineState(gpu.pipeline("present")!)
+        last.setTextures([picture, out, still], range: 0..<3)
+        withUnsafeBytes(of: look) { last.setBytes($0.baseAddress!, length: $0.count, index: 0) }
+        last.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
+        last.endEncoding()
+    }
+}

@@ -8,6 +8,7 @@ final class BattleTests: XCTestCase {
     private var layouts: [(String, Int)] {
         let p = MemoryLayout<Post>.self, d = MemoryLayout<Drill>.self, r = MemoryLayout<Battle.Rules>.self, l = MemoryLayout<Look>.self, s = MemoryLayout<Battle.Shot>.self
         let t = MemoryLayout<Field.Tree>.self, c = MemoryLayout<Piece>.self
+        let rv = MemoryLayout<RaidEasel.View>.self, rl = MemoryLayout<RaidEasel.Line>.self, rm = MemoryLayout<RaidEasel.Man>.self, rp = MemoryLayout<RaidEasel.Point>.self, rt = MemoryLayout<RaidEasel.Trace>.self, rb = MemoryLayout<RaidEasel.Burst>.self
         return [
             ("Post", p.stride), ("Post.face", p.offset(of: \.face)!), ("Post.aim", p.offset(of: \.aim)!), ("Post.around", p.offset(of: \.around)!), ("Post.files", p.offset(of: \.files)!),
             ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.arm", p.offset(of: \.arm)!),
@@ -26,6 +27,11 @@ final class BattleTests: XCTestCase {
             ("Shot.burst", s.offset(of: \.burst)!),
             ("Tree", t.stride), ("Tree.size", t.offset(of: \.size)!), ("Tree.shade", t.offset(of: \.shade)!),
             ("Piece", c.stride), ("Piece.head", c.offset(of: \.head)!), ("Piece.aim", c.offset(of: \.aim)!), ("Piece.lift", c.offset(of: \.lift)!), ("Piece.harm", c.offset(of: \.harm)!), ("Piece.craft", c.offset(of: \.craft)!), ("Piece.flags", c.offset(of: \.flags)!),
+            ("RaidView", rv.stride), ("RaidView.survey", rv.offset(of: \.survey)!), ("RaidView.goal", rv.offset(of: \.goal)!), ("RaidView.prize", rv.offset(of: \.prize)!),
+            ("RaidLine", rl.stride), ("RaidLine.found", rl.offset(of: \.found)!), ("RaidLine.kind", rl.offset(of: \.kind)!), ("RaidLine.ink", rl.offset(of: \.ink)!),
+            ("RaidMan", rm.stride), ("RaidMan.stride", rm.offset(of: \.stride)!), ("RaidMan.notice", rm.offset(of: \.notice)!), ("RaidMan.side", rm.offset(of: \.side)!), ("RaidMan.flags", rm.offset(of: \.flags)!),
+            ("RaidPoint", rp.stride), ("RaidPoint.ink", rp.offset(of: \.ink)!), ("RaidTrace", rt.stride), ("RaidTrace.kind", rt.offset(of: \.kind)!), ("RaidTrace.spare", rt.offset(of: \.spare)!),
+            ("Burst", rb.stride), ("Burst.size", rb.offset(of: \.size)!), ("Burst.born", rb.offset(of: \.born)!), ("Burst.kind", rb.offset(of: \.kind)!),
             // Buffers only the shader writes, and what both sides count by.
             ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
         ]

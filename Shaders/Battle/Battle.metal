@@ -20,4 +20,5 @@ using namespace metal;
 #include "Veil.metal"
 #include "Craft.metal"
 #include "Board.metal"
+#include "Raid.metal"
 #include "../Passes/Capture.metal"

@@ -35,7 +35,7 @@ package struct Bang: Codable {
 package struct Trace: Codable { package var at: SIMD2<Float>, born: Int, kind: UInt8 }
 package struct Vehicle: Codable {
     package enum Role: UInt8, Codable { case eye, lift, boat, lorry, scout }
-    package var role: Role, craft: UInt32, side: UInt8, at: SIMD2<Float>, head = SIMD2<Float>(1, 0), path: [SIMD2<Float>] = [], speed: Float, lift: Float = 0, beat: Float = 0
+    package var role: Role, craft: UInt32, side: UInt8, at: SIMD2<Float>, head = SIMD2<Float>(1, 0), path: [SIMD2<Float>] = [], speed: Float, lift: Float = 0, beat: Float = 0, step = SIMD2<Float>()
     /// What it is doing, by its role; a tick it waits for; the element it carries.
     package var state = 0, until = 0, unit = -1
 }

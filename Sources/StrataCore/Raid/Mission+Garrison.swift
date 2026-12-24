@@ -66,6 +66,7 @@ extension Mission {
         din.add(.bell, at: site.radio / site.size)
         say("ALARM", from: site.radio, to: prize, rank: 1, side: 1)
         let key = site.goal >= 0 ? site.rooms[site.goal].doors.first.map { site.doors[$0] } : nil
+        var fallen = 0
         for i in people.indices where people[i].side == 1 && people[i].mode != .down && people[i].mode != .gone && people[i].mode != .yields && people[i].mode != .fights && people[i].mode != .rises {
             var p = people[i]
             let post = p.unit >= 0 ? site.posts[p.unit] : nil, duty = Site.Post.Duty(rawValue: p.duty) ?? .patrol
@@ -79,7 +80,8 @@ extension Mission {
             case .sentry, .radioman: break
             default:
                 let own = post?.room ?? -1
-                if let key, own >= 0, site.rooms[own].house == site.rooms[site.goal].house, i % 2 == 0 {
+                if let key, own >= 0, site.rooms[own].house == site.rooms[site.goal].house, i % 2 == 0, fallen < 4 {
+                    fallen += 1
                     let out = key.through * (key.b == site.goal ? -1 : 1), spot = site.near(key.at + out * (2 + Float(i % 3)) + SIMD2(out.y, out.x) * (Float(i % 5) - 2), room: key.other(site.goal))
                     (p.dest, p.look) = (spot, spot + (spot - key.at) * 4)
                 } else if own >= 0, let d = site.rooms[own].doors.first { p.look = site.doors[d].at }
@@ -95,6 +97,7 @@ extension Mission {
     mutating func fly(_ site: Site, _ dt: Float) {
         for k in craft.indices {
             var v = craft[k]
+            let was = v.at
             v.beat += dt * (v.role == .boat ? 0.6 : 7)
             if v.role == .eye {
                 // A spy drone goes round and round overhead for as long as it lasts; in the forties one aeroplane goes over once, taking photographs.
@@ -141,6 +144,7 @@ extension Mission {
                     say("HELP IS HERE", from: v.at, to: site.radio, rank: 1, side: 1)
                 }
             }
+            v.step = v.at - was
             craft[k] = v
         }
         craft.removeAll { $0.state == 9 }
@@ -172,6 +176,8 @@ extension Mission {
                 if simd_distance(people[c].at, site.road[0]) < 2.5 { (people[j].mode, victor, ended) = (.gone, 1, "the captors got away with them") }
             }
         }
+        // Whoever has not got to where the team is fetched in two minutes and a half is left, and taken.
+        if let c = called, n > c + 4500 { for i in people.indices where people[i].side == 0 && people[i].able { (people[i].mode, people[i].crouch) = (.yields, true) } }
         guard victor == nil, phase >= .approach, !elements.isEmpty, !elements.contains(where: { $0.task == .lands }) else { if victor != nil { phase = .over }; return }
         if !people.contains(where: { $0.side == 0 && $0.able }) {
             let team = people.reduce(0) { $0 + ($1.side == 0 ? 1 : 0) }, held = people.reduce(0) { $0 + ($1.side == 2 ? 1 : 0) }

@@ -141,11 +141,12 @@ extension Mission {
         // A man who is hit is pulled out of the fire by the last of those still standing, back to where the element last formed up.
         var busy: [Int] = []
         if e.task != .lands, e.task != .creeps, fit.count > 1 || e.task == .leaves {
-            for j in e.men where people[j].mode == .down && !people[j].marked {
-                if people[j].wait == 0, let m = fit.last(where: { i in people[i].load < 0 && !e.men.contains { people[$0].wait == i + 1 } }), e.task == .leaves || m != fit[0] { people[j].wait = m + 1 }
+            // load -2: one who could not be got to, and is left.
+            for j in e.men where people[j].mode == .down && people[j].load != -2 && (!people[j].marked || e.task == .leaves) {
+                if people[j].wait == 0, let m = fit.last(where: { i in people[i].load < 0 && !e.men.contains { people[$0].wait == i + 1 } }), e.task == .leaves || m != fit[0] { (people[j].wait, people[j].work) = (m + 1, n + 600) }
                 guard people[j].wait > 0 else { continue }
                 let m = people[j].wait - 1
-                guard people[m].able else { people[j].wait = 0; continue }
+                guard people[m].able, n < people[j].work || people[m].load == j else { (people[j].wait, people[j].load) = (0, people[m].able ? -2 : -1); continue }
                 busy.append(m)
                 if people[m].load != j {
                     (people[m].dest, people[m].gait, people[m].crouch) = (people[j].at, 3, false)
