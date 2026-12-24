@@ -32,6 +32,7 @@ struct Rules {
     uint open;                      // nothing on the field stops a man, and there are no roads
     float pace;                     // ticks in a second of whoever looks on
     uint kinds;                     // sorts of troops there are, sixteen at most
+    uint works;                     // something is built on the field (Works.metal)
     uint rigs;                      // bodies there are, wrecks and all (Rigs.metal)
 };
 constant float CELL = 4, DT = 1.0 / 30;

@@ -16,8 +16,8 @@ package struct Outcome {
 /// Fields for the table: smaller than the saver's, and each used for a few battles before it is thrown away.
 package struct Table {
     let field: Field, lie: Lie, atlas: Atlas
-    package init(_ seed: UInt32, size: SIMD2<Int> = SIMD2(864, 560)) {
-        field = Field(seed: seed, size: size)
+    package init(_ seed: UInt32, size: SIMD2<Int> = SIMD2(864, 560), for engagement: Engagement? = nil) {
+        field = Field(seed: seed, size: size, for: engagement)
         lie = Lie(field)
         atlas = Atlas(field, sides: 2, router: Router(field.ways))
     }

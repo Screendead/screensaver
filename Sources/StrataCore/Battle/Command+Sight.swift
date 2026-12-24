@@ -12,7 +12,7 @@ extension Command {
     }
     /// Troops in the trees who neither fight nor fire nor charge are hard to find.
     private func hides(_ u: Unit) -> Bool {
-        u.report.engaged < 0.02 && !u.charges && (u.target == nil || u.holdsFire) && field.cover[field.index(u.report.at)] > 0.35
+        u.report.engaged < 0.02 && !u.charges && (u.target == nil || u.holdsFire) && (field.cover[field.index(u.report.at)] > 0.35 || field.setting != nil && field.bared(u.report.at) < 0.7)
     }
 
     /// What a side sees of the others now. What it loses sight of it remembers where it was.
@@ -34,7 +34,7 @@ extension Command {
                 near = min(near, far)
                 guard !seen, !secret else { continue }
                 // Light troops are the ones who find what hides; their sight is the longest.
-                let sight = hidden ? (o.sight > 300 ? close * 1.6 : close) : o.sight
+                let sight = seeing * (hidden ? (o.sight > 300 ? close * 1.6 : close) : o.sight)
                 if far < sight * sight, far < 2500 || view(o.at, there) { seen = true }
             }
             // From above no hill is in the way, only leaves.

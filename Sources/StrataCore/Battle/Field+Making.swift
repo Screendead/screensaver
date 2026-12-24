@@ -93,6 +93,10 @@ final class Maker {
     var sea: Float = -.infinity
     var molten = false, wind = SIMD2<Float>(1, 0)
     var streams: [Field.Stream] = [], strokes: [Field.Stroke] = [], places: [Field.Place] = [], ways: Ways?
+    /// What a front or a city is made of beside its works, and trees that somebody planted.
+    var setting: Setting?, planted: [Field.Tree] = []
+    /// What men have built that can be unmade again (Work.swift).
+    var built: [StrataCore.Work] = []
 
     init(seed: UInt32, size: SIMD2<Int>, landform: Landform, sides: Int) {
         (self.seed, self.size, self.landform) = (seed, size, landform)
@@ -192,8 +196,12 @@ extension Field {
     /// The same seed always makes the same field. No landform: the seed draws one. With more `sides` than two, that many smaller camps stand as clear
     /// of each other as two would; the camps after theirs are no more than places to stand.
     package init(seed: UInt32, size: SIMD2<Int>, landform: Landform? = nil, sides: Int = 2, for engagement: Engagement? = nil) {
-        let m = Maker(seed: seed, size: size, landform: landform ?? Landform(drawnBy: seed), sides: sides)
-        m.make()
+        let m = Maker(seed: seed, size: size, landform: landform ?? engagement?.country ?? Landform(drawnBy: seed), sides: sides)
+        switch engagement?.action {
+        case .trenches: m.trenches(thin: engagement?.era == .drones)
+        case .streets: m.streets(engagement!.era)
+        default: m.make()
+        }
         self.init(m)
         if let engagement { self.engagement = engagement }
     }
@@ -201,8 +209,10 @@ extension Field {
         (seed, landform, size, grid) = (m.seed, m.landform, m.size, m.grid)
         (height, going, cover, shore, lava) = (m.h.list, m.going.list, m.cover.list, m.shore.list, m.molten ? m.lava.list : [])
         water = shore.map { $0 > 0 ? min(0.6 + $0 * 0.4, 12) : 0 }
-        (strokes, places, camps, wind) = (m.strokes, m.places, m.plan.camps, m.wind)
+        (strokes, places, camps, wind, setting) = (m.strokes, m.places, m.plan.camps, m.wind, m.setting)
         ways = m.ways ?? Ways(size: m.size, grid: m.grid, going: going)
+        works = m.built
+        lay(works)
         // A stream stops where something has been put in its way since.
         for s in m.streams {
             var part = Stream(course: [], half: [], lava: s.lava)
@@ -213,6 +223,7 @@ extension Field {
             }
             if part.course.count > 5 { streams.append(part) }
         }
+        trees = m.planted
         var d = Dice(seed, 2)
         let s = SIMD2<Float>(size)
         for _ in 0..<(grid.x * grid.y / 6) {

@@ -64,11 +64,21 @@ final class Board: Easel {
             e.setVertexBuffer(battle.drills, offset: 0, index: 6)
             e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
         }
+        /// Spears, for an age that has any.
+        func poles(_ e: MTLRenderCommandEncoder) {
+            guard battle.command.era.troops.contains(where: { $0.drill.pole > 0 }) else { return }
+            bind(e, "poleVertex", "strokeFragment", [battle.men])
+            e.setVertexBuffer(battle.latest, offset: 0, index: 3)
+            zip(atlas.stirred, atlas.stir).map { $0 + ($1 - $0) * part }.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 5) }
+            e.setVertexBuffer(battle.drills, offset: 0, index: 6)
+            strips(e, battle.count)
+        }
         func strips(_ e: MTLRenderCommandEncoder, _ count: Int) { if count > 0 { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) } }
-        func fire(_ e: MTLRenderCommandEncoder, tail: Float) {
-            var tail = tail * battle.pace / 30
+        func fire(_ e: MTLRenderCommandEncoder, tail: Float, cools: Bool = false) {
+            var tail = tail * battle.pace / 30, cools: UInt32 = cools ? 1 : 0
             bind(e, "shotVertex", "strokeFragment", [battle.shots])
             e.setVertexBytes(&tail, length: 4, index: 3)
+            e.setVertexBytes(&cools, length: 4, index: 4)
             strips(e, shots)
         }
         func list<T>(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ values: [T], each: Int = 1, _ laying: GPU.Laying = .over, into: MTLPixelFormat = Board.light) {
@@ -90,7 +100,7 @@ final class Board: Easel {
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             if ticks > 0, dawn >= 1, dusk <= 0 {
                 men(e, "wakeVertex", "speckFragment")
-                fire(e, tail: 1 + t)
+                fire(e, tail: 1 + t, cools: true)
             }
             e.endEncoding()
         }
@@ -128,6 +138,7 @@ final class Board: Easel {
         bind(e, "wholeVertex", "trailFragment", [])
         e.setFragmentTexture(trail, index: 0)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        poles(e)
         men(e, "soldierVertex", "soldierFragment")
         lay(.men, e)
         fire(e, tail: 0.6)

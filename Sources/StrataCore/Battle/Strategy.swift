@@ -74,6 +74,7 @@ package final class Council {
 
     /// What each corps of `side` is to do for this idea, from where it stands now.
     func orders(_ idea: Idea, _ side: Int, _ all: [Counter], now: Float) -> [[Leg]] {
+        if atlas.dugIn { return aired(orders(dugIn: idea, side, all, now: now), idea, side) }
         let mine = all.filter { $0.side == side && $0.strength > 0 }, seat = atlas.spots[side], to = simd_normalize(atlas.spots[idea.foe] - seat + SIMD2(1e-3, 0)), right = SIMD2(-to.y, to.x)
         let ways = atlas.approaches(of: side, to: idea.foe), hour = idea.hour > 0 ? now + idea.hour : 0, foe = idea.foe
         var legs = [[Leg]](repeating: [], count: (all.filter { $0.side == side }.map(\.corps).max() ?? -1) + 1)
@@ -133,8 +134,14 @@ package final class Council {
         }
         let show = ways[min(idea.feint, k - 1)]
         for c in mine where c.show { give(c, [leg(show.gate, .feint), leg(show.near, .feint)]) }
-        if let air = idea.air { legs += [[Leg]](repeating: [], count: Skies.row - legs.count) + [[leg(ways[main].gate, air.kind, hour)]] }
-        return legs
+        return aired(legs, idea, side)
+    }
+    /// With what the air is to do, behind what the corps are: over the sector of the blow, at its hour.
+    private func aired(_ legs: [[Leg]], _ idea: Idea, _ side: Int) -> [[Leg]] {
+        let ways = atlas.approaches(of: side, to: idea.foe)
+        guard let air = idea.air, !ways.isEmpty, legs.count <= Skies.row else { return legs }
+        let gate = ways[min(idea.main, ways.count - 1)].gate, hour = legs.flatMap { $0 }.filter { $0.kind == .strike }.map(\.wait).max() ?? 0
+        return legs + [[Leg]](repeating: [], count: Skies.row - legs.count) + [[Leg(spot: Int32(gate), kind: air.kind, wait: hour)]]
     }
 
     /// The corps that hold the front whatever the plan is: one for each sector. The others, and the horse, begin in the second echelon.
@@ -157,6 +164,7 @@ package final class Council {
         for foe in 0..<atlas.sides where foe != side && all.contains(where: { $0.side == foe }) {
             let k = atlas.approaches(of: side, to: foe).count
             guard k > 0 else { continue }
+            if atlas.dugIn { out += ideas(dugIn: foe, k, &dice); continue }
             for main in 0..<k {
                 let far = main < k / 2 ? k - 1 : 0
                 out.append(Idea(kind: .through, foe: foe, main: main, feint: far))

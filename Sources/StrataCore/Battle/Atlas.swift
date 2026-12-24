@@ -6,9 +6,11 @@ final class Atlas {
     /// A sector of the ground between two camps, or a way round it: a spot at each side's front, and one half way. `round`: which end it goes round, 0 for a sector.
     struct Avenue { let ends: SIMD2<Int>, mouths: SIMD2<Int>, gate: Int, round: Int }
 
-    let sides: Int, squares: Int
+    let sides: Int, squares: Int, dugIn: Bool
     /// The seats first, in the order of the sides.
     private(set) var spots: [SIMD2<Float>] = [], avenues: [Avenue] = []
+    /// The places they were asked for at.
+    private var asked: [SIMD2<Float>] = []
     /// How wide a corps may stand there.
     private(set) var breadth: [Float] = []
     /// How far every square is from each spot, the way men must go, and the next square on that way.
@@ -21,7 +23,7 @@ final class Atlas {
 
     /// Between two camps their fronts are shared out in sectors, side by side; and at either end there may be a way round.
     init(_ field: Field, sides: Int, router: Router) {
-        (self.sides, ways, squares, airy) = (sides, field.ways, field.ways.stand.count, Skies.over(field.engagement.era))
+        (self.sides, ways, squares, dugIn, airy) = (sides, field.ways, field.ways.stand.count, field.setting?.trace.isEmpty == false, Skies.over(field.engagement.era))
         stand = .allocate(capacity: squares)
         stand.initialize(from: ways.stand, count: squares)
         room = Atlas.room(ways)
@@ -38,7 +40,7 @@ final class Atlas {
                 spot((from + to) / 2 + across, router, breadth: each)
                 spot(to + across, router, breadth: each)
                 // Where a wall of rock or water lies across a sector it is none.
-                guard far[first + 2][ways.footing(spots[first])] < 2 * straight + 160 else { (spots, far, next, breadth) = (Array(spots.prefix(first)), Array(far.prefix(first)), Array(next.prefix(first)), Array(breadth.prefix(first))); continue }
+                guard far[first + 2][ways.footing(spots[first])] < 2 * straight + 160 else { (spots, asked, far, next, breadth) = (Array(spots.prefix(first)), Array(asked.prefix(first)), Array(far.prefix(first)), Array(next.prefix(first)), Array(breadth.prefix(first))); continue }
                 avenues.append(Avenue(ends: SIMD2(a, b), mouths: SIMD2(first, first + 2), gate: first + 1, round: 0))
             }
             for side in [-1, 1] as [Float] {
@@ -58,6 +60,14 @@ final class Atlas {
             }
         } }
     }
+    /// The same spots and avenues, over ways that have changed since.
+    init(_ old: Atlas, over ways: Ways, router: Router) {
+        (sides, squares, self.ways, avenues, dugIn, airy) = (old.sides, old.squares, ways, old.avenues, old.dugIn, old.airy)
+        stand = .allocate(capacity: squares)
+        stand.initialize(from: ways.stand, count: squares)
+        room = Atlas.room(ways)
+        for (p, wide) in zip(old.asked, old.breadth) { spot(p, router, breadth: wide) }
+    }
     deinit { for f in far { f.deallocate() }; for n in next { n.deallocate() }; room.deallocate(); stand.deallocate() }
 
     private func straight(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float { simd_distance(a, b) }
@@ -66,6 +76,7 @@ final class Atlas {
         router.distances(to: p, into: f)
         for s in 0..<squares { n[s] = Int32(ways.onward(s, f)) }
         spots.append(ways.stand[ways.footing(p)])
+        asked.append(p)
         far.append(f)
         next.append(n)
         breadth.append(wide)

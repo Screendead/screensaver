@@ -110,6 +110,7 @@ extension Command {
     func bear(_ s: Staff, _ c: Int, _ dt: Float, look: Bool) {
         let k = s.corps[c]
         guard !k.there else { return }
+        if dugIn, !pours(k) { return relieve(s, c) }
         if !k.legs.isEmpty { flow(s, c, dt, look: look); return }
         var lag: Float = 0, count: Float = 0
         // Who fights is not waited for: the rest go on round him or push up behind.
@@ -189,6 +190,7 @@ extension Command {
     /// A captain chooses his unit's next step: to stay, a step in any of eight directions, a longer one ahead, on along the way to his place in the
     /// line, or straight at the nearest enemy. Then how it stands, whether it charges, and whether it holds its fire.
     func captain(_ s: Staff, _ c: Int, _ i: Int) {
+        if dugIn { return serve(s, c, i) }
         let u = units[i], k = s.corps[c], w = UnsafePointer(s.minds.w), net = Minds.step, here = u.at, d = u.drill
         var foe = -1, close = Float.infinity, about: Float = 0.01, turned: Float = 0
         for g in s.known where time - g.time < 25 {
@@ -199,6 +201,8 @@ extension Command {
         let enemy = foe >= 0 ? s.sightings[foe] : Sighting(), foeArm = foe >= 0 ? units[foe].arm : .foot
         let m = s.chart.read(here), sq = lie.square(here), orders = k.orders
         let arms = (u.arm == .foot ? Float(1) : 0, u.arm == .rifles ? Float(1) : 0, u.arm == .horse ? Float(1) : 0, u.arm == .guns ? Float(1) : 0, u.arm == .rangers ? Float(1) : 0)
+        // Chariots and elephants shoot as they go, but they are there to go through.
+        let rams = u.arm == .horse && d.armour < 1.9 && d.missile <= Missile.arrow.rawValue
         let strength = u.report.men / Float(u.men), size = max(u.strength, 0.05)
         var base = net.begin(w)
         do {
@@ -241,7 +245,7 @@ extension Command {
             default:
                 guard foe >= 0, close < 260 else { continue }
                 // Those who shoot go as near as they need to; horse goes on through and out on the far side.
-                p = d.range > 0 ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : u.arm == .horse ? enemy.at + (enemy.at - here) * (80 / max(close, 40)) : enemy.at
+                p = d.range > 0 && !rams ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : u.arm == .horse ? enemy.at + (enemy.at - here) * (80 / max(close, 40)) : enemy.at
                 if u.arm == .horse, !open(enemy.at, p) { p = enemy.at }
             }
             guard n == 0 || n == 14 || (strays || pours || simd_distance(p, u.station) < max(leash, away)) && open(here, p) else { continue }
@@ -258,9 +262,9 @@ extension Command {
             // What he was told weighs with what he sees. Out of place he only goes where he belongs, and keeps clear of the others as he does; and in an
             // assault he pushes on wherever there is a gap.
             let score = strays ? 3 * x.0 - 1.6 * x.16 : pours ? 1.4 * x.0 + 1.4 * simd_dot(p - here, axis) / 110 - 1.5 * x.16 + 0.35 * net.finish(w, sum)[0] : net.finish(w, sum)[0] + zeal * x.0
-            // Who has been struck from above keeps under the trees where he can.
-            let hid = u.wary > 0 && !assault && close > 150 ? score + 1.5 * u.wary * lie.cover[q] : score
-            if hid > best { best = hid; chosen = n; place = p }
+            // Where something is built he likes to have it between him and them; and who has been struck from above keeps under the trees where he can.
+            let safe = field.built.isEmpty || foe < 0 ? score : score + (pours ? 0.15 : 0.6) * field.sheltered(p, from: enemy.at), liked = u.wary > 0 && !assault && close > 150 ? safe + 1.5 * u.wary * lie.cover[q] : safe
+            if liked > best { best = liked; chosen = n; place = p }
         }
         // Foot and horse sent to break through each go for an enemy of their own, so that they lap round his flanks and nobody waits his turn.
         units[i].quarry = assault && close < 270 ? self.quarry(s, i) : nil

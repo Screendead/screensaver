@@ -17,6 +17,12 @@ package struct Age {
     /// Units of phantoms and of saboteurs a side brings to a field of the full size.
     var phantoms = 5, raiders = 5
 
+    /// Every sort as good against any other, but for what `beats` says: who, on whom, how much better.
+    init(_ era: Era, _ troops: [Sort], beats: [(Int, Int, Float)], usual: [(arm: Arm, share: Float, price: Float)], phantoms: Int = 5, raiders: Int = 5) {
+        var v = [Float](repeating: 1, count: 256)
+        for (a, b, x) in beats { v[16 * a + b] = x }
+        (self.troops, versus, odds, self.usual, self.phantoms, self.raiders) = (troops, v, Age.fitted[era] ?? v, usual, phantoms, raiders)
+    }
     init(_ troops: [Sort], versus: [[Float]], odds: [[Float]], usual: [(arm: Arm, share: Float, price: Float)], phantoms: Int = 5, raiders: Int = 5) {
         func square(_ rows: [[Float]]) -> [Float] { (0..<256).map { i in i / 16 < rows.count && i % 16 < rows[i / 16].count ? rows[i / 16][i % 16] : 1 } }
         (self.troops, self.versus, self.odds, self.usual, self.phantoms, self.raiders) = (troops, square(versus), square(odds), usual, phantoms, raiders)
@@ -24,7 +30,14 @@ package struct Age {
 
     package static let of: [Age] = Era.allCases.map { era in
         switch era {
-        default: return powder
+        case .bronze: return bronze
+        case .antiquity: return antiquity
+        case .medieval: return medieval
+        case .powder: return powder
+        case .greatWar: return greatWar
+        case .worldWar: return worldWar
+        case .jets: return jets
+        case .drones: return drones
         }
     }
 }

@@ -3,7 +3,9 @@ import simd
 /// Works out how far every square is from a place, over a field's ways, again and again without taking new memory.
 final class Router {
     private static let buckets = 1024, wide: Float = 8
-    private let ways: Ways, count: Int, steps: [Int]
+    /// They change where something is built or falls (Work+Command.swift): their squares stay as they are.
+    var ways: Ways
+    private let count: Int, steps: [Int]
     private let heads: UnsafeMutablePointer<Int32>, entries: UnsafeMutablePointer<SIMD2<Int32>>, room: Int
 
     init(_ ways: Ways) {
