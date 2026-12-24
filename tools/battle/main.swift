@@ -129,8 +129,10 @@ case "still":
 case "clip":
     let t = theatre(), out = target(a.size), film = Film(a.file, a.size, fps: a.fps)
     t.picture(at: a.from, into: out, fixed: fixed)
-    for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
-        t.picture(at: a.from + Double(f + 1) * a.speed * t.speed / Double(a.fps), into: out, lead: 0, fixed: fixed)
+    var at = a.from
+    for _ in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
+        at += a.speed * t.speed / Double(a.fps)
+        t.picture(at: at, into: out, lead: 0, fixed: fixed)
         film.add(pixels(out))
     } }
     film.end()

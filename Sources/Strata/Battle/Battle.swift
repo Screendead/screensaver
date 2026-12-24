@@ -252,7 +252,7 @@ extension Battle {
     package convenience init?(_ lab: Lab, _ e: Engagement, _ houses: [House], from put: (n: Int, parts: [Data])? = nil) {
         let sides = houses.count, field = Field(seed: lab.seed, size: lab.grid, landform: e.terrain, sides: sides, for: e)
         guard let put else {
-            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides))) / sides, seed: lab.seed,
+            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides) * (e.action == .trenches ? 1.4 : 1))) / sides, seed: lab.seed,
                                    wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)]), e)
             return
         }

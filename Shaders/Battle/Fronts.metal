@@ -29,7 +29,7 @@ static inline float3 frontLight(constant Look& v, texture2d<float> umbra, float2
 fragment float4 cityFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& size [[buffer(1)]], texture2d<float> wet [[texture(0)]], texture2d<float> umbra [[texture(6)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float dry = saturate(0.5 - smoothAt(wet, at, size).x * pixelsPerUnit(v)), grain = frontGrain(at * 0.09, 3) * 0.5 + frontGrain(at * 0.8, 4) * 0.3 + frontGrain(at * 0.013, 5) * 0.2;
-    return float4(seen(v, 0, float3(0.135, 0.132, 0.128) * mix(0.72, 1.2, grain) * frontLight(v, umbra, in.at.xy), 0.17 + 0.18 * saturate(v.sun) + 0.03 * grain), 1) * dry;
+    return float4(seen(v, 0, float3(0.135, 0.132, 0.128) * mix(0.72, 1.2, grain) * frontLight(v, umbra, in.at.xy), 0.12 + 0.13 * saturate(v.sun) + 0.05 * grain), 1) * dry;
 }
 struct PlotOut { float4 at [[position]]; float2 on; uint kind [[flat]]; float tone [[flat]]; };
 vertex PlotOut plotVertex(const device FrontPlot* plots [[buffer(0)]], constant Look& v [[buffer(1)]], uint i [[vertex_id]]) {
@@ -44,7 +44,7 @@ fragment float4 plotFragment(PlotOut in [[stage_in]], constant Look& v [[buffer(
     if (in.kind == 2) { const float2 q = abs(fract(in.on / 3.2) - 0.5); c = float3(0.27, 0.255, 0.225) * mix(0.93, 1.06, fine) * (max(q.x, q.y) > 0.46 ? 0.86 : 1.0); }
     if (in.kind == 3) c = float3(0.13, 0.115, 0.10) * mix(0.6, 1.35, fine);
     if (in.kind == 4) c = mix(float3(0.10, 0.10, 0.06), float3(0.155, 0.145, 0.12), smoothstep(0.3, 0.6, broad + 0.3 * in.tone)) * mix(0.8, 1.15, fine);
-    return float4(seen(v, 0, c * frontLight(v, umbra, in.at.xy), (in.kind == 1 || in.kind == 4 ? 0.14 : 0.20) + 0.15 * saturate(v.sun) + 0.03 * fine), 1);
+    return float4(seen(v, 0, c * frontLight(v, umbra, in.at.xy), (in.kind == 1 || in.kind == 4 ? 0.09 : 0.17) + 0.12 * saturate(v.sun) + 0.04 * fine), 1);
 }
 
 struct SpanOut { float4 at [[position]]; float2 on; float half_ [[flat]]; float far [[flat]]; float px [[flat]]; float from [[flat]]; float stands [[flat]]; uint kind [[flat]]; float2 way [[flat]]; float4 ink [[flat]]; };
@@ -149,7 +149,7 @@ vertex CityCrown cityCrownVertex(const device Tree* trees [[buffer(0)]], constan
     const float2 on = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
     return { float4(onScreen(t.at + on + (shadow ? shadowOf(v) * r * 1.6 : 0), v), 0, 1), on, r, px, t.shade };
 }
-static inline float cityCrownOf(CityCrown in) { return in.r * (0.80 + 0.13 * sin(5 * atan2(in.on.y, in.on.x) + 40 * in.tone) + 0.07 * sin(9 * atan2(in.on.y, in.on.x) + 70 * in.tone)) - length(in.on); }
+static inline float cityCrownOf(CityCrown in) { return in.r * (0.62 + 0.45 * frontGrain(in.on * 0.55 + in.tone * 300, 62)) - length(in.on); }
 fragment float4 cityCrownShade(CityCrown in [[stage_in]]) { return saturate(cityCrownOf(in) * in.px + 0.5); }
 fragment float4 cityCrownFragment(CityCrown in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float a = saturate(cityCrownOf(in) * in.px + 0.5), leaf = frontGrain(in.on * 1.1 + in.tone * 90, 61);
@@ -304,7 +304,7 @@ fragment float4 wasteFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
     const float broad = frontGrain(at * 0.035, 81) * 0.55 + frontGrain(at * 0.12, 82) * 0.45, fine = frontGrain(at * 0.7, 83), a = 0.93 * smoothstep(0.30, 0.62, smoothAt(churn, at, size).r + 0.5 * (broad - 0.5));
     // Lumps, lit from the side.
     const float2 e = float2(1.6, 0);
-    const float2 slope = float2(frontGrain((at + e.xy) * 0.23, 84) - frontGrain((at - e.xy) * 0.23, 84), frontGrain((at + e.yx) * 0.23, 84) - frontGrain((at - e.yx) * 0.23, 84)) * 0.55;
+    const float2 slope = float2(frontGrain((at + e.xy) * 0.17 + broad * 3, 84) - frontGrain((at - e.xy) * 0.17 + broad * 3, 84), frontGrain((at + e.yx) * 0.17 + broad * 3, 84) - frontGrain((at - e.yx) * 0.17 + broad * 3, 84)) * 0.42;
     const float3 mud = mix(float3(0.070, 0.053, 0.036), float3(0.165, 0.130, 0.090), broad * 0.7 + 0.3 * fine);
     return float4(seen(v, 0, mud * (skylight(v) + sunlight(v) * facingOf(v, slope) * (1 - umbra.read(uint2(in.at.xy)).r)), 0.15 + 0.17 * saturate(v.sun) + 0.03 * broad), 1) * a;
 }

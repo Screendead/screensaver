@@ -257,13 +257,13 @@ package final class Command {
         }
         var left = Array(repeating: Float(0), count: sides)
         for u in units where !u.phantom { left[u.side] += u.report.men * u.drill.worth }
-        let held = (0..<sides).map { beaten[$0] ? 0 : holds($0) }, most = held.max() ?? 0, late = 0.00002 * max(time - 150, 0)
+        let held = (0..<sides).map { beaten[$0] ? 0 : holds($0) }, most = held.max() ?? 0, late = field.setting == nil ? 0.00002 * max(time - 150, 0) : 0.00008 * max(time - 110, 0)
         for s in 0..<sides where !beaten[s] {
             let part = left[s] / max(began[s], 1)
             if staffed { bled[s] += dt * ((streets ? 0.0036 : 0.0012) * (most - held[s]) + late) }
-            // They fight for all they have: to the last tenth of them, or until their seat is taken. In trenches and in streets three in ten who are left hold nothing any more,
+            // They fight for all they have: to the last tenth of them, or until their seat is taken. In trenches three in ten who are left hold nothing any more, and in streets half of them,
             // and whose the square, the station and the bridges are weighs more.
-            will[s] = max(1 - (field.setting == nil ? 1.08 : 1.45) * (1 - part) - bled[s], 0)
+            will[s] = max(1 - (field.setting == nil ? 1.08 : dugIn ? 1.45 : 1.9) * (1 - part) - bled[s], 0)
             if will[s] <= 0 { rout(s) }
         }
         let standing = (0..<sides).filter { !beaten[$0] }
@@ -402,7 +402,8 @@ package final class Command {
         let to = simd_clamp(from + step, SIMD2(4, 4), SIMD2<Float>(field.size) - 4)
         if field.going[field.index(to)] > 0 { u.pointee.at = to }
     }
-    func pace(_ u: Unit) -> Float { u.charges ? u.drill.rush : u.drill.pace * (u.shape == .column ? 1.25 : u.shape == .ring ? 0.6 : 1) }
+    /// Waves that have gone over the top do not dawdle.
+    func pace(_ u: Unit) -> Float { (dugIn && u.arm == .foot && u.shape == .line && !u.charges && !u.way.isEmpty ? 1.45 : 1) * (u.charges ? u.drill.rush : u.drill.pace * (u.shape == .column ? 1.25 : u.shape == .ring ? 0.6 : 1)) }
 
     private func post(_ i: Int) {
         let u = units[i], o = u.order(max(u.report.men, 1))
