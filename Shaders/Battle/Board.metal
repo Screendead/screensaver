@@ -14,7 +14,8 @@ vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& 
     const Grave g = graves[i];
     const float3 u = rand3(uint3(i, g.born, 2));
     if ((v.dusk > 0 && 0.35 + 0.6 * u.x < v.dusk) || 0.5 + 0.5 * u.x > v.dawn) return noMan();
-    const float age = since(g.born, v);
+    const float age = since(g.born, v) - u.z / v.rate;
+    if (age < 0) return noMan();
     const float2 bar = max(float2(0.62, 0.24) * v.line, 0.5);
     return { float4(onScreen(g.at, v), 0, 1), 2 * length(bar) + 2, length(bar) + 1, turned(6.2831853 * u.y), float4(bar, 0, 0), 0,
              float4(inkOf(g.side, inks) * mix(0.065 + 0.05 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)) };
@@ -51,7 +52,8 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
         light *= 0.8;
     }
     // Hit; striking; firing, with fire at the muzzle.
-    if (hurt) light = max(light, 3.6 * exp(-9 * (6 - hurt + v.part) / v.rate));
+    const float sore = hurt ? (6 - float(hurt) + v.part - own.y) / v.rate : -1;
+    if (sore >= 0) light = max(light, 3.6 * exp(-9 * sore));
     const bool fires = flash > 8;
     const float ago = flash ? ((fires ? 12.0 : 4.0) - flash + v.part - own.z) / v.rate : -1;
     if (ago >= 0 && ago < 0.16) {

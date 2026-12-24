@@ -71,8 +71,9 @@ final class Havoc {
         orders.removeAll { now - $0.born > 3.5 }
         orders += c.signals.map { Order(from: $0.from, to: $0.to, born: now, side: UInt32($0.side), rank: UInt32($0.rank)) }
         before = officers.count == c.officers.count ? officers : c.officers
-        officers = c.officers
-        for (was, o) in zip(before, officers) where was.alive && !o.alive {
+        // With a side fall all its standards, and the general's is heard.
+        officers = c.officers.map { var o = $0; o.alive = o.alive && !c.beaten[o.side]; return o }
+        for (was, o) in zip(before, officers) where was.alive && !o.alive && (o.rank == 0 || !c.beaten[o.side]) {
             withUnsafeMutableBytes(of: &tale.falls) { $0.bindMemory(to: Fall.self)[fallen % 4] = Fall(at: o.at, born: now, side: UInt32(o.side), rank: UInt32(o.rank)) }
             fallen += 1
         }

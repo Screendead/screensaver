@@ -3,7 +3,7 @@ import simd
 
 /// How much the generals think. None: every marshal goes where his own judgement sends him. Rash: a plan by temper alone, and no second thoughts. Quick: such a
 /// plan, but he watches what comes of it. Full: a council of war first, and then the same.
-package enum Wit { case none, rash, quick, full, old }
+package enum Wit { case none, rash, quick, full }
 
 /// A general's second thoughts, worked out on another thread. They are heard at a set moment, however long they took, so that a battle is
 /// always the same battle.
@@ -19,7 +19,6 @@ final class Thought {
     var choice: Choice? { made.wait(); return found }
 }
 
-extension Command { nonisolated(unsafe) package static var tally: [String: Int] = [:]; static let lock = NSLock() }
 /// From a general's plan to where each corps goes, and what he makes of the war as it goes on.
 extension Command {
     private func counter(_ side: Int, _ c: Int, at: SIMD2<Float>, strength: Float, horse: Bool, show: Bool) -> Counter {
@@ -44,16 +43,15 @@ extension Command {
         let all = parade(), tempers = houses.map(Temper.init)
         echelon(all)
         var choices = council.whims(all, tempers, &dice)
-        if wits.contains(.full) || wits.contains(.old) {
+        if wits.contains(.full) {
             let (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
             let weighed = council.openings(all, tempers, &dice) { orders, luck in
                 Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: 60)
             }
-            choices = zip(wits, zip(choices, weighed)).map { $0 == .full || $0 == .old ? $1.1 : $1.0 }
+            choices = zip(wits, zip(choices, weighed)).map { $0 == .full ? $1.1 : $1.0 }
         }
         for (s, choice) in zip(staffs, choices) where wits[s.side] != .none {
             take(s, choice)
-            s.old = wits[s.side] == .old
             if wits[s.side] != .rash { s.ponders = 5 + 5 * Float(s.side) / Float(sides) }
         }
     }
@@ -219,11 +217,7 @@ extension Command {
             s.thought = nil
             s.ponders = time + 4
             if let new = t.choice {
-                if !imagined {
-                    let home = [Leg(spot: Int32(s.side), kind: .strike)], n = zip(new.legs, s.corps).filter { !$0.isEmpty && $0 != $1.ahead }.count
-                    let what = new.idea != s.idea ? "another plan: \(new.idea?.kind as Any)" : n > 1 ? "stand" : zip(new.legs, s.corps).contains { $0 != $1.ahead && $0 == home } ? "one corps home" : "one corps elsewhere"
-                    Command.lock.lock(); Command.tally[what, default: 0] += 1; Command.lock.unlock()
-                }
+                if zip(new.legs, s.corps).filter({ !$0.isEmpty && $0 != $1.ahead }).count > 1 { s.turned = time }
                 s.idea = new.idea
                 // Whoever is told nothing new goes on as he was.
                 for c in s.corps.indices where c < new.legs.count && !new.legs[c].isEmpty && new.legs[c] != s.corps[c].ahead { (s.corps[c].legs, s.corps[c].leg, s.corps[c].sent) = (new.legs[c], 0, false) }
@@ -238,7 +232,7 @@ extension Command {
         let (all, now) = belief(s), going = s.corps.map(\.ahead), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
         let done = idea.map { beaten[$0.foe] } ?? true
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
-        let turning = !s.old
+        let turning = at > s.turned + 25
         s.thought = Thought(due: at + 3) {
             func fight(_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float> { Command(field: field, imagined: now, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
             return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, turning: turning, &dice, fight: fight)
@@ -252,15 +246,5 @@ extension Command {
     package func intent(_ side: Int) -> String {
         guard let s = staffs.first(where: { $0.side == side }), let i = s.idea, let atlas else { return "every marshal for himself" }
         return i.words(atlas.approaches(of: side, to: i.foe).count) + (sides > 2 ? " (at \(houses[i.foe].name))" : "")
-    }
-}
-
-extension Command {
-    package func doing(_ i: Int) -> String {
-        let u = units[i]
-        guard let s = staffs.first(where: { $0.side == u.side }), u.corps < s.corps.count else { return "-" }
-        let k = s.corps[u.corps]
-        guard !k.legs.isEmpty else { return "none" }
-        return "\(k.legs[k.leg].kind)\(pours(k) ? " pouring" : k.there ? " there" : " going")"
     }
 }

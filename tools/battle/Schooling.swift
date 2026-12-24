@@ -88,7 +88,7 @@ func council() {
 
 /// What it is worth to think: the same minds under a general who plans in one way against the same under one who plans in another.
 func wits() {
-    let ways: [String: Wit] = ["none": .none, "rash": .rash, "quick": .quick, "full": .full, "old": .old], one = ways[a.file] ?? .full, two = ways[a.rival] ?? .none, n = Int(a.set["battles"] ?? 60), minds = Minds(League().houses[1].genome)
+    let ways: [String: Wit] = ["none": .none, "rash": .rash, "quick": .quick, "full": .full], one = ways[a.file] ?? .full, two = ways[a.rival] ?? .none, n = Int(a.set["battles"] ?? 60), minds = Minds(League().houses[1].genome)
     let lock = NSLock(), start = CACurrentMediaTime()
     var won = 0, open = 0, margin: Float = 0, seconds: Float = 0, how: [String: Int] = [:]
     DispatchQueue.concurrentPerform(iterations: a.threads) { t in
@@ -103,7 +103,6 @@ func wits() {
         }
     }
     print(String(format: "%@ beat %@ %d times of %d, %d open, margin %+.2f, %.0f s a battle; %.0f ms of work each", a.file, a.rival, won, n, open, margin, seconds, (CACurrentMediaTime() - start) * 1000 * Double(a.threads) / Double(n)), how)
-    print(Command.tally)
 }
 
 /// Writes the source that ships each house's genome, from a folder with a file for each: Rosalind.genome and so on.

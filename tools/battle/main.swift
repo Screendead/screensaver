@@ -127,7 +127,7 @@ case "play":
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
         plans(t.battle.command)
-        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness), a.marks ? heaps(t.battle.command) + "; " + contact(t.battle.command) + "; " + astray(t.battle) + "; " + trembling(t) : "")
+        print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness), a.marks ? contact(t.battle.command) + "; " + astray(t.battle) + "; " + trembling(t) : "")
         s += a.every
     }
     print(measure(t.battle.command), String(format: "%016llx", t.battle.likeness))
@@ -149,8 +149,9 @@ case "war":
     } }
     print(measure(t.battle.command))
 case "live":
-    let t = theatre(), out = target(a.size), start = CACurrentMediaTime(), room = DispatchSemaphore(value: 3), slot = 1000 / Double(a.fps)
+    let asked = CACurrentMediaTime(), t = theatre(), out = target(a.size), start = CACurrentMediaTime(), room = DispatchSemaphore(value: 3), slot = 1000 / Double(a.fps)
     var fought = t.seed, kinds: [String: [Double]] = [:]
+    print(String(format: "made ready in %.1f s, at tick %d", start - asked, t.battle.n))
     for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         Thread.sleep(forTimeInterval: max(start + Double(f) / Double(a.fps) - CACurrentMediaTime(), 0))
         room.wait()

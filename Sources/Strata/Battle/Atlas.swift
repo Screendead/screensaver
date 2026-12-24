@@ -27,8 +27,8 @@ final class Atlas {
 
     /// The small marks first, so that the great arrows lie over them.
     private(set) var arrows: [Arrow] = [], citadels: [Citadel], ruins: [Burst] = []
-    /// Of each unit, 0 to 1: how much it has on its hands.
-    private(set) var stir: [Float]
+    /// Of each unit, 0 to 1: how much it has on its hands, at the last tick and the one before.
+    private(set) var stir: [Float], stirred: [Float]
     /// Who held each square at the last tick and the one before.
     private(set) var held: [SIMD4<Float>], before: [SIMD4<Float>]
     let squares: SIMD2<Int>
@@ -41,6 +41,7 @@ final class Atlas {
         (squares, held, before) = (command.sway.size, command.sway.held, command.sway.held)
         citadels = command.seats.enumerated().map { Citadel(at: $1.at, side: UInt32($0)) }
         stir = Array(repeating: 0, count: command.units.count)
+        stirred = stir
         made = Array(repeating: nil, count: command.sides)
         fell = made
     }
@@ -88,6 +89,7 @@ final class Atlas {
             arrows[i].sweep.long = Atlas.long(arrows[i].line)
             if let p = points(arrows[i].line, arrows[i].last, Scheme.Kind(rawValue: arrows[i].sweep.kind)!) { arrows[i].points = p }
         }
+        stirred = stir
         for (i, u) in c.units.enumerated() {
             let busy: Float = u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : 0
             stir[i] += (busy - stir[i]) * (busy > stir[i] ? 0.15 : 0.04)

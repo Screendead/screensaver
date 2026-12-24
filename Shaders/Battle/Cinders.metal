@@ -26,6 +26,8 @@ static inline float2 aloft(Shot s, float t) {
 // Mines and magazines go up where they lie: nothing is seen to fly there.
 static inline bool flies(Shot s) { return s.burst == 0 || distance(s.from, s.to) > 4; }
 
+// A shell shows for more than the ground it clears.
+static inline Burst shown(Burst b) { if (b.kind == 0) b.size *= 1.7; return b; }
 // What a burst throws out. No two alike: each has a few jets of its own, and its own share of fire and earth.
 static void scatter(Burst b, uint k, device Cinder* cinders, device atomic_uint* head, float2 wind, uint late) {
     const uint kind = min(b.kind, 3u);
@@ -85,7 +87,7 @@ static void scatter(Burst b, uint k, device Cinder* cinders, device atomic_uint*
 }
 kernel void shatter(const device Burst* bursts [[buffer(0)]], device Cinder* cinders [[buffer(1)]], device atomic_uint* head [[buffer(2)]], constant Rules& r [[buffer(3)]],
                     constant float2& wind [[buffer(4)]], uint2 id [[thread_position_in_grid]]) {
-    const Burst b = bursts[(r.n % BURST_TICKS) * r.bursts + id.x];
+    const Burst b = shown(bursts[(r.n % BURST_TICKS) * r.bursts + id.x]);
     scatter(b, id.y, cinders, head, wind, uint(momentOf(b.seed) * 30 / r.pace));
 }
 // A seat that falls: a burst for the eye alone.

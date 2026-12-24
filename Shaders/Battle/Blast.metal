@@ -19,7 +19,7 @@ static inline Heat heatOf(Burst b, constant Look& v) {
 struct Blast { float4 at [[position]]; float2 from; float4 ink [[flat]]; float size [[flat]]; float age [[flat]]; float x [[flat]]; float ring [[flat]]; uint kind [[flat]]; uint seed [[flat]]; };
 static inline Blast noBlast() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0, 0 }; }
 vertex Blast blastVertex(const device Burst* bursts [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
-    const Burst b = bursts[i];
+    const Burst b = shown(bursts[i]);
     const Heat h = heatOf(b, v);
     if (h.x < 0) return noBlast();
     const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * (max(h.ring * 1.12, b.size * 2.2) + 3 * v.line / pixelsPerUnit(v));
@@ -74,7 +74,7 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
 // How far the picture is pushed aside there, in its own pixels.
 struct Bend { float4 at [[position]]; float2 from; float ring [[flat]]; float wide [[flat]]; float push [[flat]]; float heave [[flat]]; float size [[flat]]; };
 vertex Bend bendVertex(const device Burst* bursts [[buffer(0)]], constant Look& v [[buffer(1)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
-    const Burst b = bursts[i];
+    const Burst b = shown(bursts[i]);
     const Heat h = heatOf(b, v);
     if (h.x < 0) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0 };
     const float wide = b.size * 1.4, px = pixelsPerUnit(v);
