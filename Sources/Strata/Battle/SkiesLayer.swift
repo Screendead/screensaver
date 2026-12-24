@@ -18,7 +18,8 @@ final class SkiesLayer: Layer {
 
     let depth = Depth.air
     /// Rings of the last that were thrown; the count of each lies at the end of its buffer, so that they are put away together.
-    let lines: MTLBuffer, bursts: MTLBuffer, fires: MTLBuffer
+    private let lines: MTLBuffer, bursts: MTLBuffer, fires: MTLBuffer
+    var living: [MTLResource] { [lines, bursts, fires] }
 
     init(_ lab: Lab) {
         lines = lab.buffer((SkiesLayer.wisps + 1) * MemoryLayout<Wisp>.stride, shared: true)

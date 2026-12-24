@@ -33,7 +33,7 @@ fragment float4 bannerFragment(Banner in [[stage_in]], constant Look& v [[buffer
     }
     const float solid = min(cloth, pole);
     const float3 c = pole < cloth ? mix(in.ink.rgb, float3(1), 0.4) * 2.6 : in.ink.rgb * (fold > 0 ? 3.6 : 2.0);
-    return float4(c * saturate(0.5 - solid), saturate(0.9 * v.line + 0.5 - solid));
+    return float4(marked(v, c) * saturate(0.5 - solid), saturate(0.9 * v.line + 0.5 - solid));
 }
 
 // An order runs along a hair that bows a little to one side, and the hair is gone behind it.
@@ -48,13 +48,13 @@ vertex Stroke orderVertex(const device Order* orders [[buffer(0)]], constant Loo
     const float head = t * t * (3 - 2 * min(t, 1.0)), h = min(head, 1.0);
     #define ALONG(s) (mix(o.from, o.to, s) + float2(-way.y, way.x) * bow * 4 * (s) * (1 - (s)))
     if (piece == ORDER_STEPS - 1) {
-        if (t < 1) return strokeAt(ALONG(max(h - 0.03 - 5 / far, 0.0)), ALONG(h), v.line * (o.rank == 0 ? 0.95 : 0.7), 0, inkOf(o.side, inks) * 4, k, v);
+        if (t < 1) return strokeAt(ALONG(max(h - 0.03 - 5 / far, 0.0)), ALONG(h), v.line * (o.rank == 0 ? 0.95 : 0.7), 0, marked(v, inkOf(o.side, inks) * 4), k, v);
         const float2 e = float2(1.6 * v.line * (1.5 - t) * 2 / pixelsPerUnit(v), 0);
-        return strokeAt(o.to - e, o.to + e, v.line * 0.4, v.line * 0.4, inkOf(o.side, inks) * 4, k, v);
+        return strokeAt(o.to - e, o.to + e, v.line * 0.4, v.line * 0.4, marked(v, inkOf(o.side, inks) * 4), k, v);
     }
     const float a = max(h * float(piece) / (ORDER_STEPS - 1), t - 0.55), b = h * float(piece + 1) / (ORDER_STEPS - 1);
     if (a >= b) return noStroke();
-    return strokeAt(ALONG(a), ALONG(b), v.line * (o.rank == 0 ? 0.5 : 0.32), v.line * (o.rank == 0 ? 0.5 : 0.32), inkOf(o.side, inks) * (o.rank == 0 ? 0.9 : 0.55), k, v);
+    return strokeAt(ALONG(a), ALONG(b), v.line * (o.rank == 0 ? 0.5 : 0.32), v.line * (o.rank == 0 ? 0.5 : 0.32), marked(v, inkOf(o.side, inks) * (o.rank == 0 ? 0.9 : 0.55)), k, v);
     #undef ALONG
 }
 
@@ -74,5 +74,5 @@ fragment float4 knellFragment(Knell in [[stage_in]], constant Look& v [[buffer(0
     const float shard = far > in_ && far < out_ && in.x < 0.33 ? saturate((1.6 * (1 - in.x * 3) - ray) * px + 0.5) : 0;
     const float torn = step(0.7 * in.x + 0.3, lattice(in.from / max(far, 1e-3) * 14 + in.seed, 7)), one = saturate(v.line * 0.9 * (1 - in.x) + 0.5 - abs(far - in.ring) * px) * torn;
     const float on = max(shard, one);
-    return float4(in.ink.rgb * mix(4.0, 0.6, in.x) * on, on);
+    return float4(marked(v, in.ink.rgb * mix(4.0, 0.6, in.x)) * on, on);
 }

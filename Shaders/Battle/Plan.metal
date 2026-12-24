@@ -76,7 +76,7 @@ fragment float4 planFragment(Ribbon in [[stage_in]], constant Look& v [[buffer(0
     if (great && w.sets > w.made && since > 0 && since < 3) light = max(light, 2.4 * exp(-since * 1.3)) + (abs(s - since * all / 1.3) < 9 ? 2.0 : 0.0);
     light *= smoothstep(0.0, 0.3, v.dawn) * (gone > 0 ? 1.3 : 1.0);
     a *= step(0.01, light) * step(v.dusk, 0.3);
-    return float4(in.ink * min(light, BRIGHTEST) * a, a);
+    return float4(marked(v, in.ink * min(light, BRIGHTEST)) * a, a);
 }
 
 // What each side fights to keep (Atlas.Citadel): the trace of a fort, and in it a keep that beats like a heart. beat: heartbeats so far.
@@ -100,7 +100,7 @@ fragment float4 citadelFragment(Keep in [[stage_in]], constant Look& v [[buffer(
     if (in.fell > 0) {
         // What is left of it.
         const float a = step(0.62, rand3(uint3(int3(int2(floor(in.from / 3)) + 99, 5))).x) * inked(wall * px, 0.5 * v.line);
-        return float4(in.ink * 0.3 * a, a);
+        return float4(marked(v, in.ink * 0.3) * a, a);
     }
     const float x = fract(in.beat), throb = exp(-9 * x) + (x > 0.24 ? 0.6 * exp(-9 * (x - 0.24)) : 0);
     const float keep = saturate((FORT * 0.17 * (1 + 0.45 * throb) - max(abs(in.from.x), abs(in.from.y))) * px + 0.5);
@@ -113,5 +113,5 @@ fragment float4 citadelFragment(Keep in [[stage_in]], constant Look& v [[buffer(
         if (echo > a) { a = echo; light = mix(3.8, 0.7, u); }
     }
     const float rim = saturate(1.2 * v.line + 0.5 - wall * px);
-    return float4(in.ink * min(light, BRIGHTEST) * a, max(a, rim));
+    return float4(marked(v, in.ink * min(light, BRIGHTEST)) * a, max(a, rim));
 }

@@ -56,8 +56,8 @@ vertex Stroke flameVertex(const device Hearth* hearths [[buffer(0)]], constant L
     const float tall = (0.7 + 3.2 * u.z * u.z * u.z + 0.6 * h.heat) * (0.4 + 1.6 * x) * (1 - x * x);
     const float2 foot = (float2(h.cell % across, h.cell / across) + 0.5 + (u.xy - 0.5) * 1.6) * HEARTH + wind * 0.05 * x, lean = normalize(wind * 0.7 + float2(9 * (w.y - 0.5), -15)) * tall;
     const float hot = u.z * 0.7 + (1 - x) * 0.45;
-    return strokeAt(foot + lean, foot + lean * 0.3 * x, max((0.30 + 0.16 * u.z) * (1 - x), 0.12) * pixelsPerUnit(v), 0,
-                    hot > 0.88 ? float3(4.0, 2.2, 0.25) : hot > 0.42 ? float3(3.2, 0.52, 0.015) : float3(1.5, 0.05, 0.03), corner, v);
+    const float3 ink = hot > 0.88 ? float3(4.0, 2.2, 0.25) : hot > 0.42 ? float3(3.2, 0.52, 0.015) : float3(1.5, 0.05, 0.03);
+    return strokeAt(foot + lean, foot + lean * 0.3 * x, max((0.30 + 0.16 * u.z) * (1 - x), 0.12) * pixelsPerUnit(v), 0, seen(v, ink, (hot > 0.42 ? float3(1.7, 0.75, 0.14) : float3(1.1, 0.26, 0.03)) / exposureOf(v), 1.2 + 1.2 * hot), corner, v);
 }
 
 // The trees that burn, over the trees that stood there: afire, then black, with a grey stump.
