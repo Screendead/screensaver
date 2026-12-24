@@ -25,6 +25,6 @@ func fleets() {
             if let v = f.victor { wins[v] += 1; for s in 0..<2 { plans[f.admirals[s].plan, default: (0, 0)].0 += s == v ? 1 : 0; plans[f.admirals[s].plan, default: (0, 0)].1 += 1 } }
             lengths.append(over)
         }
-        print("\(era.rawValue): \(wins) " + plans.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.0)/\($0.value.1)" }.joined(separator: ", "))
+        print("\(era.rawValue): \(wins) lengths \(lengths.map { Int($0) }) " + plans.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.0)/\($0.value.1)" }.joined(separator: ", "))
     }
 }

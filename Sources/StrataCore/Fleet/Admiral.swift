@@ -29,7 +29,7 @@ struct Option: Codable {
     /// What each of his squadrons is told, by squadron.
     var orders: [Told]
     var kind = Scheme.Kind.strike, main: Int, way: [SIMD2<Float>] = []
-    var fires: Float = 0, sorties: [Sortie] = [], veils = false
+    var fires: Float = 0, sets: Float = 0, sorties: [Sortie] = [], veils = false
 }
 
 /// A council of war on another thread: heard at a set tick, however long it took.

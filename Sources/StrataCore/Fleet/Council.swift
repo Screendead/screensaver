@@ -61,6 +61,8 @@ extension Armada {
         func add(_ name: String, _ words: String, kind: Scheme.Kind = .strike, main m: Int? = nil, _ orders: [(Int, Order)], fires: Float = 0, sorties: [Sortie] = [], veils: Bool = false) {
             var o = Option(name: name, words: words, orders: orders.filter { mine.contains($0.0) }.map { Told(squad: $0.0, order: $0.1) }, kind: kind, main: m ?? main, fires: fires, sorties: sorties, veils: veils)
             let q = o.main, route = o.orders.first { $0.squad == q }?.order.route ?? [], end = o.orders.first { $0.squad == q }?.order
+            // Where aircraft go is what matters of those that send them.
+            if !sorties.isEmpty, q == all(.carriers).first { o.way = [squads[q].at, (squads[q].at + foe.at) / 2 + left * Float(out.count % 3 - 1) * 170, foe.at]; o.sets = sorties.filter { $0.errand == .strike }.map(\.leaves).min() ?? 0; out.append(o); return }
             o.way = [squads[q].at] + route + (end?.act == .stand || end?.act == .lurk || end?.act == .land || end?.act == .course ? [] : [foe.at])
             out.append(o)
         }
@@ -128,7 +130,7 @@ extension Armada {
             let first = all(.carriers).first ?? main
             if !decks.isEmpty {
                 add("all", jets ? "EVERYTHING AT ONCE. JETS AND MISSILES" : "LAUNCH ALL AIRCRAFT. HIT THEM FIRST", main: first, home + ring + subs + away + ships_(1), fires: now + 14, sorties: patrol(0.12) + fly(0.88, 0.28) + hunters)
-                add("wait", jets ? "HOLD FIRE. LET THEM SHOW THEMSELVES" : "WAIT FOR THE SCOUTS, THEN STRIKE", kind: .hold, main: first, home + ring + subs + away + ships_(-1, 12), fires: now + 34, sorties: patrol(0.3) + fly(0.9, 0.3, after: 20) + hunters)
+                add("wait", jets ? "HOLD FIRE. LET THEM SHOW THEMSELVES" : "WAIT FOR THE SCOUTS, THEN STRIKE", main: first, home + ring + subs + away + ships_(-1, 12), fires: now + 34, sorties: patrol(0.3) + fly(0.9, 0.3, after: 20) + hunters)
                 add("waves", jets ? "JETS FIRST. MISSILES BEHIND THEM" : "TWO WAVES. KEEP THEM UNDER ATTACK", main: first, home + ring + subs + away + ships_(-1), fires: now + 26, sorties: patrol(0.15) + fly(0.45, 0.35) + fly(0.85, 0.2, after: 24) + hunters)
                 add("guard", "FIGHTERS OVER THE FLEET. BOMBERS ALONE", kind: .feint, main: first, home + ring + subs + away + ships_(1), fires: now + 14, sorties: patrol(0.4) + fly(0.95, 0) + hunters)
             }
@@ -152,10 +154,10 @@ extension Armada {
                 let hold = guns.map { ($0, Order(act: .course, route: way($0, at + left * 200, at - left * 200), pace: 0.5)) }
                 func each(_ hands: [Float], _ hours: [Float]) -> [(Int, Order)] { boats.enumerated().map { swarm($1, hands[$0 % hands.count], hours[$0 % hours.count]) } }
                 let b = boats.first ?? main
-                add("sides", "ALL SWARMS TOGETHER, FROM THREE SIDES", kind: .flank, main: b, each([1, 0, -1, 0], [0, 7, 0, 16]) + hold, fires: now + 9)
-                add("waves", "ONE SWARM AFTER ANOTHER. WEAR THEM DOWN", main: b, each([0, 0.4, -0.4, 0], [0, 9, 18, 27]) + hold, fires: now + 22)
-                add("missiles", "MISSILES FIRST. BOATS THROUGH THE SMOKE", main: b, each([0.5, 0, -0.5, 0], [14, 14, 14, 24]) + hold, fires: now)
-                add("one side", "ALL OF THEM, FROM ONE SIDE", kind: .flank, main: b, each([1, 1, 0.6, 1], [0, 3, 6, 9]) + hold, fires: now + 9)
+                add("sides", "ALL SWARMS TOGETHER, FROM THREE SIDES", kind: .flank, main: b, each([1, 0, -1, 0], [0, 12, 0, 46]) + hold, fires: now + 9)
+                add("waves", "ONE SWARM AFTER ANOTHER. WEAR THEM DOWN", main: b, each([0, 0.4, -0.4, 0], [0, 22, 44, 66]) + hold, fires: now + 22)
+                add("missiles", "MISSILES FIRST. BOATS THROUGH THE SMOKE", main: b, each([0.5, 0, -0.5, 0], [16, 20, 16, 50]) + hold, fires: now)
+                add("one side", "ALL OF THEM, FROM ONE SIDE", kind: .flank, main: b, each([1, 1, 0.6, 1], [0, 9, 28, 48]) + hold, fires: now + 9)
             }
         }
         return out
@@ -228,6 +230,11 @@ extension Armada {
         for k in sketches.indices where sketches[k].bold && sketches[k].ends == 0 {
             let q = squads[sketches[k].squad]
             guard q.left > 0, admirals[q.side].broken == nil, victor == nil else { sketches[k].ends = time; continue }
+            if q.duty == .carriers, era == .worldWar || era == .jets, let e = squads.first(where: { $0.side != q.side && $0.duty == .carriers && $0.left > 0 }) ?? rival(sketches[k].squad).map({ squads[$0] }) {
+                let mid = sketches[k].way.count > 2 ? sketches[k].way[1] : (q.at + e.at) / 2
+                sketches[k].way = [q.at, mid, clock - ships[e.lead].heard < 30 ? e.at : sketches[k].way.last!]
+                continue
+            }
             var way = [q.at] + q.order.route.dropFirst(q.leg)
             switch q.order.act {
             case .stand, .lurk, .land: break
@@ -253,7 +260,7 @@ extension Armada {
         let o = p.options[best]
         admirals[s].plan = o.name
         for k in sketches.indices where sketches[k].side == s && sketches[k].ends == 0 { sketches[k].ends = time + (p.opening && !sketches[k].bold ? 0.35 * Float(values.filter { $0 < values[best] }.count) * dice.uniform(0.2, 1) : 0) }
-        sketches.append(Sketch(side: s, kind: o.kind, way: o.way, great: true, wide: 17, made: time + (p.opening ? 1.4 : 0.2), sets: 0, squad: o.main, bold: true))
+        sketches.append(Sketch(side: s, kind: o.kind, way: o.way, great: true, wide: 17, made: time + (p.opening ? 1.4 : 0.2), sets: o.sets > clock ? time + (o.sets - clock) / haste : 0, squad: o.main, bold: true))
         admirals[s].fires = o.fires
         if o.veils { admirals[s].veils = clock + 30 }
         sorties += o.sorties
