@@ -95,7 +95,7 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
     float warm = 0.30;
     if (deep < 0.02) {
         const float rough = fleetNoise(at / 38, 301, 4);
-        const float2 lean = -bed.yz * 26 + (float2(fleetNoise(at / 13 + float2(0.35, 0), 321, 3), fleetNoise(at / 13 + float2(0, 0.35), 321, 3)) - fleetNoise(at / 13, 321, 3)) * 3.4 * smoothstep(0.03, 0.2, high);
+        const float2 lean = -bed.yz * 26 + (float2(fleetNoise(at / 13 + float2(0.35, 0), 321, 2), fleetNoise(at / 13 + float2(0, 0.35), 321, 2)) - fleetNoise(at / 13, 321, 2)) * 3.4 * smoothstep(0.03, 0.2, high);
         const float3 n = normalize(float3(-lean, 1));
         const float scrub = smoothstep(0.40, 0.56, fleetNoise(at / 21, 331, 4) - 0.25 * smoothstep(0.5, 1.4, high));
         const float3 sand = mix(float3(0.30, 0.245, 0.165), float3(0.37, 0.31, 0.22), grit), earth = mix(float3(0.145, 0.120, 0.074), float3(0.205, 0.172, 0.112), rough), green = mix(float3(0.075, 0.084, 0.036), float3(0.108, 0.108, 0.050), grit);
@@ -113,7 +113,10 @@ fragment float4 fleetSeaFragment(Whole in [[stage_in]], constant Look& v [[buffe
                 const float3 u = rand3(uint3(uint2(id + 4096), 63 + k));
                 if (u.z > mix(0.045, 0.94, wood)) continue;
                 const float2 tree = (float2(id) + 0.18 + 0.64 * u.xy) * size, o = at - tree, q = o - shadowOf(v) * size * 0.34;
-                const float r = size * (0.30 + 0.26 * fract(u.z * 37)), lobes = 0.80 + 0.36 * lattice(normalize(o + 1e-3) * 2.3 + u.xy * 40, 64);
+                const float r = size * (0.30 + 0.26 * fract(u.z * 37)), far = (r + 1 / px) * (r + 1 / px);
+                // Neither its crown nor its shadow comes this far.
+                if (dot(q, q) > far && dot(o, o) > far * 1.4) continue;
+                const float lobes = 0.80 + 0.36 * lattice(normalize(o + 1e-3) * 2.3 + u.xy * 40, 64);
                 shade = max(shade, saturate((r - length(q)) * px + 0.5));
                 const float in_ = saturate((r * lobes - length(o)) * px + 0.5);
                 if (in_ > crown || (in_ > 0.5 && k == 1)) { crown = max(crown, in_); facing = dot(o, -SUNWARD) / r; tone = fract(u.x * 91); }
