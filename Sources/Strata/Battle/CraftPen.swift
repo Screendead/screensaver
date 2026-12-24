@@ -17,7 +17,7 @@ struct Stuff {
     }
 }
 enum Made: UInt32, CaseIterable {
-    case oak, plank, tarred, canvas, hide, coat, mane, crew, bronze, iron, steel, olive, green, sand, dun, grey, navy, deck, teak, tarmac, rubber, track, glass, cloth, badge, leather, rope, silver, white, red, soot, hole, engine, barrel, straw, ivory, dark, lamp, sea
+    case oak, plank, tarred, canvas, hide, coat, mane, crew, bronze, iron, steel, olive, green, sand, dun, grey, navy, deck, teak, tarmac, rubber, track, glass, cloth, tunic, badge, leather, rope, silver, white, red, soot, hole, engine, barrel, straw, ivory, dark, lamp, sea
 
     var stuff: Stuff {
         switch self {
@@ -45,6 +45,7 @@ enum Made: UInt32, CaseIterable {
         case .track: return Stuff(0.052, 0.045, 0.038, gloss: 0.12, heat: 0.24)
         case .glass: return Stuff(0.022, 0.032, 0.040, gloss: 3.0)
         case .cloth: return Stuff(0.30, 0.27, 0.23, dye: 0.85)
+        case .tunic: return Stuff(0.16, 0.14, 0.11, warmth: 0.46, dye: 0.72)
         case .badge: return Stuff(0.34, 0.33, 0.31, dye: 0.95)
         case .leather: return Stuff(0.115, 0.055, 0.028)
         case .rope: return Stuff(0.27, 0.20, 0.115)
@@ -139,8 +140,10 @@ final class Pen {
 
     /// A solid shape. bevel: how far in from its edge it is rounded; tilt: which way and how steeply it falls away; dome: rounded all over, that steep at its rim; tall:
     /// how far it stands above what is under it, on which its shadow falls; stands: how high above the ground it is, which it shades.
+    /// What has neither an outline nor light of its own is not on the map, unless it is asked for to hide what is under it.
     func fill(_ outline: [Spot], _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, tilt: Spot = .zero, dome: Float = 0, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1,
-              for eyes: Eyes = .all, when: CraftPart.When = .always, slopes: [Spot]? = nil) {
+              for eyes: Eyes? = nil, when: CraftPart.When = .always, slopes: [Spot]? = nil) {
+        let eyes = eyes ?? (ink == 0 && glow == 0 ? .real : .all)
         var o = outline.map(put), lean = slopes?.map(turned)
         if area(o) < 0 { o.reverse(); lean?.reverse() }
         let n = o.count, m = miters(o), thick = 2 * abs(area(o)) / max(girth(o), 1e-4), fall = turned(tilt)
@@ -183,7 +186,7 @@ final class Pen {
     }
     /// A line: `wide` metres, or as thin as the pen draws.
     func line(_ spots: [Spot], _ made: Made = .dark, ink: Float = 0.4, wide: Float = 0, fine: Float = 0.5, tall: Float = 0, for eyes: Eyes = .all, when: CraftPart.When = .always, alpha: Float = 1, closed: Bool = false) {
-        let o = spots.map(put)
+        let o = spots.map(put), eyes = ink == 0 ? eyes.subtracting(.map) : eyes
         trace(o, closed: closed, made, ink: ink, wide: wide * size, thick: wide > 0 ? wide * size : 1, fine: fine * size, for: eyes, when: when, alpha: alpha)
     }
     private func trace(_ o: [Spot], closed: Bool, _ made: Made, ink: Float, wide: Float, thick: Float, fine: Float, for eyes: Eyes, when: CraftPart.When, alpha: Float) {
@@ -199,8 +202,8 @@ final class Pen {
         let d = simd_normalize(b - a), s = Spot(-d.y, d.x), w1 = w1 ?? w0, o = [a - s * w0 / 2, b - s * w1 / 2, b + s * w1 / 2, a + s * w0 / 2]
         if let aloft { beam(o, low: aloft.0, high: aloft.1, into: &body, fine: fine ?? .infinity) }
         // What is thin is one line on the map, not two.
-        fill(o, made, ink: 0, glow: 0, fine: 9, alpha: alpha, for: eyes, when: when, slopes: flat ? nil : [-s * 2, -s * 2, s * 2, s * 2])
-        guard eyes.contains(.map) else { return }
+        fill(o, made, ink: 0, glow: glow, fine: 9, alpha: alpha, for: ink == 0 ? eyes.subtracting(.map) : eyes, when: when, slopes: flat ? nil : [-s * 2, -s * 2, s * 2, s * 2])
+        guard ink > 0, eyes.contains(.map) else { return }
         if max(w0, w1) > 0.3 { trace(o.map(put), closed: true, made, ink: ink, wide: 0, thick: 1, fine: (fine ?? 9) * size, for: .map, when: when, alpha: alpha) }
         else { trace([a, b].map(put), closed: false, made, ink: ink, wide: 0, thick: 1, fine: (fine ?? 9) * size, for: .map, when: when, alpha: alpha) }
     }
@@ -220,9 +223,8 @@ final class Pen {
         let n = o.count, p = part(.shade, .soot, .day, ink: 0, glow: fallen, wide: 0, thick: 2 * area(o) / girth(o), fine: fine, alpha: 1, when: .always, anchor: middle(o), low: low, high: high), first = UInt32(points.count)
         // Every corner twice, once for each of its edges: those that face away from the sun go with the top.
         for i in 0..<n { for e in [(i + n - 1) % n, i] {
-            let a = o[e], b = o[(e + 1) % n], d = simd_normalize(b - a), out = Spot(d.y, -d.x)
-            points.append(CraftPoint(at: o[i], out: out * 0.5, slope: out, across: 1, part: p))
-            points.append(CraftPoint(at: o[i], out: -out * 0.5, slope: out, across: 0, part: p))
+            let own = edge(o[e], o[(e + 1) % n]), f = e == i ? (i + n - 1) % n : i
+            for s: Float in [1, 0] { points.append(CraftPoint(at: o[i], out: edge(o[f], o[(f + 1) % n]), slope: own, across: s, part: p)) }
         } }
         var index: [UInt32] = []
         let k = 2 * n
@@ -243,10 +245,10 @@ final class Pen {
 
     // Shapes there are many of.
 
-    func disc(_ x: Float, _ y: Float, _ r: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, dome: Float = 0, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes = .all, when: CraftPart.When = .always) {
+    func disc(_ x: Float, _ y: Float, _ r: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, dome: Float = 0, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes? = nil, when: CraftPart.When = .always) {
         fill(oval(x, y, r, r), made, ink: ink, glow: glow, dome: dome, tall: tall, stands: stands, fine: fine, alpha: alpha, for: eyes, when: when)
     }
-    func box(_ x0: Float, _ x1: Float, _ y0: Float, _ y1: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, tilt: Spot = .zero, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes = .all, when: CraftPart.When = .always) {
+    func box(_ x0: Float, _ x1: Float, _ y0: Float, _ y1: Float, _ made: Made, ink: Float = 0.5, glow: Float = 0, bevel: Float = 0, tilt: Spot = .zero, tall: Float = 0, stands: Float? = nil, fine: Float? = nil, alpha: Float = 1, for eyes: Eyes? = nil, when: CraftPart.When = .always) {
         fill([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], made, ink: ink, glow: glow, bevel: bevel, tilt: tilt, tall: tall, stands: stands, fine: fine, alpha: alpha, for: eyes, when: when)
     }
     /// Lines side by side between two others: planks, slats, treads.
