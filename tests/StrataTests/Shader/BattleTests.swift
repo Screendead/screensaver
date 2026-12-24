@@ -25,6 +25,7 @@ final class BattleTests: XCTestCase {
             ("Shot", s.stride), ("Shot.to", s.offset(of: \.to)!), ("Shot.born", s.offset(of: \.born)!), ("Shot.lands", s.offset(of: \.lands)!), ("Shot.side", s.offset(of: \.side)!),
             ("Shot.burst", s.offset(of: \.burst)!),
             ("Tree", t.stride), ("Tree.size", t.offset(of: \.size)!), ("Tree.shade", t.offset(of: \.shade)!),
+            ("Letter", MemoryLayout<Lettering.Letter>.stride), ("Letter.from", MemoryLayout<Lettering.Letter>.offset(of: \.from)!), ("Letter.ink", MemoryLayout<Lettering.Letter>.offset(of: \.ink)!),
             // Buffers only the shader writes, and what both sides count by.
             ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
         ]
