@@ -193,6 +193,8 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
     float drain = hurt * 0.4 + shock * (1 + 3 * lost) + DT * r.dread * max(rout - 0.08, 0.0) * (broken ? 0 : proven ? 0.1 : 1);
     if (s.foes > 0) drain += DT * r.fear * (max(s.foes / crowd - 1, 0.0) + 4 * smoothstep(0.12, 0.55, lost));
     drain += DT * r.fear * smoothstep(0.25, 0.8, running) * (broken ? 0 : 1);
+    // Who fights from afar and lying down has his fill of it when enough of his unit lies still.
+    if (RICH && d.low < 1 && !broken) drain += DT * r.fear * 4.5 * smoothstep(0.3, 0.7, lost);
     // Cut off from home, a man has no quiet to come back in.
     const bool cut = p.flags & (CUT | BESET);
     if (cut && !broken) drain += DT * r.cut * (p.flags & BESET ? 2.6 : 1);

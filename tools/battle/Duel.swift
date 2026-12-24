@@ -21,8 +21,9 @@ struct Stage {
 
     init(_ size: SIMD2<Int>) { (field, units) = (Field(flat: size, a.era ?? .powder), []) }
     /// Its middle stands at `at`.
-    @discardableResult mutating func add(_ side: Int, _ arm: Arm, _ shape: Shape, _ at: SIMD2<Float>, _ face: SIMD2<Float>, men: Int? = nil) -> Int {
-        var u = StrataCore.Unit(side: side, corps: 0, troop: arm.troop, men: men ?? Int(arm.drill.men), first: units.last.map { $0.first + $0.men } ?? 0, at: at, face: face)
+    @discardableResult mutating func add(_ side: Int, _ arm: Arm, _ shape: Shape, _ at: SIMD2<Float>, _ face: SIMD2<Float>, men: Int? = nil) -> Int { add(side, arm.troop, shape, at, face, men: men) }
+    @discardableResult mutating func add(_ side: Int, _ troop: Troop, _ shape: Shape, _ at: SIMD2<Float>, _ face: SIMD2<Float>, men: Int? = nil) -> Int {
+        var u = StrataCore.Unit(side: side, corps: 0, troop: troop, men: men ?? Int(troop.drill.men), first: units.last.map { $0.first + $0.men } ?? 0, at: at, face: face)
         u.shape = shape
         u.at = at + face * u.extent.x / 2
         u.report.at = at

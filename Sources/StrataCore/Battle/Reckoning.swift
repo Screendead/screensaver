@@ -9,15 +9,16 @@ package final class Reckoning {
     package static let step: Float = 0.5
 
     package let command: Command
-    /// How one sort of troops tells on another here (Age.odds).
+    /// How one sort of troops tells on another here: its blows, and from 256 on its shots (Age.odds).
     private let odds: [Float]
     package private(set) var reports: [Report]
     /// How fast each was going, and how many enemies it had its hands full with, when last looked at.
     private var speed: [Float], foes: [Float]
 
-    package init(_ command: Command) {
+    /// `odds`: others than its age's, to find those.
+    package init(_ command: Command, odds: [Float]? = nil) {
         self.command = command
-        odds = command.era.age.odds
+        self.odds = odds ?? command.era.age.odds
         reports = command.units.map(\.report)
         speed = Array(repeating: 0, count: reports.count)
         foes = speed
@@ -28,7 +29,7 @@ package final class Reckoning {
         /// `guise`: the side it is taken for.
         var side: Int, guise: Int, kind: Int, arm: Arm, shape: Shape, phantom: Bool, face: SIMD2<Float>, wide: Float, deep: Float, reach: Float
         /// Men each of its men would kill in a second if all his blows fell, of those whose health is 1.
-        var edge: Float, health: Float, fierce: Bool
+        var edge: Float, health: Float, heads: Float, fierce: Bool
     }
 
     /// Half a second of battle.
@@ -38,7 +39,7 @@ package final class Reckoning {
         let body = units.map { u -> Body in
             let e = u.extent, d = u.drill
             return Body(side: u.side, guise: u.charges ? u.side : u.colours, kind: u.troop.slot, arm: u.arm, shape: u.shape, phantom: u.phantom, face: u.face, wide: 2 * e.y, deep: e.x, reach: (e.y * e.y + 0.25 * e.x * e.x).squareRoot(),
-                        edge: 30 * d.blow / d.beat, health: d.health, fierce: u.charges)
+                        edge: 30 * d.blow / d.beat, health: d.health, heads: d.heads, fierce: u.charges)
         }
         let split = foes
         for i in 0..<n { foes[i] = 0 }
@@ -57,7 +58,7 @@ package final class Reckoning {
                 for i in 0..<n where r[i].men >= 1 && !body[i].phantom {
                     for j in (i + 1)..<n where body[j].side == body[i].side && r[j].men >= 1 && !body[j].phantom {
                         let near = 0.45 * (body[i].reach + body[j].reach), far = simd_distance(r[j].at, r[i].at)
-                        if far < near { press[i] += (1 - far / near) * r[j].men / 500; press[j] += (1 - far / near) * r[i].men / 500 }
+                        if far < near { press[i] += (1 - far / near) * (r[j].men * body[j].heads) / 500; press[j] += (1 - far / near) * (r[i].men * body[i].heads) / 500 }
                     }
                 }
                 // Hand to hand.
@@ -109,17 +110,19 @@ package final class Reckoning {
                     for i in 0..<(2 * n) { fire[i] = 0 }
                     for i in 0..<n where units[i].drill.range > 0 && r[i].men >= 1 && busy[i] == 0 && !units[i].holdsFire {
                         guard let t = units[i].target, r[t].men >= 1 else { continue }
-                        let powder: Float = units[i].lost ? 0.5 : 1, g = units[i].drill, far = simd_distance(r[t].at, r[i].at), b = body[t], loose = b.shape == .loose
+                        let powder: Float = (units[i].lost ? 0.5 : 1) * odds[256 + 16 * units[i].troop.slot + units[t].troop.slot], g = units[i].drill, far = simd_distance(r[t].at, r[i].at), b = body[t], loose = b.shape == .loose
                         guard far < g.range * 1.1 else { continue }
                         let moving = speed[t] > 5, sheltered = (1 - 0.6 * field.cover[field.index(r[t].at)]) * field.through(from: r[i].at, to: r[t].at), thick = 4.4 / (units[t].drill.gap * units[t].drill.gap)
-                        if g.burst > 0 {
+                        // What bursts where it falls takes whoever stands about; a gun that shoots flat takes the one it is aimed at.
+                        let flat = [.gun, .steered, .copter].contains(Missile(rawValue: g.missile))
+                        if g.burst > 0, !flat {
                             let each = 11 * exp2(-(far - 200) / 230) * (loose ? 0.25 : b.shape == .ring ? 0.4 : 1) * (moving ? 0.65 : 1) * thick * (1 + 0.8 * min(press[t], 2)) / b.health
-                            shelled[t] += powder * r[i].men * 0.068 * dt * min(each, 0.25 * r[t].men) * field.bared(r[t].at)
+                            shelled[t] += powder * r[i].men * (0.068 * (130 / g.load) * g.rounds) * dt * min(each, 0.25 * r[t].men) * field.bared(r[t].at)
                         } else {
                             // Light troops pick their men; the others fire at a mass, and find little in open order.
                             let picked = units[i].arm == .rangers, hit = (picked ? 0.22 : 0.54 * (1 - 0.62 * far / g.range)) * (loose ? (picked ? 0.55 : 0.25 * 2.1 / units[t].drill.gap) : b.shape == .ring ? 0.42 : 1)
                                 * (moving ? 0.3 : 1) * (b.arm == .horse ? 1.3 : 1)
-                            shot[t] += powder * r[i].men * 30 / g.load * g.shot * hit * sheltered * (1 + 0.5 * min(press[t], 2)) / b.health * dt * (b.phantom ? 9 : 1)
+                            shot[t] += powder * r[i].men * g.rounds * 30 / g.load * g.shot * hit * sheltered * (1 + 0.5 * min(press[t], 2)) / b.health * dt * (b.phantom ? 9 : 1)
                         }
                     }
                     for k in command.strikes {
@@ -128,7 +131,7 @@ package final class Reckoning {
                         for i in 0..<n where r[i].men >= 1 {
                             let half = 0.25 * (body[i].deep + body[i].wide), plate = units[i].drill.armour - k.kind.pierce - (units[i].drill.long > 0 ? 0.8 : 0)
                             guard simd_distance(r[i].at, k.to) < k.size + half else { continue }
-                            shelled[i] += (1 - exp(-1.3 * area / (4 * half * half))) * r[i].men * (body[i].phantom ? 9 : 1) * field.bared(r[i].at) * (plate > 0 ? exp2(-2.2 * plate) : 1)
+                            shelled[i] += (1 - exp(-1.3 * area / (4 * half * half))) * r[i].men * (body[i].phantom ? 9 : 1) * field.bared(r[i].at) * (plate > 1.6 ? 0 : plate > 0 ? exp2(-1.7 * plate) : 1)
                         }
                     }
 
@@ -140,7 +143,7 @@ package final class Reckoning {
                             let gone = min(r[i].broken * 0.05 * dt, r[i].broken)
                             r[i].broken -= gone
                             if r[i].men >= 1, !command.beaten[u.side] { r[i].men += 0.75 * gone }
-                            if r[i].broken < 1 { r[i].broken = 0 }
+                            if r[i].broken * body[i].heads < 1 { r[i].broken = 0 }
                         }
                         guard r[i].men >= 1 else { r[i].men = 0; continue }
                         // A beaten army is gone from the field.
@@ -149,9 +152,11 @@ package final class Reckoning {
                         r[i].men -= min(all, had)
                         if u.phantom, all > 0 { r[i].men = 0; continue }
                         var flee: Float = 0
-                        for j in 0..<n where r[j].broken > 30 && body[j].side == u.side && j != i && simd_distance_squared(r[j].at, r[i].at) < 80 * 80 { flee += r[j].broken / 500 }
+                        for j in 0..<n where r[j].broken * body[j].heads > 30 && body[j].side == u.side && j != i && simd_distance_squared(r[j].at, r[i].at) < 80 * 80 { flee += r[j].broken * body[j].heads / 500 }
                         let quiet = busy[i] == 0 && all < 0.002 * had
                         if !u.phantom { r[i].nerve = min(r[i].nerve + (u.beset > 1.5 ? -0.055 * dt : u.lost ? -0.021 * dt : quiet ? 0.08 * dt : 0) - scale * (1.1 * lost[i] + 0.8 * ridden[i] + 0.28 * shot[i] + 0.9 * shelled[i]) / had - fright[i] - 0.05 * min(flee, 2) * dt * (busy[i] > 0 ? 1 : 0.3), 1) }
+                        // Who fights from afar and lying down has his fill of it when enough of his unit lies still.
+                        if u.drill.low < 1 { let x = min(max((0.7 - (r[i].men + r[i].broken) / Float(u.men)) / 0.4, 0), 1); r[i].nerve -= 0.09 * x * x * (3 - 2 * x) * dt }
                         if r[i].nerve < 0.5 {
                             let run = r[i].men * min((0.5 - max(r[i].nerve, 0)) * dt, 1)
                             r[i].men -= run

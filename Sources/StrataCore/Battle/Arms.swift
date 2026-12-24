@@ -58,7 +58,7 @@ package struct Drill {
     /// If it has a body longer than a man (a chariot, an engine, a tank; `wide` is half its breadth): half its length, how fast it turns, in radians a second, on the
     /// spot from 1.2 on, and how fast its turret does; 0 if it has none.
     package var long: Float = 0, turn: Float = 0, swing: Float = 0
-    /// What its armour keeps out and what its shots go through: each step that armour is ahead lets a fifth of the harm in.
+    /// What its armour keeps out and what its shots go through: each step that armour is ahead lets a third of the harm in, and nothing gets through more than a step and a half.
     package var armour: Float = 0, pierce: Float = 0
     /// How much of what is fired at a man finds him while he keeps still: men who lie down show little of themselves.
     package var low: Float = 1
