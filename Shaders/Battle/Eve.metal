@@ -16,9 +16,9 @@ fragment float4 eveDarkFragment(Whole in [[stage_in]], constant Look& v [[buffer
     if (v.optic != STRATEGIC) return 1;
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float day = eveDay(at, h);
-    if (h.over > 0) return float4(float3(mix(0.45, 1.0, day)), 1);
+    if (h.over > 0) return float4(float3(mix(0.5, 1.0, day)), 1);
     const float known = smoothstep(0.0, 3.0, h.now - opens.sample(ground, at / h.size).r), grey = smoothstep(-12.0, -4.0, h.now);
-    return float4(float3(mix(mix(0.13, 0.62, known) * (1 + 0.5 * grey), 1.0, day)), 1);
+    return float4(float3(mix(mix(0.3, 1.0, known * (1 - grey)) , 1.0, max(day, grey))), 1);
 }
 
 // A fire: a warm spark, steady, that burns down to an ember once its men have fallen in, and that the day puts out.
@@ -46,4 +46,13 @@ vertex Speck eveTorchVertex(const device Soldier* men [[buffer(0)]], constant Po
     if (day >= 1) return speckAt(0, 0, 0);
     const float3 ink = float3(3.6, 1.5, 0.24) * (0.8 + 0.2 * sin(v.time * 1.3 + selfOf(a.mood) + a.unit));
     return speckAt(onScreen(at, v), v.line * 0.62 * (1 - day), seen(v, ink, ink, 2.6));
+}
+
+// What the night writes on the map (Night.Stroke): thin flat strokes, in ink. No camera sees them, only whoever reads the map.
+struct EveStroke { float2 a, b; float4 ink; };
+vertex Stroke eveStrokeVertex(const device EveStroke* strokes [[buffer(0)]], constant Look& v [[buffer(1)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const EveStroke s = strokes[i];
+    const float lit = lingers(v);
+    if (lit <= 0) return noStroke();
+    return strokeAt(s.a, s.b, s.ink.a * v.line, s.ink.a * v.line, seen(v, s.ink.rgb * lit, s.ink.rgb * lit, 0), corner, v);
 }

@@ -172,7 +172,8 @@ package final class Command {
     private init(field: Field, kept k: Kept, minds: [Minds]? = nil, lie: Lie? = nil, atlas map: Atlas? = nil, imagined: Bool = false) {
         (self.field, houses, seed, dice) = (field, k.houses, k.seed, k.dice)
         (self.lie, router, sides, self.imagined) = (lie ?? Lie(field), Router(field.ways), k.houses.count, imagined)
-        atlas = map ?? (k.staffs.contains { $0.corps.contains { !$0.legs.isEmpty } } ? Atlas(field, sides: k.houses.count, router: router) : nil)
+        // Generals who have plans, or whose council is still to be heard, have a map.
+        atlas = map ?? (k.staffs.contains { $0.corps.contains { !$0.legs.isEmpty } } || k.eve.map { !$0.heard && $0.wits.contains { $0 != .none } } ?? false ? Atlas(field, sides: k.houses.count, router: router) : nil)
         council = atlas.map(Council.init)
         (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
         (will, bled, holders, schemes, seats, sway) = (k.will, k.bled, k.holders, k.schemes, k.seats, Sway(field.size))

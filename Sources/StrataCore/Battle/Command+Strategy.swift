@@ -25,7 +25,7 @@ extension Command {
         Counter(side: side, corps: c, at: at, square: field.ways.footing(at), strength: strength, horse: horse, show: show)
     }
     /// The armies as they stand in their camps before anyone has a plan, for all generals to think about.
-    private func parade() -> [Counter] {
+    func parade() -> [Counter] {
         staffs.flatMap { s -> [Counter] in
             let camp = field.camps[s.side], right = SIMD2(-camp.face.y, camp.face.x), foot = s.corps.indices.filter { !s.corps[$0].horse && !s.corps[$0].phantom }, wings = s.corps.indices.filter { s.corps[$0].horse }
             return s.corps.indices.compactMap { c in
@@ -40,23 +40,22 @@ extension Command {
     /// The generals make their plans, and each corps gets its orders.
     func plan(_ wits: [Wit], men: Int) {
         guard let counsel = counsel(wits, men: men) else { return }
-        adopt(counsel(&dice), wits)
+        adopt(counsel(&dice).choices, wits)
     }
     /// What each side's council of war comes to: a plan by temper alone, or the best of all that were tried on the table. It reads nothing that the battle
     /// changes, so it may sit on another thread while the battle goes on.
-    func counsel(_ wits: [Wit], men: Int) -> ((inout Dice) -> [Choice])? {
+    func counsel(_ wits: [Wit], men: Int) -> ((inout Dice) -> (choices: [Choice], weighed: [[Weighed]]))? {
         guard let council else { return nil }
         let all = parade(), tempers = houses.map(Temper.init), (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
         echelon(all)
         return { dice in
-            var choices = council.whims(all, tempers, &dice)
-            if wits.contains(.full) {
-                let weighed = council.openings(all, tempers, &dice) { orders, luck in
-                    Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: 60)
-                }
-                choices = zip(wits, zip(choices, weighed)).map { $0 == .full ? $1.1 : $1.0 }
+            let whims = council.whims(all, tempers, &dice)
+            guard wits.contains(.full) else { return (whims, []) }
+            let (taken, weighed) = council.openings(all, tempers, &dice) { orders, luck in
+                let c = Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders)
+                return (c.outcome(after: 60), c.staffs.map { $0.corps.map { SIMD3($0.at.x, $0.at.y, $0.strength / max($0.whole, 0.1)) } })
             }
-            return choices
+            return (zip(wits, zip(whims, taken)).map { $0 == .full ? $1.1 : $1.0 }, weighed.enumerated().map { wits[$0] == .full ? $1 : [] })
         }
     }
     func adopt(_ choices: [Choice], _ wits: [Wit]) {

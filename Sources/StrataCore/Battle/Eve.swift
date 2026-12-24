@@ -4,8 +4,11 @@ import simd
 /// The night before a battle. Each army lies in camp about its seat; its general looks, weighs and orders, and by sunrise every unit stands where his plan
 /// wants it. All of it happens before the battle's clock begins: in seconds below nothing.
 package struct Eve: Codable {
-    /// Seconds of battle from the first fire to sunrise; how long before sunrise the councils are heard and the orders go out, and the sky begins to lighten.
-    package static let night: Float = 104, heard: Float = -60, greys: Float = -12
+    /// Seconds of battle from the first fire to sunrise; how long before sunrise the councils begin to lay their plans on the map, they are heard and the
+    /// orders go out, and the sky begins to lighten.
+    package static let night: Float = 118, weighs: Float = -98, heard: Float = -58, greys: Float = -12
+    /// Units a second that a scout rides, and from joint to joint of his way and of a plan's.
+    package static let gallop: Float = 110, joint: Float = 8
     /// Men round a fire and units from fire to fire; horses on a picket line, units from horse to horse and from line to line; units from gun to gun in
     /// their park (Shaders/Battle/EveCamp.metal).
     package static let hearth = 32, pitch: Float = 15, line = 30, tether: Float = 2.3, picket: Float = 8, park: Float = 4.5
@@ -19,9 +22,34 @@ package struct Eve: Codable {
     package internal(set) var dark: [Bool]
     /// Of each of the staff's squares, the moment at which somebody's scouts first see it, in seconds; an army knows the ground it lies on.
     package internal(set) var opens: [Float] = []
-    /// Whether the councils have been heard, and what they need to sit again should the night be put away before.
+    /// Whether the councils have been heard, and what they need to sit again should the night be put away before they have finished.
     package internal(set) var heard = false
     var wits: [Wit], men: Int
+    /// What they came to, once that is known.
+    var choices: [Choice]?
+
+    /// A party of scouts: the way it rides out, from its general's tent to where it sees the enemy's fires, when it sets out, and how many of his units it finds.
+    package struct Scout: Codable {
+        package var side: Int, way: [SIMD2<Float>], sets: Float, found = 0
+        /// When it comes to the end of its way.
+        package var there: Float { sets + Float(way.count - 1) * Eve.joint / Eve.gallop }
+        /// Where it is; nil before it has set out. It stays out and watches.
+        package func at(_ time: Float) -> SIMD2<Float>? {
+            guard time > sets else { return nil }
+            let q = min((time - sets) * Eve.gallop / Eve.joint, Float(way.count - 1)), k = min(Int(q), way.count - 2)
+            return simd_mix(way[k], way[k + 1], SIMD2(repeating: q - Float(k)))
+        }
+    }
+    /// What scouts found, as their general learns of it: the camp of an enemy's corps, how far it reaches, and when the word of it comes home.
+    package struct Find: Codable { package var side: Int, foe: Int, corps: Int, at: SIMD2<Float>, reach: Float, since: Float }
+    /// A plan that a general weighed, as it lies on the map for a while: the road of the body that was to carry it out; whether that goes unseen; how far along
+    /// it the body got on the table, 0 to 1, and whether it broke there; when it is laid on the map and when it is struck out, which the one he takes never is.
+    package struct Sketch: Codable {
+        package var side: Int, way: [SIMD2<Float>], secret: Bool, got: Float, broke: Bool, laid: Float, struck: Float
+        /// In words.
+        package var words: String
+    }
+    package internal(set) var scouts: [Scout] = [], finds: [Find] = [], sketches: [Sketch] = []
 
     init(units: Int, wits: [Wit], men: Int) {
         (told, left, come, dark) = (Array(repeating: .infinity, count: units), Array(repeating: .infinity, count: units), Array(repeating: false, count: units), Array(repeating: false, count: units))
@@ -31,12 +59,31 @@ package struct Eve: Codable {
     func lodging(_ i: Int, at time: Float) -> Bivouac? { time < left[i] ? bivouacs[i] : nil }
 }
 
+extension Eve {
+    /// A way with a joint every so many units, its ends where they were and its corners drawn out into curves.
+    static func eased(_ way: [SIMD2<Float>]) -> [SIMD2<Float>] {
+        var out = [way[0]], left = joint
+        for (a, b) in zip(way, way.dropFirst()) {
+            let far = simd_distance(a, b)
+            var at = left
+            while at <= far { out.append(simd_mix(a, b, SIMD2(repeating: at / far))); at += joint }
+            left = at - far
+        }
+        guard out.count > 2 else { return [way[0], way[way.count - 1]] }
+        for _ in 0..<40 {
+            var last = out[0]
+            for i in 1..<(out.count - 1) { let here = out[i]; out[i] = 0.25 * last + 0.5 * here + 0.25 * out[i + 1]; last = here }
+        }
+        return out
+    }
+}
+
 /// A council of war that sits on another thread while the camps are seen, to be heard at a set moment however long it took.
 final class Sitting {
     private let made = DispatchGroup()
-    private var found: [Choice] = []
-    init(_ sit: @escaping () -> [Choice]) { DispatchQueue.global(qos: .userInitiated).async(group: made) { self.found = sit() } }
-    var choices: [Choice] { made.wait(); return found }
+    private var found: (choices: [Choice], weighed: [[Weighed]]) = ([], [])
+    init(_ sit: @escaping () -> (choices: [Choice], weighed: [[Weighed]])) { DispatchQueue.global(qos: .userInitiated).async(group: made) { self.found = sit() } }
+    var verdict: (choices: [Choice], weighed: [[Weighed]]) { made.wait(); return found }
 }
 
 extension Era {
@@ -87,16 +134,22 @@ extension Command {
         var e = Eve(units: units.count, wits: wits, men: men), taken = [Bool](repeating: false, count: (field.size.x / 8) * (field.size.y / 8))
         e.bivouacs = Array(repeating: Eve.Bivouac(at: .zero, face: SIMD2(1, 0), row: 1, pitch: Eve.pitch, fires: 1), count: units.count)
         for s in staffs { bivouac(s, &e, &taken) }
-        e.opens = field.ways.stand.indices.map { q in
-            let p = (SIMD2(Float(q % field.ways.squares.x), Float(q / field.ways.squares.x)) + 0.5) * Float(Field.square)
-            return e.bivouacs.contains { simd_distance_squared($0.at, p) < 130 * 130 } || seats.contains { simd_distance_squared($0.at, p) < 130 * 130 } ? -1000 : .infinity
-        }
+        for s in staffs { reconnoitre(s, &e) }
+        let squares = field.ways.squares
+        func middle(_ q: Int) -> SIMD2<Float> { (SIMD2(Float(q % squares.x), Float(q / squares.x)) + 0.5) * Float(Field.square) }
+        e.opens = field.ways.stand.indices.map { q in e.bivouacs.contains { simd_distance_squared($0.at, middle(q)) < 130 * 130 } || seats.contains { simd_distance_squared($0.at, middle(q)) < 130 * 130 } ? -1000 : .infinity }
+        for scout in e.scouts { for (k, p) in scout.way.enumerated() where k % 2 == 0 {
+            let passes = scout.sets + Float(k) * Eve.joint / Eve.gallop, c = SIMD2<Int>(p / Float(Field.square))
+            for y in max(c.y - 6, 0)...min(c.y + 6, squares.y - 1) { for x in max(c.x - 6, 0)...min(c.x + 6, squares.x - 1) where simd_distance_squared(middle(y * squares.x + x), p) < 95 * 95 {
+                e.opens[y * squares.x + x] = min(e.opens[y * squares.x + x], passes)
+            } }
+        } }
         eve = e
         convene()
     }
     /// Seats the councils on a thread of their own. They come to the same whenever they are begun, and however long they take.
     func convene() {
-        guard let e = eve, let counsel = counsel(e.wits, men: e.men) else { return }
+        guard let e = eve, e.choices == nil, let counsel = counsel(e.wits, men: e.men) else { return }
         var dice = Dice(seed, 13)
         sitting = Sitting { counsel(&dice) }
     }
@@ -159,9 +212,82 @@ extension Command {
         }
     }
 
+    /// Each side's scouts ride out towards every enemy's camp, a few parties abreast, until they have his fires in sight; what they see there their general
+    /// knows when their word has come home.
+    private func reconnoitre(_ s: Staff, _ e: inout Eve) {
+        let tent = seats[s.side].at
+        for foe in staffs where foe.side != s.side {
+            let camp = field.camps[foe.side], parties = sides == 2 ? 5 : 3
+            for k in 0..<parties {
+                let to = firm(camp.at + camp.face * (camp.depth / 2 + 40) + camp.along * ((Float(k) + 0.5) / Float(parties) - 0.5) * camp.width * 0.9)
+                let way = field.ways.way(from: tent, down: field.ways.distances(to: [to]))
+                guard way.count > 6 else { continue }
+                var scout = Eve.Scout(side: s.side, way: Eve.eased([tent] + way), sets: 2 - night + 0.7 * Float(k) + 0.5 * Float(s.side))
+                let sees = scout.way[scout.way.count - 1], home = scout.there + 1 + simd_distance(sees, tent) / Eve.gallop
+                for c in foe.corps.indices where !foe.corps[c].units.isEmpty {
+                    let lies = foe.corps[c].units.map { e.bivouacs[$0].at }, at = lies.reduce(.zero, +) / Float(lies.count), reach = lies.map { simd_distance($0, at) }.max()! + 40
+                    guard simd_distance(at, sees) < 460 + reach else { continue }
+                    scout.found += lies.count
+                    if let old = e.finds.firstIndex(where: { $0.side == s.side && $0.foe == foe.side && $0.corps == c }) { e.finds[old].since = min(e.finds[old].since, home) }
+                    else { e.finds.append(Eve.Find(side: s.side, foe: foe.side, corps: c, at: at, reach: reach, since: home)) }
+                }
+                e.scouts.append(scout)
+            }
+        }
+    }
+
+    /// The plans a council weighed, as they are laid on the map from now until it is heard: a few of the poor ones first, each struck out before the next, then
+    /// the best of the rest, which lie there until the general has chosen, and last the one he takes.
+    private func sketches(_ s: Staff, _ all: [Weighed], taken: Idea?) -> [Eve.Sketch] {
+        guard let atlas, !all.isEmpty else { return [] }
+        let order = all.indices.sorted { (all[$0].worth, $1) > (all[$1].worth, $0) }, best = order.first { all[$0].idea == taken } ?? order[0]
+        var poor: [Int] = []
+        for i in order.reversed() where i != best && poor.count < 3 && !poor.contains(where: { all[$0].idea.kind == all[i].idea.kind }) { poor.append(i) }
+        let good = order.filter { $0 != best && !poor.contains($0) }.prefix(2).reversed(), shown = poor + good + [best], slot = (Eve.heard - Eve.weighs - 2) / Float(shown.count)
+        let stand = parade().filter { $0.side == s.side }, ways = atlas.approaches(of: s.side, to: all[best].idea.foe).count
+        var out: [Eve.Sketch] = []
+        for (n, i) in shown.enumerated() {
+            let w = all[i], round = w.idea.kind == .hook || w.idea.kind == .pincers, laid = Eve.weighs + (Float(n) + Float(s.side) / Float(sides)) * slot
+            // Whoever was to attack, or go round: together, if they had the same road before them; the two strongest such bodies, or the one.
+            var bands: [(secret: Bool, spots: [Int32], lead: Counter, weight: Float)] = []
+            for c in stand.sorted(by: { $0.strength > $1.strength }) where !c.show && c.corps < w.legs.count {
+                let legs = w.legs[c.corps].filter { $0.kind == .strike || $0.kind == .flank }
+                guard let last = w.legs[c.corps].last, last.kind == .strike || last.kind == .flank else { continue }
+                let secret = legs.contains { $0.kind == .flank }, spots = legs.map(\.spot)
+                if let b = bands.firstIndex(where: { $0.secret == secret && oneRoad($0.spots, spots) }) { bands[b].weight += c.strength } else { bands.append((secret, spots, c, c.strength)) }
+            }
+            func rank(_ b: (secret: Bool, spots: [Int32], lead: Counter, weight: Float)) -> Float { b.weight * (round && b.secret ? 2.5 : 1) }
+            bands.sort { rank($0) > rank($1) }
+            for (k, b) in bands.prefix(2).enumerated() where k == 0 || rank(b) >= 0.6 * rank(bands[0]) {
+                let way = road(atlas, from: b.lead.at, by: b.spots).way
+                guard way.count > 3 else { continue }
+                let joints = Eve.eased(way), end = b.lead.corps < w.ends.count ? w.ends[b.lead.corps] : SIMD3(way[0].x, way[0].y, 1)
+                let near = joints.indices.min { simd_distance_squared(joints[$0], SIMD2(end.x, end.y)) < simd_distance_squared(joints[$1], SIMD2(end.x, end.y)) }!
+                out.append(Eve.Sketch(side: s.side, way: joints, secret: b.secret, got: Float(near) / Float(joints.count - 1), broke: end.z < 0.5, laid: laid,
+                                      struck: i == best ? .infinity : poor.contains(i) ? laid + 0.92 * slot : Eve.heard - 2.5 + 0.4 * Float(n), words: w.idea.words(ways)))
+            }
+        }
+        return out
+    }
+
     /// A tick of the night.
     func vigil(_ was: Float) {
         func due(_ every: Float, _ phase: Int) -> Bool { let p = Float(phase) * 0.618; return ((time / every + p).rounded(.down)) != ((was / every + p).rounded(.down)) }
+        // What the scouts find goes home, and then their general knows it.
+        for scout in eve!.scouts where was < scout.there + 1 && time >= scout.there + 1 && scout.found > 0 {
+            let sees = scout.way[scout.way.count - 1], tent = seats[scout.side].at
+            send(Dispatch(from: sees, to: tent, side: scout.side, rank: 0, up: true, sent: ticks, comes: ticks + Int(simd_distance(sees, tent) / Eve.gallop * 30), manner: era.word.manner, words: "\(scout.found) camps by their fires"))
+        }
+        for f in eve!.finds where was < f.since && time >= f.since {
+            let s = staffs.first { $0.side == f.side }!, foe = staffs.first { $0.side == f.foe }!
+            for j in foe.corps[f.corps].units { s.sightings[j] = Sighting(at: units[j].report.at, face: units[j].face, strength: units[j].phantom ? Float(units[j].men) / 500 : units[j].strength, time: time) }
+        }
+        if was < Eve.weighs, time >= Eve.weighs, let sitting {
+            let verdict = sitting.verdict
+            eve!.choices = verdict.choices
+            self.sitting = nil
+            for s in staffs where s.side < verdict.weighed.count { eve!.sketches += sketches(s, verdict.weighed[s.side], taken: verdict.choices[s.side].idea) }
+        }
         if was < Eve.heard, time >= Eve.heard { hear() }
         for d in dispatches where d.sent == ticks { signals.append(Signal(from: d.from, to: d.to, side: d.side, rank: d.rank)) }
         for s in staffs {
@@ -183,8 +309,7 @@ extension Command {
 
     /// The councils are heard: each general takes his plan, gives every unit its place at sunrise, and sends his orders.
     private func hear() {
-        if let sitting { adopt(sitting.choices, eve!.wits) }
-        sitting = nil
+        if let choices = eve!.choices { adopt(choices, eve!.wits) }
         eve!.heard = true
         for s in staffs {
             deploy(s)
