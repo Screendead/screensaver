@@ -93,8 +93,8 @@ final class Maker {
     var sea: Float = -.infinity
     var molten = false, wind = SIMD2<Float>(1, 0)
     var streams: [Field.Stream] = [], strokes: [Field.Stroke] = [], places: [Field.Place] = [], ways: Ways?
-    /// What men have built that can be unmade again (Work.swift).
-    var built: [StrataCore.Work] = []
+    /// What men have built that can be unmade again (Work.swift), and the place a siege is laid to (Field+Siege.swift).
+    var built: [StrataCore.Work] = [], hold: Stronghold?
 
     init(seed: UInt32, size: SIMD2<Int>, landform: Landform, sides: Int) {
         (self.seed, self.size, self.landform) = (seed, size, landform)
@@ -194,8 +194,10 @@ extension Field {
     /// The same seed always makes the same field. No landform: the seed draws one. With more `sides` than two, that many smaller camps stand as clear
     /// of each other as two would; the camps after theirs are no more than places to stand.
     package init(seed: UInt32, size: SIMD2<Int>, landform: Landform? = nil, sides: Int = 2, for engagement: Engagement? = nil) {
-        let m = Maker(seed: seed, size: size, landform: landform ?? Landform(drawnBy: seed), sides: sides)
+        let siege = engagement?.action == .siege
+        let m = Maker(seed: seed, size: size, landform: landform ?? (siege ? Landform(siegeDrawnBy: seed) : Landform(drawnBy: seed)), sides: sides)
         m.make()
+        if siege { m.stronghold(engagement!.era) }
         self.init(m)
         if let engagement { self.engagement = engagement }
     }
@@ -205,7 +207,7 @@ extension Field {
         water = shore.map { $0 > 0 ? min(0.6 + $0 * 0.4, 12) : 0 }
         (strokes, places, camps, wind) = (m.strokes, m.places, m.plan.camps, m.wind)
         ways = m.ways ?? Ways(size: m.size, grid: m.grid, going: going)
-        works = m.built
+        (works, stronghold) = (m.built, m.hold)
         lay(works)
         // A stream stops where something has been put in its way since.
         for s in m.streams {

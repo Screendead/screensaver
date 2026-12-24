@@ -66,6 +66,7 @@ func tell(_ f: any Fight, digest: Bool = false, marks: String? = nil) {
     guard let b = f as? Battle else { print(String(format: "%5.1f s  ", Double(f.n) / Double(Battle.rate)) + f.story + (f.victor.map { "  won by side \($0)" } ?? "") + end); return }
     plans(b.command)
     print(measure(b.command) + end)
+    if b.command.besieging != nil { print("         " + b.command.leaguered) }
 }
 func measure(_ c: Command) -> String {
     let lines = (0..<c.sides).map { s in

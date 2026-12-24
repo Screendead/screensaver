@@ -18,7 +18,7 @@ package final class Battle: Fight {
     package private(set) var pace: Float
     package private(set) var seconds: Float
     /// They meet an hour or two after sunrise, and it is towards noon when the last of them have had enough. `hour`: where a trial has the sun stand, if it is not -9.
-    package var sun: Float { hour > -9 ? hour : 0.36 + 0.5 * (1 - exp(-max(seconds, 0) / 300)) }
+    package var sun: Float { hour > -9 ? hour : command.besieging?.sun(command.time) ?? 0.36 + 0.5 * (1 - exp(-max(seconds, 0) / 300)) }
     private let hour: Float
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
@@ -104,7 +104,7 @@ package final class Battle: Fight {
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
 
-        layers = [works]
+        layers = command.besieging == nil ? [works] : [works, Leaguer()]
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0]], rules) }
     }
@@ -169,6 +169,8 @@ package final class Battle: Fight {
     package func tick(_ cb: MTLCommandBuffer) {
         hear()
         command.advance(by: 1 / Float(Battle.rate), reports)
+        // A siege's days go by fast, its storm at the pace of men.
+        if let siege = command.besieging { (pace, rules.pace) = (siege.pace(command.time), siege.pace(command.time)) }
         let slot = n % posts.count
         tell(slot)
         if let roads = works.lay(cb, self) { (paths, rules.squares, rules.goals, rules.open) = (roads, roads.squares, roads.goals, roads.open ? 1 : 0) }
@@ -251,7 +253,8 @@ extension Battle {
     package func begin(gently: Bool) {
         guard let queue = lab.gpu.device.makeCommandQueue() else { return }
         var last: MTLCommandBuffer?
-        while command.time < 26, command.met < 0.1 { autoreleasepool {
+        // A siege is seen from its first day.
+        while command.time < 26, command.met < 0.1, command.besieging == nil || n < 2 { autoreleasepool {
             let cb = queue.makeCommandBuffer()!
             tick(cb)
             cb.commit()
@@ -267,9 +270,10 @@ extension Battle {
     package var leader: Int {
         var men = [Float](repeating: 0, count: command.sides)
         for u in command.units where !u.phantom { men[u.side] += u.report.men }
-        return men.indices.max { men[$0] < men[$1] }!
+        // When night comes on a siege the place is still its garrison's.
+        return command.besieging != nil ? 1 : men.indices.max { men[$0] < men[$1] }!
     }
-    package var longest: Int { Int(lab.number("longest", 240)) * Battle.rate }
+    package var longest: Int { Int(lab.number("longest", command.besieging == nil ? 240 : Siege.dawn + Siege.last + 30)) * Battle.rate }
     package func award(to side: Int) { command.award(to: side) }
     package var plans: [Int?]? { command.kinds }
     package func easel() -> any Easel { Board(self) }
