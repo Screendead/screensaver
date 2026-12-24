@@ -53,6 +53,10 @@ package struct Unit: Codable {
     package var fights: Bool { report.men >= 1 && !phantom }
     /// Its strength in battalions of foot.
     package var strength: Float { report.men * drill.worth / 500 }
+    /// Whether its camp is a park or picket lines, not rings of men round their fires.
+    var parks: Bool { drill.long > 0 || arm == .horse || arm == .guns && drill.dress == 0 }
+    /// What its men are told it is (Post.kind).
+    package var kind: UInt32 { UInt32(troop.slot) | arm.rawValue << 8 | (parks ? 4096 : 0) }
     /// Its men in hand, where heads are counted.
     var heads: Float { report.men * drill.heads }
 

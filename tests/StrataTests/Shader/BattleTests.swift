@@ -20,7 +20,7 @@ final class BattleTests: XCTestCase {
             ("Rules", r.stride), ("Rules.cells", r.offset(of: \.cells)!), ("Rules.n", r.offset(of: \.n)!), ("Rules.seed", r.offset(of: \.seed)!), ("Rules.shots", r.offset(of: \.shots)!),
             ("Rules.bursts", r.offset(of: \.bursts)!), ("Rules.units", r.offset(of: \.units)!), ("Rules.fear", r.offset(of: \.fear)!), ("Rules.shove", r.offset(of: \.shove)!),
             ("Rules.wrath", r.offset(of: \.wrath)!), ("Rules.shock", r.offset(of: \.shock)!), ("Rules.squares", r.offset(of: \.squares)!), ("Rules.goals", r.offset(of: \.goals)!),
-            ("Rules.open", r.offset(of: \.open)!), ("Rules.kinds", r.offset(of: \.kinds)!), ("Rules.rigs", r.offset(of: \.rigs)!),
+            ("Rules.open", r.offset(of: \.open)!), ("Rules.kinds", r.offset(of: \.kinds)!), ("Rules.rigs", r.offset(of: \.rigs)!), ("Rules.works", r.offset(of: \.works)!),
             ("Look", l.stride), ("Look.span", l.offset(of: \.span)!), ("Look.out", l.offset(of: \.out)!), ("Look.line", l.offset(of: \.line)!), ("Look.part", l.offset(of: \.part)!),
             ("Look.time", l.offset(of: \.time)!), ("Look.dawn", l.offset(of: \.dawn)!), ("Look.dusk", l.offset(of: \.dusk)!), ("Look.headroom", l.offset(of: \.headroom)!), ("Look.encoded", l.offset(of: \.encoded)!), ("Look.n", l.offset(of: \.n)!),
             ("Look.optic", l.offset(of: \.optic)!), ("Look.sun", l.offset(of: \.sun)!), ("Look.metre", l.offset(of: \.metre)!),
@@ -34,8 +34,12 @@ final class BattleTests: XCTestCase {
             ("CraftPart.anchor", q.offset(of: \.anchor)!), ("CraftPart.seed", q.offset(of: \.seed)!), ("CraftNode", j.stride), ("CraftNode.pivot", j.offset(of: \.pivot)!), ("CraftNode.shift", j.offset(of: \.shift)!), ("CraftNode.hangs", j.offset(of: \.hangs)!), ("CraftStuff", 32),
             ("Country", k.stride), ("Country.roof", k.offset(of: \.roof)!), ("Country.farms", k.offset(of: \.farms)!), ("Country.fir", k.offset(of: \.fir)!), ("Country.scrub", k.offset(of: \.scrub)!), ("Country.bottom", k.offset(of: \.bottom)!),
             ("Country.paved", k.offset(of: \.paved)!), ("Roof", h.stride), ("Roof.half", h.offset(of: \.half)!), ("Roof.high", h.offset(of: \.high)!), ("Mark", m.stride), ("Mark.width", m.offset(of: \.width)!), ("Mark.kind", m.offset(of: \.kind)!),
+            ("EveHour", MemoryLayout<Night.Hour>.stride), ("EveHour.now", MemoryLayout<Night.Hour>.offset(of: \.now)!), ("EveFate", MemoryLayout<Night.Fate>.stride), ("EveFate.torch", MemoryLayout<Night.Fate>.offset(of: \.torch)!),
+            ("EveStroke", MemoryLayout<Night.Stroke>.stride), ("EveStroke.ink", MemoryLayout<Night.Stroke>.offset(of: \.ink)!), ("CAMPFIRE", Eve.hearth), ("CAMPED", Int(Post.camped)),
             // Buffers only the shader writes, and what both sides count by.
             ("Rig", c.stride), ("Crew", Rigs.crew), ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
+            ("DIN_ACROSS", Battle.heardAcross), ("DIN_DOWN", Battle.heardDown), ("DIN_COUNTS", Battle.heardCounts), ("DIN_FIRED", Battle.heardFired), ("DIN_MOVING", Battle.heardMoving),
+            ("DIN_SPEED", Battle.heardSpeed), ("DIN_HAND", Battle.heardHand), ("DIN_BURSTS", Battle.heardBursts),
         ]
     }
 
@@ -47,7 +51,7 @@ final class BattleTests: XCTestCase {
 
     // Two small armies on a quarter of a field, near enough to be fighting within seconds: both go by the drill book, which no schooling changes.
     private func theatre(_ numbers: [String: Float] = [:], era: Era = .powder, truce: Truce? = nil) throws -> Theatre {
-        let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2]
+        let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2, "eve": 0]
         var league = League()
         for h in league.houses.indices { league.houses[h].genome = Minds.drilled(7) }
         return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, wish: Wish(era: era, action: .battle, armies: 2), league: league, overrides: small.merging(numbers) { $1 }, truce: truce))

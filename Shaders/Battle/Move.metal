@@ -363,7 +363,7 @@ kernel void enlist(device Soldier* men [[buffer(0)]], const device uint* unitOf 
     const uint u = unitOf[i];
     constant Post& p = posts[u];
     // Who has a body is known by it.
-    const uint self = drills[p.kind].long_ > 0 ? (i - p.first) & 255 : pcg3(uint3(i, r.seed, 2)).x & 255;
+    const uint self = drills[p.kind & 15].long_ > 0 ? (i - p.first) & 255 : pcg3(uint3(i, r.seed, 2)).x & 255;
     const uint rank = i - p.first;
     const float2 o = station(rank, p.men, p);
     Soldier a = {};

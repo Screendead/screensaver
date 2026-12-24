@@ -75,7 +75,7 @@ kernel void fightOf(const device Figure* men [[buffer(0)]], const device uint* s
                   const device Soldier* whole [[buffer(8)]], const device uint* numbers [[buffer(9)]],
                   constant float2* trails [[buffer(10)]], const device Post* before [[buffer(11)]], constant float* versus [[buffer(12)]],
                   const device Rig* rigs [[buffer(13)]], const device Crew* crews [[buffer(14)]], const device uint* near [[buffer(15)]], constant uint* rigOf [[buffer(16)]], const device uint* roll [[buffer(17)]],
-                  constant Rules& r [[buffer(18)]], texture2d<float> relief [[texture(0)]], uint i [[thread_position_in_grid]]) {
+                  constant Rules& r [[buffer(18)]], texture2d<float> relief [[texture(0)]], texture2d<float> built [[texture(1)]], uint i [[thread_position_in_grid]]) {
     if (i >= start[r.cells.x * r.cells.y]) return;
     const Figure a = men[i];
     const uint kind = kindIn(a.tag), arm = drills[kind].arm;
@@ -231,7 +231,7 @@ kernel void fightOf(const device Figure* men [[buffer(0)]], const device uint* s
                 else if (his == HORSE && length_squared(float2(men[mark].speed)) > GALLOP * GALLOP) blow *= 0.4;
                 // A man in close order fights to his front.
                 if (p.shape != RING && p.shape != LOOSE && arm != HORSE) blow *= mix(mix(0.45, 1.0, smoothstep(0.15, 0.6, engagedOf(p.orders))), 1.0, smoothstep(-0.5, 0.3, dot(p.face, to)));
-                blow *= clamp(1 + 0.2 * (relief.sample(ground, a.at / r.size, level(0)).r - relief.sample(ground, men[mark].at / r.size, level(0)).r), 0.6, 1.5);
+                blow *= r.works ? worksBlow(built, relief, a.at, men[mark].at, r) : clamp(1 + 0.2 * (relief.sample(ground, a.at / r.size, level(0)).r - relief.sample(ground, men[mark].at / r.size, level(0)).r), 0.6, 1.5);
                 if (luck.z < TELLS * KEEN) atomic_fetch_add_explicit(&wounds[mark], wound(blow, 1.1 * behind * (arm == HORSE ? 2 : 1)), memory_order_relaxed);
                 s.did = 1;
             }
@@ -261,7 +261,7 @@ kernel void fightOf(const device Figure* men [[buffer(0)]], const device uint* s
                 uint meant = 0;
                 if (RICH && d.missile != BALL) ready_ = sight(men, posts, drills, numbers, rigs, crews, rigOf, roll, d, i, own, who, g, t, from_, to, meant, r);
                 const float far = distance(to, a.at);
-                if (ready_ && far < d.range * 1.15) {
+                if (ready_ && far < (r.works ? worksReach(built, a.at, d.range, r) : d.range * 1.15)) {
                     to += h * far * d.stray;
                     if (RICH && (d.missile == BOLT || d.missile == BULLET || d.missile == GUN)) to = stopped(relief, rigs, crews, drills, near, own, from_, to, r);
                     else if ((!RICH || d.missile == BALL) && d.burst == 0) {

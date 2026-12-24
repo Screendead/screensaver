@@ -100,7 +100,7 @@ package struct Post {
     /// Men in a rank, units between men, units a second.
     package var files: Float = 20, gap: Float = 2, pace: Float = 14
     package var side: UInt32 = 0, kind: UInt32 = 0, shape: UInt32 = Shape.block.rawValue, flags: UInt32 = 0
-    /// `kind`: its troop's slot. Men it began with; the index of the first among all soldiers; the side whose colours it wears: if not its own, that side does not
+    /// `kind`: its troop's slot, and what else Unit.kind says of it. Men it began with; the index of the first among all soldiers; the side whose colours it wears: if not its own, that side does not
     /// take it for an enemy until it charges.
     package var men: UInt32 = 0, first: UInt32 = 0, colours: UInt32 = 0
     /// Battle's own word to the soldiers (Shaders/Battle/Common.metal). Command leaves it alone.
@@ -113,6 +113,7 @@ package struct Post {
     package static let beaten: UInt32 = 16      // its side has lost: every man runs
     package static let victor: UInt32 = 32      // its side has won
     package static let beset: UInt32 = 128      // the enemy is on two sides of it, or behind it: it breaks in seconds
+    package static let camped: UInt32 = 256     // its men lie in camp, round their fires or by their horses and guns; `files` and `gap` are the camp's (Shaders/Battle/EveCamp.metal)
     package static let cut: UInt32 = 64         // the enemy stands between it and its seat: its nerve wears away, and it is short of powder
 }
 

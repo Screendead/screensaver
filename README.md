@@ -81,7 +81,7 @@ The menu bar item says what comes up: Voxel Flight, Microscope, Battlefield, or 
 
 - **Voxel Flight:** Biome, Time of Day and Dithering, and Begin a New Flight.
 - **Microscope:** Slide (Any, or one of the three), and Begin a New World.
-- **Battlefield:** Terrain (Any, or one kind of country), Armies (Any, Two, Three or Four), View (Strategic, Satellite or Thermal), and Begin a New Battle.
+- **Battlefield:** Terrain (Any, or one kind of country), Armies (Any, Two, Three or Four), View (Strategic, Satellite or Thermal), Sound (Off, When I Start It, or Always), and Begin a New Battle.
 
 Begin a New Flight, World or Battle starts the saver at once, in place of what that view had put away. Start Now goes on from it. The rest is when the saver starts, the folders of screenshots and bug reports, and quitting the item.
 
@@ -101,6 +101,7 @@ Begin a New Flight, World or Battle starts the saver at once, in place of what t
 | `--scene S` | `flight`, `microscope`, `battle` or `both` (all three by turns); overrides the menu's choice |
 | `--slide S` | The microscope's slide: `wild`, `dividing` or `soup`; unset, each world draws one |
 | `--view V` | What the battlefield is seen through: `strategic`, `satellite` or `thermal`; unset, what the menu says |
+| `--sound S` | When the battlefield is heard: `off`, `started` (only when somebody started the saver, as a preview is) or `always`; unset, what the menu says |
 | `--terrain T`, `--armies N` | The battlefield's country, by name, and how many armies (2 to 4); unset, each battle draws them |
 | `--league file` | The houses that fight, from a bug report's `league.json`; unset, a snapshot's are as they left school |
 | `--headroom X` | Snapshots: EDR headroom to render with (default 0, none) |

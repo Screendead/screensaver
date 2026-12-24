@@ -2,6 +2,6 @@ import StrataCore
 
 /// Whoever listens to a fight.
 package protocol Ears: AnyObject {
-    /// Called on the main thread after every tick that is shown as it happens.
-    func hear(_ fight: any Fight)
+    /// Called on the main thread after every tick that is shown as it happens. `light`: 0 to 1, how far the picture has come up out of the dark, or not yet gone back into it.
+    func hear(_ fight: any Fight, light: Float)
 }
