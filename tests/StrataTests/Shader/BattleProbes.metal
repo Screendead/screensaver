@@ -15,6 +15,7 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(Shot), AT(Shot, to), AT(Shot, born), AT(Shot, lands), AT(Shot, side), AT(Shot, burst),
         SIZE(Tree), AT(Tree, size), AT(Tree, shade),
         SIZE(Letter), AT(Letter, from), AT(Letter, ink),
+        SIZE(Trace), AT(Trace, ink), AT(Trace, wide), AT(Trace, kind),
         SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), int(TRAIL), int(BURST_TICKS),
     };
     for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];

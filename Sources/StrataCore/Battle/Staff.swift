@@ -26,6 +26,8 @@ struct Corps: Codable {
     var silent: Float = 0
     /// What the general's plan has it do, which of that it is at, and whether it has set out for it.
     var legs: [Leg] = [], leg = 0, sent = false
+    /// Orders that have not come yet, and the last that has.
+    var mail: [Errand] = [], heard = 0
     /// Whether it begins the battle in the second echelon, where the enemy cannot tell what it is for.
     var deep = false
     var ahead: [Leg] { Array(legs.dropFirst(leg)) }
