@@ -73,7 +73,7 @@ final class Fronts: Layer {
         for i in fronts.indices {
             let s = i / each / 3, k = i / each % 3, part = min(i % each * Campaign.parts / each, Campaign.parts - 1), sector = part * Campaign.sectors / Campaign.parts, owner = c.held[s][k][part]
             let foremost = owner != s || !(0..<Campaign.sectors).contains { $0 == sector && c.has(owner, $0) } && (k == 0 || c.held[s][k - 1][part] != s)
-            let light: Float = !foremost ? 0.10 : a?.plan.sector == sector ? 1.7 : 0.55
+            let light: Float = !foremost ? 0.10 : a?.plan.sector == sector ? 2.4 : 0.6
             fronts[i].stands += (light - fronts[i].stands) * min(4 / pace, 1)
             fronts[i].width = 0
             if fronts[i].side & 255 != UInt32(owner) { (fronts[i].side, fronts[i].since) = (UInt32(owner) | (fronts[i].side & 255) << 8, now); fronts[i].stands = 4 }
@@ -168,7 +168,7 @@ final class Fronts: Layer {
         if look.optic != 0 { floor(e, look, inks) }
         rise(e, look, inks)
         guard look.optic == 0, let drawn else { return }
-        var coat = Coat(units: 0, points: 0.62, layer: 0)
+        var coat = Coat(units: 0, points: 0.8, layer: 0)
         bind(e, "spanVertex", "trenchFragment", drawn, look, paints(inks))
         e.setVertexBytes(&coat, length: 16, index: 3)
         strips(e, fronts.count)

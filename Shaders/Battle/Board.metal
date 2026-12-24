@@ -52,6 +52,8 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
         if (w.row > 0 && (p.shape == RING || (file > 0 && file + 1 < w.full && w.start + w.full < p.men * (1 - lostOf(p.orders))))) return noMan();
         light *= 0.8;
     }
+    // Over the top: for as long as they are out there nothing is brighter.
+    if (p.flags & LEVEL && !broken) { light *= 1.35; bar *= 1.3; }
     // Hit; striking; firing, with fire at the muzzle.
     const float sore = hurt ? (6 - float(hurt) + v.part - own.y) / v.rate : -1;
     if (sore >= 0) light = max(light, 3.6 * exp(-9 * sore));
@@ -153,7 +155,8 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
     // No camera is quick enough for a bullet.
     if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s) || (v.optic != STRATEGIC && s.burst == 0)) return noStroke();
     const bool wake = tail > 1;
-    const float back = max(t - tail / lasts, 0.0);
+    // What comes from guns that nobody sees is seen the longer on its way.
+    const float back = max(t - (s.side >> 26 == STRIKES ? max(tail, 2.6) : tail) / lasts, 0.0);
     const float3 c = inkOf(s.side & 3, inks);
     const uint what = s.side >> 26;
     if (what != BALL && what != STRIKES && blastOf(s.burst) != 3) {

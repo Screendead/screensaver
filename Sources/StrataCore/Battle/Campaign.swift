@@ -55,7 +55,7 @@ final class Moot {
 extension Campaign {
     /// Both armies: those who hold the lines, the machine guns between the sectors, and those who wait behind for their turn to go over.
     static func muster(_ field: Field, _ sides: Int, seed: UInt32) -> (Campaign, [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])]) {
-        var d = Dice(seed, 83), c = Campaign(held: (0..<sides).map { s in field.setting!.trace[s].map { _ in Array(repeating: s, count: parts) } }, most: 7 + d.below(2)), out: [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])] = []
+        var d = Dice(seed, 83), c = Campaign(held: (0..<sides).map { s in field.setting!.trace[s].map { _ in Array(repeating: s, count: parts) } }, most: 8 + d.below(2)), out: [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])] = []
         let era = field.engagement.era, wide = Float(field.size.y) / Float(sectors) * 0.96, foot = era.troop(.foot)!, gap = foot.drill.gap * (foot.drill.knows(.line) ? 1 : 1.7)
         func many(_ width: Float, _ ranks: Float) -> Int { max(Int(width / gap * ranks), 3) }
         for s in 0..<sides {
@@ -67,14 +67,14 @@ extension Campaign {
             }
             let thin = !foot.drill.knows(.line)
             for k in 0..<sectors {
-                for n in 0..<4 { raise(foot, many(wide / 4, thin ? 0.8 : 1.5), 0, .front, k, x: (Float(n) - 1.5) * wide / 4) }
+                for n in 0..<4 { raise(foot, many(wide / 4, thin ? 0.8 : 2.4), 0, .front, k, x: (Float(n) - 1.5) * wide / 4) }
                 for n in 0..<2 { raise(foot, many(wide / 4, thin ? 0.8 : 1.5), 0, .support, k, line: 1, x: (Float(n) - 0.5) * wide / 2) }
                 // Machine guns where one sector meets the next, so that whoever goes for either is fired on from the side.
-                for x in [-0.42, 0.42] as [Float] { raise(era.troop(.rifles), thin ? 4 : 9, 0, .gun, k, x: x * wide) }
+                for x in [-0.46, -0.39, -0.32, 0.32, 0.39, 0.46] as [Float] { raise(era.troop(.rifles), thin ? 2 : 7, 0, .gun, k, x: x * wide) }
             }
             parts.append((0..<units.count, false, false))
             let first = units.count
-            for n in 0..<56 { raise(foot, many(wide / 4 * 0.98, thin ? 1 : 2.6), 1, .reserve, n % sectors, line: 2, x: Float(n % 11 - 5) * wide * 0.27, back: 46 + Float(n / 11) * 30) }
+            for n in 0..<56 { raise(foot, many(wide / 4 + gap, thin ? 1 : 3), 1, .reserve, n % sectors, line: 2, x: Float(n % 11 - 5) * wide * 0.27, back: 46 + Float(n / 11) * 30) }
             for n in 0..<8 { raise(era.troop(.horse), 1, 1, .reserve, 1, line: 2, x: (Float(n) - 3.5) * wide * 0.36, back: 216) }
             for n in 0..<6 { raise(era.troop(.rangers), thin ? 4 : 20, 1, .reserve, 1, line: 2, x: (Float(n) - 2.5) * wide * 0.5, back: 196) }
             parts.append((first..<units.count, false, false))
@@ -131,7 +131,7 @@ extension Command {
     private func options(_ side: Int) -> [Campaign.Plan] {
         let c = campaign!, camp = field.camps[side], night = (light ?? 1) < 0.02
         let tanks = c.tasks.indices.filter { units[$0].side == side && units[$0].arm == .horse && c.tasks[$0].role == .reserve && units[$0].fights }.count, scouts = c.tasks.indices.filter { units[$0].side == side && units[$0].arm == .rangers && c.tasks[$0].role == .reserve && units[$0].fights }.count
-        return (0..<Campaign.sectors).flatMap { k -> [Campaign.Plan] in
+        let all = (0..<Campaign.sectors).flatMap { k -> [Campaign.Plan] in
             if c.has(side, k) { return [] }
             if c.has(1 - side, k) { return c.tried.suffix(3).contains { $0.how == .counter } ? [] : [Campaign.Plan(side: side, sector: k, how: .counter)] }
             return Campaign.How.allCases.filter { h in
@@ -144,14 +144,14 @@ extension Command {
                 }
             }.map { Campaign.Plan(side: side, sector: k, how: $0) }
         }
+        // With every other trench theirs already there is still their own to win back.
+        return all.isEmpty ? (0..<Campaign.sectors).filter { c.has(1 - side, $0) }.map { Campaign.Plan(side: side, sector: $0, how: .counter) } : all
     }
     /// The council's work: each of them is fought out on the staff's table, twice, and the best is taken. What has been tried lately has lost its charm.
     private func weigh(_ side: Int, after now: Kept) -> () -> Campaign.Plan {
         let all = options(side), tried = campaign!.tried, (field, lie, minds) = (field, lie, staffs.map(\.minds))
         var d = Dice(seed &+ UInt32(side) &* 977, UInt32(max(time, 0) * 10) + 5)
         let luck = d.bits32(), fancy = all.map { p in 0.25 * d.uniform() - (tried.contains { $0.how == p.how } ? 0.35 : 0) - (tried.last { $0.side == side }?.sector == p.sector ? 0.3 : 0) - (p.how == .counter ? 0.5 : 0) }
-        // Nowhere left to go: the first sector, by the shortest way.
-        guard !all.isEmpty else { return { Campaign.Plan(side: side, sector: 1, how: .short) } }
         return {
             let worth = UnsafeMutablePointer<Float>.allocate(capacity: all.count * 2)
             defer { worth.deallocate() }
@@ -222,7 +222,7 @@ extension Command {
             order(i, a)
             // At a run over the waste, and a line all the way.
             units[i].level = campaign!.tasks[i].role == .storm && time >= a.lifts && !units[i].charges
-            units[i].gait = units[i].charges ? max(units[i].drill.rush, 40) : units[i].level ? Campaign.stride : 48
+            units[i].gait = units[i].charges ? max(units[i].drill.rush, 40) : units[i].level ? Campaign.stride : a.over == nil && campaign!.tasks[i].role == .storm ? min(max(1.3 * simd_distance(units[i].at, units[i].station) / max(a.lifts - time, 0.5), 48), 100) : 48
         }
         if a.over == nil, time > a.lifts, Int(time * 4) != Int((time - dt) * 4) { judge(a) }
         for s in staffs { let o = s.corps[1].marshal, to = s.side == a.plan.side && a.over == nil ? place(from(a.plan).of, 1, middle(a.plan.sector)) : officers[o].at, d = to - officers[o].at, far = simd_length(d); if far > 1 { officers[o].at += d / far * min(70 * dt, far) } }
