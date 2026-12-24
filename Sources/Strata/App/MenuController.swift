@@ -88,6 +88,7 @@ final class MenuController: NSObject, NSMenuDelegate {
                 pick("Terrain", #selector(setTerrain(_:)), now: wish.terrain?.rawValue, whole: "Any", Landform.allCases.map { ($0.title, $0.rawValue) })
                 pick("Armies", #selector(setArmies(_:)), now: wish.armies, whole: "Any", [("Two", 2), ("Three", 3), ("Four", 4)])
             }
+            if Optic.ready.count > 1 { pick("View", #selector(setView(_:)), now: Prefs.optic.rawValue, Optic.ready.map { ($0.title, $0.rawValue) }) }
             add("Begin a New Battle", #selector(startNow(_:)), value: Scene.battle.rawValue)
         }
         section("Starting")
@@ -127,6 +128,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         if let to, to != Action.battle.rawValue { Prefs.set("terrain", nil); Prefs.set("armies", nil) }
         Prefs.set("action", to)
     }
+    @objc private func setView(_ sender: NSMenuItem) { Prefs.set("view", sender.representedObject as? String) }
     @objc private func setTerrain(_ sender: NSMenuItem) { Prefs.set("terrain", sender.representedObject as? String) }
     @objc private func setArmies(_ sender: NSMenuItem) { Prefs.set("armies", sender.representedObject as? Int) }
     @objc private func setTime(_ sender: NSMenuItem) { Prefs.set("timeOfDay", sender.representedObject as? Double) }

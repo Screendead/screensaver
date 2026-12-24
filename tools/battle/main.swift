@@ -36,6 +36,8 @@ let usage = """
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
   place <out.png> --era jets --action rescue [--set place=0..8]   a raid's place as its seed makes it, drawn plainly (no GPU)
   raids --count 100 [--threads 4]  that many raids from --seed on: who wins how often, how long they take, and how each ended (no GPU)
+  mail --seed 5 --secs 200         every message of a battle on the staff's table, and what became of it (no GPU)
+  letters <out.png>                the lettering of every age
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
         --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
         --curtain 1                as the saver shows it: the armies have marched up to each other before the light comes up (live, always)
@@ -211,6 +213,12 @@ case "map": map()
 case "survey": survey()
 case "camps": camps()
 case "sheet", "land": lands()
+case "mail": mail()
+case "letters":
+    guard let device, let gpu = GPU(device: device, library: "Battle"), let queue = device.makeCommandQueue() else { exit(1) }
+    let out = target(a.size)
+    specimen(gpu, queue, into: out, optic: a.optic, headroom: a.headroom)
+    png(pixels(out), a.size, a.file)
 case "ground": groundBench()
 case "place": place()
 case "raids": raids()
