@@ -162,7 +162,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         want = r.open || !(way & ROUND) ? flights[side] : headingOf(way);
         if (s.near < 6 && !(p.flags & BEATEN && s.near > 3)) { want -= 1.2 * s.foe / max(s.near, 0.1); want /= max(length(want), 0.3); }
         want += 0.45 * gauss2(uint3(a.unit << 8 | self, (r.n + self) / 14, 3));
-        want *= d.pace * (0.95 + 0.4 * unit(pcg3(uint3(self, a.unit, 12)).x));
+        want *= d.pace * (1.1 + 0.4 * unit(pcg3(uint3(self, a.unit, 12)).x));
     } else {
         // His place in the ranks. Those who waver give ground.
         float2 o = station(a.rank, max(numbers[a.unit], 1u), p);
@@ -196,7 +196,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         const bool eager = busy > (d.range > 0 ? 0.12 : 0.02) || p.flags & CHARGE, brawls = hand && !through && p.shape != RING && far < 70 && (eager || d.range == 0);
         if (!brawls) way &= ~HUNTS;
         else if ((r.n + self) % 8 == 0 && scared == 0) {
-            const float2 o = prey(hosts, shore, a.at, side, uint3(self, a.unit, r.n / 40), eager ? 4 : 2, r);
+            const float2 o = prey(hosts, shore, a.at, side, uint3(self, a.unit, r.n / 40), eager ? 4 : 3, r);
             if (length_squared(o) > 0) way = (way & REACH) | HUNTS | headed(o); else if (way & HUNTS) way &= REACH;
         }
         bold = brawls && way & HUNTS && unit(pcg3(uint3(self, a.unit, (r.n + self) / 50)).x) < 0.12;

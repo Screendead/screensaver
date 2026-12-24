@@ -47,7 +47,7 @@ package final class Battle {
         count = command.soldiers
         paths = Paths(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
-                      fear: lab.number("fear", 0.04), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.5),
+                      fear: lab.number("fear", 0.035), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.32),
                       shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22), cut: lab.number("cut", 0.028),
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0)
         ground = Ground(lab, field)
@@ -150,7 +150,7 @@ package final class Battle {
         tell(slot)
         n += 1
         rules.n = UInt32(n)
-        let p = Pass(cb, lab.gpu), all = SIMD2(count, 1), cells = Int(rules.cells.x * rules.cells.y), lines = SIMD2(Int(rules.cells.y), 1), one = SIMD2(1, 1)
+        let p = Pass(cb, lab.gpu), all = SIMD2(count, 1), cells = Int(rules.cells.x * rules.cells.y), lines = SIMD2(Int(rules.cells.y), 1), one = SIMD2(1, 1), was = posts[(slot + posts.count - 1) % posts.count]
         p.run("clearPlaces", all, buffers: [places])
         p.run("stand", all, buffers: [men, places, posts[slot], trails[slot]])
         p.run("rows", all, buffers: [places, unitOf, posts[slot], ranks, numbers])
@@ -166,13 +166,14 @@ package final class Battle {
         p.run("host", all, buffers: [figures, start, hosts], rules)
         p.run("newTick", SIMD2(Int(rules.bursts), 1), buffers: [heads, bursts], rules)
         launch(p)
-        p.run("fight", all, textures: [ground.relief], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot]], rules)
+        p.run("fight", all, textures: [ground.relief], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot], was], rules)
         p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, figures, start, drills, wounds, fallen, heads], rules)
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
         p.run("move", all, textures: [ground.land, paths.shore],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
-                        posts[(slot + posts.count - 1) % posts.count], hosts], rules)
-        havoc.tick(p, self)
+                        was, hosts], rules)
+        // The plans that havoc draws are made by generals: a scripted battle has none.
+        if !command.schemes.isEmpty { havoc.tick(p, self) }
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         flying[slot] = cb

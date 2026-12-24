@@ -6,13 +6,14 @@ import simd
 func reckon() {
     print("A on B, on the staff's table            breaks   after s   fallen then, % A   B")
     let rows: [(Arm, Shape, Arm, Shape, SIMD2<Float>, Bool, String, String)] = [
-        (.foot, .line, .foot, .line, west, true, "head-on", "even 31 s 33 34"), (.foot, .block, .foot, .block, west, true, "head-on", "even 38 s 33 31"), (.foot, .block, .foot, .line, west, true, "head-on", "A 24 s 16 17"),
-        (.foot, .line, .foot, .line, north, false, "flank", "B 11 s 0 1"), (.foot, .line, .foot, .line, east, false, "rear", "B 7 s 0 0"), (.foot, .block, .foot, .ring, west, false, "at a halt", "B 39 s 28 31"),
-        (.horse, .wedge, .foot, .line, west, false, "front", "B 13 s 13 62"), (.horse, .wedge, .foot, .line, north, false, "flank", "B 9 s 3 19"), (.horse, .wedge, .foot, .line, east, false, "rear", "B 10 s 6 22"),
-        (.horse, .wedge, .foot, .block, west, false, "front", "A 12 s 14 49"), (.horse, .wedge, .foot, .ring, west, false, "front", "A 11 s 46 8"), (.rifles, .line, .horse, .wedge, west, true, "head-on", "A 11 s 66 0"),
-        (.horse, .wedge, .rifles, .line, north, false, "flank", "B 6 s 0 47"), (.horse, .wedge, .horse, .wedge, west, true, "head-on", "even 16 s 37 39"), (.horse, .wedge, .rangers, .loose, west, true, "head-on", "B 8 s 0 70"),
-        (.horse, .wedge, .guns, .line, west, false, "front", "B 7 s 1 93"), (.foot, .line, .rifles, .line, west, true, "head-on", "B 22 s 15 31"), (.foot, .line, .rifles, .line, north, false, "flank", "B 11 s 7 6"),
-        (.rifles, .line, .rifles, .line, west, true, "70 apart", "even 54 s 81 83"), (.rifles, .line, .rangers, .loose, west, true, "70 apart", "B 84 s 44 91"), (.rangers, .loose, .rangers, .loose, west, true, "70 apart", "even 118 s 77 81"),
+        (.foot, .line, .foot, .line, west, true, "head-on", "even 17 s 19 21"), (.foot, .block, .foot, .block, west, true, "head-on", "even 15 s 15 12"), (.foot, .block, .foot, .line, west, true, "head-on", "even 18 s 23 22"),
+        (.foot, .line, .foot, .line, north, false, "flank", "B 10 s 6 19"), (.foot, .line, .foot, .line, east, false, "rear", "B 11 s 5 9"), (.foot, .block, .foot, .ring, west, false, "at a halt", "A 18 s 21 26"),
+        (.horse, .wedge, .foot, .line, west, false, "front", "A 8 s 31 17"), (.horse, .wedge, .foot, .line, north, false, "flank", "B 7 s 15 11"), (.horse, .wedge, .foot, .line, east, false, "rear", "B 6 s 12 9"),
+        (.horse, .wedge, .foot, .block, west, false, "front", "A 8 s 35 17"), (.horse, .wedge, .foot, .ring, west, false, "front", "A 6 s 69 2"), (.foot, .line, .horse, .wedge, west, true, "head-on", "A 7 s 20 16"),
+        (.rifles, .line, .horse, .wedge, west, true, "head-on", "A 8 s 38 3"), (.horse, .wedge, .rifles, .line, north, false, "flank", "B 6 s 1 32"), (.horse, .wedge, .horse, .wedge, west, true, "head-on", "even 23 s 63 57"),
+        (.horse, .wedge, .rangers, .loose, west, true, "head-on", "B 6 s 0 54"), (.horse, .wedge, .guns, .line, west, false, "front", "B 2 s 0 90"), (.foot, .line, .guns, .line, west, false, "front", "B 4 s 2 88"),
+        (.foot, .line, .rangers, .loose, west, true, "head-on", "B 4 s 0 64"), (.foot, .line, .rifles, .line, west, true, "head-on", "B 9 s 3 48"), (.foot, .line, .rifles, .line, north, false, "flank", "B 8 s 2 46"),
+        (.rifles, .line, .rifles, .line, west, true, "70 apart", "even 73 s 84 86"), (.rifles, .line, .rangers, .loose, west, true, "70 apart", "even 130 s 79 88"), (.rangers, .loose, .rangers, .loose, west, true, "70 apart", "even 121 s 77 80"),
     ]
     for (x, p, y, q, face, both, how, real) in rows {
         let gun = x.drill.range > 0 && y.drill.range > 0, field = Field(flat: SIMD2(1024, 512))
@@ -41,4 +42,11 @@ func reckon() {
         let name = "\(x) \(p) on \(y) \(q), \(how)".padding(toLength: 40, withPad: " ", startingAt: 0)
         print(String(format: "%@ %7@ %7.0f %10.0f %5.0f      soldiers: %@", name, broke, c.time - (met ?? c.time), lost.x, lost.y, real))
     }
+    // Battalions at rest that the enemy has cut off.
+    let c = Command(field: Field(flat: SIMD2(1024, 512)), houses: Array(League().houses.prefix(2)), men: 0, seed: 1,
+                    units: [Arm.foot, .rifles, .horse].enumerated().map { Unit(side: $0, corps: 0, arm: $1, men: Int($1.drill.men), first: 0, at: SIMD2(300 + 200 * Float($0), 256), face: east) }.filter { $0.side < 2 }), r = Reckoning(c)
+    c.staffed = false
+    var broke = [Float](repeating: 0, count: c.units.count)
+    while c.time < 60 { r.tick(); for i in broke.indices { c.units[i].cut = 99; if broke[i] == 0, r.reports[i].men < 1 { broke[i] = c.time } } }
+    print("cut off and at rest, foot and rifles break after \(broke.map { "\(Int($0))" }.joined(separator: " and ")) s      soldiers: 31 and 29 s")
 }
