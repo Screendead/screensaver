@@ -20,6 +20,7 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(FleetBang), AT(FleetBang, born), AT(FleetBang, kind), SIZE(FleetWreck), AT(FleetWreck, born), AT(FleetWreck, long_), int(FLEET_MARKS),
         SIZE(Letter), AT(Letter, from), AT(Letter, ink),
         SIZE(CraftPoint), AT(CraftPoint, across), SIZE(CraftPart), AT(CraftPart, ink), AT(CraftPart, low), AT(CraftPart, anchor), AT(CraftPart, seed), SIZE(CraftNode), AT(CraftNode, pivot), AT(CraftNode, shift), AT(CraftNode, hangs), SIZE(CraftStuff),
+        SIZE(Country), AT(Country, roof), AT(Country, farms), AT(Country, fir), AT(Country, scrub), AT(Country, bottom), AT(Country, paved), SIZE(Roof), AT(Roof, half_), AT(Roof, high), SIZE(Mark), AT(Mark, width), AT(Mark, kind),
         SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), int(TRAIL), int(BURST_TICKS),
     };
     for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];
