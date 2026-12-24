@@ -42,6 +42,7 @@ extension Command {
     func plan(_ wits: [Wit], men: Int) {
         guard let council else { return }
         let all = parade(), tempers = houses.map { Temper.of[$0.name] ?? Temper() }
+        echelon(all)
         var choices = council.whims(all, tempers, &dice)
         if wits.contains(.full) {
             let (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
@@ -50,14 +51,18 @@ extension Command {
             }
             choices = zip(wits, zip(choices, weighed)).map { $0 == .full ? $1.1 : $1.0 }
         }
-        for (s, choice) in zip(staffs, choices) where wits[s.side] != .none { take(s, choice); if wits[s.side] == .full, knobs["again"] != 0 { s.ponders = 14 + 5 * Float(s.side) / Float(sides) } }
+        for (s, choice) in zip(staffs, choices) where wits[s.side] != .none { take(s, choice); if wits[s.side] == .full, knobs["again"] != 0 { s.ponders = 5 + 5 * Float(s.side) / Float(sides) } }
     }
     private func take(_ s: Staff, _ choice: Choice) {
         s.idea = choice.idea
         for c in s.corps.indices { s.corps[c].legs = c < choice.legs.count ? choice.legs[c] : [] }
     }
+    private func echelon(_ all: [Counter]) { for s in staffs { let front = council!.front(s.side, all); for c in s.corps.indices { s.corps[c].deep = !front.contains(c) } } }
     /// Orders given from outside, for a battle that is only imagined.
-    func obey(_ orders: [[[Leg]]]) { for (s, legs) in zip(staffs, orders) { take(s, Choice(idea: nil, legs: legs, value: 0)) } }
+    func obey(_ orders: [[[Leg]]]) {
+        echelon(parade())
+        for (s, legs) in zip(staffs, orders) { take(s, Choice(idea: nil, legs: legs, value: 0)) }
+    }
 
     /// Fights on by the staff's reckoning for so many seconds: what each side has made of it by then, against the best of the others.
     func outcome(after seconds: Float) -> SIMD4<Float> {
@@ -204,7 +209,7 @@ extension Command {
         guard let council else { return }
         if let t = s.thought, time >= t.due {
             s.thought = nil
-            s.ponders = time + 6
+            s.ponders = time + 4
             if let new = t.choice {
                 // Whoever is told nothing new goes on as he was.
                 for c in s.corps.indices where c < new.legs.count && !new.legs[c].isEmpty && new.legs[c] != s.corps[c].ahead { (s.corps[c].legs, s.corps[c].leg, s.corps[c].sent) = (new.legs[c], 0, false) }
@@ -217,7 +222,7 @@ extension Command {
         guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
         let (all, now) = belief(s), going = s.corps.map(\.ahead), at = time, side = s.side, idea = s.idea, (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
-        s.thought = Thought(due: at + 3) {
+        s.thought = Thought(due: at + 2) {
             council.again(side, all, going: going, idea: idea, at: at, &dice) { orders, luck in Command(field: field, imagined: now, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
         }
     }

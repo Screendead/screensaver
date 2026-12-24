@@ -93,9 +93,9 @@ final class Council {
             give(foot.remove(at: i), [leg(guarded.near, .hold)])
         }
         let k = ways.count, main = min(idea.main, k - 1), left = main < k / 2 || k == 1 && idea.main == 0, turn = k == 1 ? 0 : main == 0 ? 1 : main == k - 1 ? k - 2 : (left ? main + 1 : main - 1)
-        // Each sector its nearest corps, the main one first; whoever is over is free.
+        // Each sector its nearest corps, the middle ones first; whoever is over is free.
         var free = foot, line: [Int: Counter] = [:]
-        for w in ([main] + ways.indices.filter { $0 != main }) where !free.isEmpty {
+        for w in ways.indices.sorted(by: { abs($0 * 2 - k + 1) < abs($1 * 2 - k + 1) }) where !free.isEmpty {
             let i = free.indices.min { abs(across(free[$0]) - ways[w].across) < abs(across(free[$1]) - ways[w].across) }!
             line[w] = free.remove(at: i)
         }
@@ -127,6 +127,18 @@ final class Council {
         let show = ways[min(idea.feint, k - 1)]
         for c in mine where c.show { give(c, [leg(show.gate, .feint), leg(show.near, .feint)]) }
         return legs
+    }
+
+    /// The corps that hold the front whatever the plan is: one for each sector. The others, and the horse, begin in the second echelon.
+    func front(_ side: Int, _ all: [Counter]) -> Set<Int> {
+        let foe = (0..<atlas.sides).filter { $0 != side }.min { simd_distance(atlas.spots[$0], atlas.spots[side]) < simd_distance(atlas.spots[$1], atlas.spots[side]) } ?? side
+        let to = simd_normalize(atlas.spots[foe] - atlas.spots[side] + SIMD2(1e-3, 0)), right = SIMD2(-to.y, to.x), ways = atlas.approaches(of: side, to: foe)
+        var foot = all.filter { $0.side == side && !$0.horse && !$0.show }, out: Set<Int> = Set(all.filter { $0.side == side && $0.show }.map(\.corps))
+        for w in ways.indices.sorted(by: { abs($0 * 2 - ways.count + 1) < abs($1 * 2 - ways.count + 1) }) where !foot.isEmpty {
+            let i = foot.indices.min { abs(simd_dot(foot[$0].at - atlas.spots[side], right) - ways[w].across) < abs(simd_dot(foot[$1].at - atlas.spots[side], right) - ways[w].across) }!
+            out.insert(foot.remove(at: i).corps)
+        }
+        return out
     }
 
     // MARK: Ideas
@@ -169,13 +181,13 @@ final class Council {
 
     /// Every side's opening. Each idea of each is tried against several of all the others', at first any of them and then those that have done well; so each
     /// general reckons with an enemy who thinks as well as he does. `fight`: what each side makes of a battle in which they go by these orders.
-    func openings(_ all: [Counter], _ tempers: [Temper], rounds: [Int] = [3, 2, 2], threads: Int, _ dice: inout Dice, fight: @escaping (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> [Choice] {
+    func openings(_ all: [Counter], _ tempers: [Temper], rounds: [Int]? = nil, threads: Int, _ dice: inout Dice, fight: @escaping (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> [Choice] {
         let sides = atlas.sides, lists = (0..<sides).map { ideas($0, all, &dice) }, plans = lists.enumerated().map { s, l in l.map { orders($0, s, all, now: 0) } }
         guard lists.allSatisfy({ !$0.isEmpty }) else { return whims(all, tempers, &dice) }
         var sum = lists.map { $0.map { _ in Float(0) } }, tried = lists.map { $0.map { _ in Float(0) } }
         /// Few trials say little: what has been tried less counts for nearer to nothing.
         func worth(_ s: Int) -> [Float] { lists[s].indices.map { sum[s][$0] / (tried[s][$0] + 0.7) + tempers[s].fancy(lists[s][$0]) } }
-        for (r, each) in rounds.enumerated() {
+        for (r, each) in (rounds ?? (knobs["flat"].map { [Int($0)] } ?? [3, 2, 2])).enumerated() {
             var hands: [[Int]] = []
             for _ in 0..<(each * lists.map(\.count).max()!) {
                 // The first time round every idea has its turn.
@@ -188,6 +200,9 @@ final class Council {
             }
             for (h, hand) in hands.enumerated() { for s in 0..<sides { sum[s][hand[s]] += came[h][s]; tried[s][hand[s]] += 1 } }
         }
+        if knobs["tell"] == 1 { for s in 0..<sides { for i in lists[s].indices.sorted(by: { worth(s)[$0] > worth(s)[$1] }) {
+            print(String(format: "  side %d  %+.2f of %2.0f  ", s, sum[s][i] / max(tried[s][i], 1), tried[s][i]) + lists[s][i].words(atlas.approaches(of: s, to: lists[s][i].foe).count))
+        } } }
         return (0..<sides).map { s in
             let v = worth(s), i = most(v, heat: 0.03, &dice)
             return Choice(idea: lists[s][i], legs: plans[s][i], value: v[i])
@@ -200,9 +215,11 @@ final class Council {
         let changes = errands(side, all, now, idea)
         guard !changes.isEmpty else { return nil }
         var gain = [Float](repeating: 0, count: changes.count)
-        for _ in 0..<hands {
+        for n in 0..<hands {
             let luck = dice.bits32()
             var hand = (0..<atlas.sides).map { s -> [[Leg]] in
+                // As he goes, if he goes on so; or anything he might still think of.
+                if s != side, n == 0 { return onward(s, all, against: side) }
                 let list = ideas(s, all, &dice)
                 return s == side || list.isEmpty ? [] : orders(list[0], s, all, now: time)
             }
@@ -215,10 +232,21 @@ final class Council {
             }
         }
         let i = gain.indices.max { gain[$0] < gain[$1] }!
-        guard gain[i] > 0.05 else { return nil }
+        guard gain[i] > (knobs["sure"] ?? 0.04) else { return nil }
         var legs = now
         legs[changes[i].corps] = changes[i].legs
         return Choice(idea: idea, legs: legs, value: gain[i])
+    }
+
+    /// Every corps of a side straight on from where it is seen.
+    private func onward(_ s: Int, _ all: [Counter], against foe: Int) -> [[Leg]] {
+        let mine = all.filter { $0.side == s }, ways = atlas.approaches(of: s, to: foe)
+        var legs = [[Leg]](repeating: [], count: (mine.map(\.corps).max() ?? -1) + 1)
+        for c in mine {
+            let w = ways.min { simd_distance(atlas.spots[$0.beyond], c.at) < simd_distance(atlas.spots[$1.beyond], c.at) }
+            legs[c.corps] = (w.map { atlas.far[foe][c.square] > atlas.far[foe][atlas.footing(atlas.spots[$0.beyond])] ? [Leg(spot: Int32($0.beyond), kind: .strike)] : [] } ?? []) + [Leg(spot: Int32(foe), kind: .strike)]
+        }
+        return legs
     }
 
     /// What a corps that has its hands free might do instead of what it was told, the likeliest few: help where it goes worst, push where it goes best, meet whoever
@@ -245,14 +273,11 @@ final class Council {
         func push(_ k: Int) -> (Counter) -> [Leg] { { [self] c in atlas.far[ways[k].beyond][c.square] < 150 ? [leg(foe, .strike)] : [leg(ways[k].gate, .strike), leg(ways[k].beyond, .strike), leg(foe, .strike)] } }
         send(ways[worst].gate, push(worst))
         if best != worst { send(ways[best].gate, push(best)); if ways.count > 1 { let next = best == 0 ? 1 : best - 1; send(ways[best].beyond, { _ in [leg(ways[next].beyond, .strike), leg(foe, .strike)] }) } }
+        for left in [true, false] { if let w = atlas.round(left, of: side, to: foe) { send(w.near, { _ in [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank), leg(ways[ways.count / 2].beyond, .strike), leg(foe, .strike)] }, horse: true) } }
         send(foe, { _ in [leg(foe, .strike)] }, horse: true)
-        // Whoever of them is nearer his seat than his own line is.
+        // Whoever of them has come nearer to his seat than his own line is.
         let line = free.map { atlas.far[side][$0.square] }.reduce(0, +) / Float(free.count)
-        if let c = all.filter({ $0.side != side && $0.strength > 2 && atlas.far[side][$0.square] < 0.75 * line }).min(by: { atlas.far[side][$0.square] < atlas.far[side][$1.square] }) {
-            _ = c
-            send(side, { _ in [leg(side, .strike)] })
-            send(side, { _ in [leg(side, .strike)] }, horse: true)
-        }
-        return Array(out.prefix(5))
+        if all.contains(where: { $0.side != side && $0.strength > 2 && atlas.far[side][$0.square] < 0.8 * line }) { for h in [true, false] { send(side, { _ in [leg(side, .strike)] }, horse: h) } }
+        return Array(out.prefix(7))
     }
 }

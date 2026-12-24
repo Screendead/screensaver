@@ -122,7 +122,7 @@ extension Command {
         /// Where each corps is to stand: along the front, how wide, and how gladly.
         struct Stand { let corps: Int; var x: Float, wide: Float, line: Int, value: Float }
         var stands: [Stand] = []
-        for c in s.corps.indices where !s.corps[c].units.isEmpty {
+        for c in s.corps.indices where !s.corps[c].units.isEmpty && !s.corps[c].deep {
             let k = s.corps[c], size = area(c), arms = k.units.filter { units[$0].arm == .rifles || units[$0].arm == .guns }.count
             var base = net.begin(w)
             for (i, x) in [k.horse ? 1 : 0, k.phantom ? 1 : 0, size / 60000, Float(arms) / Float(k.units.count), Float(stands.count) / Float(s.corps.count), s.mood.x, s.mood.y].enumerated() { net.add(w, x, i, &base) }
@@ -177,6 +177,16 @@ extension Command {
                 if s.corps[k.corps].legs.isEmpty { router.distances(to: p.at, into: s.far[k.corps]) }
             }
             behind = reaches + (line == 0 ? 10 : 0)
+        }
+        // The second echelon stands between the line and the seat, side by side.
+        let behindLine = s.corps.indices.filter { s.corps[$0].deep && !s.corps[$0].units.isEmpty }, line = camp.at + camp.face * camp.depth / 2, seat = seats[s.side].at, half = simd_mix(line, seat, SIMD2(repeating: 0.62))
+        let wides = behindLine.map { min(max((area($0) * 1.5).squareRoot(), 130), 420) }, whole = wides.reduce(0) { $0 + $1 + 16 }
+        var x = -whole / 2
+        for (c, w) in zip(behindLine, wides) {
+            let p = firm(half + right * (x + w / 2)), f = front(s, c, p, camp.face, w, reach: 24)
+            x += w + 16
+            (s.corps[c].objective, s.corps[c].face, s.corps[c].standard, s.corps[c].heading, s.corps[c].wide) = (p, camp.face, p, camp.face, w)
+            arrange(s, c, on: f, room: 260, now: true)
         }
         // The saboteurs wait at the flanks; mines lie where he thinks the enemy will pass.
         for (k, i) in units.indices.filter({ units[$0].side == s.side && units[$0].arm == .raiders }).enumerated() {

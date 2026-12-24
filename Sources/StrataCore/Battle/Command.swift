@@ -229,7 +229,7 @@ package final class Command {
             }
         }
         if staffed, Int(time) != Int(time - dt) {
-            for s in 0..<sides where !beaten[s] { siege(s); if !imagined || Int(time) % 4 == 0 { lifelines(s) } }
+            for s in 0..<sides where !beaten[s] { siege(s); pincers(s); if !imagined || Int(time) % 4 == 0 { lifelines(s) } }
         }
         var left = Array(repeating: Float(0), count: sides)
         for u in units where !u.phantom { left[u.side] += u.report.men * u.arm.worth }
@@ -252,6 +252,21 @@ package final class Command {
         }
         seats[s].threat = foes > 0.8 && foes > 1.2 * own ? min(seats[s].threat + 1 / 8, 1) : max(seats[s].threat - 1 / 12, 0)
         if seats[s].threat >= 1 { seats[s].fell = time; rout(s) }
+    }
+    /// Which of a side's units have enemies close by on two sides at once.
+    private func pincers(_ s: Int) {
+        for i in units.indices where units[i].side == s && units[i].fights {
+            var sum = SIMD2<Float>(), all: Float = 0
+            for u in units where u.side != s && u.fights {
+                let d = u.report.at - units[i].report.at, square = simd_length_squared(d)
+                guard square < 150 * 150 else { continue }
+                let w = u.strength / (1 + square / 4900)
+                sum += d / max(square.squareRoot(), 1) * w
+                all += w
+            }
+            let caught = all > 0.45 && simd_length(sum) < 0.55 * all && units[i].shape != .ring
+            units[i].beset = caught ? units[i].beset + 1 : max(units[i].beset - 1, 0)
+        }
     }
     /// Which of a side's units can no longer come home but through the enemy.
     private func lifelines(_ s: Int) {
@@ -346,7 +361,7 @@ package final class Command {
         if let t = u.target { (p.aim, p.around) = (units[t].report.at, units[t].report.spread) }
         (p.side, p.arm, p.shape, p.men, p.first, p.colours) = (UInt32(u.side), u.arm.rawValue, u.shape.rawValue, UInt32(u.men), UInt32(u.first), UInt32(u.colours))
         p.flags = (u.charges ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0) | (u.seen || !staffed ? 0 : Post.hidden)
-            | (u.lost ? Post.cut : 0) | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0)
+            | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0)
         posts[i] = p
     }
 }

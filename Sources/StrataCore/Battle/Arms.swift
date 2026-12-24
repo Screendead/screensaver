@@ -68,6 +68,7 @@ package struct Post {
     package static let phantom: UInt32 = 8      // an illusion: it cannot strike, and one touch ends each of its men
     package static let beaten: UInt32 = 16      // its side has lost: every man runs
     package static let victor: UInt32 = 32      // its side has won
+    package static let beset: UInt32 = 128      // the enemy is on two sides of it, or behind it: it breaks in seconds
     package static let cut: UInt32 = 64         // the enemy stands between it and its seat: its nerve wears away, and it is short of powder
 }
 

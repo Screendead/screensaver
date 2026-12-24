@@ -40,6 +40,8 @@ package struct Unit: Codable {
     package var colours: Int
     /// Seconds since the enemy came between it and its seat.
     package var cut: Float = 0
+    /// Seconds since it was caught between enemies on two sides.
+    package var beset: Float = 0
     /// Whether it feels it: horse and light troops live off the land for longer.
     package var lost: Bool { cut > (arm == .horse || arm == .rangers ? 18 : 6) }
 

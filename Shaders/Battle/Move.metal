@@ -138,8 +138,8 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     if (s.foes > 0) drain += DT * r.fear * (max(s.foes / crowd - 1, 0.0) + 4 * smoothstep(0.12, 0.55, lost));
     drain += DT * r.fear * smoothstep(0.25, 0.8, running) * (broken ? 0 : 1);
     // Cut off from home, a man has no quiet to come back in.
-    const bool cut = p.flags & CUT;
-    if (cut && !broken) drain += DT * r.cut;
+    const bool cut = p.flags & (CUT | BESET);
+    if (cut && !broken) drain += DT * r.cut * (p.flags & BESET ? 2.6 : 1);
     a.nerve = min(a.nerve - drain / grit + (s.foes == 0 && !cut && (broken || rout < 0.4) ? DT * r.calm * (broken ? 1.4 : 1) : 0), 1.0);
     if (!broken && a.nerve < 0) { broken = true; a.nerve = -0.4; }
     if (broken) {

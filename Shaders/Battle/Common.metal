@@ -1,7 +1,7 @@
 // The numbers of Arm, Shape and Post's flags, and the records Drill and Post, as Sources/StrataCore/Battle/Arms.swift has them.
 constant uint FOOT = 0, RIFLES = 1, HORSE = 2, GUNS = 3, RANGERS = 4;
 constant uint COLUMN = 0, WEDGE = 3, RING = 4, LOOSE = 5;
-constant uint CHARGE = 1, HOLD_FIRE = 2, HIDDEN = 4, PHANTOM = 8, BEATEN = 16, VICTOR = 32, CUT = 64;
+constant uint CHARGE = 1, HOLD_FIRE = 2, HIDDEN = 4, PHANTOM = 8, BEATEN = 16, VICTOR = 32, CUT = 64, BESET = 128;
 struct Drill { float pace, rush, reach, blow, beat, range, shot, load, flight, stray, burst, health, weight, gap, men, sight, hides; };
 // orders is for the soldiers alone (Battle.orders): 1 if the unit dresses its ranks in this tick; how much of it is lost, and how much of it
 // runs, each of 127; the unit its men shoot at, counted from 1; and how much of it has a foe within reach, of 127.
