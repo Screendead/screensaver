@@ -207,12 +207,15 @@ extension Command {
         introduce()
         var from = clock + 7.4
         for s in staffs {
-            guard let idea = s.idea, case let words = title(idea, of: s.side), !words.isEmpty else { continue }
+            let siege = besieging.map { s.side == 0 ? Word.assault($0.storm.way, compass($0.storm.site)).said(era) : Word.defence($0.stand).said(era) }
+            guard let words = siege ?? s.idea.map({ title($0, of: s.side) }), !words.isEmpty else { continue }
+            if let siege = besieging, siege.storm.way != .escalade, s.side == 0 { telling.marks.append(Telling.Mark(side: 0, at: field.stronghold!.stretches[siege.storm.site].mid, reach: 46, born: from + 0.3, gone: from + 5)) }
             telling.turns.append(Telling.Turn(side: s.side, from: from, until: from + 6))
             telling.write(s.side, .says, words, row: 0, from: from, until: from + 5.8)
             if let n = chances[s.side] { telling.write(s.side, .odds, Word.odds(n).said(era), row: 1, from: from + 1.5, until: from + 5.8) }
             from += 6.2
         }
-        telling.over = from
+        // A siege has met from the first day.
+        (telling.over, telling.met) = (from, besieging != nil)
     }
 }

@@ -43,7 +43,7 @@ final class Board: Easel {
         // `gone`: thirtieths of the onlooker's seconds since the last picture.
         let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4), gone = Float(ticks) * 30 / battle.pace
         drawn = now
-        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed), inks = battle.lit(look)
+        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed ?? battle.framed(part, shape: Double(out.width) / Double(out.height))), inks = battle.lit(look)
         guard optic == .strategic else {
             (picture, camera) = (nil, camera ?? Camera())
             camera!.draw(cb, look, battle, sway: sway, into: out)

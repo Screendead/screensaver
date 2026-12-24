@@ -27,6 +27,10 @@ package struct Field {
     /// What men have built on it from the first. And once anything is built (Field+Built.swift): the ground's own going, and of each cell, each of 255, how much of what is
     /// shot across it the works there stop, how they shelter whoever stands in it, how they hinder horse, and how high men stand on them, of 4 units.
     package var works: [Work] = [], bare: [Float] = [], built: [SIMD4<UInt8>] = []
+    /// The going as the ways over the field take it: where men can go at all, as fast as the ground alone lets them, or a bridge.
+    var firm: [Float] = []
+    /// The place a siege is laid to.
+    package var stronghold: Stronghold?
 
     package struct Stroke {
         package enum Kind: UInt32 { case road, bridge, ford, wall, house, ruin }

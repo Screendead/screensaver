@@ -253,6 +253,7 @@ extension Command {
 
     /// Words for a side's plan, for the workbench.
     package func intent(_ side: Int) -> String {
+        if let b = besieging { return side == 0 ? words(b.storm) : words(b.stand) }
         guard let s = staffs.first(where: { $0.side == side }), let i = s.idea, let atlas else { return "every marshal for himself" }
         return i.words(atlas.approaches(of: side, to: i.foe).count) + (sides > 2 ? " (at \(houses[i.foe].name))" : "")
     }

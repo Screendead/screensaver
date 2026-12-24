@@ -44,6 +44,9 @@ enum Word {
     case losing(Spot), giving(Spot), bare, behind, spent(Spot), weak, costly(Spot), solid(Spot), stuck(Spot), finished(String), silence(Spot)
     // What he answers.
     case go(Party, Spot), after(Party, Spot), round(Party, Spot), seize(Party), back(Party), home(Spot), stand, again
+    // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
+    // outer wall is lost; that he gives up, for want of men or of light.
+    case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, thrown, keep, drawOff, nightfall
     // News that needs no answer.
     case taken(Spot), gone(Spot), straw(Spot), mine(Spot), powder, general, marshal(Spot), lead, camp, cut(Spot), victory
 
@@ -114,6 +117,23 @@ enum Word {
         case .home(let p): return say("Then come back from \(p.name).", "Then fall back from \(p.name).", "Then fall back from \(p.name).", "Pull out of \(p.name).")
         case .stand: return say("All of you, stand by me.", "Everyone, back to the camp.", "Everyone, fall back on headquarters.", "Everyone, fall back to me.")
         case .again: return say("Send another man.", "Send another rider.", "Send a runner.", "Try them again.")
+
+        case .assault(let way, let wall):
+            switch way {
+            case .breach: return "Batter down the \(wall) wall."
+            case .mine: return "Dig under the \(wall) wall, and " + say("bring it down.", "blow it up.", "blow it up.", "blow it up.")
+            case .escalade: return "Ladders on every wall at once."
+            case .ram: return "A ram to the \(wall) gate."
+            }
+        case .defence(let s): return s.sally == 1 ? "By night we go out and burn their engines." : s.sally == 2 ? "When they come, we strike from behind." : s.yield > 0.4 ? "Hold the wall. Then hold the keep." : "Hold the wall to the last man."
+        case .dawn: return "It is light. Go in."
+        case .walls: return "They are coming. Everyone to the walls."
+        case .dud: return "The mine has failed. Bring ladders."
+        case .sally: return "Open the gate. Burn their engines."
+        case .thrown: return "Thrown back. Try the other wall."
+        case .keep: return "The wall is lost. Back to the keep."
+        case .drawOff: return "Too many are dead. Give it up."
+        case .nightfall: return "It is getting dark. Give it up."
 
         case .taken(let p): return say("\(p.start) is ours.", "\(p.start) is ours.", "We have taken \(p.name).", "We've got \(p.name).")
         case .gone(let p): return say("\(p.start) is lost.", "We have lost \(p.name).", "We have lost \(p.name).", "We've lost \(p.name).")
