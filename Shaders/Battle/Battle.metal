@@ -12,6 +12,7 @@ using namespace metal;
 #include "Look.metal"
 #include "Optic.metal"
 #include "Ground.metal"
+#include "Fronts.metal"
 #include "Cinders.metal"
 #include "Blaze.metal"
 #include "Blast.metal"
