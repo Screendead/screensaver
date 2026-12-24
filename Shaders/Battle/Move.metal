@@ -125,7 +125,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
                  device Grave* graves [[buffer(12)]], device atomic_uint* heads [[buffer(13)]], const device ushort* roads [[buffer(14)]], const device float2* stands [[buffer(15)]],
                  constant Post* before [[buffer(16)]], const device uint* hosts [[buffer(17)]],
                  const device Rig* rigs [[buffer(18)]], device Rig* driven [[buffer(19)]], device Crew* crews [[buffer(20)]], constant uint* rigOf [[buffer(21)]], device Shot* shots [[buffer(22)]],
-                 constant Rules& r [[buffer(23)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], texture2d<float> built [[texture(2)]], texture2d<float> lodge [[texture(3)]],
+                 constant Rules& r [[buffer(23)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], texture2d<float> lodge [[texture(2)]], texture2d<float> lanes [[texture(3)]],
                  uint i [[thread_position_in_grid]]) {
     if (i >= start[r.cells.x * r.cells.y]) { men[i].mood = 0; return; }
     Soldier a = sorted[i];
@@ -133,7 +133,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
     constant Post& p = posts[a.unit];
     const uint kind = kindOf(a.mood), arm = drills[kind].arm, side = sideOf(a.mood), self = selfOf(a.mood), did = s.did & 3;
     constant Drill& d = drills[kind];
-    const float shelter = (1 - 0.5 * land.sample(ground, a.at / r.size, level(0)).g) * (r.works ? 1 - builtAt(built, a.at, r).g : 1.0);
+    const float shelter = 1 - 0.5 * land.sample(ground, a.at / r.size, level(0)).g;
     float hurt = (wounds[i] & 0xffff) / 1024.0 / d.health, shock = (wounds[i] >> 16) / 1024.0;
     const bool rides = RICH && d.long_ > 0;
     float2 thrown = rides ? 0 : float2(s.thrown), fled = 0;
@@ -208,7 +208,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
     if (p.flags & BEATEN) { fresh |= !broken; broken = true; }
     if (p.flags & (VICTOR | PHANTOM)) { broken = false; a.nerve = 1; }
 
-    const float free = r.open ? 99 : room(shore, a.at, r), ease = max(going(land, a.at, r), 0.3) * (r.works && arm == HORSE ? 1 - 0.95 * builtAt(built, a.at, r).b : 1.0);
+    const float free = r.open ? 99 : room(shore, a.at, r), ease = max(going(land, a.at, r), 0.3);
     const bool turn = (r.n + self) % 8 == 0 || back, looks = turn && !r.open;
     uint way = a.wait & (ROUND | HEADING | REACH | HUNTS), scared = a.wait >> SCARED;
     if (length_squared(fled) > 0 && !broken && arm != GUNS && !rides && (!RICH || d.low >= 1)) { scared = 14 + self % 24; way = (way & REACH) | headed(fled); }
@@ -297,9 +297,9 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         if (!r.open) for (int k = -1; k <= 1; k++) {
             // Neither its nose nor its tail goes where nobody can stand.
             const float2 end = next + q.head * d.long_ * 0.8 * k;
-            const float free = room(shore, end, r), least = d.wide * 0.8;
+            const float free = room(lanes, end, r), least = d.wide * 0.8;
             if (free >= least) continue;
-            const float2 out = inland(shore, end, r);
+            const float2 out = inland(lanes, end, r);
             next += out * min(least - free, 1.5);
             if (dot(q.head, out) * v < 0) v *= 0.8;
             q.head = normalize(q.head + out * 0.03 * sign(v + 0.01));
@@ -314,7 +314,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         const bool engine = d.armour > 1.5;
         q.heat = clamp((q.heat - (engine ? 0.25 : 0.0)) * 0.93 + (engine ? 0.25 : 0.0) + (did == 2 ? d.missile >= BULLET ? 0.7 : d.missile == BALL ? 1.0 : 0.0 : 0.0), 0.0, 1.8);
         if (d.missile == BOULDER || d.missile == BOLT) q.beat = did == 2 ? floor(q.beat) + 1 : min(q.beat + 1 / d.load, floor(q.beat) + 0.97);
-        else q.beat += v * DT / (engine ? 6.0 : 10.0);
+        else q.beat += v * DT / (engine ? 9.0 : 11.0);
         driven[own] = q;
         crews[own].speed = v;
     } else {
@@ -371,7 +371,7 @@ kernel void enlist(device Soldier* men [[buffer(0)]], const device uint* unitOf 
     const uint u = unitOf[i];
     constant Post& p = posts[u];
     // Who has a body is known by it.
-    const uint self = drills[p.kind].long_ > 0 ? (i - p.first) & 255 : pcg3(uint3(i, r.seed, 2)).x & 255;
+    const uint self = drills[p.kind & 15].long_ > 0 ? (i - p.first) & 255 : pcg3(uint3(i, r.seed, 2)).x & 255;
     const uint rank = i - p.first;
     const float2 o = station(rank, p.men, p);
     Soldier a = {};

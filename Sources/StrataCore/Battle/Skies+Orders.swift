@@ -28,7 +28,7 @@ extension Skies {
     /// How many of a kind of flight a side keeps up at once.
     private static func most(_ e: Flight.Errand) -> Int { switch e { case .watch, .spy, .cover, .hunt, .raid, .loiter, .guards: return 2; case .swarm: return 5; default: return 1 } }
     /// What shoots at them from the ground, for each side.
-    static func shield(_ e: Era) -> [Battery.Kind] {
+    static func shield(_ e: Era) -> [Shield.Kind] {
         switch e {
         case .greatWar: return [.archie, .archie, .archie]
         case .worldWar: return Array(repeating: .archie, count: 7)
@@ -75,7 +75,9 @@ extension Skies {
         let book = Skies.book(c.era), blow = blow(c, side)
         for e in Flight.Errand.allCases {
             guard let b = book[e], s.left[side][e.rawValue] > 0, c.time >= s.due[side][e.rawValue], s.flights.reduce(0, { $0 + ($1.side == side && $1.errand == e ? 1 : 0) }) < Skies.most(e) else { continue }
+            answered = nil
             guard send(c, st, e, b, blow) else { s.due[side][e.rawValue] = c.time + 3; continue }
+            if let k = answered { promise(c, st, k, b.craft) }
             s.left[side][e.rawValue] -= 1
             s.due[side][e.rawValue] = c.time + b.every * s.dice.uniform(0.8, 1.2)
         }
@@ -102,20 +104,30 @@ extension Skies {
             guard s.calls[st.side].count < 3, s.dice.uniform() < 0.35, let to = thick(c, st.side, near: st.corps[k].at + st.corps[k].face * 60, within: 230, guns: false) else { continue }
             let late = s.dice.uniform(2.5, 7)
             s.calls[st.side].append(Call(at: to, corps: k, heard: c.time + late))
-            if let g = c.officers.first(where: { $0.side == st.side && $0.rank == 0 && $0.alive }) {
-                let words = switch c.era { case .greatWar: "SEND AEROPLANES OVER MY FRONT"; case .worldWar: "REQUEST AIR ON MY FRONT"; case .jets: "REQUEST CLOSE AIR SUPPORT"; default: "NEED DRONES ON MY FRONT" }
-                c.send(words, side: st.side, rank: 0, up: true, from: c.officers[st.corps[k].marshal].at, to: g.at)
-            }
+            // He asks without words on the map; what is said there is the answer, if there is one (promise).
+            if let g = c.chief(st.side) { c.send(side: st.side, rank: 0, up: true, from: c.officers[st.corps[k].marshal].at, to: c.officers[g].at) }
         }
     }
-    private func call(_ c: Command, _ side: Int) -> SIMD2<Float>? {
+    private func call(_ c: Command, _ side: Int) -> Call? {
         guard let k = s.calls[side].firstIndex(where: { c.time >= $0.heard }) else { return nil }
-        return s.calls[side].remove(at: k).at
+        return s.calls[side].remove(at: k)
+    }
+    /// The general tells the marshal who called what is on its way to him, and against whom: seldom, and only when it has been sent.
+    private func promise(_ c: Command, _ st: Staff, _ call: Call, _ craft: Craft) {
+        guard c.time > s.told[st.side] + 40, call.corps < st.corps.count, let g = c.chief(st.side), c.officers[st.corps[call.corps].marshal].alive else { return }
+        // Whoever stands thickest where he asked for it is the reason.
+        var tanks: Float = 0, guns: Float = 0, foot: Float = 0
+        for u in c.units where u.side != st.side && u.fights && simd_distance_squared(u.report.at, call.at) < 110 * 110 { if u.drill.armour > 1.5 { tanks += u.strength } else if u.arm == .guns { guns += u.strength } else { foot += u.strength } }
+        guard max(tanks, guns, foot) > 0 else { return }
+        let who = tanks >= max(guns, foot) ? "TANKS" : guns >= foot ? "GUNS" : "INFANTRY"
+        let what = switch craft { case .biplane: "AEROPLANES"; case .diveBomber: "DIVE BOMBERS"; case .fighter: "FIGHTERS"; case .gunship: "GUNSHIPS"; case .quadcopter: "DRONES"; default: "JETS" }
+        s.told[st.side] = c.time
+        c.send("\(what) COMING FOR THE \(who) ON YOUR FRONT", weight: 2, side: st.side, rank: 0, from: c.officers[g].at, to: c.officers[st.corps[call.corps].marshal].at)
     }
 
     /// What to go for on the ground: whoever calls first, if that is what they are for; the sector of the blow; anything at all.
     private func target(_ c: Command, _ st: Staff, _ guns: Bool, _ blow: (at: SIMD2<Float>, hour: Float, first: Want)) -> SIMD2<Float>? {
-        if blow.first == .calls || s.dice.uniform() < 0.4, let at = call(c, st.side) { return at }
+        if blow.first == .calls || s.dice.uniform() < 0.4, let k = call(c, st.side) { answered = k; return k.at }
         if blow.first == .guns || blow.first == .breach && guns && s.dice.uniform() < 0.4, let at = thick(c, st.side, near: st.foesAt, within: 700, guns: true) { return at }
         return thick(c, st.side, near: blow.at, within: 330, guns: guns) ?? thick(c, st.side, near: (st.at + st.foesAt * 2) / 3, within: 800, guns: guns)
     }

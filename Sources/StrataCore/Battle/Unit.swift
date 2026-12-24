@@ -56,6 +56,10 @@ package struct Unit: Codable {
     package var fights: Bool { report.men >= 1 && !phantom && !aboard }
     /// Its strength in battalions of foot.
     package var strength: Float { report.men * drill.worth / 500 }
+    /// Whether its camp is a park or picket lines, not rings of men round their fires.
+    var parks: Bool { drill.long > 0 || arm == .horse || arm == .guns && drill.dress == 0 }
+    /// What its men are told it is (Post.kind).
+    package var kind: UInt32 { UInt32(troop.slot) | arm.rawValue << 8 | (parks ? 4096 : 0) }
     /// Its men in hand, where heads are counted.
     var heads: Float { report.men * drill.heads }
 
@@ -71,7 +75,7 @@ package struct Unit: Codable {
         let gap = scared > 0 && arm != .guns ? drill.gap * 1.5 : drill.gap
         func files(_ deep: Float) -> Float { max((n / deep).rounded(.up), 1) }
         switch shape {
-        case .column: return (max(min(drill.long > 0 ? 1 : drill.men < 40 ? 2 : arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
+        case .column: return (max(min(drill.long > 0 ? 1 : drill.men < 40 && drill.heads > 1 ? 2 : arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
         case .line: return (files(drill.deep), gap)
         case .block: return (max((n * 1.8).squareRoot().rounded(.up), 1), gap)
         case .loose: return (files(drill.men < 40 && drill.missile > 0 ? drill.deep : 4), gap * 1.7)

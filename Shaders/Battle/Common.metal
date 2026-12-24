@@ -8,11 +8,16 @@ struct Drill {
     packed_float4 bars;
     float round_, deep, worth, heads;
     float long_, turn, swing, armour, pierce, low, rounds, pole;
-    uint arm, knows, craft, missile;
+    uint arm, knows, craft, missile, dress;
 };
+// Whether what they shoot is loosed or thrown, without fire or smoke.
+static inline bool quiet(constant Drill& d) { return (d.missile >= 1 && d.missile <= 4) || d.missile == 10; }
 // orders is for the soldiers alone (Battle.orders): 1 if the unit dresses its ranks in this tick; how much of it is lost, and how much of it
 // runs, each of 127; the unit its men shoot at, counted from 1; and how much of it has a foe within reach, of 127.
 struct Post { float2 at, face, aim; float around, files, gap, pace; uint side, kind, shape, flags, men, first, colours, orders; };
+// kind: which sort of troops, from bit 8 which arm that is, and whether in camp it stands in lines, as horses and whatever has wheels do.
+constant uint PARKS = 4096;
+static inline uint armAt(const Post p) { return (p.kind >> 8) & 7; }
 static inline float lostOf(uint orders) { return ((orders >> 1) & 127) / 127.0; }
 static inline float runningOf(uint orders) { return ((orders >> 8) & 127) / 127.0; }
 static inline uint targetOf(uint orders) { return (orders >> 15) & 1023; }
@@ -32,8 +37,8 @@ struct Rules {
     uint open;                      // nothing on the field stops a man, and there are no roads
     float pace;                     // ticks in a second of whoever looks on
     uint kinds;                     // sorts of troops there are, sixteen at most
-    uint works;                     // something is built on the field (Works.metal)
     uint rigs;                      // bodies there are, wrecks and all (Rigs.metal)
+    uint works;                     // something is built on the field (Works.metal)
 };
 constant float CELL = 4, DT = 1.0 / 30;
 constant uint TRAIL = 32;
@@ -53,7 +58,6 @@ constant uint LIVING = 1, BROKEN = 2;
 static inline uint sideOf(uint mood) { return (mood >> 2) & 7; }
 // The fourth bit of a kind lies apart, here and wherever else it is packed.
 static inline uint kindOf(uint mood) { return ((mood >> 5) & 7) | ((mood >> 12) & 8); }
-static inline uint armOf(uint mood) { return min(kindOf(mood), 5u); }
 static inline uint kindBits(uint kind) { return (kind & 7) << 5 | (kind & 8) << 12; }
 static inline uint flashOf(uint mood) { return (mood >> 8) & 127; }
 static inline uint hurtOf(uint mood) { return (mood >> 16) & 255; }

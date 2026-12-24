@@ -46,7 +46,7 @@ extension Work {
         case .trench: return Worth(stops: 0.2 * s, shelters: 0.7 * s, slows: 0.45 * s, horse: 0.8 * s, tough: 150)
         case .pit: return Worth(shelters: 0.6 * s, slows: 0.2 * s, horse: 0.5 * s, tough: 100)
         case .stakes: return Worth(slows: 0.25 * s, horse: 0.97 * s, tough: 30)
-        case .wire: return Worth(slows: 0.7 * s, horse: 0.9 * s, tough: 50)
+        case .wire: return Worth(slows: 0.85 * s, horse: 0.9 * s, tough: 50)
         case .barricade: return Worth(stops: 0.7 * s, shelters: 0.2 * s, slows: 0.8 * s, horse: s, tough: 40)
         case .bridge: return Worth(tough: 50)
         case .wall: return Worth(stops: 0.92, tough: 400)

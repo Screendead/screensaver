@@ -20,6 +20,8 @@ final class Couriers {
     private let letters: Lettering, inks: [SIMD4<Float>], size: SIMD2<Float>
     /// How many of a side's messages are read at once, and all sides' together.
     private let each: Int, most = 4
+    /// Where somebody else's words stand.
+    private var kept: [Caption] = []
     private var dispatches: [Dispatch] = [], notes: [Note] = [], waiting: [(d: Dispatch, since: Float)] = [], last: Int?, now: Float = 0, said: [(words: String, side: Int, at: Float)] = []
 
     /// `size`: of the field, in units.
@@ -82,9 +84,25 @@ final class Couriers {
         waiting = left
     }
 
+    /// Whatever words stand on the picture now.
+    private var taken: [Caption] { (notes.map { $0.second ?? $0.first } + kept).filter { $0.until + Couriers.going > now } }
+    /// Room for somebody else's words, `half` as wide and as high as this: whichever of `spots`, the best first, costs least, where nobody's words are covered if there is one.
+    /// It is kept free `until` then.
+    func keep(_ half: SIMD2<Float>, among spots: [SIMD2<Float>], until: Float, cost: (SIMD2<Float>) -> Float) -> SIMD2<Float> {
+        kept.removeAll { $0.until + Couriers.going < now }
+        let others = taken
+        func price(_ p: SIMD2<Float>) -> Float {
+            let over = simd_max(abs(p - size / 2) + half + 14 - size / 2, .zero)
+            return cost(p) + 40 * (over.x + over.y) + others.reduce(0) { let o = half + $1.half + 6 - abs(p - $1.at); return o.x > 0 && o.y > 0 ? $0 + 4000 : $0 }
+        }
+        let at = spots.map { ($0, price($0)) }.min { $0.1 < $1.1 }!.0
+        kept.append(Caption(at: at, half: half, anchor: at, born: now, until: until))
+        return at
+    }
+
     /// Where words are set so that they can be read: close to whoever they belong to, on the field, over nobody else's words, and not where there is most to see.
     private func place(_ words: String, _ weight: Int, _ anchor: SIMD2<Float>, _ shy: [Shy], _ crowd: (SIMD2<Float>) -> Float) -> Caption {
-        let half = letters.room(words, size: Couriers.height(weight)) / 2 * size.x / 1728 + 4, taken = notes.flatMap { x in [x.second ?? x.first] }.filter { $0.until + Couriers.going > now }
+        let half = letters.room(words, size: Couriers.height(weight)) / 2 * size.x / 1728 + 4, taken = taken
         var best = Float.infinity, at = anchor
         for far in [1, 1.7, 2.6, 3.8] as [Float] {
             // Under him, above his standard, and to either side of him.
@@ -144,7 +162,8 @@ final class Couriers {
         }
         func ring(_ at: SIMD2<Float>, _ r: Float, _ wide: Float, _ light: Float) {
             guard r > 1, light > 0.01 else { return }
-            let n = min(max(Int(r / 4), 16), 72)
+            // No chord is further than a quarter of a pixel from the arc.
+            let n = min(max(Int(4.5 * (r * v.out.x / v.span.x).squareRoot()), 20), 180)
             func p(_ k: Int) -> SIMD2<Float> { let a = Float(k) / Float(n) * 2 * .pi; return at + SIMD2(cos(a), sin(a)) * r }
             for k in 0..<n { add(p(k), p(k + 1), wide, wide, light, .line) }
         }
@@ -209,8 +228,7 @@ final class Couriers {
 
 /// The messages of a mass battle, laid over everything on its map.
 final class Mail: Layer {
-    let depth = Depth.chart
-    private let couriers: Couriers
+    let depth = Depth.chart, couriers: Couriers
 
     init(_ battle: Battle) { couriers = Couriers(battle.lab.gpu.device, battle.engagement.era, inks: battle.command.houses.map(\.ink), size: SIMD2<Float>(battle.command.field.size)) }
 

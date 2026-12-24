@@ -24,6 +24,7 @@ static inline float roundOf(float2 q) {
     return fmod(t + 1.5, 4.0);
 }
 static inline Row rowOf(uint k, const Post p) {
+    if (p.flags & CAMPED) return { k / CAMPFIRE, k / CAMPFIRE * CAMPFIRE, CAMPFIRE };
     if (p.shape == WEDGE) { const uint row = uint(sqrt(k + 0.5)); return { row, row * row, 2 * row + 1 }; }
     if (p.shape == RING) {
         uint start = 0;
@@ -38,6 +39,7 @@ static inline Row rowOf(uint k, const Post p) {
 }
 // Place k of n, from the unit's post: so far to its right, so far back from its front; in a ring, from its middle.
 static inline float2 station(uint k, uint n, const Post p) {
+    if (p.flags & CAMPED) return campPlace(k, p);
     const Row w = rowOf(k, p);
     const float men = clamp(int(n) - int(w.start), 1, int(w.full)), file = float(k - w.start);
     if (p.shape == RING) {

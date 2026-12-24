@@ -536,7 +536,7 @@ extension Skies {
             guard !hosts.isEmpty else { continue }
             for (n, kind) in Skies.shield(c.era).enumerated() {
                 let host = hosts[(n &* 3 + n / hosts.count) % hosts.count], u = c.units[host], off = SIMD2(Float(n % 2 == 0 ? 26 : -26), 24 + Float(n % 3) * 7)
-                s.batteries.append(Battery(kind: kind, side: k, host: host, at: inside(c, stand(u, off)), aim: u.face, off: off, netted: c.era == .drones && kind != .jammer, load: s.dice.uniform(0, 2)))
+                s.batteries.append(Shield(kind: kind, side: k, host: host, at: inside(c, stand(u, off)), aim: u.face, off: off, netted: c.era == .drones && kind != .jammer, load: s.dice.uniform(0, 2)))
             }
         }
     }
@@ -551,7 +551,7 @@ extension Skies {
         defer { s.batteries[k] = b }
         let dt = Skies.dt, u = c.units[b.host]
         if c.beaten[b.side] { b.alive = false; return }
-        if u.report.men < 1 { if let next = c.units.indices.filter({ c.units[$0].side == b.side && c.units[$0].report.men >= 1 && !c.units[$0].phantom && c.units[$0].arm != .raiders }).min(by: { simd_distance_squared(c.units[$0].report.at, b.at) < simd_distance_squared(c.units[$1].report.at, b.at) }) { b = Battery(kind: b.kind, side: b.side, host: next, at: b.at, aim: b.aim, off: b.off, netted: b.netted, load: b.load, heat: b.heat) } else { b.alive = false; return } }
+        if u.report.men < 1 { if let next = c.units.indices.filter({ c.units[$0].side == b.side && c.units[$0].report.men >= 1 && !c.units[$0].phantom && c.units[$0].arm != .raiders }).min(by: { simd_distance_squared(c.units[$0].report.at, b.at) < simd_distance_squared(c.units[$1].report.at, b.at) }) { b = Shield(kind: b.kind, side: b.side, host: next, at: b.at, aim: b.aim, off: b.off, netted: b.netted, load: b.load, heat: b.heat) } else { b.alive = false; return } }
         // It follows the unit it goes with, on ground that bears it.
         let to = inside(c, stand(c.units[b.host], b.off)) - b.at, far = simd_length(to)
         if far > 12 { let next = b.at + to / far * min(far, 7 * dt); if c.field.going[c.field.index(next)] > 0 { b.at = next } else { let round = b.at + (u.report.at - b.at) * 0.02; if c.field.going[c.field.index(round)] > 0 || far > 160 { b.at = round } } }

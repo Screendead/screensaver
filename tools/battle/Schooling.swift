@@ -76,7 +76,7 @@ func market() {
         more.replaceSubrange(Minds.arms, with: [0, 0, 0, 0, 0])
         var less = more
         (more[Minds.arms.lowerBound + k], less[Minds.arms.lowerBound + k]) = (1.4, -1.4)
-        let t = School.trial(more, less, battles: n, seed: a.seed &* 31_337, threads: a.threads, era: a.era ?? .powder)
+        let t = School.trial(more, less, battles: n, seed: a.seed &* 31_337, threads: a.threads, era: a.era ?? .powder, whole: a.set["whole"] == 1)
         print(String(format: "more %@ beat less %.0f%% of the time, margin %+.2f", arm, 100 * Double(t.won) / Double(n), t.margin))
     }
 }
@@ -84,7 +84,7 @@ func market() {
 /// What each side's council made of its options before a battle, best first.
 func council() {
     Council.minutes = { side, idea, worth, tried in print(String(format: "side %d  %+.2f in %2d trials  %@", side, worth, tried, idea)) }
-    let c = Table(a.seed, size: SIMD2(1728, 1120), for: front, era: a.era ?? .powder).command([Minds(League().houses[1].genome), Minds(League().houses[1].genome)], men: 50000, seed: a.seed, wits: [.full, .full])
+    let c = Table(a.seed, size: SIMD2(1728, 1120), era: a.era ?? .powder, action: a.action ?? .battle).command([Minds(League().houses[1].genome), Minds(League().houses[1].genome)], men: 50000, seed: a.seed, wits: [.full, .full])
     for s in 0..<2 { print("side \(s) settles on: \(c.intent(s))") }
 }
 
@@ -95,7 +95,7 @@ func wits() {
     var won = 0, open = 0, margin: Float = 0, seconds: Float = 0, how: [String: Int] = [:]
     DispatchQueue.concurrentPerform(iterations: a.threads) { t in
         for i in stride(from: t, to: n, by: a.threads) {
-            let side = i % 2, whole = a.set["whole"] == 1, o = Table(a.seed &* 1000 &+ UInt32(i / 2), size: whole ? SIMD2(1728, 1120) : SIMD2(864, 560), for: front, era: a.era ?? .powder).play([minds, minds], men: whole ? 50000 : 11000, seed: a.seed &+ UInt32(i), wits: side == 0 ? [one, two] : [two, one])
+            let side = i % 2, whole = a.set["whole"] == 1, o = Table(a.seed &* 1000 &+ UInt32(i / 2), size: whole ? SIMD2(1728, 1120) : SIMD2(864, 560), era: a.era ?? .powder, action: a.action ?? .battle).play([minds, minds], men: whole ? 50000 : 11000, seed: a.seed &+ UInt32(i), wits: side == 0 ? [one, two] : [two, one])
             lock.lock()
             if o.victor == side { won += 1 } else if o.victor == nil { open += 1 }
             margin += o.score(side) / Float(n)

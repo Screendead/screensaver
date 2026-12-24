@@ -88,7 +88,7 @@ struct Flight: Codable {
 }
 
 /// Something on the ground that shoots at whatever flies, or takes the sense out of it. It goes with a unit.
-package struct Battery: Codable {
+package struct Shield: Codable {
     package enum Kind: Int, Codable { case archie, missiles, jammer }
     package let kind: Kind, side: Int, host: Int
     package var at: SIMD2<Float>, aim: SIMD2<Float>, off: SIMD2<Float>, alive = true, netted = false, load: Float, heat: Float = 0
@@ -122,9 +122,11 @@ package final class Skies {
     /// All that its next tick depends on.
     struct State: Codable {
         var ticks = 0, next = 1, dice: Dice
-        var flyers: [Flyer] = [], flights: [Flight] = [], batteries: [Battery] = [], drops: [Drop] = [], wrecks: [Wreck] = []
+        var flyers: [Flyer] = [], flights: [Flight] = [], batteries: [Shield] = [], drops: [Drop] = [], wrecks: [Wreck] = []
         /// For each side: when each errand may next be flown, in seconds of the battle, and how often it still can be; what the general wants of them; who has asked for help.
         var due: [[Float]], left: [[Int]], orders: [[Leg]], calls: [[Call]]
+        /// When each general last said in words that aircraft are coming.
+        var told: [Float]
         /// Whether the batteries have been posted.
         var posted = false
         /// The units that come by air, and when those who have jumped are down.
@@ -135,6 +137,8 @@ package final class Skies {
     struct Call: Codable { var at: SIMD2<Float>, corps: Int, heard: Float }
 
     var s: State
+    /// The call that the sortie just now sent answers.
+    var answered: Call?
     /// What there is to see and hear of the last tick.
     package internal(set) var puffs: [Puff] = []
 
@@ -143,7 +147,7 @@ package final class Skies {
     init(sides: Int, seed: UInt32, era: Era, late: Float = 0) {
         let book = Skies.book(era)
         s = State(dice: Dice(seed, 71), due: (0..<sides).map { k in Flight.Errand.allCases.map { e in (book[e]?.first ?? .infinity) + late + (e == .carpet ? 20 * Float((k + Int(seed)) % sides) : 0) } },
-                  left: (0..<sides).map { _ in Flight.Errand.allCases.map { e in book[e]?.times ?? 0 } }, orders: Array(repeating: [], count: sides), calls: Array(repeating: [], count: sides))
+                  left: (0..<sides).map { _ in Flight.Errand.allCases.map { e in book[e]?.times ?? 0 } }, orders: Array(repeating: [], count: sides), calls: Array(repeating: [], count: sides), told: Array(repeating: -1000, count: sides))
     }
     /// A side that has nothing to fly, for trials.
     package func ground(_ side: Int) { s.left[side] = s.left[side].map { _ in 0 } }
@@ -152,7 +156,7 @@ package final class Skies {
     package func scale(_ c: Craft) -> Float { Make.of(c).scale }
     package func heat(_ f: Flyer) -> Float { f.state == .fall ? 2 : Make.of(f.craft).heat }
     package var flyers: [Flyer] { s.flyers }
-    package var batteries: [Battery] { s.batteries }
+    package var batteries: [Shield] { s.batteries }
     package var drops: [Drop] { s.drops }
     package var wrecks: [Wreck] { s.wrecks }
     package var ticks: Int { s.ticks }

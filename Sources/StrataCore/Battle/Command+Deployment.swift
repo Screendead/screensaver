@@ -186,12 +186,13 @@ extension Command {
         let p = simd_clamp(p, SIMD2(12, 12), SIMD2<Float>(field.size) - 12)
         return field.going[field.index(p)] <= 0.1 ? field.ways.stand[field.ways.footing(p)] : p
     }
-    /// Gives a unit its place in the line; `now`: it stands there already.
+    /// Gives a unit its place in the line; `now`: it stands there already, or by night has yet to march there from its fires.
     func station(_ i: Int, _ p: SIMD2<Float>, _ face: SIMD2<Float>, now: Bool) {
         let p = firm(p)
         (units[i].post, units[i].facing) = (p, face)
         guard now else { return }
         (units[i].station, units[i].front) = (p, face)
+        guard time >= 0 else { return }
         (units[i].at, units[i].face, units[i].look) = (p, face, face)
         units[i].report = Report(men: units[i].report.men, at: units[i].middle)
     }

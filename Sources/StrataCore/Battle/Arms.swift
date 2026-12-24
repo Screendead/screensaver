@@ -71,6 +71,8 @@ package struct Drill {
     package var knows: UInt32 = 0
     /// What it is drawn as, if it has a body, and what it shoots.
     package var craft: UInt32 = .max, missile: UInt32 = 0
+    /// What its men wear and carry, as a camera sees them (Dress); 0 as in the age of powder.
+    package var dress: UInt32 = 0
 
     /// Every age's, where a staff can look things up by the million.
     static let table: UnsafePointer<Drill> = {
@@ -84,6 +86,9 @@ package struct Drill {
 /// follow their mark, and the slow ones that do it on four rotors.
 package enum Missile: UInt32 { case ball, arrow, stone, bolt, boulder, bullet, gun, shell, rocket, steered, copter }
 
+/// Shaders/Battle/Troop.metal has them, in this order.
+package enum Dress: UInt32 { case powder, tower, axe, bow, legion, phalanx, sling, plate, pike, crossbow, rifle, machineGun, squad, tube, rider, knight }
+
 package func shapes(_ s: Shape...) -> UInt32 { s.reduce(0) { $0 | 1 << $1.rawValue } }
 
 /// What a unit's soldiers are told, every tick.
@@ -95,7 +100,7 @@ package struct Post {
     /// Men in a rank, units between men, units a second.
     package var files: Float = 20, gap: Float = 2, pace: Float = 14
     package var side: UInt32 = 0, kind: UInt32 = 0, shape: UInt32 = Shape.block.rawValue, flags: UInt32 = 0
-    /// `kind`: its troop's slot. Men it began with; the index of the first among all soldiers; the side whose colours it wears: if not its own, that side does not
+    /// `kind`: its troop's slot, and what else Unit.kind says of it. Men it began with; the index of the first among all soldiers; the side whose colours it wears: if not its own, that side does not
     /// take it for an enemy until it charges.
     package var men: UInt32 = 0, first: UInt32 = 0, colours: UInt32 = 0
     /// Battle's own word to the soldiers (Shaders/Battle/Common.metal). Command leaves it alone.
@@ -109,6 +114,7 @@ package struct Post {
     package static let victor: UInt32 = 32      // its side has won
     package static let beset: UInt32 = 128      // the enemy is on two sides of it, or behind it: it breaks in seconds
     package static let aboard: UInt32 = 512     // it is still in the air: nobody sees it or touches it
+    package static let camped: UInt32 = 256     // its men lie in camp, round their fires or by their horses and guns; `files` and `gap` are the camp's (Shaders/Battle/EveCamp.metal)
     package static let cut: UInt32 = 64         // the enemy stands between it and its seat: its nerve wears away, and it is short of powder
 }
 

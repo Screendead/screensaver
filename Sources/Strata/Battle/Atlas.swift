@@ -48,9 +48,8 @@ final class Atlas {
         fell = made
     }
 
-    /// What fell in this tick, if a seat did. Times are the onlooker's from here on, `slow` of his seconds to one of battle.
-    func tick(_ c: Command, _ n: UInt32, now: Float, pace: Float) -> Burst? {
-        let slow = Float(Battle.rate) / pace
+    /// What fell in this tick, if a seat did. Times are the onlooker's from here on: `seen` says when he sees a moment of the battle's clock.
+    func tick(_ c: Command, _ n: UInt32, now: Float, pace: Float, seen: (Float) -> Float) -> Burst? {
         var fall: Burst?
         arrows.removeAll { $0.sweep.ends > 0 && now - $0.sweep.ends > 1.6 }
         for s in 0..<c.sides {
@@ -71,12 +70,12 @@ final class Atlas {
             for i in arrows.indices where arrows[i].sweep.side == s && arrows[i].sweep.ends == 0 && !bodies.contains(where: { $0.key == arrows[i].key }) { arrows[i].sweep.ends = now }
             for (n, b) in bodies.enumerated() {
                 if let i = arrows.firstIndex(where: { $0.sweep.side == s && $0.sweep.ends == 0 && $0.key == b.key }) {
-                    arrows[i].sweep.sets = b.sets * slow
+                    arrows[i].sweep.sets = seen(b.sets)
                     arrows[i].sweep.wide += (Atlas.breadth(b) - arrows[i].sweep.wide) * 0.1
                     if arrows[i].way != b.way, let to = line(b) { (arrows[i].way, arrows[i].to) = (b.way, to) }
                 } else if let to = line(b), let points = points(to, to, b.kind) {
                     arrows.append(Arrow(key: b.key, sweep: Sweep(kind: b.kind.rawValue, side: UInt32(s), great: b.great ? 1 : 0, seed: UInt32(s * 64 + n), wide: Atlas.breadth(b),
-                                                                 made: max(b.made * slow, 0.5) + 0.12 * Float(n), sets: b.sets * slow), points: points, way: b.way, to: to, line: to, last: to))
+                                                                 made: max(seen(b.made), 0.5) + 0.12 * Float(n), sets: seen(b.sets)), points: points, way: b.way, to: to, line: to, last: to))
                 }
             }
             made[s] = c.schemes[s].made
@@ -93,7 +92,7 @@ final class Atlas {
         }
         stirred = stir
         for (i, u) in c.units.enumerated() {
-            let busy: Float = u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : 0
+            let busy: Float = u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : c.over(i) ? 0.7 : 0
             stir[i] += (busy - stir[i]) * (busy > stir[i] ? 0.15 : 0.04)
         }
         before = held
@@ -110,14 +109,11 @@ final class Atlas {
         return fall
     }
 
-    /// The plans are drawn afresh, one after another, as the light comes up on a battle that has already begun.
-    func unveil(at time: Float) { for i in arrows.indices { arrows[i].sweep.made = time + 0.6 + 0.12 * Float(i % 8) } }
-
     private static func breadth(_ b: Scheme.Body) -> Float {
         let strong = max(b.weight, 0.5).squareRoot()
         return b.great ? min(max(4 * strong, 13), 24) : min(max(2 * strong, 4.5), 8)
     }
-    private static func long(_ line: [SIMD2<Float>]) -> Float { zip(line, line.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } }
+    static func long(_ line: [SIMD2<Float>]) -> Float { zip(line, line.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } }
 
     /// The line a mark is drawn along.
     private func line(_ b: Scheme.Body) -> [SIMD2<Float>]? {
@@ -161,7 +157,7 @@ final class Atlas {
         }
     }
     /// The same line with so many joints, equally far apart.
-    private static func even(_ road: [SIMD2<Float>], _ joints: Int) -> [SIMD2<Float>] {
+    static func even(_ road: [SIMD2<Float>], _ joints: Int) -> [SIMD2<Float>] {
         let step = long(road) / Float(joints - 1)
         var out = [road[0]], gone: Float = 0
         for (a, b) in zip(road, road.dropFirst()) {
@@ -173,6 +169,9 @@ final class Atlas {
         return out
     }
     private func points(_ line: [SIMD2<Float>], _ last: [SIMD2<Float>], _ kind: Scheme.Kind) -> MTLBuffer? {
+        Atlas.points(line, last).withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
+    }
+    static func points(_ line: [SIMD2<Float>], _ last: [SIMD2<Float>]) -> [Point] {
         func sides(_ l: [SIMD2<Float>]) -> [SIMD2<Float>] {
             let ring = simd_distance(l[0], l[l.count - 1]) < 0.5, n = l.count
             return l.indices.map { i in
@@ -186,10 +185,10 @@ final class Atlas {
             if i > 0 { along += simd_distance(line[i - 1], line[i]); was += simd_distance(last[i - 1], last[i]) }
             out.append(Point(at: line[i], side: side[i], wasAt: last[i], wasSide: wasSide[i], along: along, wasAlong: was))
         }
-        return out.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
+        return out
     }
     /// The road in even steps of 6 units, its ends where they were and every corner drawn out into a curve.
-    private static func smooth(_ way: [SIMD2<Float>]) -> [SIMD2<Float>]? {
+    static func smooth(_ way: [SIMD2<Float>]) -> [SIMD2<Float>]? {
         guard way.count > 1 else { return nil }
         var road = [way[0]], left: Float = 6
         for (a, b) in zip(way, way.dropFirst()) {
@@ -202,7 +201,7 @@ final class Atlas {
         relax(&road, 120)
         return road
     }
-    private static func relax(_ road: inout [SIMD2<Float>], _ times: Int) {
+    static func relax(_ road: inout [SIMD2<Float>], _ times: Int) {
         for _ in 0..<times {
             var last = road[0]
             for i in 1..<(road.count - 1) { let here = road[i]; road[i] = 0.25 * last + 0.5 * here + 0.25 * road[i + 1]; last = here }

@@ -20,29 +20,31 @@ static inline float frontGrain(float2 p, uint s) {
     const float a = unit(pcg3(uint3(q, s)).x), b = unit(pcg3(uint3(q + uint2(1, 0), s)).x), c = unit(pcg3(uint3(q + uint2(0, 1), s)).x), d = unit(pcg3(uint3(q + 1, s)).x);
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
-// The way to the sun.
-static inline float3 frontSun(constant Look& v) { const float s = clamp(v.sun, 0.12, 0.98); return float3(-SUNWARD * sqrt(1 - s * s), s); }
+// The way to the sun, or by night to the moon.
+static inline float3 frontSun(constant Look& v) { const float s = heightOf(v); return float3(-SUNWARD * sqrt(1 - s * s), s); }
+// The light on what lies flat at a place on the screen, where the sun may not come.
+static inline float3 frontLight(constant Look& v, texture2d<float> umbra, float2 at) { return v.optic == SATELLITE ? skylight(v) + sunlight(v) * flatOf(v) * (1 - umbra.read(uint2(at)).r) : float3(1); }
 
 // The paving of a city, over all of the field but its water.
-fragment float4 cityFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& size [[buffer(1)]], texture2d<float> wet [[texture(0)]]) {
+fragment float4 cityFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& size [[buffer(1)]], texture2d<float> wet [[texture(0)]], texture2d<float> umbra [[texture(6)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float dry = saturate(0.5 - smoothAt(wet, at, size).x * pixelsPerUnit(v)), grain = frontGrain(at * 0.09, 3) * 0.5 + frontGrain(at * 0.8, 4) * 0.3 + frontGrain(at * 0.013, 5) * 0.2;
-    return float4(seen(v, 0, float3(0.135, 0.132, 0.128) * mix(0.72, 1.2, grain) * daylight(v, frontSun(v).z), 0.17 + 0.18 * saturate(v.sun) + 0.03 * grain), 1) * dry;
+    return float4(seen(v, 0, float3(0.135, 0.132, 0.128) * mix(0.72, 1.2, grain) * frontLight(v, umbra, in.at.xy), 0.12 + 0.13 * saturate(v.sun) + 0.05 * grain), 1) * dry;
 }
 struct PlotOut { float4 at [[position]]; float2 on; uint kind [[flat]]; float tone [[flat]]; };
 vertex PlotOut plotVertex(const device FrontPlot* plots [[buffer(0)]], constant Look& v [[buffer(1)]], uint i [[vertex_id]]) {
     return { float4(onScreen(plots[i].at, v), 0, 1), plots[i].at, plots[i].kind, plots[i].tone };
 }
-fragment float4 plotFragment(PlotOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+fragment float4 plotFragment(PlotOut in [[stage_in]], constant Look& v [[buffer(0)]], texture2d<float> umbra [[texture(6)]]) {
     if (v.optic == STRATEGIC) discard_fragment();
-    const float fine = frontGrain(in.on * 0.7, 11), broad = frontGrain(in.on * 0.045, 12), up = frontSun(v).z;
+    const float fine = frontGrain(in.on * 0.7, 11), broad = frontGrain(in.on * 0.045, 12);
     // Pavement; earth and grass in a yard; a park; setts; ballast.
     float3 c = float3(0.235, 0.225, 0.205) * mix(0.9, 1.08, fine);
     if (in.kind == 1) c = mix(float3(0.075, 0.095, 0.04), float3(0.13, 0.115, 0.075), smoothstep(0.35, 0.65, broad)) * mix(0.75, 1.2, fine);
     if (in.kind == 2) { const float2 q = abs(fract(in.on / 3.2) - 0.5); c = float3(0.27, 0.255, 0.225) * mix(0.93, 1.06, fine) * (max(q.x, q.y) > 0.46 ? 0.86 : 1.0); }
     if (in.kind == 3) c = float3(0.13, 0.115, 0.10) * mix(0.6, 1.35, fine);
     if (in.kind == 4) c = mix(float3(0.10, 0.10, 0.06), float3(0.155, 0.145, 0.12), smoothstep(0.3, 0.6, broad + 0.3 * in.tone)) * mix(0.8, 1.15, fine);
-    return float4(seen(v, 0, c * daylight(v, up), (in.kind == 1 || in.kind == 4 ? 0.14 : 0.20) + 0.15 * saturate(v.sun) + 0.03 * fine), 1);
+    return float4(seen(v, 0, c * frontLight(v, umbra, in.at.xy), (in.kind == 1 || in.kind == 4 ? 0.09 : 0.17) + 0.12 * saturate(v.sun) + 0.04 * fine), 1);
 }
 
 struct SpanOut { float4 at [[position]]; float2 on; float half_ [[flat]]; float far [[flat]]; float px [[flat]]; float from [[flat]]; float stands [[flat]]; uint kind [[flat]]; float2 way [[flat]]; float4 ink [[flat]]; };
@@ -55,9 +57,9 @@ vertex SpanOut spanVertex(const device FrontSpan* spans [[buffer(0)]], constant 
     return { float4(onScreen(s.a + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on, half_, far, px, s.from, s.stands, s.kind, way, frontInk(s.side, s.since, inks, v) };
 }
 static inline float spanOff(SpanOut in) { return length(float2(in.on.x - clamp(in.on.x, 0.0, in.far), in.on.y)); }
-fragment float4 spanFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+fragment float4 spanFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0)]], texture2d<float> umbra [[texture(6)]]) {
     const float x = in.on.x + in.from, y = in.on.y, ends = saturate(min(in.on.x, in.far - in.on.x) * in.px + 0.5);
-    const float3 day = daylight(v, frontSun(v).z);
+    const float3 day = frontLight(v, umbra, in.at.xy);
     if (in.kind == F_STREET) {
         // A broken line down the middle.
         if (v.optic == THERMAL || in.half_ < 13) return 0;
@@ -134,10 +136,26 @@ vertex HouseOut houseVertex(const device FrontHouse* houses [[buffer(0)]], const
     return { float4(onScreen(h.at + h.way * on.x + side * on.y, v), 0, 1), on, h.half_, h.way, cast, px, h.tone, h.stands, h.tone * 977 + i, h.roof, frontInk(h.side, h.since, inks, v) };
 }
 // Where the light does not come: somewhere between a place and the sun there is the house.
-fragment float4 houseShade(HouseOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+fragment float4 houseShade(HouseOut in [[stage_in]]) {
     const float2 d = select(in.cast, float2(1e-4), abs(in.cast) < 1e-4), a = (in.on - in.half_) / d, b = (in.on + in.half_) / d, low = min(a, b), high = max(a, b);
     const float from = max(max(low.x, low.y), 0.0), to = min(min(high.x, high.y), 1.0);
-    return float4(0, 0, 0, v.optic == SATELLITE ? 0.62 * saturate((to - from) * length(in.cast) * in.px * 0.7 + 0.3) * step(from, to) : 0);
+    return saturate((to - from) * length(in.cast) * in.px * 0.7 + 0.3) * step(from, to);
+}
+// The crowns of a city's trees, and their shadows.
+struct CityCrown { float4 at [[position]]; float2 on; float r [[flat]]; float px [[flat]]; float tone [[flat]]; };
+vertex CityCrown cityCrownVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant uint& shadow [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const Tree t = trees[i];
+    const float px = pixelsPerUnit(v), r = 2.6 + 2.4 * t.size, reach = r + 1 / px;
+    const float2 on = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
+    return { float4(onScreen(t.at + on + (shadow ? shadowOf(v) * r * 1.6 : 0), v), 0, 1), on, r, px, t.shade };
+}
+static inline float cityCrownOf(CityCrown in) { return in.r * (0.62 + 0.45 * frontGrain(in.on * 0.55 + in.tone * 300, 62)) - length(in.on); }
+fragment float4 cityCrownShade(CityCrown in [[stage_in]]) { return saturate(cityCrownOf(in) * in.px + 0.5); }
+fragment float4 cityCrownFragment(CityCrown in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float a = saturate(cityCrownOf(in) * in.px + 0.5), leaf = frontGrain(in.on * 1.1 + in.tone * 90, 61);
+    const float2 q = in.on / in.r;
+    const float3 c = mix(float3(0.035, 0.060, 0.022), float3(0.070, 0.095, 0.030), in.tone) * mix(0.6, 1.35, leaf);
+    return float4(seen(v, 0, c * daylight(v, facingOf(v, q * 0.9)), 0.17 + 0.06 * saturate(v.sun)), 1) * a;
 }
 static inline float ridgeOf(float2 on, float2 half_, uint roof) {
     // The nearest of the lines in which a roof's faces meet.
@@ -212,3 +230,92 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
     const float warm = mix(0.19 + 0.12 * saturate(v.sun) * (0.6 + 0.4 * dot(n, sun)) + 0.03 * stain, 0.23 + 0.05 * fine, open) + 0.05 * saturate(1 - edge * 0.6);
     return float4(seen(v, 0, lit, warm), 1) * inside;
 }
+
+// A star shell under its parachute: what it lights, with an edge to it, and itself. `lit`: 0 as it bursts to 1 as it goes out.
+struct FrontFlare { float2 at, from; float lit, r; uint side, spare; };
+struct FlareOut { float4 at [[position]]; float2 on; float r [[flat]]; float px [[flat]]; float lit [[flat]]; };
+vertex FlareOut flareVertex(const device FrontFlare* flares [[buffer(0)]], constant Look& v [[buffer(1)]], constant uint& star [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const FrontFlare f = flares[i];
+    const float px = pixelsPerUnit(v), r = star ? 5 * v.line / px : f.r * smoothstep(0.0, 0.07, f.lit) * (1 - 0.72 * smoothstep(0.35, 1.0, f.lit)), reach = r + 2 / px;
+    const float2 on = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
+    return { float4(onScreen(f.at + on, v), 0, 1), on, r, px, f.lit };
+}
+// How many times lighter the ground is in its light.
+fragment float4 flareLight(FlareOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float d = length(in.on), a = saturate((in.r - d) * in.px + 0.5), gone = 1 - smoothstep(0.8, 1.0, in.lit);
+    return float4(float3(1) + a * gone * (v.optic == STRATEGIC ? float3(1.1) : v.optic == SATELLITE ? 5.0 * float3(1.0, 0.97, 0.88) * pow(saturate(1 - d / max(in.r, 0.1)), 0.8) : float3(0)), 1);
+}
+fragment float4 flareStar(FlareOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float d = length(in.on) * in.px / v.line, a = saturate(1.05 - d + 0.15 * sin(v.time * 31 + in.lit * 60)) * (1 - smoothstep(0.9, 1.0, in.lit));
+    const float2 q = abs(in.on) * in.px / v.line;
+    const float rays = saturate(1 - min(q.x, q.y) * 3) * saturate(1 - max(q.x, q.y) / 4.2) * 0.8 * (1 - smoothstep(0.7, 1.0, in.lit));
+    const float all = max(a, rays);
+    return float4(seen(v, float3(4.0, 3.9, 3.4), float3(6, 5.8, 5.0), 4) * all, all);
+}
+// The gallery sappers have driven under the enemy: broken, for nobody up there knows of it.
+struct FrontGallery { float2 from, to; float part; uint side; };
+struct GalleryOut { float4 at [[position]]; float2 on; float far [[flat]]; float px [[flat]]; float3 ink [[flat]]; };
+vertex GalleryOut galleryVertex(const device FrontGallery* all [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const FrontGallery g = all[i];
+    const float px = pixelsPerUnit(v), far = max(distance(g.from, g.to), 0.1);
+    const float2 way = (g.to - g.from) / far, on = float2(corner & 2 ? far * g.part + 8 : -8, corner & 1 ? 8 : -8);
+    return { float4(onScreen(g.from + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on, far * g.part, px, inks[g.side].rgb };
+}
+fragment float4 galleryFragment(GalleryOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const float x = in.on.x, y = in.on.y, line = inked(y * in.px, v.line * 0.45) * step(0.0, x) * step(x, in.far) * step(fract(x / 6), 0.55);
+    // At its head, where they dig.
+    const float head = inked((abs(x - in.far) + abs(y) - 4.5) * in.px * 0.7, v.line * 0.4), a = max(line, head);
+    return float4(marked(v, in.ink * 1.9), 1) * a;
+}
+
+// Gas (Cloud, in StrataCore), as the men in it feel it: it burns, and it takes the heart out of them sooner than it kills.
+struct FrontCloud { float2 at; float wide, thick; };
+kernel void choke(device Soldier* men [[buffer(0)]], const device uint* start [[buffer(1)]], constant Drill* drills [[buffer(2)]], constant FrontCloud* clouds [[buffer(3)]], constant uint& count [[buffer(4)]],
+                  constant Rules& r [[buffer(5)]], uint i [[thread_position_in_grid]]) {
+    if (i >= start[r.cells.x * r.cells.y]) return;
+    Soldier a = men[i];
+    if (drills[kindOf(a.mood)].long_ > 0) return;
+    float thick = 0;
+    for (uint k = 0; k < count; k++) if (distance_squared(a.at, clouds[k].at) < clouds[k].wide * clouds[k].wide) thick = max(thick, clouds[k].thick);
+    if (thick <= 0) return;
+    a.health -= 0.05 * thick * DT * (0.3 + 1.4 * rand3(uint3(a.unit, a.rank, r.seed)).x);
+    a.nerve -= 0.09 * thick * DT;
+    men[i] = a;
+}
+struct GasOut { float4 at [[position]]; float2 on; float2 p; float wide [[flat]]; float thick [[flat]]; float px [[flat]]; };
+vertex GasOut gasVertex(const device FrontCloud* clouds [[buffer(0)]], constant Look& v [[buffer(1)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const FrontCloud c = clouds[i];
+    const float2 on = float2(corner & 2 ? 1 : -1, corner & 1 ? 1 : -1) * c.wide * 1.25;
+    return { float4(onScreen(c.at + on, v), 0, 1), on, c.at + on, c.wide, c.thick, pixelsPerUnit(v) };
+}
+fragment float4 gasFragment(GasOut in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& wind [[buffer(1)]]) {
+    const float2 p = in.p - wind * 4.5 * v.time;
+    const float d = length(in.on) / in.wide, body = saturate(1.15 - d) * in.thick, curl = frontGrain(p * 0.045 + 7, 71) * 0.6 + frontGrain(p * 0.13, 72) * 0.4;
+    if (v.optic != STRATEGIC) { const float a = saturate((body * 1.5 - 0.55 * curl) * 1.3) * 0.42; return float4(seen(v, 0, float3(0.24, 0.255, 0.10) * daylight(v, flatOf(v)), 0.21), 1) * a; }
+    // On the map: a drift of dots, thickest in its middle.
+    const float2 cell = floor(p / 3.4), u = rand3(uint3(uint2(int2(cell) + 8192), 73)).xy;
+    const float a = saturate(v.line * 0.34 + 0.5 - length((fract(p / 3.4) - 0.25 - 0.5 * u) * 3.4) * in.px) * step(curl * 0.75 + 0.12 * u.x, body);
+    return float4(float3(0.62, 0.78, 0.04) * 0.75, 1) * a;
+}
+
+// Ground that has been shelled until nothing grows on it: mud, for a camera.
+fragment float4 wasteFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& size [[buffer(1)]], texture2d<float> churn [[texture(0)]], texture2d<float> umbra [[texture(6)]]) {
+    const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
+    const float broad = frontGrain(at * 0.035, 81) * 0.55 + frontGrain(at * 0.12, 82) * 0.45, fine = frontGrain(at * 0.7, 83), a = 0.93 * smoothstep(0.30, 0.62, smoothAt(churn, at, size).r + 0.5 * (broad - 0.5));
+    // Lumps, lit from the side.
+    const float2 e = float2(1.6, 0);
+    const float2 slope = float2(frontGrain((at + e.xy) * 0.17 + broad * 3, 84) - frontGrain((at - e.xy) * 0.17 + broad * 3, 84), frontGrain((at + e.yx) * 0.17 + broad * 3, 84) - frontGrain((at - e.yx) * 0.17 + broad * 3, 84)) * 0.42;
+    const float3 mud = mix(float3(0.070, 0.053, 0.036), float3(0.165, 0.130, 0.090), broad * 0.7 + 0.3 * fine);
+    return float4(seen(v, 0, mud * (skylight(v) + sunlight(v) * facingOf(v, slope) * (1 - umbra.read(uint2(in.at.xy)).r)), 0.15 + 0.17 * saturate(v.sun) + 0.03 * broad), 1) * a;
+}
+// What is left of a tree: a trunk seen from its end, and its shadow, which is all one notices.
+vertex SpanOut snagVertex(const device float2* snags [[buffer(0)]], constant Look& v [[buffer(1)]], constant uint& shadow [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const float3 u = rand3(uint3(i, 91, 7));
+    const float px = pixelsPerUnit(v), half_ = shadow ? 0.45 : 0.6 + 0.3 * u.x, reach = half_ + 1.5 / px;
+    const float2 to = shadow ? shadowOf(v) * (6 + 14 * u.y) : turned(6.2831853 * u.z) * 2.2 * u.y;
+    const float far = max(length(to), 0.05);
+    const float2 way = to / far, on = float2(corner & 2 ? far + reach : -reach, corner & 1 ? reach : -reach);
+    return { float4(onScreen(snags[i] + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on, half_, far, px, 0, 1, 0, way, 0 };
+}
+fragment float4 snagShade(SpanOut in [[stage_in]]) { return saturate((in.half_ - spanOff(in)) * in.px + 0.5) * saturate(in.half_ * in.px * 1.4); }
+fragment float4 snagFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0)]]) { return float4(seen(v, 0, float3(0.085, 0.07, 0.055) * daylight(v, 0.8), 0.2 + 0.1 * saturate(v.sun)), 1) * saturate((in.half_ - spanOff(in)) * in.px + 0.5); }

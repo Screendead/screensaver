@@ -179,7 +179,7 @@ extension Command {
         }
     }
 
-    private func open(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+    func open(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
         let d = b - a, n = max(Int(simd_length(d) / 9), 1)
         guard all(b .> 8), all(b .< SIMD2<Float>(field.size) - 8) else { return false }
         for k in 1...n where field.going[field.index(a + d * (Float(k) / Float(n)))] <= 0 { return false }
@@ -190,6 +190,7 @@ extension Command {
     /// line, or straight at the nearest enemy. Then how it stands, whether it charges, and whether it holds its fire.
     func captain(_ s: Staff, _ c: Int, _ i: Int) {
         if dugIn { return serve(s, c, i) }
+        if streets { return prowl(s, c, i) }
         let u = units[i], k = s.corps[c], w = UnsafePointer(s.minds.w), net = Minds.step, here = u.at, d = u.drill
         var foe = -1, close = Float.infinity, about: Float = 0.01, turned: Float = 0
         for g in s.known where time - g.time < 25 {
@@ -279,6 +280,8 @@ extension Command {
         case 14: units[i].way = ahead
         default: units[i].way = [place]
         } }
+        // An engine that has something to shoot at stays where it is set up.
+        if u.arm == .guns, d.long > 0, u.target != nil, u.shape == .line { units[i].way = [] }
         if units[i].quarry == nil { units[i].look = foe >= 0 && close < 320 ? simd_normalize(enemy.at - here + 0.01) : u.front }
 
         let stance = Minds.stance

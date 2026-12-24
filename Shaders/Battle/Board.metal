@@ -3,8 +3,8 @@
 // When in the dawn and the dusk a man's light comes and goes: rank by rank.
 static inline float turnOf(uint unit_, uint rank, float files) { return 0.62 * unit(pcg3(uint3(unit_, 6, 6)).x) + 0.30 * saturate(floor(rank / max(files, 1.0)) / 22) + 0.03 * unit(pcg3(uint3(unit_, rank, 6)).x); }
 
-struct Man { float4 at [[position]]; float box [[point_size]]; float reach [[flat]]; float2 along [[flat]]; float4 bar [[flat]]; float round_ [[flat]]; float4 ink [[flat]]; };
-static inline Man noMan() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0 }; }
+struct Man { float4 at [[position]]; float box [[point_size]]; float reach [[flat]]; float2 along [[flat]]; float4 bar [[flat]]; float round_ [[flat]]; float4 ink [[flat]]; float2 held [[flat]]; };
+static inline Man noMan() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0 }; }
 
 // The fallen lie as they fell, small and dark, in their own colour.
 vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint i [[vertex_id]]) {
@@ -15,7 +15,7 @@ vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& 
     if (age < 0) return noMan();
     const float2 bar = max(float2(0.62, 0.24) * v.line, 0.5);
     return { float4(onScreen(g.at, v), 0, 1), 2 * length(bar) + 2, length(bar) + 1, turned(6.2831853 * u.y), float4(bar, 0, 0), 0,
-             float4(inkOf(g.side, inks) * mix(0.065 + 0.05 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)) };
+             float4(inkOf(g.side, inks) * mix(0.065 + 0.05 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)), 0 };
 }
 
 vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
@@ -59,10 +59,10 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     const bool fires = flash > 8;
     const float ago = flash ? ((fires ? 12.0 : 4.0) - flash + v.part - own.z) / v.rate : -1;
     if (ago >= 0 && ago < 0.16) {
-        light = max(light, ago < 0.07 ? 4.0 : 2.4);
+        light = max(light, fires && quiet(kind) ? 1.9 : ago < 0.07 ? 4.0 : 2.4);
         // Who strikes throws himself at his man.
         if (!fires) at += normalize(a.speed + p.face) * 1.1 * sin(M_PI_F * ago / 0.16);
-        if (fires && p.aim.x >= 0 && ago < 0.07) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
+        if (fires && p.aim.x >= 0 && ago < 0.07 && !quiet(kind)) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
     }
     for (uint k = 0; k < 4; k++) {
         const Tale::Fall f = tale.falls[k];
@@ -91,10 +91,17 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
 
     float3 c = mix(ink, float3(dot(ink, float3(0.3))), pale) * light;
     c *= min(1.0, BRIGHTEST / max(max(c.r, max(c.g, c.b)), 1e-3));
+    // From near by he can be seen to have a shield, or what he shoots with.
+    float2 held = 0;
+    if (kind.dress > 0 && pixelsPerUnit(v) > 2.2 && kind.bars[2] <= 0) {
+        constant Dress& w = DRESSES[kind.dress];
+        const float2 half_ = w.shield.x > 0 ? w.shield : w.bow > 0 ? float2(0.07, w.bow) : w.arms;
+        if (half_.x > 0) { bar.zw = max(half_ * 1.15 * pixelsPerUnit(v), 0.5); held = (w.shield.x > 0 ? w.held : w.bow > 0 ? float2(0.85, 0) : w.grip) * 1.15 * pixelsPerUnit(v); }
+    }
     // What is thinner than the pixels is fainter instead.
     const float4 drawn = select(max(bar, float4(0.5)), float4(0), bar <= 0);
-    const float thin = bar.x * bar.y / (drawn.x * drawn.y), reach = max(max(length(drawn.xy), length(drawn.zw)), 1.0) + 1;
-    return { float4(onScreen(at, v), 0, 1), 2 * reach, reach, along, drawn, kind.round_ * point * (broken ? 0.86 : 1.0), float4(c, thin) };
+    const float thin = bar.x * bar.y / (drawn.x * drawn.y), reach = max(max(length(drawn.xy), length(drawn.zw) + length(held)), 1.0) + 1;
+    return { float4(onScreen(at, v), 0, 1), 2 * reach, reach, along, drawn, kind.round_ * point * (broken ? 0.86 : 1.0), float4(c, thin), held };
 }
 static inline float inBar(float2 q, float2 half_, float round_) {
     const float2 d = abs(q) - half_ + round_;
@@ -103,7 +110,7 @@ static inline float inBar(float2 q, float2 half_, float round_) {
 fragment float4 soldierFragment(Man in [[stage_in]], float2 p [[point_coord]]) {
     const float2 o = (p - 0.5) * 2 * in.reach, q = float2(dot(o, in.along), dot(o, float2(-in.along.y, in.along.x)));
     float d = inBar(q, in.bar.xy, min(in.round_, in.bar.y));
-    if (in.bar.z > 0) d = min(d, inBar(q, in.bar.zw, 0));
+    if (in.bar.z > 0) d = min(d, inBar(q - in.held, in.bar.zw, 0));
     const float a = in.ink.a * saturate(0.5 - d);
     return float4(in.ink.rgb * a, a);
 }
@@ -165,7 +172,16 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
             case GUN: return strokeAt(mix(s.from, s.to, max(t - (wake ? 90 : 40) / far, 0.0)), mix(s.from, s.to, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.15, wake ? seen(v, c * 0.35, float3(0), 0) : seen(v, mix(c * 4, float3(4.0, 3.4, 2.4), 0.5), float3(3, 2.2, 1.2), 2.5), corner, v);
             case SHELL: return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.6 + 0.8 * up), v.line * 0.3, wake ? seen(v, c * 0.16, float3(0), 0) : seen(v, c * 3.2, float3(0.03), 0.7), corner, v);
             case STEERED: return strokeAt(mix(s.from, s.to, max(t - (wake ? 20 : 8) / far, 0.0)), mix(s.from, s.to, t), v.line * (wake ? 0.9 : 1.1), v.line * 0.3, wake ? seen(v, float3(0.5, 0.42, 0.40), float3(0), 0) : seen(v, float3(4.0, 3.0, 1.4), float3(3, 2, 1), 2.8), corner, v);
-            default: { if (wake) return noStroke(); const float wide = max(v.line * 1.5, 1.3 * pixelsPerUnit(v)); return strokeAt(mix(s.from, s.to, max(t - 1.0 * px / far, 0.0)), mix(s.from, s.to, t), wide, wide, seen(v, c * (2.0 + 1.6 * sin(v.time * 40 + s.born)), float3(0.03), 0.8), corner, v); }
+            // It weaves as it looks for its man, and drops on him at the end.
+            default: {
+                const float2 way = (s.to - s.from) / far, own = rand3(uint3(s.born, s.side >> 5, 5)).xy;
+                const float back_ = max(t - (wake ? 9 : 2.0) * px / far, 0.0);
+                #define WEAVES(k) (mix(s.from, s.to, (k)) + float2(-way.y, way.x) * (sin((k) * far * 0.028 + 6.3 * own.x) * 9 + sin((k) * far * 0.071 + 6.3 * own.y) * 3) * min(1.0, 6 * (k)) * min(1.0, 5 * (1 - (k))))
+                const float2 a = WEAVES(back_), b = WEAVES(t);
+                #undef WEAVES
+                const float wide = max(v.line * 1.7, 1.3 * pixelsPerUnit(v));
+                return strokeAt(a, b, wake ? v.line * 0.5 : wide, wake ? v.line * 0.2 : wide, wake ? seen(v, c * 0.30, float3(0), 0) : seen(v, mix(c, float3(1), 0.35) * 3.2, float3(0.34) * daylight(v, 1), 0.8), corner, v);
+            }
         }
     }
     if (s.burst == 0) return strokeAt(mix(s.from, s.to, back), mix(s.from, s.to, t), v.line * 0.42, v.line * (wake ? 0.42 : 0.1), c * (wake ? 0.20 : 3.6), corner, v);

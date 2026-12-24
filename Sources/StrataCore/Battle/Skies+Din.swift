@@ -23,16 +23,22 @@ extension Skies {
         }
         for f in s.flyers where f.craft == .missile && f.clock < 1.5 * Skies.dt { d.add(.launch, at: at(f.now.at), power: 0.8) }
         for f in s.flyers where f.state == .fall { d.add(.propeller, at: at(f.now.at), power: 0.6, whose: f.id) }
-        for (n, p) in puffs.enumerated() {
+        // All that is fired up there and up at it sounds as one from each part of the field.
+        var fired: [Int: (at: SIMD2<Float>, many: Float, flak: Float)] = [:]
+        for p in puffs {
+            let q = at(p.a), cell = Int(q.y * 6) * 16 + Int(q.x * 8)
             switch p.kind {
-            case .tuft: d.add(.gun, at: at(p.a), power: 0.35)
-            case .pop: d.add(.blast, at: at(p.a), power: min(0.25 + p.size / 20, 1))
-            case .tracer where n % 2 == 0: d.add(.automatic, at: at(p.a), power: p.size < 1 ? 0.25 : 0.55)
+            case .tuft: fired[cell, default: (q, 0, 0)].flak += 1
+            case .tracer: fired[cell, default: (q, 0, 0)].many += p.size < 1 ? 0.4 : 1
+            case .pop: d.add(.blast, at: q, power: min(0.25 + p.size / 20, 1))
             default: break
             }
         }
-        // A bomb is heard to come for its last second.
-        for b in s.drops where b.kind != .chute && b.lands - s.ticks == 6 && b.size > 18 || b.kind == .bomb && b.lands - s.ticks == 7 && Int(b.to.x) % 4 == 0 { d.add(.incoming, at: at(b.to), power: 0.6) }
-        for b in s.drops where b.kind != .chute && b.lands - s.ticks <= 1 { d.add(.bomb, at: at(b.to), power: min(b.size / 24, 1)) }
+        for (_, f) in fired.sorted(by: { $0.key < $1.key }) {
+            if f.many > 0 { d.add(.automatic, at: f.at, power: 0.4, many: f.many) }
+            if f.flak > 0 { d.add(.gun, at: f.at, power: 0.3, many: f.flak) }
+        }
+        // The large ones are heard to come for their last second. Where they burst the soldiers hear them, and count them with every other burst.
+        for b in s.drops where b.kind != .chute && b.size > 18 && b.lands - s.ticks == 6 { d.add(.incoming, at: at(b.to), power: 0.6) }
     }
 }

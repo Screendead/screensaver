@@ -10,7 +10,8 @@ extension Field {
 
     /// Lays works over the ground as they stand now: all of them, or those `changed`, wherever they reach. What is laid depends on the works alone, not on what they were
     /// before. True if men can now go where they could not, or cannot where they could. `boxes` takes the cells that were laid anew.
-    @discardableResult package mutating func lay(_ works: [Work], changed: [Int]? = nil, boxes: ((SIMD2<Int>, SIMD2<Int>)) -> Void = { _ in }) -> Bool {
+    /// `mended`: the ways are found again where the ground has changed; a general who only imagines works that bar nobody leaves them as they are.
+    @discardableResult package mutating func lay(_ works: [Work], changed: [Int]? = nil, mended: Bool = true, boxes: ((SIMD2<Int>, SIMD2<Int>)) -> Void = { _ in }) -> Bool {
         if built.isEmpty {
             guard !works.isEmpty else { return false }
             (bare, built) = (going, [SIMD4<UInt8>](repeating: .zero, count: going.count))
@@ -45,7 +46,7 @@ extension Field {
                 going[k] = to
                 built[k] = SIMD4<UInt8>(simd_clamp(most[i], .zero, .one) * 255, rounding: .toNearestOrAwayFromZero)
             } }
-            ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, going, bare, built, bars: setting == nil)
+            if mended { ways.mend(low / (Field.square / Field.cell), high / (Field.square / Field.cell), grid, going, bare, built, bars: setting == nil) }
             boxes((low, high))
         }
         return turned
@@ -58,6 +59,14 @@ extension Field {
         var stops: UInt8 = 0, back: Float = 2
         while back <= min(16, far - 3) { stops = max(stops, built[index(to - d / far * back)].x); back += 2 }
         return (1 - Float(stops) / 255) * (1 - Float(built[index(to)].y) / 255)
+    }
+    /// How much of a charge of horse comes home: stakes and wire between it and its enemy stop most of it.
+    package func ridden(from: SIMD2<Float>, to: SIMD2<Float>) -> Float {
+        guard !built.isEmpty else { return 1 }
+        let d = to - from, far = simd_length(d)
+        var most: UInt8 = 0, back: Float = 0
+        while back <= min(40, far) { most = max(most, built[index(to - d / max(far, 0.01) * back)].z); back += 2 }
+        return 1 - 0.9 * Float(most) / 255
     }
     /// How much of a shell that bursts near him does its work on a man.
     package func bared(_ p: SIMD2<Float>) -> Float { built.isEmpty ? 1 : 1 - Float(built[index(p)].y) / 255 }

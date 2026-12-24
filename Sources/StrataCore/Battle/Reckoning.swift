@@ -89,6 +89,9 @@ package final class Reckoning {
                             let a = body[x], b = body[y], behind = simd_dot(b.face, way), ring = b.shape == .ring, horse = a.arm == .horse && b.arm != .horse, pikes = b.arm == .horse && a.arm == .foot
                             var kills = 0.34 * high * hold * r[x].men / max(split[x], 1) / (1 + press[x]) * a.edge * odds[16 * a.kind + b.kind] / b.health
                             if horse, ring { kills *= 0.1 }
+                            // Stakes and wire take the weight out of a charge, and the fright with it.
+                            let home = horse ? field.ridden(from: r[x].at, to: r[y].at) : 1, calm = fright[y]
+                            kills *= home
                             if pikes, a.shape == .ring { kills *= 7 }
                             // A unit struck where it does not look is slow to strike back, and loses heart at once; so does horse on pikes that stand and wait for it.
                             if !ring, behind > -0.5 { kills *= 1.3 }
@@ -97,6 +100,7 @@ package final class Reckoning {
                             if horse { ridden[y] += kills * dt } else { lost[y] += kills * dt }
                             if r[y].engaged < 0.05, !ring { fright[y] += 0.2 * min(max(behind + 1, 0), 1) }
                             fright[y] += (0.027 * (a.arm == .horse && b.arm == .horse ? 0 : 1) + (ring || a.shape != .ring ? 0 : 0.012) + (horse && !ring ? 0.02 + (b.fierce ? 0.05 : 0) : 0) + (pikes ? (a.shape == .ring ? 0.003 : a.fierce || simd_dot(a.face, way) < 0.5 ? 0 : 0.04) : 0)) * dt
+                            if home < 1 { fright[y] = calm + (fright[y] - calm) * home }
                             busy[x] = max(busy[x], hold)
                         }
                         let h = min(max(1 + 0.02 * (field.footing(at: r[i].at) - field.footing(at: r[j].at)), 0.7), 1.4)
@@ -118,6 +122,8 @@ package final class Reckoning {
                         if g.burst > 0, !flat {
                             let each = 11 * exp2(-(far - 200) / 230) * (loose ? 0.25 : b.shape == .ring ? 0.4 : 1) * (moving ? 0.65 : 1) * thick * (1 + 0.8 * min(press[t], 2)) / b.health
                             shelled[t] += powder * r[i].men * (0.068 * (130 / g.load) * g.rounds) * dt * min(each, 0.25 * r[t].men) * field.bared(r[t].at)
+                            // What misses the men falls on whatever is built about them.
+                            if !command.works.isEmpty { let wide = g.burst + g.stray * far; command.batter(at: r[t].at, size: wide, hurt: powder * g.shot * r[i].men * g.rounds * 30 / g.load * dt * (g.burst / wide) * (g.burst / wide)) }
                         } else {
                             // Light troops pick their men; the others fire at a mass, and find little in open order.
                             let picked = units[i].arm == .rangers, hit = (picked ? 0.22 : 0.54 * (1 - 0.62 * far / g.range)) * (loose ? (picked ? 0.55 : 0.25 * 2.1 / units[t].drill.gap) : b.shape == .ring ? 0.42 : 1)
@@ -134,6 +140,8 @@ package final class Reckoning {
                             shelled[i] += (1 - exp(-1.3 * area / (4 * half * half))) * r[i].men * (body[i].phantom ? 9 : 1) * field.bared(r[i].at) * (plate > 1.6 ? 0 : plate > 0 ? exp2(-1.7 * plate) : 1)
                         }
                     }
+
+                    for c in command.clouds { let thick = c.thick(at: command.time); for i in 0..<n where r[i].men >= 1 && simd_distance_squared(r[i].at, c.at) < c.wide * c.wide { lost[i] += 0.010 * thick * r[i].men * dt; fright[i] += 0.05 * thick * dt } }
 
                     // Losses, nerve, and who runs.
                     for i in 0..<n {

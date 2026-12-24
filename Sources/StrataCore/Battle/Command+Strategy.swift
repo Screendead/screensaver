@@ -3,7 +3,7 @@ import simd
 
 /// How much the generals think. None: every marshal goes where his own judgement sends him. Rash: a plan by temper alone, and no second thoughts. Quick: such a
 /// plan, but he watches what comes of it. Full: a council of war first, and then the same.
-package enum Wit { case none, rash, quick, full }
+package enum Wit: Int, Codable { case none, rash, quick, full }
 
 /// A general's second thoughts, worked out on another thread. They are heard at a set moment, however long they took, so that a battle is
 /// always the same battle.
@@ -25,7 +25,7 @@ extension Command {
         Counter(side: side, corps: c, at: at, square: field.ways.footing(at), strength: strength, horse: horse, show: show)
     }
     /// The armies as they stand in their camps before anyone has a plan, for all generals to think about.
-    private func parade() -> [Counter] {
+    func parade() -> [Counter] {
         staffs.flatMap { s -> [Counter] in
             let camp = field.camps[s.side], right = SIMD2(-camp.face.y, camp.face.x), foot = s.corps.indices.filter { !s.corps[$0].horse && !s.corps[$0].phantom }, wings = s.corps.indices.filter { s.corps[$0].horse }
             return s.corps.indices.compactMap { c in
@@ -39,17 +39,26 @@ extension Command {
 
     /// The generals make their plans, and each corps gets its orders.
     func plan(_ wits: [Wit], men: Int) {
-        guard let council else { return }
-        let all = parade(), tempers = houses.map(Temper.init)
+        guard let counsel = counsel(wits, men: men) else { return }
+        adopt(counsel(&dice).choices, wits)
+    }
+    /// What each side's council of war comes to: a plan by temper alone, or the best of all that were tried on the table. It reads nothing that the battle
+    /// changes, so it may sit on another thread while the battle goes on.
+    func counsel(_ wits: [Wit], men: Int) -> ((inout Dice) -> (choices: [Choice], weighed: [[Weighed]]))? {
+        guard let council else { return nil }
+        let all = parade(), tempers = houses.map(Temper.init), (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
         echelon(all)
-        var choices = council.whims(all, tempers, &dice)
-        if wits.contains(.full) {
-            let (field, houses, minds, lie, atlas) = (field, houses, staffs.map(\.minds), lie, atlas)
-            let weighed = council.openings(all, tempers, &dice) { orders, luck in
-                Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders).outcome(after: atlas?.dugIn == true ? 90 : 60)
+        return { dice in
+            let whims = council.whims(all, tempers, &dice)
+            guard wits.contains(.full) else { return (whims, []) }
+            let (taken, weighed) = council.openings(all, tempers, rounds: atlas?.dugIn == true ? [2, 2, 1] : [3, 2, 2], &dice) { orders, luck in
+                let c = Command(field: field, houses: houses, minds: minds, men: men, seed: luck, units: nil, lie: lie, router: Router(field.ways), wits: houses.map { _ in .none }, atlas: atlas, orders: orders)
+                return (c.outcome(after: atlas?.dugIn == true ? 80 : 60), c.staffs.map { $0.corps.map { SIMD3($0.at.x, $0.at.y, $0.strength / max($0.whole, 0.1)) } })
             }
-            choices = zip(wits, zip(choices, weighed)).map { $0 == .full ? $1.1 : $1.0 }
+            return (zip(wits, zip(whims, taken)).map { $0 == .full ? $1.1 : $1.0 }, weighed.enumerated().map { wits[$0] == .full ? $1 : [] })
         }
+    }
+    func adopt(_ choices: [Choice], _ wits: [Wit]) {
         for (s, choice) in zip(staffs, choices) where wits[s.side] != .none {
             take(s, choice)
             if wits[s.side] != .rash { s.ponders = 5 + 5 * Float(s.side) / Float(sides) }
@@ -157,7 +166,7 @@ extension Command {
     }
 
     /// The ways to a place that keep out of the enemy's sight, as far as anyone knows where he is.
-    private func stealthily(_ s: Staff, to at: SIMD2<Float>, into far: UnsafeMutablePointer<Float>) {
+    func stealthily(_ s: Staff, to at: SIMD2<Float>, into far: UnsafeMutablePointer<Float>) {
         let n = field.ways.stand.count
         withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { dread in
             for q in 0..<n {
@@ -219,15 +228,15 @@ extension Command {
             s.ponders = time + 4
             if let new = t.choice {
                 if zip(new.legs, s.corps).filter({ !$0.isEmpty && $0 != bidden($1) }).count > 1 { s.turned = time }
-                skies?.heed(s.side, new.legs)
                 // Whoever is told nothing new goes on as he was.
                 proclaim(s, new, was: s.idea)
                 s.idea = new.idea
+                skies?.heed(s.side, new.legs)
                 schemes[s.side].made = time
                 sketch()
             }
         }
-        guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
+        guard s.thought == nil, time >= s.ponders, !waits(s), officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
         let (all, now) = belief(s), going = s.corps.map(bidden) + (skies.map { [[Leg]](repeating: [], count: Skies.row - s.corps.count) + [$0.s.orders[s.side]] } ?? []), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
         let done = idea.map { beaten[$0.foe] } ?? true
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))

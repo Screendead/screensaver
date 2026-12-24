@@ -53,7 +53,7 @@ extension Maker {
         finer()
         settle(2)
         plan.camps = [-1, 1].map { (e: Float) in
-            Field.Camp(at: plan.world(SIMD2(e * (far - 285 * u), flip * dice.uniform(-20, 40) * u)), face: plan.axis * -e, width: 700 * u, depth: 360 * u, seat: plan.world(SIMD2(e * (far - 96 * u), dice.uniform(-0.1, 0.1) * extent.y)))
+            Field.Camp(at: plan.world(SIMD2(e * (far - 350 * u), flip * dice.uniform(-20, 40) * u)), face: plan.axis * -e, width: 700 * u, depth: 400 * u, seat: plan.world(SIMD2(e * (far - 96 * u), dice.uniform(-0.1, 0.1) * extent.y)))
         }
         plan.camps += plan.camps
         tame()
@@ -173,8 +173,8 @@ extension Maker {
         // What houses do to whoever goes through them is told with the works.
         for c in 0..<going.count where works[c] == Work.ruin && going[c] > 0 { going[c] = 1 }
         places.append(Field.Place(at: centre, kind: .town, worth: 1))
-        places.append(Field.Place(at: gate + across(rail) * (simd_dot(extent / 2 - top, across(rail)) > 0 ? 22 * u : -22 * u), kind: .town, worth: 0.9))
-        places.append(Field.Place(at: blocks[mill].middle, kind: .town, worth: 0.7))
+        places.append(Field.Place(at: gate + across(rail) * (simd_dot(extent / 2 - top, across(rail)) > 0 ? 22 * u : -22 * u), kind: .town, worth: 0.9, name: ("STATION", "AT")))
+        places.append(Field.Place(at: blocks[mill].middle, kind: .town, worth: 0.7, name: ("FACTORY", "AT")))
         for e: Float in [-1, 1] { places.append(Field.Place(at: centre + avenue * (e * 270 * u), kind: .crossing, worth: 0.5)) }
         ways = Ways(size: size, grid: grid, going: going.list)
     }

@@ -8,8 +8,11 @@ import StrataCore
 import simd
 
 let usage = """
-  still <out.png> --at 10,60       pictures after that many seconds of battle (one file per time)
-  clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
+  still <out.png> --at 10,60       pictures after that many seconds of the fight, the night before a battle among them (one file per time)
+  clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]   from that many seconds of the fight, for so many of the onlooker's, with its sound
+  din   <out.wav> --from 30 --secs 20   what the fight sounds like; --marks 1: through the engine the saver plays through (it plays nowhere)
+        --sound cannon [--count 6] [--power 1] [--center x,y]   one sound alone, or --sound all: how loud each is
+        --scene name                a scene played from a script, for fights nobody fights yet (tools/battle/Scenes.swift); no name lists them (no GPU)
   map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
                                    --marks 1: and how many men are astray, or tremble
@@ -27,26 +30,32 @@ let usage = """
                                    and whether it holds (no GPU)
   council --seed 3                 what each side's council of war makes of its options, tried on the staff's table (no GPU)
   wits full --against rash --set battles=60,whole=1   what it is worth to have a general who thinks: full, quick, rash or none (no GPU)
-  sky --era jets --count 24         what the war in the air is worth to who alone has it, beside what a corps is worth (no GPU)
+  sky --era jets --count 12         what the war in the air is worth to who alone has it, beside what a corps is worth (no GPU)
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
   reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
+        --scene parapet            a scene of works on the staff's table: parapet, stakes, breach (tools/battle/Works.swift)
   fit <age.json> --era x           every sort of troops of an age against every other, soldiers against soldiers
   fitted [<Ages+Odds.swift>] --against <folder>   the odds under which the staff's table comes to the same, from a file for each age: bronze.json and so on;
                                    --marks 1: how near it comes, for each (no GPU)
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200 [--threads 4] makes that many fields and says which fall short, and how long they take (no GPU)
+  fleets --era powder --count 8    that many naval battles fought out without a picture: when they met, who won and what it cost (no GPU)
+        --away 62                  or whether each age's is the same battle twice, and when put away after so many seconds and taken up again (no GPU)
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
+  place <out.png> --era jets --action rescue [--set place=0..8]   a raid's place as its seed makes it, drawn plainly (no GPU)
+  raids --count 100 [--threads 4]  that many raids from --seed on: who wins how often, how long they take, and how each ended (no GPU)
   mail --seed 5 --secs 200         every message of a battle on the staff's table, and what became of it (no GPU)
   letters <out.png>                the lettering of every age
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
         --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
-        --curtain 1                as the saver shows it: the armies have marched up to each other before the light comes up (live, always)
+        --eve 0                    a battle begins at sunrise, every man in his place, and not in camp the night before
+        --curtain 1                as the saver shows it: whatever is fought out of sight is over before the light comes up (live, always)
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
         --set air=1                only the first side flies (a bit for each); 0 nobody
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
@@ -57,7 +66,7 @@ struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
     var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, curtain = false, corps = false
-    var era: Era?, action: Action?, optic = Optic.strategic, turn: Double?
+    var era: Era?, action: Action?, optic = Optic.strategic, turn: Double?, sound = "", power: Float = 1
     /// How many armies a field alone is made for.
     var sides: Int { armies ?? 2 }
 
@@ -80,6 +89,8 @@ struct Arguments {
             case "--house": bent = next()
             case "--minds": minds = next().split(separator: ",").map(String.init)
             case "--every": every = Double(next()) ?? 10
+            case "--sound": sound = next()
+            case "--power": power = Float(next()) ?? 1
             case "--scene", "--zoom": scene = next()
             case "--away": away = Double(next())
             case "--terrain", "--landform": landform = Landform(rawValue: next())
@@ -98,6 +109,7 @@ struct Arguments {
             case "--marks": marks = next() != "0"
             case "--corps": corps = next() != "0"
             case "--curtain": curtain = next() != "0"
+            case "--eve": set["eve"] = Float(next()) ?? 1
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
             }
@@ -130,13 +142,16 @@ case "still":
         tell(t.fight)
     }
 case "clip":
-    let t = theatre(), out = target(a.size), film = Film(a.file, a.size, fps: a.fps)
+    let t = theatre(), out = target(a.size), silent = a.file + ".silent.mp4", film = Film(silent, a.size, fps: a.fps), track = Track(seed: a.seed)
+    track.warm(t, until: a.from)
     t.picture(at: a.from, into: out, fixed: fixed)
-    for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
-        t.picture(at: a.from + Double(f + 1) * a.speed * t.speed / Double(a.fps), into: out, lead: 0, fixed: fixed)
+    (t.ears, track.speed) = (track, a.speed)
+    for _ in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
+        t.picture(after: a.speed / Double(a.fps), into: out, fixed: fixed)
         film.add(pixels(out))
     } }
     film.end()
+    track.join(silent, into: a.file)
     tell(t.fight)
 case "play":
     var t = theatre(), s = 0.0
@@ -144,8 +159,9 @@ case "play":
     while s < a.secs {
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
-        if let sky = (t.fight as? Battle)?.command.skies { print("         " + sky.story, (t.fight as! Battle).command.will.map { String(format: "%.2f", $0) }.joined(separator: ":")) }
+        if a.corps, let c = (t.fight as? Battle)?.command, case let cut = c.dispatches.filter({ $0.lost != nil }), !cut.isEmpty { print("        \(cut.count) messages lost on the way just now, \(cut.filter { $0.manner == .wire }.count) by wire") }
         if a.corps, let c = (t.fight as? Battle)?.command { for s in 0..<c.sides { for l in c.corps(of: s) { print("        \(c.houses[s].name) " + l) } } }
+        if let sky = (t.fight as? Battle)?.command.skies { print("         " + sky.story, (t.fight as! Battle).command.will.map { String(format: "%.2f", $0) }.joined(separator: ":")) }
         tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) } : nil)
         s += a.every
     }
@@ -199,24 +215,27 @@ case "bench":
     for s in a.times.sorted() {
         t.run(to: s)
         func line(_ v: [Double]) -> String { let s = v.sorted(); return String(format: "median %.2f  p95 %.2f  worst %.2f", s[s.count / 2], s[s.count * 95 / 100], s.last!) }
-        var life: [Double] = [], frame: [Double] = [], mind: [Double] = []
+        var life: [Double] = [], frame: [Double] = [], mind: [Double] = [], easel: [Double] = []
         for _ in 0..<120 { autoreleasepool {
             let one = t.queue.makeCommandBuffer()!, two = t.queue.makeCommandBuffer()!, before = CACurrentMediaTime()
             t.fight.tick(one)
             mind.append((CACurrentMediaTime() - before) * 1000)
+            let drawing = CACurrentMediaTime()
             t.draw(two, display: 0, into: out, headroom: a.headroom, fixed: fixed)
+            easel.append((CACurrentMediaTime() - drawing) * 1000)
             one.commit()
             two.commit()
             two.waitUntilCompleted()
             life.append((one.gpuEndTime - one.gpuStartTime) * 1000)
             frame.append((two.gpuEndTime - two.gpuStartTime) * 1000)
         } }
-        print("at \(Int(s)) s, \(a.size.x)x\(a.size.y): a tick, GPU ms \(line(life)); command, CPU ms \(line(mind)); a picture, GPU ms \(line(frame))")
+        print("at \(Int(s)) s, \(a.size.x)x\(a.size.y): a tick, GPU ms \(line(life)); command, CPU ms \(line(mind)); a picture, GPU ms \(line(frame)), and the CPU ms of asking for it \(line(easel))")
     }
+case "din": din()
 case "school": school()
 case "trial": trial()
 case "graduate": graduate()
-case "reckon": reckon()
+case "reckon": a.scene.isEmpty ? reckon() : worksReckoned()
 case "fit": fit()
 case "fitted": fitted()
 case "tricks": tricks()
@@ -228,6 +247,7 @@ case "council": council()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map": map()
 case "survey": survey()
+case "fleets": fleets()
 case "camps": camps()
 case "sheet", "land": lands()
 case "mail": mail()
@@ -237,6 +257,8 @@ case "letters":
     specimen(gpu, queue, into: out, optic: a.optic, headroom: a.headroom)
     png(pixels(out), a.size, a.file)
 case "ground": groundBench()
+case "place": place()
+case "raids": raids()
 case "craft": craftSheet()
 default:
     print(usage)
