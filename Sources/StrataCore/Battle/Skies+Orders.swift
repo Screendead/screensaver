@@ -275,8 +275,8 @@ extension Skies {
                 guard let b = book[e], s.left[side][e.rawValue] > 0, c.time >= s.due[side][e.rawValue] else { continue }
                 let (n, size, stray, guns): (Float, Float, Float, Bool)
                 switch e {
-                case .carpet: (n, size, stray, guns) = b.craft == .strategicBomber ? (4, 47, 60, false) : (24, 47, 75, false)
-                case .dive: (n, size, stray, guns) = (4, 25, 26, true)
+                case .carpet: (n, size, stray, guns) = b.craft == .strategicBomber ? (4, 47, 60, false) : (12, 40, 85, false)
+                case .dive: (n, size, stray, guns) = (3, 20, 26, true)
                 case .strafe: (n, size, stray, guns) = (2, 9, 40, false)
                 case .raid: (n, size, stray, guns) = (3, 20, 34, true)
                 case .hunt: (n, size, stray, guns) = (3, 16, 26, false)
