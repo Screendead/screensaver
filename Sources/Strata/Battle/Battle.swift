@@ -220,7 +220,7 @@ package final class Battle: Fight {
         if rules.works != 0 { p.run("ward", SIMD2(Int(rules.shots), 1), textures: [works.built], buffers: [shots], rules) }
         p.run(rigs.plain ? "land" : "landRich", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, figures, start, drills, wounds, fallen, heads] + rigs.about(n).prefix(3), rules)
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
-        if rules.works != 0 { p.run("shield", all, textures: [works.built, ground.land], buffers: [sorted, start, drills, bursts], rules) }
+        if rules.works != 0 { p.run(rigs.plain ? "shield" : "shieldRich", all, textures: [works.built, ground.land], buffers: [sorted, start, drills, bursts], rules) }
         p.run(rigs.plain ? "move" : "moveRich", all, textures: [ground.land, paths.shore],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules)
