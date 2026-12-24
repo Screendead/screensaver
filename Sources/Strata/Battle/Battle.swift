@@ -8,7 +8,7 @@ package final class Battle: Fight {
         var size: SIMD2<Float>, cells: SIMD2<Int32>
         var n: UInt32 = 0, seed: UInt32, shots: UInt32, bursts: UInt32, units: UInt32
         var fear: Float, calm: Float, dread: Float, shove: Float, blast: Float, wrath: Float, shock: Float = 0, cut: Float = 0
-        var squares = SIMD2<Int32>(), goals = SIMD2<Int32>(), open: UInt32 = 1, pace: Float = 8
+        var squares = SIMD2<Int32>(), goals = SIMD2<Int32>(), open: UInt32 = 1, pace: Float = 8, works: UInt32 = 0
     }
     static let soldier = 48, figure = 16, sense = 32, shot = 32, burst = 32, grave = 16, burstTicks = 64, fallen = 1024
     /// Ticks in a second of battle, by which soldiers and command reckon.
@@ -36,7 +36,10 @@ package final class Battle: Fight {
     private let fallen: MTLBuffer, drills: MTLBuffer, unitOf: MTLBuffer, places: MTLBuffer, ranks: MTLBuffer, dressed: MTLBuffer, hosts: MTLBuffer
     /// How many men each unit had in hand when it last dressed its ranks.
     let numbers: MTLBuffer
-    private let paths: Paths, flights: MTLBuffer
+    /// What is built on the field, and the roads round it, which change when that does.
+    let works: Works
+    private var paths: Paths
+    private let flights: MTLBuffer
     /// For each tick not yet reported: what command told the men, what they report, and the work that reports it.
     var posts: [MTLBuffer], trails: [MTLBuffer], musters: [MTLBuffer]
     private var flying: [MTLCommandBuffer?]
@@ -54,7 +57,8 @@ package final class Battle: Fight {
         seconds = -1 / pace
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
         count = command.soldiers
-        paths = Paths(lab, command)
+        works = Works(lab, command, slots: Battle.late + 1)
+        paths = Works.paths(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
                       fear: lab.number("fear", 0.035), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.32),
                       shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22), cut: lab.number("cut", 0.028),
@@ -95,6 +99,7 @@ package final class Battle: Fight {
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
 
+        layers = [works]
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0]], rules) }
     }
@@ -118,6 +123,7 @@ package final class Battle: Fight {
         }
         command.trails.withUnsafeBytes { trails[slot].contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         memset(musters[slot].contents(), 0, musters[slot].length)
+        works.clear(slot)
     }
     /// Goes on from where another left off.
     fileprivate func resume(_ was: Battle) { (n, seconds, also) = (was.n, was.seconds, was.also) }
@@ -137,6 +143,7 @@ package final class Battle: Fight {
             let middle = SIMD2(Float(v[2]), Float(v[3])) / (8 * in_hand), spread = max(Float(v[4]) / in_hand - simd_length_squared(middle), 0).squareRoot() * 0.94
             reports[i] = Report(men: in_hand, broken: Float(v[1]), at: p[i].at + middle, spread: spread, nerve: Float(v[5]) / (256 * in_hand), engaged: Float(v[6]) / in_hand)
         }
+        works.hear(slot, command)
     }
 
     struct Shot { var from: SIMD2<Float>, to: SIMD2<Float>, born: UInt32, lands: UInt32, side: UInt32, burst: UInt32 }
@@ -159,6 +166,8 @@ package final class Battle: Fight {
         command.advance(by: 1 / Float(Battle.rate), reports)
         let slot = n % posts.count
         tell(slot)
+        if let roads = works.lay(cb, self) { (paths, rules.squares, rules.goals, rules.open) = (roads, roads.squares, roads.goals, roads.open ? 1 : 0) }
+        rules.works = command.field.built.isEmpty ? 0 : 1
         n += 1
         seconds += 1 / pace
         rules.n = UInt32(n)
@@ -178,10 +187,10 @@ package final class Battle: Fight {
         p.run("host", all, buffers: [figures, start, hosts], rules)
         p.run("newTick", SIMD2(Int(rules.bursts), 1), buffers: [heads, bursts], rules)
         launch(p)
-        p.run("fight", all, textures: [ground.relief], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot], was], rules)
-        p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land], buffers: [shots, figures, start, drills, wounds, fallen, heads], rules)
+        p.run("fight", all, textures: [ground.relief, works.built], buffers: [figures, start, posts[slot], drills, senses, wounds, shots, heads, sorted, numbers, trails[slot], was], rules)
+        p.run("land", SIMD2(Int(rules.shots), 1), textures: [ground.land, works.built], buffers: [shots, figures, start, drills, wounds, fallen, heads], rules)
         p.run("fall", one, buffers: [fallen, bursts, heads], rules)
-        p.run("move", all, textures: [ground.land, paths.shore],
+        p.run("move", all, textures: [ground.land, paths.shore, works.built],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
@@ -205,6 +214,7 @@ package final class Battle: Fight {
         var h: UInt64 = 0xCBF2_9CE4_8422_2325
         for i in 0..<count where w[i * 12 + 11] & 1 != 0 { for k in 0..<12 { h = (h ^ UInt64(w[i * 12 + k])) &* 0x100_0000_01B3 } }
         for i in (men.length / 4)..<(all.length / 4) { h = (h ^ UInt64(w[i])) &* 0x100_0000_01B3 }
+        for k in command.works { h = (h ^ UInt64(k.stands.bitPattern)) &* 0x100_0000_01B3 }
         return h
     }
 }

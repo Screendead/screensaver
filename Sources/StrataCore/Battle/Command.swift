@@ -32,7 +32,8 @@ package final class Command {
     package internal(set) var works: [Work] = [], dispatches: [Dispatch] = []
     /// Each work as the ground was last told of it; the cells laid anew since the last advance; and what the soldiers' roads know of the works.
     var laid: [UInt32] = []
-    package internal(set) var relaid: [(SIMD2<Int>, SIMD2<Int>)] = [], surveys = Surveys()
+    package internal(set) var relaid: [(SIMD2<Int>, SIMD2<Int>)] = []
+    package var surveys = Surveys()
     package var era: Era { field.engagement.era }
     /// Ticks since the battle began.
     package var ticks: Int { Int((time * 30).rounded()) }

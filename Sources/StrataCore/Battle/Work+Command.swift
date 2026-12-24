@@ -30,7 +30,7 @@ extension Command {
     /// The works that decide where men can go at all.
     package static func roadworks(_ works: [Work]) -> [Int] { works.indices.filter { works[$0].bars || works[$0].carries } }
     /// The ground as the soldiers' roads are to know it: with those works whole, and nothing else on it.
-    package func ground(roads: [Int]) -> Field {
+    package static func ground(_ field: Field, _ works: [Work], roads: [Int]) -> Field {
         var f = field
         f.lay(roads.map { var w = works[$0]; (w.stands, w.open) = (1, false); return w })
         return f

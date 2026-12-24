@@ -123,14 +123,15 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
                  constant float2* trails [[buffer(8)]], constant float2* flights [[buffer(9)]], device atomic_int* musters [[buffer(10)]], const device uint* numbers [[buffer(11)]],
                  device Grave* graves [[buffer(12)]], device atomic_uint* heads [[buffer(13)]], const device ushort* roads [[buffer(14)]], const device float2* stands [[buffer(15)]],
                  constant Post* before [[buffer(16)]], const device uint* hosts [[buffer(17)]],
-                 constant Rules& r [[buffer(18)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], uint i [[thread_position_in_grid]]) {
+                 constant Rules& r [[buffer(18)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], texture2d<float> built [[texture(2)]],
+                 uint i [[thread_position_in_grid]]) {
     if (i >= start[r.cells.x * r.cells.y]) { men[i].mood = 0; return; }
     Soldier a = sorted[i];
     const Sense s = senses[i];
     constant Post& p = posts[a.unit];
     const uint arm = armOf(a.mood), side = sideOf(a.mood), self = selfOf(a.mood), did = s.did & 3;
     constant Drill& d = drills[arm];
-    const float shelter = 1 - 0.5 * land.sample(ground, a.at / r.size, level(0)).g;
+    const float shelter = (1 - 0.5 * land.sample(ground, a.at / r.size, level(0)).g) * (r.works ? 1 - builtAt(built, a.at, r).g : 1.0);
     float hurt = (wounds[i] & 0xffff) / 1024.0 / d.health, shock = (wounds[i] >> 16) / 1024.0;
     float2 thrown = float2(s.thrown), fled = 0;
     // Trodden down by horse.
@@ -179,7 +180,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     if (p.flags & BEATEN) { fresh |= !broken; broken = true; }
     if (p.flags & (VICTOR | PHANTOM)) { broken = false; a.nerve = 1; }
 
-    const float free = r.open ? 99 : room(shore, a.at, r), ease = max(going(land, a.at, r), 0.3);
+    const float free = r.open ? 99 : room(shore, a.at, r), ease = max(going(land, a.at, r), 0.3) * (r.works && arm == HORSE ? 1 - 0.95 * builtAt(built, a.at, r).b : 1.0);
     const bool turn = (r.n + self) % 8 == 0 || back, looks = turn && !r.open;
     uint way = a.wait & (ROUND | HEADING | REACH | HUNTS), scared = a.wait >> SCARED;
     if (length_squared(fled) > 0 && !broken && arm != GUNS) { scared = 14 + self % 24; way = (way & REACH) | headed(fled); }
