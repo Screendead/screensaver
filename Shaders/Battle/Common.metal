@@ -82,6 +82,4 @@ static inline uint cellOf(float2 at, constant Rules& r) {
     const int2 c = clamp(int2(at / CELL), int2(0), r.cells - 1);
     return uint(c.y * r.cells.x + c.x);
 }
-// What trees leave of a blow, and what a trench or a wall does (Ground.land).
-static inline float shelterOf(float4 land, float trees, float works) { return (1 - trees * land.g) * (1 - works * land.a); }
 constexpr sampler ground(filter::linear, address::clamp_to_edge);

@@ -12,8 +12,7 @@ extension Command {
     }
     /// Troops in the trees who neither fight nor fire nor charge are hard to find.
     private func hides(_ u: Unit) -> Bool {
-        if let s = field.setting?.shelter, s[field.index(u.report.at)] > 0.4, u.report.engaged < 0.02, !u.charges, u.target == nil || u.holdsFire { return true }
-        return u.report.engaged < 0.02 && !u.charges && (u.target == nil || u.holdsFire) && field.cover[field.index(u.report.at)] > 0.35
+        u.report.engaged < 0.02 && !u.charges && (u.target == nil || u.holdsFire) && (field.cover[field.index(u.report.at)] > 0.35 || field.setting != nil && field.bared(u.report.at) < 0.7)
     }
 
     /// What a side sees of the others now. What it loses sight of it remembers where it was.

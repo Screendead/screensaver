@@ -160,7 +160,7 @@ kernel void land(device Shot* shots [[buffer(0)]], const device Figure* men [[bu
             if (far < best && against(mine, men[j].tag) && !(men[j].tag & UNSEEN)) { best = far; hit = j; }
         }
     }
-    if (hit != ~0u && rand3(uint3(s.side, s.born, r.seed)).x < STINGS) atomic_fetch_add_explicit(&wounds[hit], wound(hurt / STINGS * shelterOf(land.sample(ground, s.to / r.size, level(0)), 0.6, 0.8), 0.1), memory_order_relaxed);
+    if (hit != ~0u && rand3(uint3(s.side, s.born, r.seed)).x < STINGS) atomic_fetch_add_explicit(&wounds[hit], wound(hurt / STINGS * (1 - 0.6 * land.sample(ground, s.to / r.size, level(0)).g), 0.1), memory_order_relaxed);
 }
 // The bursts of a tick, in the order of who fired them: they throw men and dig the ground in floats, whose sums depend on it.
 kernel void fall(const device Burst* fallen [[buffer(0)]], device Burst* bursts [[buffer(1)]], const device uint* heads [[buffer(2)]], constant Rules& r [[buffer(3)]],

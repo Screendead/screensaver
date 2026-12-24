@@ -34,7 +34,7 @@ package final class Reckoning {
     /// Half a second of battle.
     package func tick() {
         command.advance(by: Reckoning.step, reports)
-        let units = command.units, dt = Reckoning.step, n = units.count, field = command.field, shelter = field.setting?.shelter ?? []
+        let units = command.units, dt = Reckoning.step, n = units.count, field = command.field
         let body = units.map { u -> Body in
             let e = u.extent, d = u.drill
             return Body(side: u.side, guise: u.charges ? u.side : u.colours, kind: u.troop.slot, arm: u.arm, shape: u.shape, phantom: u.phantom, face: u.face, wide: 2 * e.y, deep: e.x, reach: (e.y * e.y + 0.25 * e.x * e.x).squareRoot(),
@@ -111,10 +111,10 @@ package final class Reckoning {
                         guard let t = units[i].target, r[t].men >= 1 else { continue }
                         let powder: Float = units[i].lost ? 0.5 : 1, g = units[i].drill, far = simd_distance(r[t].at, r[i].at), b = body[t], loose = b.shape == .loose
                         guard far < g.range * 1.1 else { continue }
-                        let moving = speed[t] > 5, there = field.index(r[t].at), safe = shelter.isEmpty || moving ? 0 : shelter[there], sheltered = (1 - 0.6 * field.cover[there]) * (1 - 0.8 * safe), thick = 4.4 / (units[t].drill.gap * units[t].drill.gap)
+                        let moving = speed[t] > 5, sheltered = 1 - 0.6 * field.cover[field.index(r[t].at)], thick = 4.4 / (units[t].drill.gap * units[t].drill.gap)
                         if g.burst > 0 {
                             let each = 11 * exp2(-(far - 200) / 230) * (loose ? 0.25 : b.shape == .ring ? 0.4 : 1) * (moving ? 0.65 : 1) * thick * (1 + 0.8 * min(press[t], 2)) / b.health
-                            shelled[t] += (1 - 0.72 * safe) * powder * r[i].men * 0.068 * dt * min(each, 0.25 * r[t].men)
+                            shelled[t] += powder * r[i].men * 0.068 * dt * min(each, 0.25 * r[t].men)
                         } else {
                             // Light troops pick their men; the others fire at a mass, and find little in open order.
                             let picked = units[i].arm == .rangers, hit = (picked ? 0.22 : 0.54 * (1 - 0.62 * far / g.range)) * (loose ? (picked ? 0.55 : 0.25 * 2.1 / units[t].drill.gap) : b.shape == .ring ? 0.42 : 1)
@@ -127,7 +127,7 @@ package final class Reckoning {
                         for i in 0..<n where r[i].men >= 1 {
                             let half = 0.25 * (body[i].deep + body[i].wide)
                             guard simd_distance(r[i].at, k.to) < k.size + half else { continue }
-                            shelled[i] += (shelter.isEmpty || speed[i] > 5 ? 1 : 1 - 0.72 * shelter[field.index(r[i].at)]) * (1 - exp(-1.3 * area / (4 * half * half))) * r[i].men * (body[i].phantom ? 9 : 1)
+                            shelled[i] += (1 - exp(-1.3 * area / (4 * half * half))) * r[i].men * (body[i].phantom ? 9 : 1)
                         }
                     }
 

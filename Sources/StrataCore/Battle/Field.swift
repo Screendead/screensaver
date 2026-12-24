@@ -21,8 +21,8 @@ package struct Field {
     package var wind = SIMD2<Float>(1, 0)
     /// Where each side draws up. There are always four, the first two farthest apart.
     package var camps: [Camp] = []
-    /// What men had built on it before the battle, and what else there is to a front or a city.
-    package var works: [Work] = [], setting: Setting?
+    /// What a front or a city is made of beside its works.
+    package var setting: Setting?
     package var ways: Ways
 
     package struct Stroke {

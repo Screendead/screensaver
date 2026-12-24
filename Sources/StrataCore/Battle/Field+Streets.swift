@@ -170,13 +170,12 @@ extension Maker {
             places.append(Field.Place(at: at, kind: .crossing, worth: k == 0 ? 0.9 : 0.6))
         }
         judge()
-        // Whoever goes through houses goes from room to room.
-        for c in 0..<going.count where works[c] == Work.ruin && going[c] > 0 { going[c] = 0.34; cover[c] = 0.85 }
+        // What houses do to whoever goes through them is told with the works.
+        for c in 0..<going.count where works[c] == Work.ruin && going[c] > 0 { going[c] = 1 }
         places.append(Field.Place(at: centre, kind: .town, worth: 1))
         places.append(Field.Place(at: gate + across(rail) * (simd_dot(extent / 2 - top, across(rail)) > 0 ? 22 * u : -22 * u), kind: .town, worth: 0.9))
         places.append(Field.Place(at: blocks[mill].middle, kind: .town, worth: 0.7))
         for e: Float in [-1, 1] { places.append(Field.Place(at: centre + avenue * (e * 270 * u), kind: .crossing, worth: 0.5)) }
-        roof()
         ways = Ways(size: size, grid: grid, going: going.list)
     }
 

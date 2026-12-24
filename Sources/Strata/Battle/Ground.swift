@@ -90,10 +90,8 @@ package final class Ground {
         let g = field.grid, n = g.x * g.y, heights = lab.buffer(n * 4, shared: true), kinds = lab.buffer(n * 4, shared: true), shores = lab.buffer(n * 4, shared: true)
         heights.contents().bindMemory(to: Float.self, capacity: n).update(from: field.height, count: n)
         let k = kinds.contents().bindMemory(to: SIMD4<UInt8>.self, capacity: n), w = shores.contents().bindMemory(to: SIMD2<Float16>.self, capacity: n)
-        // How well men are sheltered there, beside what trees do.
-        let safe = field.setting?.shelter ?? []
         for i in 0..<n {
-            k[i] = SIMD4<UInt8>(simd_clamp(SIMD4(field.going[i] / 1.25, field.cover[i], field.water[i] / 16, safe.isEmpty ? 0 : safe[i]), .zero, .one) * 255, rounding: .up)
+            k[i] = SIMD4<UInt8>(simd_clamp(SIMD4(field.going[i] / 1.25, field.cover[i], field.water[i] / 16, 0), .zero, .one) * 255, rounding: .up)
             w[i] = SIMD2(Float16(field.shore[i]), field.lava.isEmpty ? -64 : Float16(field.lava[i]))
         }
         let cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!, all = MTLSize(width: g.x, height: g.y, depth: 1)

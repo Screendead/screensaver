@@ -127,7 +127,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     constant Post& p = posts[a.unit];
     const uint kind = kindOf(a.mood), arm = drills[kind].arm, side = sideOf(a.mood), self = selfOf(a.mood), did = s.did & 3;
     constant Drill& d = drills[kind];
-    const float shelter = shelterOf(land.sample(ground, a.at / r.size, level(0)), 0.5, 0.72);
+    const float shelter = 1 - 0.5 * land.sample(ground, a.at / r.size, level(0)).g;
     float hurt = (wounds[i] & 0xffff) / 1024.0 / d.health, shock = (wounds[i] >> 16) / 1024.0;
     float2 thrown = float2(s.thrown), fled = 0;
     // Trodden down by horse.

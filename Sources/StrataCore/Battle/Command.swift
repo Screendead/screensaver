@@ -108,7 +108,6 @@ package final class Command {
         trails = Array(repeating: .zero, count: all.count * Command.trail)
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.drill.worth }
         if let orders { obey(orders) } else { plan(wits, men: men) }
-        works = field.works
         for s in staffs { if dugIn { digIn(s) } else { deploy(s) } }
         // General and marshals make up their minds before the battle begins, while nobody is waiting for a frame.
         for s in staffs { look(s); gather(s); chart(s) }
