@@ -14,7 +14,7 @@ private func hash(_ f: Field) -> UInt64 {
     for s in f.strokes { add(s.a.x.bitPattern); add(s.b.y.bitPattern) }
     for t in f.trees { add(t.at.x.bitPattern) }
     for p in f.places { add(p.at.x.bitPattern); add(p.worth.bitPattern) }
-    for c in f.camps { add(c.at.x.bitPattern); add(c.at.y.bitPattern); add(c.width.bitPattern) }
+    for c in f.camps { add(c.at.x.bitPattern); add(c.at.y.bitPattern); add(c.width.bitPattern); add(c.seat.x.bitPattern) }
     return h
 }
 
@@ -25,8 +25,15 @@ private func look(at seed: UInt32, _ size: SIMD2<Int>) -> Finding {
     func now() -> Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
     let start = now(), f = Field(seed: seed, size: size, landform: a.landform, sides: a.sides), ms = now() - start, whole = Float(size.x) / 1728
     var wrong: [String] = []
-    for i in 0..<3 { for j in (i + 1)..<4 { let n = f.routes(i, j).count; if n < 2 { wrong.append("camps \(i + 1) and \(j + 1) have \(n) ways") } } }
-    let open = f.camps.prefix(a.sides).map { c -> Float in
+    let sides = f.camps.prefix(a.sides), extent = SIMD2<Float>(f.size), far = f.ways.distances(to: [f.camps[0].at])
+    for i in sides.indices { for j in 0..<i { let n = f.routes(i, j).count; if n < 2 { wrong.append("camps \(j + 1) and \(i + 1) have \(n) ways") } } }
+    /// How much of a round place men stand on firmly.
+    func firm(_ p: SIMD2<Float>, _ r: Float) -> Float {
+        var good: Float = 0, all: Float = 0
+        for y in stride(from: -r, through: r, by: 4) { for x in stride(from: -r, through: r, by: 4) where x * x + y * y <= r * r { all += 1; if f.going[f.index(p + SIMD2(x, y))] > 0.5 { good += 1 } } }
+        return good / all
+    }
+    let open = sides.map { c -> Float in
         var open = 0, all = 0
         for y in stride(from: -c.depth / 2 + 4, through: c.depth / 2, by: 8) { for x in stride(from: -c.width / 2 + 4, through: c.width / 2, by: 8) {
             all += 1
@@ -35,21 +42,56 @@ private func look(at seed: UInt32, _ size: SIMD2<Int>) -> Finding {
         return Float(open) / Float(all)
     }
     for (k, o) in open.enumerated() where o < 0.75 { wrong.append(String(format: "camp %d is only %.0f%% open", k + 1, o * 100)) }
+    // What each army fights to keep.
+    for (k, c) in sides.enumerated() {
+        let edge = min(c.seat.min(), (extent - c.seat).min()), back = simd_dot(c.at + c.face * c.depth / 2 - c.seat, c.face)
+        if edge < 80 * whole { wrong.append(String(format: "seat %d is %.0f from the edge", k + 1, edge)) }
+        if firm(c.seat, 60 * whole) < 0.97 { wrong.append(String(format: "seat %d is only %.0f%% firm", k + 1, firm(c.seat, 60 * whole) * 100)) }
+        if back < (a.sides > 2 ? 90 : 240) * whole { wrong.append(String(format: "seat %d is %.0f behind the front", k + 1, back)) }
+        let sides = (0..<8).filter { let a = Float($0) * .pi / 4, p = c.seat + SIMD2(cos(a), sin(a)) * 78 * whole; return f.going[f.index(p)] > 0 && far[f.ways.footing(p)] < .infinity }
+        if sides.count < 4 { wrong.append("seat \(k + 1) can be come at from \(sides.count) sides of 8") }
+    }
+    let depth = simd_distance(f.camps[0].seat, f.camps[1].seat)
+    if depth < (a.sides > 2 ? 0.55 : 0.68) * (abs(f.camps[0].face.y) > 0.7 && a.sides == 2 ? extent.y : extent.x) { wrong.append(String(format: "the seats are only %.0f apart", depth)) }
+    // The ways between them, and whether one is hidden.
+    var hidden: Float = 0
+    for i in sides.indices { for j in 0..<i {
+        let lanes = f.lanes(j, i)
+        if lanes.count < 3 { wrong.append("\(lanes.count) ways for a corps from seat \(j + 1) to seat \(i + 1)") }
+        for (k, way) in lanes.enumerated() {
+            if !f.places.contains(where: { p in way.contains { simd_distance($0, p.at) < 140 * whole } }) { wrong.append("nothing worth holding on way \(k + 1) from seat \(j + 1) to seat \(i + 1)") }
+            let part = way[(way.count / 6)..<max(way.count * 5 / 6, way.count / 6 + 1)]
+            // Hidden: in the woods, or out of sight from the middle of the battle.
+            if i == 1 { hidden = max(hidden, Float(part.filter { f.cover[f.index($0)] > 0.35 || !f.clear(extent / 2, $0) }.count) / Float(part.count)) }
+        }
+    } }
+    if hidden < 0.45 { wrong.append(String(format: "no way is hidden for more than %.0f%% of its length", hidden * 100)) }
+    // The ground between the fronts: how wide it is, and how much of the front can go straight across it.
+    var gap: Float = .infinity, straight: Float = 1
+    for i in sides.indices {
+        let c = sides[i], j = sides.indices.filter { $0 != i }.min { c.apart(sides[$0]) < c.apart(sides[$1]) }!, o = sides[j], between = c.apart(o)
+        gap = min(gap, between)
+        if between < 195 * whole || between > (a.sides > 2 ? 320 : 290) * whole { wrong.append(String(format: "camp %d is %.0f from the nearest", i + 1, between)) }
+        guard a.sides == 2, i == 0 else { continue }
+        let files = stride(from: Float(-0.48), through: 0.48, by: 0.04).map { x -> Bool in
+            let p = c.at + c.along * (x * c.width) + c.face * (c.depth / 2)
+            return stride(from: Float(0), through: between, by: 4).allSatisfy { f.going[f.index(p + c.face * $0)] > 0 }
+        }
+        straight = Float(files.filter { $0 }.count) / Float(files.count)
+        if straight < 0.6 { wrong.append(String(format: "only %.0f%% of the front can go straight ahead", straight * 100)) }
+    }
     // The armies as their generals draw them up: what part of the men has no room but against the edge of the field.
-    let size = SIMD2<Float>(f.size), men = Int(Float(Command.men(a.sides)) * Float(min(whole * whole, 1))), command = Command(field: f, houses: Array(League().houses.prefix(a.sides)), men: men, seed: seed)
+    let men = Int(Float(Command.men(a.sides)) * Float(min(whole * whole, 1))), command = Command(field: f, houses: Array(League().houses.prefix(a.sides)), men: men, seed: seed)
     let units = withExtendedLifetime(command) { command.units.filter { !$0.phantom && $0.arm != .raiders } }
-    let pressed = Float(units.reduce(0) { $0 + (any($1.middle .< 14) || any($1.middle .> size - 14) ? $1.men : 0) }) / Float(units.reduce(0) { $0 + $1.men })
-    var apart = Float.infinity
-    for i in 0..<a.sides { for j in 0..<i { apart = min(apart, f.camps[i].apart(f.camps[j])) } }
-    if apart < 330 * whole { wrong.append(String(format: "armies only %.0f units apart", apart)) }
-    let far = f.ways.distances(to: [f.camps[0].at])
+    let pressed = Float(units.reduce(0) { $0 + (any($1.middle .< 14) || any($1.middle .> extent - 14) ? $1.men : 0) }) / Float(units.reduce(0) { $0 + $1.men })
     for p in f.places where f.going[f.index(p.at)] <= 0 || far[f.ways.footing(p.at)] == .infinity { wrong.append("nobody can stand at the \(p.kind) at \(Int(p.at.x)),\(Int(p.at.y))") }
-    if f.places.count < 3 { wrong.append("only \(f.places.count) places") }
+    if !(5...10 ~= f.places.count) { wrong.append("\(f.places.count) places") }
     if [.rivers, .delta].contains(f.landform), f.streams.isEmpty { wrong.append("no water runs") }
-    return Finding(landform: f.landform, wrong: wrong, open: open.min()!, apart: apart, pressed: pressed, turn: abs(atan2(f.camps[0].face.y, abs(f.camps[0].face.x))), ms: ms, sum: hash(f))
+    return Finding(landform: f.landform, wrong: wrong, open: open.min()!, apart: gap, pressed: pressed, turn: abs(atan2(f.camps[0].face.y, abs(f.camps[0].face.x))), ms: ms, sum: hash(f))
 }
 
-/// Every camp must have two ways to every other for a body of men, the armies open ground to stand on well apart, and every place must be somewhere they can come to.
+/// A field must give each army firm ground at its back to keep, and both sides room to fight at once in the middle, three ways for a corps and one
+/// of them hidden, and on every way a place worth holding.
 func survey() {
     let size = SIMD2(a.size.x / 16 * 16, (a.size.y + 8) / 16 * 16)
     var all = [Finding?](repeating: nil, count: a.count)
@@ -83,18 +125,18 @@ func survey() {
                  100 * found.reduce(0) { $0 + $1.pressed } / Float(found.count), 100 * found.map(\.pressed).max()!, turns[0], turns[1], turns[2], found.reduce(UInt64(0)) { ($0 ^ $1.sum) &* 0x100_0000_01B3 }))
 }
 
-/// The field with its camps, its places and its first two ways marked on it.
+/// The field with its camps, what they keep, its places and the ways for a corps marked on it.
 private func marked(_ f: Field) -> Field {
     var f = f
     func line(_ a: SIMD2<Float>, _ b: SIMD2<Float>) { f.strokes.append(Field.Stroke(a: a, b: b, width: 1, kind: .wall)) }
-    for (i, c) in f.camps.enumerated() {
+    for (i, c) in f.camps.prefix(a.sides).enumerated() {
         let r = c.along * c.width / 2, d = c.face * c.depth / 2, all = [c.at - r - d, c.at + r - d, c.at + r + d, c.at - r + d]
         for i in 0..<4 { line(all[i], all[(i + 1) % 4]) }
-        if i < 2 { line(c.at + d, c.at + d + c.face * 24); line(c.at - r, c.at + r) }
+        if i < a.sides { line(c.at + d, c.at + d + c.face * 24); for r: Float in [60, 52] { for k in 0..<16 { let a = Float(k) * .pi / 8, b = a + .pi / 8; line(c.seat + r * SIMD2(cos(a), sin(a)), c.seat + r * SIMD2(cos(b), sin(b))) } } }
     }
     for p in f.places { let r = 4 + 14 * p.worth, n = p.kind == .town ? 4 : p.kind == .height ? 3 : p.kind == .pass ? 2 : 10
         for i in 0..<n { let a = Float(i) * 2 * .pi / Float(n), b = Float(i + 1) * 2 * .pi / Float(n); line(p.at + r * SIMD2(sin(a), -cos(a)), p.at + r * SIMD2(sin(b), -cos(b))) } }
-    for w in f.routes(0, 1) { for i in 1..<max(w.count, 1) { line(w[i - 1], w[i]) } }
+    for i in 0..<a.sides { for j in 0..<i where i == 1 || a.sides == 2 { for w in f.lanes(j, i) { for i in 1..<max(w.count, 1) { line(w[i - 1], w[i]) } } } }
     return f
 }
 

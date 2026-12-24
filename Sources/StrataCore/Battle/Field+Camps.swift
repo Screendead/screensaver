@@ -1,13 +1,34 @@
 import Foundation
 import simd
 
-/// Where the armies stand before there is any land: an axis from the first camp to the second, and four camps, broadside to whom they face.
+/// The bones of a battlefield, before there is any land: where the armies stand, broadside to whom they face, what they fight to keep, and the
+/// barriers that part one way between them from another. The land is made to suit: whatever stops men lies in a barrier, and between two barriers,
+/// or a barrier and the edge of the field, there is room for a corps.
 struct Plan {
+    /// Something nobody gets through, `r` wide either side of a line.
+    struct Bar {
+        var a: SIMD2<Float>, b: SIMD2<Float>, r: Float
+        /// How far inside it a place is, below 0 outside.
+        @inline(__always) func inside(_ p: SIMD2<Float>) -> Float {
+            let ab = b - a, t = min(max(simd_dot(p - a, ab) / max(simd_length_squared(ab), 1e-3), 0), 1)
+            return r - simd_distance(p, a + ab * t)
+        }
+    }
+    /// What kind of country asks for: a barrier on either wing, one great one, or two that a river makes, each guarding one army's flank.
+    private enum Lie { case twin, great, bend }
+
     /// The middle of what lies between the first two, the way from the first to the second, and the way across it.
     var mid: SIMD2<Float>, axis: SIMD2<Float>, gap: Float, camps: [Field.Camp]
+    /// The barriers; those on the wings, between the battle's middle and the ways round it, come first.
+    var bars: [Bar] = [], wings = 0
+    /// Ways round the wings, each as the places it leads through; the first is the one to keep hidden.
+    var rounds: [[SIMD2<Float>]] = []
     /// How many armies the land is made for. The camps after theirs are found when it is there.
     let sides: Int
     var cross: SIMD2<Float> { SIMD2(-axis.y, axis.x) }
+
+    /// How wide the narrowest way is for a corps, and how far apart two ways are, on a field 1728 units across.
+    static let lane: Float = 130, apart: Float = 250
 
     /// How far a place is along the axis and across it, from the middle; and back.
     @inline(__always) func local(_ p: SIMD2<Float>) -> SIMD2<Float> { let d = p - mid; return SIMD2(simd_dot(d, axis), simd_dot(d, cross)) }
@@ -21,67 +42,118 @@ struct Plan {
     static func fits(_ c: Field.Camp, _ size: SIMD2<Float>, _ edge: Float = 10) -> Bool {
         c.corners.allSatisfy { $0.x > edge && $0.y > edge && $0.x < size.x - edge && $0.y < size.y - edge }
     }
-    /// `wide`: what lies between them needs room.
-    init(size: SIMD2<Float>, sides: Int, wide apart: Bool, dice d: inout Dice) {
+    /// How far a place is from everything that stops men, the edge of the field among it.
+    func clear(_ p: SIMD2<Float>, _ size: SIMD2<Float>) -> Float { min(-(bars.map { $0.inside(p) }.max() ?? -9999), min(p.min(), (size - p).min())) }
+
+    init(size: SIMD2<Float>, sides: Int, _ landform: Landform, dice d: inout Dice) {
         self.sides = sides
-        let whole = size.x / 1728, room = 226_000 * whole * whole, middle = size / 2
-        (mid, axis, gap, camps) = (middle, SIMD2(1, 0), 480 * whole, [])
-        // Side to side, corner to corner or top to bottom; if that will not fit, whatever does. Fronts are long and not far apart, because an army
-        // drawn up behind its front reaches back two or three times as far as its camp.
-        let first = d.uniform()
-        for tries in 0..<400 {
-            let lot = tries < 200 ? first : d.uniform(), turn: Float, wide: Float
-            if lot < 0.5 { (turn, wide) = (d.uniform(-0.16, 0.16), d.uniform(900, 1080)) }
-            else if lot < 0.86 { (turn, wide) = ((d.uniform() < 0.5 ? -1 : 1) * d.uniform(0.3, 0.62), d.uniform(820, 1080)) }
-            else { (turn, wide) = (.pi / 2 + d.uniform(-0.05, 0.05), d.uniform(1400, 1690)) }
-            let flip: Float = d.uniform() < 0.5 ? 0 : .pi, width = tries < 399 ? wide * whole : min(size.y - 24, 900 * whole), deep = room / width
-            axis = tries < 399 ? SIMD2(cos(turn + flip), sin(turn + flip)) : SIMD2(1, 0)
-            gap = tries < 399 ? d.uniform(apart ? 420 : 360, 490) * whole : min(420 * whole, size.x - 2 * deep - 24)
-            mid = tries < 399 ? middle + (axis * d.uniform(-20, 20) + cross * d.uniform(-50, 50)) * whole : middle
-            // Two armies in opposite corners do not stand quite opposite each other.
-            let lean = tries == 399 ? 0 : (lot >= 0.5 && lot < 0.86 ? -d.uniform(40, 170) * (axis.x * axis.y > 0 ? 1 : -1) : d.uniform(-60, 60)) * whole
-            camps = [-1, 1].map { (s: Float) in Field.Camp(at: mid + axis * (s * (gap + deep) / 2) + cross * (s * lean), face: axis * -s, width: width, depth: deep) }
-            if camps.allSatisfy({ Plan.fits($0, size) }) { break }
+        let u = size.x / 1728
+        (mid, axis, gap, camps) = (size / 2, SIMD2(1, 0), d.uniform(206, 268) * u, [])
+        if sides > 2 { ring(size, u, landform == .fortress, &d); return }
+        // Side to side, or on a field high enough, top to bottom.
+        let tall = size.y > 980 * u && d.uniform() < 0.3
+        axis = (tall ? SIMD2(0, 1) : SIMD2(1, 0)) * (d.uniform() < 0.5 ? 1 : -1)
+        let lie: Lie = landform == .rivers ? .bend : [.volcano, .fortress].contains(landform) ? .great : [.fjords, .city, .ranges, .islands].contains(landform) && d.uniform() < 0.4 ? .great : .twin
+        // Half of the field along the axis and across it.
+        let far = (tall ? size.y : size.x) / 2, half = (tall ? size.x : size.y) / 2, lane = (Plan.lane + 11) * u * (tall ? d.uniform(1.05, 1.35) : 1)
+        let narrow = half < 440 * u, thick = (lie == .great ? d.uniform(196, 224) : tall ? d.uniform(110, 170) : d.uniform(80, 92)) * (narrow ? 0.72 : 1) * u, s: Float = d.uniform() < 0.5 ? -1 : 1
+        // From where to where across the field the battle's middle lies.
+        var low = -half + lane + thick, high = half - lane - thick
+        if lie == .great { if s > 0 { low = -half } else { high = half } }
+        if narrow { (low, high) = (-half, half) }
+        let room = high - low - 16 * u, width = min(room, 1080 * u) * d.uniform(0.92, 1), slack = (room - width) / 2, deep = min(236 * u, far - gap / 2 - 90 * u), centre = (low + high) / 2
+        let frame = self
+        camps = [-1, 1].map { (e: Float) in
+            Field.Camp(at: frame.world(SIMD2(e * (frame.gap + deep) / 2, centre + d.uniform(-slack, slack))), face: frame.axis * -e, width: width, depth: deep,
+                       seat: frame.world(SIMD2(e * (far - d.uniform(84, 104) * u), centre + d.uniform(-0.16, 0.16) * width)))
         }
-        if sides > 2 { ring(size, whole, 2 * room / Float(sides), &d) }
+        // The wings. A barrier beside a camp is no nearer to the enemy than the camp is long; on a low field it lies between the fronts alone.
+        let long = narrow ? gap / 2 - 6 * u : far * (tall ? d.uniform(0.40, 0.48) : d.uniform(0.38, 0.47)), r = thick / 2
+        func bar(_ x0: Float, _ x1: Float, _ y: Float) { bars.append(Bar(a: world(SIMD2(min(x0 + r, (x0 + x1) / 2), y)), b: world(SIMD2(max(x1 - r, (x0 + x1) / 2), y)), r: r)) }
+        for e: Float in lie == .great ? [s] : [-1, 1] {
+            let y = e * (half - lane - r)
+            switch lie {
+            case .bend: e * s > 0 ? bar(-long, -30 * u, y) : bar(30 * u, long, y)
+            case .great: bar(-long * 0.8, long * 0.8, y)
+            case .twin:
+                // Sometimes there is a door in it, for a flank march to turn in by.
+                let door = (Plan.lane + 16) * u, x = d.uniform(-0.3, 0.3) * long
+                if !narrow, long * 2 - door > 6.4 * r, d.uniform() < 0.45 { bar(-long, x - door / 2, y); bar(x + door / 2, long, y) } else { bar(-long, long, y) }
+            }
+        }
+        wings = bars.count
+        for e: Float in [-1, 1] {
+            let y = lie == .great && e != s ? e * (half - (Plan.lane * 0.5 + 8) * u) : e * (half - (Plan.lane * 0.5 + 6) * u), turn = min(long + 80 * u, far - 90 * u)
+            rounds.append([SIMD2(-turn, y), SIMD2(0, y), SIMD2(turn, y)].map(world))
+        }
+        if d.uniform() < 0.5 { rounds.reverse() }
+        if lie == .great, simd_dot(rounds[0][1] - mid, cross) * s < 0 { rounds.reverse() }
+        // The field's corners, behind the ways round, where no one has to go.
+        guard !narrow else { return }
+        for ex: Float in [-1, 1] { for ey: Float in [-1, 1] where d.uniform() < 0.86 {
+            let r = min(d.uniform(96, 168) * u, half - (ey > 0 ? high : -low) + 40 * u, far * 0.3), x = max(long + (Plan.lane + 22) * u + r, far * 0.74)
+            guard x < far + r * 0.4 else { continue }
+            let b = Bar(a: world(SIMD2(ex * x, ey * (half + 14 * u))), b: world(SIMD2(ex * (far + 20 * u), ey * (half - d.uniform(0, 0.5) * r))), r: r)
+            if camps.allSatisfy({ b.inside($0.seat) < -86 * u }) { bars.append(b) }
+        } }
     }
 
-    /// Three armies or four, each as clear of all the others as two would be, and facing the middle. What lies between them lies along the widest
-    /// way through that none of them camps on.
-    private mutating func ring(_ size: SIMD2<Float>, _ whole: Float, _ room: Float, _ d: inout Dice) {
-        var clear = 352 * whole, room = room, good = 0, through = size / 2
-        gap = 0
-        mid = size / 2
-        for tries in 1... {
-            // Where they cannot be had, a little less of each will do.
-            if tries % 1500 == 0 { clear *= 0.95; room *= 0.95 }
+    /// Three armies or four about the middle, each facing it, their neighbours' flanks as near as an enemy's front ought to be; and barriers here
+    /// and there, none of them between two fronts, so placed that there are ways enough. `held`: a stronghold
+    /// has the middle.
+    private mutating func ring(_ size: SIMD2<Float>, _ u: Float, _ held: Bool, _ d: inout Dice) {
+        let clear = 256 * u, middle = size / 2, sides = sides, frame = self
+        var most: Float = -1
+        for _ in 0..<400 {
             let start = d.uniform(0, 2 * .pi)
-            var found: [Field.Camp] = []
-            for i in 0..<sides {
-                let a = start + 2 * .pi * (Float(i) + d.uniform(-0.12, 0.12)) / Float(sides), way = SIMD2(cos(a), sin(a)), wide = (room * d.uniform(1.4, 3)).squareRoot(), turn = a + .pi + d.uniform(-0.45, 0.45)
-                var c = Field.Camp(at: mid, face: SIMD2(cos(turn), sin(turn)), width: wide, depth: room / wide), far = edge(way, size)
-                while far > 0 { c.at = mid + way * far; if Plan.fits(c, size) { break }; far -= 12 * whole }
-                guard far > 0, found.allSatisfy({ c.apart($0) > clear }) else { break }
-                found.append(c)
+            let ways = (0..<sides).map { i -> Float in start + 2 * .pi * (Float(i) + d.uniform(-0.13, 0.13)) / Float(sides) }
+            let widths = ways.map { _ in d.uniform(sides == 3 ? 430 : 340, sides == 3 ? 600 : 480) * u }, turns = ways.map { _ in d.uniform(-0.3, 0.3) }
+            func camps(_ out: Float) -> [Field.Camp] {
+                (0..<sides).map { i in
+                    let way = SIMD2(cos(ways[i]), sin(ways[i])), a = ways[i] + .pi + turns[i], deep = 130 * u, at = middle + way * (frame.edge(way, size) * out)
+                    return Field.Camp(at: at, face: SIMD2(cos(a), sin(a)), width: widths[i], depth: deep)
+                }
             }
-            guard found.count == sides else { continue }
-            // Of a few such rings, the one with the widest way through.
-            let all = found.flatMap(\.corners)
-            var most: (gap: Float, way: SIMD2<Float>, at: SIMD2<Float>) = (0, SIMD2(1, 0), mid)
-            for k in 0..<24 { for shift in -4...4 {
-                let a = Float(k) * .pi / 24, way = SIMD2(cos(a), sin(a)), at = mid + way * (Float(shift) * 50 * whole), least = 2 * all.map { abs(simd_dot($0 - at, way)) }.min()!
-                if least > most.gap, Set(found.map { simd_dot($0.at - at, way) > 0 }).count > 1 { most = (least, way, at) }
-            } }
-            if most.gap > gap || good == 0 { (gap, axis, through, camps) = (most.gap, most.way, most.at, found) }
-            good += 1
-            if good == 5 { break }
+            // As near to the middle as they may be, which leaves them the most room behind.
+            guard let found = stride(from: Float(0.3), through: 0.84, by: 0.03).lazy.map(camps).first(where: { all in
+                (0..<sides).allSatisfy { i in (0..<i).allSatisfy { all[i].apart(all[$0]) > clear } }
+            }), found.allSatisfy({ Plan.fits($0, size) }) else { continue }
+            let behind = found.map { c -> Float in var t: Float = 0; while case let p = c.at - c.face * t, p.min() > 0, (size - p).min() > 0 { t += 10 * u }; return t }.min()!
+            if behind > most { (most, self.camps) = (behind, found) }
         }
-        mid = through
+        for i in camps.indices {
+            let c = camps[i], foes = camps.indices.filter { $0 != i }.map { camps[$0].at }
+            var best = -Float.infinity
+            for _ in 0..<160 {
+                let p = SIMD2(d.uniform(88 * u, size.x - 88 * u), d.uniform(88 * u, size.y - 88 * u)), o = p - c.at, side = abs(simd_dot(o, c.along))
+                guard simd_dot(o, c.face) < 0, side < c.width * 0.7 else { continue }
+                let v = foes.map { simd_distance($0, p) }.min()! - 0.4 * side
+                if v > best { (best, camps[i].seat) = (v, p) }
+            }
+            if best < 0 { camps[i].seat = simd_clamp(c.at - c.face * 90 * u, SIMD2(repeating: 88 * u), size - 88 * u) }
+        }
         var one = (0, 1)
-        for i in 0..<sides { for j in 0..<i where simd_distance(camps[i].at, camps[j].at) > simd_distance(camps[one.0].at, camps[one.1].at) { one = (j, i) } }
+        for i in 0..<sides { for j in 0..<i where simd_distance(camps[i].seat, camps[j].seat) > simd_distance(camps[one.0].seat, camps[one.1].seat) { one = (j, i) } }
         camps = [camps[one.0], camps[one.1]] + camps.indices.filter { $0 != one.0 && $0 != one.1 }.map { camps[$0] }
-        if simd_dot(camps[1].at - camps[0].at, axis) < 0 { axis = -axis }
-        gap = min(max(gap, 180 * whole), 600 * whole)
+        mid = middle
+        axis = simd_normalize(camps[1].at - camps[0].at)
+        gap = clear
+        if held { bars.append(Bar(a: mid, b: mid, r: min(camps.map { $0.off(mid) }.min()! - 34 * u, 108 * u))) }
+        for tries in 0..<260 where bars.count < 7 {
+            // The first few reach in from the edge.
+            let out = tries < 90, r = (out ? d.uniform(70, 130) : d.uniform(34, 56)) * u, a = d.uniform(0, 2 * .pi), long = out ? 0 : d.uniform(0, 130) * u, way = SIMD2(cos(a), sin(a))
+            var at = SIMD2(d.uniform(), d.uniform()) * size
+            if out { at = mid + way * (edge(way, size) + 0.2 * r) }
+            let b = Bar(a: at - SIMD2(-way.y, way.x) * long, b: at + SIMD2(-way.y, way.x) * long, r: r), spine = (0...6).map { b.a + (b.b - b.a) * (Float($0) / 6) }
+            guard spine.allSatisfy({ p in
+                camps.allSatisfy { $0.off(p) > r + 16 * u && simd_distance($0.seat, p) > r + 76 * u }
+                    && bars.allSatisfy { $0.inside(p) < -(r + (Plan.lane + 20) * u) }
+                    && (out || min(p.min(), (size - p).min()) > r + (Plan.lane + 12) * u)
+                    && camps.indices.allSatisfy { i in (0..<i).allSatisfy { Bar(a: camps[i].at + camps[i].face * 60 * u, b: camps[$0].at + camps[$0].face * 60 * u, r: r + 40 * u).inside(p) < 0 } }
+            }) else { continue }
+            bars.append(b)
+        }
+        wings = bars.count
     }
 
     /// Shifts and turns each camp a little, to open ground, and until its front runs along the slope of the land and not up it.
@@ -109,8 +181,8 @@ struct Plan {
             if spare {
                 // No army is meant to stand here, but if one must, this is the best that is left.
                 var best: (Float, Field.Camp)?
-                for k in 0..<2000 {
-                    if k >= 200, let best, best.0 > -1 { break }
+                for k in 0..<1000 {
+                    if k >= 60, let best, best.0 > -1 { break }
                     let room = was.width * was.depth * d.uniform(0.07, 0.5) * (k < 600 ? 1 : 0.3), wide = (room * d.uniform(1.2, 2.6)).squareRoot(), at = SIMD2(d.uniform(), d.uniform()) * m.extent, turn = d.uniform(-0.3, 0.3), to = simd_normalize(mid - at + 0.01)
                     let c = Field.Camp(at: at, face: SIMD2(to.x * cos(turn) - to.y * sin(turn), to.x * sin(turn) + to.y * cos(turn)), width: wide, depth: room / wide)
                     guard Plan.fits(c, m.extent), m.free[m.index(at)] >= Maker.gate else { continue }
@@ -118,20 +190,17 @@ struct Plan {
                     let w = worth(c) + 0.6 * min(off / (300 * whole), 1) + 0.2 * room / (was.width * was.depth) - (off < 12 * whole ? 3 : 0)
                     if w > best?.0 ?? -.infinity { best = (w, c) }
                 }
-                if let best { camps.append(best.1) }
+                if var c = best?.1 { c.seat = c.at; camps.append(c) }
                 continue
             }
             var best = worth(was) + 0.01
-            for _ in 0..<70 {
+            for _ in 0..<60 {
                 var c = was
-                let turn = d.uniform(-0.2, 0.2), s = sin(turn), k = cos(turn)
+                let turn = d.uniform(-0.09, 0.09), s = sin(turn), k = cos(turn)
                 c.face = SIMD2(was.face.x * k - was.face.y * s, was.face.x * s + was.face.y * k)
-                c.at += (was.face * d.uniform(-70, 30) + was.along * d.uniform(-60, 60)) * whole
-                guard Plan.fits(c, m.extent), others.allSatisfy({ let now = c.apart($0); return now > 350 * whole || now >= was.apart($0) }) else { continue }
-                if sides == 2 {
-                    let o = camps[1 - i], between = abs(simd_dot(c.at + c.face * c.depth / 2 - o.at - o.face * o.depth / 2, axis))
-                    guard between < 600 * whole else { continue }
-                }
+                c.at += (was.face * d.uniform(-16, 8) + was.along * d.uniform(-24, 24)) * whole
+                guard Plan.fits(c, m.extent), others.allSatisfy({ let now = c.apart($0); return now > 200 * whole && (now < 285 * whole || now <= was.apart($0)) || now == was.apart($0) }),
+                      stride(from: Float(-0.5), through: 0.5, by: 0.125).allSatisfy({ clear(c.at + c.along * ($0 * c.width) + c.face * (c.depth / 2), m.extent) > 0 }) else { continue }
                 let w = worth(c)
                 if w > best { (best, camps[i]) = (w, c) }
             }
