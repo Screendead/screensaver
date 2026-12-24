@@ -48,11 +48,11 @@ vertex Speck eveTorchVertex(const device Soldier* men [[buffer(0)]], constant Po
     return speckAt(onScreen(at, v), v.line * 0.62 * (1 - day), seen(v, ink, ink, 2.6));
 }
 
-// What the night writes on the map (Night.Stroke): thin flat strokes, in ink. No camera sees them, only whoever reads the map.
+// What the night writes on the map (Night.Stroke): thin flat strokes, in ink, marked on whatever the fight is seen through.
 struct EveStroke { float2 a, b; float4 ink; };
 vertex Stroke eveStrokeVertex(const device EveStroke* strokes [[buffer(0)]], constant Look& v [[buffer(1)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const EveStroke s = strokes[i];
     const float lit = lingers(v);
     if (lit <= 0) return noStroke();
-    return strokeAt(s.a, s.b, s.ink.a * v.line, s.ink.a * v.line, seen(v, s.ink.rgb * lit, s.ink.rgb * lit, 0), corner, v);
+    return strokeAt(s.a, s.b, s.ink.a * v.line, s.ink.a * v.line, marked(v, s.ink.rgb * lit), corner, v);
 }

@@ -68,7 +68,7 @@ extension Command {
         let lair = way[at], on = way[min(at + 3, way.count - 1)] - way[max(at - 3, 0)], face = simd_length(on) > 1 ? simd_normalize(on) : k.face, wide = min(k.wide, atlas.breadth[Int(spots[1])])
         (s.corps[c].objective, s.corps[c].face, s.corps[c].standard, s.corps[c].heading, s.corps[c].wide, s.corps[c].wary) = (lair, face, lair, face, wide, true)
         stealthily(s, to: lair, into: s.far[c])
-        arrange(s, c, on: front(s, c, lair, face, wide, reach: 16), room: 260, now: true)
+        arrange(s, c, on: front(s, c, lair, face, wide, reach: 16), room: 420, now: true)
         for i in k.units { eve?.dark[i] = true }
     }
 }

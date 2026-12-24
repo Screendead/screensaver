@@ -288,7 +288,8 @@ extension Battle {
         for u in command.units where !u.phantom { men[u.side] += u.report.men }
         return men.indices.max { men[$0] < men[$1] }!
     }
-    package var longest: Int { Int(lab.number("longest", 240)) * Battle.rate }
+    /// Its night does not count towards how long it may last.
+    package var longest: Int { Int((lab.number("longest", 240) + command.night) * Float(Battle.rate)) }
     package func award(to side: Int) { command.award(to: side) }
     package var plans: [Int?]? { command.kinds }
     package func easel() -> any Easel { Board(self) }
