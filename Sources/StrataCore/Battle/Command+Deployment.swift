@@ -83,8 +83,11 @@ extension Command {
         // of the five wins by itself (`market`), and go with the soldiers' odds: guns do far more than they count for, horse and rifles less.
         let usual: [(arm: Arm, share: Float, price: Float)] = [(.foot, 0.515, 0.88), (.rifles, 0.186, 0.76), (.horse, 0.186, 0.9), (.guns, 0.082, 1.85), (.rangers, 0.031, 3.4)]
         let lean = usual.indices.map { exp(0.6 * minds.trait($0)) }
-        let dear = zip(usual, lean).map { $0.share * $0.price * $1 }.reduce(0, +) / usual.map { $0.share * $0.price }.reduce(0, +)
-        let n = zip(usual, lean).map { max(1, Int((budget * $0.share * $1 / dear / ($0.arm.worth * $0.arm.drill.men)).rounded())) }
+        let costs = usual.map { $0.share * $0.price }, dear = zip(costs, lean).map { $0 * $1 }.reduce(0, +) / costs.reduce(0, +)
+        let n = zip(usual, lean).map { usual, lean in
+            let share = budget * usual.share * lean / dear, unit = usual.arm.worth * usual.arm.drill.men
+            return max(1, Int((share / unit).rounded()))
+        }
         let corps = min(max(Int((budget / 4700).rounded()), 2), 5), wings = n[2] >= 4 ? 2 : 1
         var units: [Unit] = [], parts: [(units: Range<Int>, horse: Bool, phantom: Bool)] = []
         func raise(_ arm: Arm, _ count: Int, _ c: Int, phantom: Bool = false) {

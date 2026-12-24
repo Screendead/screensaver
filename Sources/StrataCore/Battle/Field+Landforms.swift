@@ -86,7 +86,7 @@ extension Maker {
     /// Outside the barriers nothing stops men: cliffs come down to slopes, the sea leaves land, lava has not come; and about what each army fights
     /// to keep the ground is firm and nearly level.
     func tame() {
-        let h = h, n = h.count, wide = g.x, high = g.y, u = extent.x / 1728
+        let h = h, n = h.count, wide = g.x, u = extent.x / 1728
         if sea > -.infinity { for c in 0..<n where bars[c] < 0 { h[c] = max(h[c], sea + 1.2 + min(-bars[c] * 0.12, 7)) } }
         for c in 0..<n where lava[c] > bars[c] - 3 { lava[c] = bars[c] - 3 }
         for camp in plan.camps.prefix(plan.sides) {
@@ -162,7 +162,8 @@ extension Maker {
             let line = s.course
             for j in 1..<(line.count - 1) {
                 let way = simd_normalize(line[j + 1] - line[j - 1]), x = Float(j) * 6
-                s.course[j] += SIMD2(-way.y, way.x) * (i == 0 ? 0.3 : 0.85) * spread * (0.75 * sin(x / l + phase) + 0.5 * n.at(SIMD2(x / 90, out + 7)))
+                let wind: Float = 0.75 * sin(x / l + phase) + 0.5 * n.at(SIMD2(x / 90, out + 7))
+                s.course[j] += SIMD2(-way.y, way.x) * (i == 0 ? 0.3 : 0.85) * spread * wind
             }
             let strand = s.even(6)
             streams.append(strand)

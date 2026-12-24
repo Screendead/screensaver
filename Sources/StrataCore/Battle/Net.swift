@@ -52,8 +52,6 @@ package final class Minds {
     package static let arms = trait..<trait + 5
     /// What a general likes in tricks, in a stiff line and in ground, in plain numbers too.
     static let likings = trait + 10..<trait + 15
-    /// The straight ways of the networks that choose places: what an officer prizes in one.
-    static let prizes = [step, goal, site, ground].flatMap { n in (0...n.inputs).flatMap { i in (0..<n.outputs).map { n.first + i * (Net.hidden + n.outputs) + Net.hidden + $0 } } }
     package static let count = trait + traits
 
     let w: UnsafeMutablePointer<Float>
