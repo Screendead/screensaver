@@ -29,6 +29,9 @@ let usage = """
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
   reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
+  fit <age.json> --era x           every sort of troops of an age against every other, soldiers against soldiers
+  fitted [<Ages+Odds.swift>] --against <folder>   the odds under which the staff's table comes to the same, from a file for each age: bronze.json and so on;
+                                   --marks 1: how near it comes, for each (no GPU)
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200 [--threads 4] makes that many fields and says which fall short, and how long they take (no GPU)
@@ -204,6 +207,8 @@ case "school": school()
 case "trial": trial()
 case "graduate": graduate()
 case "reckon": reckon()
+case "fit": fit()
+case "fitted": fitted()
 case "tricks": tricks()
 case "lesson": lesson()
 case "market": market()

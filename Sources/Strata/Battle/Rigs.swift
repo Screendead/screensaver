@@ -55,7 +55,8 @@ final class Rigs: Layer {
 
     var depth: Depth { .men }
     func tick(_ p: Pass, _ battle: Battle) { p.run("smoulder", SIMD2(count, 1), buffers: [now(battle.n), crews, battle.drills, battle.havoc.cinders, battle.havoc.head], battle.rules, battle.havoc.wind) }
+    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { Pieces.shade(e, gpu, now(battle.n), before: was(battle.n), runs, look) }
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
-        Pieces.draw(e, gpu, now(battle.n), before: was(battle.n), runs, look, battle.command.houses.map(\.ink))
+        Pieces.draw(e, gpu, now(battle.n), before: was(battle.n), runs, look, battle.command.houses.map(\.ink), shadows: false)
     }
 }

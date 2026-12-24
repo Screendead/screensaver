@@ -331,8 +331,10 @@ kernel void landOf(device Shot* shots [[buffer(0)]], const device Figure* men [[
             constant Drill& on = drills[crews[at[k]].kind];
             if (besides(q.at, q.head, float2(on.long_, on.wide), s.to).far > 0.9) continue;
             // A wreck stops it as well.
-            if (crews[at[k]].man != NONE && q.side != (s.side & 3))
-                atomic_fetch_add_explicit(&wounds[crews[at[k]].man], wound(hurt * through(by.pierce, on, dot(normalize(s.to - s.from + 1e-3), q.head)), 0.02), memory_order_relaxed);
+            if (crews[at[k]].man != NONE && q.side != (s.side & 3)) {
+                const float tells = through(by.pierce, on, dot(normalize(s.to - s.from + 1e-3), q.head));
+                if (tells > 0) atomic_fetch_add_explicit(&wounds[crews[at[k]].man], wound(hurt * tells, 0.02 * tells), memory_order_relaxed);
+            }
             return;
         }
     }
@@ -363,7 +365,7 @@ kernel void landOf(device Shot* shots [[buffer(0)]], const device Figure* men [[
         // Whoever lies or kneels behind what there is is hard to hit, and what goes by his ears tells on him.
         const float tells = STINGS * (length_squared(float2(men[hit].speed)) < 25 ? on.low : 1.0);
         const bool stings = on.long_ <= 0 && rand3(uint3(s.side, s.born, r.seed)).x < tells;
-        atomic_fetch_add_explicit(&wounds[hit], wound(stings ? hurt / STINGS * (1 - 0.6 * land.sample(ground, s.to / r.size, level(0)).g) * through(by.pierce, on, 0) * (r.works ? shotThrough(built, s.from, s.to, r) : 1.0) : 0, stings ? 0.1 : on.low < 1 ? 0.02 : 0.004), memory_order_relaxed);
+        atomic_fetch_add_explicit(&wounds[hit], wound(stings ? hurt / STINGS * (1 - 0.6 * land.sample(ground, s.to / r.size, level(0)).g) * through(by.pierce, on, 0) * (r.works ? shotThrough(built, s.from, s.to, r) : 1.0) : 0, stings ? 0.1 : on.low < 1 ? 0.045 : 0.004), memory_order_relaxed);
     } else if (hit != ~0u && rand3(uint3(s.side, s.born, r.seed)).x < STINGS) atomic_fetch_add_explicit(&wounds[hit], wound(hurt / STINGS * (1 - 0.6 * land.sample(ground, s.to / r.size, level(0)).g) * (r.works ? shotThrough(built, s.from, s.to, r) : 1.0), 0.1), memory_order_relaxed);
 }
 template [[host_name("land")]] kernel decltype(landOf<false>) landOf<false>;

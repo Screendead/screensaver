@@ -9,7 +9,7 @@ package struct Age {
         init(_ name: String, _ drill: Drill, part: Float = 1, whose: Int = -1) { (self.name, self.drill, self.part, self.whose) = (name, drill, part, whose) }
     }
     package let troops: [Sort]
-    /// How a sort's blows tell on another's: rows of sixteen, the one that strikes, by the one struck. For the soldiers, and on the staff's table.
+    /// How a sort's blows tell on another's: rows of sixteen, the one that strikes, by the one struck. For the soldiers; and on the staff's table, where 256 more say how its shots do.
     package let versus: [Float], odds: [Float]
     /// The usual army, by its strength, and what more of an arm costs a house in all the others. The prices were found at the table, so that none of the five wins
     /// by itself (`market`), and go with the soldiers' odds.
@@ -21,13 +21,13 @@ package struct Age {
     init(_ era: Era, _ troops: [Sort], beats: [(Int, Int, Float)], usual: [(arm: Arm, share: Float, price: Float)], phantoms: Int = 5, raiders: Int = 5) {
         var v = [Float](repeating: 1, count: 256)
         for (a, b, x) in beats { v[16 * a + b] = x }
-        (self.troops, versus, odds, self.usual, self.phantoms, self.raiders) = (troops, v, Age.fitted[era] ?? v, usual, phantoms, raiders)
+        (self.troops, versus, odds, self.usual, self.phantoms, self.raiders) = (troops, v, Age.fitted[era] ?? v + Age.square([]), usual, phantoms, raiders)
     }
     init(_ troops: [Sort], versus: [[Float]], odds: [[Float]], usual: [(arm: Arm, share: Float, price: Float)], phantoms: Int = 5, raiders: Int = 5) {
-        func square(_ rows: [[Float]]) -> [Float] { (0..<256).map { i in i / 16 < rows.count && i % 16 < rows[i / 16].count ? rows[i / 16][i % 16] : 1 } }
-        (self.troops, self.versus, self.odds, self.usual, self.phantoms, self.raiders) = (troops, square(versus), square(odds), usual, phantoms, raiders)
+        (self.troops, self.versus, self.odds, self.usual, self.phantoms, self.raiders) = (troops, Age.square(versus), Age.square(odds) + Age.square([]), usual, phantoms, raiders)
     }
 
+    static func square(_ rows: [[Float]]) -> [Float] { (0..<256).map { i in i / 16 < rows.count && i % 16 < rows[i / 16].count ? rows[i / 16][i % 16] : 1 } }
     package static let of: [Age] = Era.allCases.map { era in
         switch era {
         case .bronze: return bronze
