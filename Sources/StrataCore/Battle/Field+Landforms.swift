@@ -63,16 +63,6 @@ extension Maker {
         let t = 0.3 - 0.75 * part
         broad(cover) { p in swell(t, t + 0.1, noise.fractal(p / wide + 700, 3) + (f?(p) ?? 0)) * (1 - yard(p, 50)) }
     }
-    /// A line across the whole field at right angles to the axis, `f(y)` along the axis at each y.
-    func across(_ half: (Float) -> Float, lava: Bool = false, _ f: (Float) -> Float) -> Field.Stream {
-        let long = simd_length(extent) * 0.75
-        var s = Field.Stream(course: [], half: [], lava: lava)
-        for y in stride(from: -long, through: long, by: 6) {
-            let p = plan.world(SIMD2(f(y), y))
-            if p.x > -40, p.y > -40, p.x < extent.x + 40, p.y < extent.y + 40 { s.course.append(p); s.half.append(half(y)) }
-        }
-        return s.course.count > 2 ? s : Field.Stream(course: [plan.mid, plan.mid + 1], half: [1, 1], lava: lava)
-    }
     /// A line right through the field, `f(x)` across its way at each x along it: with two armies, from behind the one to behind the other.
     func onward(_ half: (Float) -> Float, _ f: (Float) -> Float) -> Field.Stream {
         let long = simd_length(extent) * 0.75
