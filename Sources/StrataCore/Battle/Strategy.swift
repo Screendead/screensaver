@@ -18,19 +18,6 @@ package struct Idea: Codable, Equatable {
     /// Where the phantoms make their show.
     var feint: Int
 
-    /// In as few words as a general notes it on his map, of `ways` sectors.
-    func title(_ ways: Int) -> String {
-        func way(_ k: Int) -> String { ways == 1 ? "THE FRONT" : k == 0 ? "THE LEFT" : k == ways - 1 ? "THE RIGHT" : "THE CENTRE" }
-        switch kind {
-        case .through: return "BREAK THROUGH \(way(main))"
-        case .hook: return "ROUND THEIR \(main == 0 ? "RIGHT" : "LEFT")"
-        case .pincers: return "ROUND BOTH THEIR FLANKS"
-        case .oblique: return "CRUSH \(way(main)), ROLL THEM UP"
-        case .feint: return "A SHOW, THEN STRIKE \(way(main))"
-        case .counter: return "LET THEM COME, THEN STRIKE"
-        case .storm: return "STORM THE WHOLE FRONT"
-        }
-    }
     /// In words, of `ways` sectors.
     func words(_ ways: Int) -> String {
         func way(_ k: Int) -> String { ways == 1 ? "the front" : k == 0 ? "the left" : k == ways - 1 ? "the right" : 2 * k == ways - 1 ? "the centre" : 2 * k < ways - 1 ? "the centre left" : "the centre right" }
@@ -52,11 +39,21 @@ struct Choice: Codable {
     var idea: Idea?
     var legs: [[Leg]]
     var value: Float
+    /// What a change of orders in the midst of it is for, if it is that, and the spot of the atlas it is about.
+    var why: Why?, spot: Int32 = 0
+    /// Help where it goes worst; push where it goes best; go round where nobody is; go for their seat; come back to one's own; take out whoever is spent; stand together; try something else;
+    /// or go for the next, the last being beaten.
+    enum Why: Codable { case help, push, round, seat, home, rest, stand, turn, next }
 }
 
 /// A plan that a council tried on the table: what it was worth, how often it was tried, and of each corps where it had got to in the end and what part of its
-/// strength it had left, on average.
-struct Weighed { var idea: Idea, legs: [[Leg]], worth: Float, tried: Int, ends: [SIMD3<Float>] }
+/// strength it had left, on average. `chance`: how often that wins, going by how far it came out ahead on average and how widely all trials are strewn: of a few trials of
+/// one plan that says more than counting them.
+struct Weighed {
+    var idea: Idea, legs: [[Leg]], worth: Float, tried: Int, chance: Float, ends: [SIMD3<Float>]
+    /// The same in tenths, as a general says it. Nothing is ever certain.
+    var odds: Int { min(max(Int((chance * 10).rounded()), 0), 9) }
+}
 
 /// How a house likes to win: what it is glad to find as good as anything else. Two plans may be worth the same; which one it is tells whose they are.
 struct Temper {
@@ -82,7 +79,7 @@ package final class Council {
     let atlas: Atlas
     init(_ atlas: Atlas) { self.atlas = atlas }
     /// Told what each side thought of, what came of it on the table and how often it was tried, for the workbench.
-    nonisolated(unsafe) package static var minutes: ((_ side: Int, _ idea: String, _ worth: Float, _ tried: Int) -> Void)?
+    nonisolated(unsafe) package static var minutes: ((_ side: Int, _ idea: String, _ worth: Float, _ tried: Int, _ chance: Float) -> Void)?
 
     // MARK: From an idea to orders
 
@@ -211,7 +208,7 @@ package final class Council {
                   fight: @escaping (_ orders: [[[Leg]]], _ luck: UInt32) -> (SIMD4<Float>, [[SIMD3<Float>]])) -> (choices: [Choice], weighed: [[Weighed]]) {
         let sides = atlas.sides, lists = (0..<sides).map { ideas($0, all, &dice) }, plans = lists.enumerated().map { s, l in l.map { orders($0, s, all, now: 0) } }
         guard lists.allSatisfy({ !$0.isEmpty }) else { return (whims(all, tempers, &dice), []) }
-        var sum = lists.map { $0.map { _ in Float(0) } }, tried = lists.map { $0.map { _ in Float(0) } }, ends = plans.map { $0.map { $0.map { _ in SIMD3<Float>() } } }
+        var sum = lists.map { $0.map { _ in Float(0) } }, tried = sum, stray = Array(repeating: Float(0), count: sides), ends = plans.map { $0.map { $0.map { _ in SIMD3<Float>() } } }
         /// Few trials say little: what has been tried less counts for nearer to nothing.
         func worth(_ s: Int) -> [Float] { lists[s].indices.map { sum[s][$0] / (tried[s][$0] + 0.7) + tempers[s].fancy(lists[s][$0]) } }
         for (r, each) in rounds.enumerated() {
@@ -231,11 +228,14 @@ package final class Council {
             for (h, hand) in hands.enumerated() { for s in 0..<sides {
                 sum[s][hand[s]] += came[h].0[s]
                 tried[s][hand[s]] += 1
+                stray[s] += came[h].0[s] * came[h].0[s]
                 for (c, end) in came[h].1[s].enumerated() where c < ends[s][hand[s]].count { ends[s][hand[s]][c] += end }
             } }
         }
+        let all = tried.map { max($0.reduce(0, +), 1) }
+        func chance(_ s: Int, _ i: Int) -> Float { 0.5 * (1 + erf(sum[s][i] / (tried[s][i] + 0.7) / max((stray[s] / all[s]).squareRoot(), 1e-3) / Float(2).squareRoot())) }
         if let minutes = Council.minutes { for s in 0..<sides { let v = worth(s); for i in v.indices.sorted(by: { v[$0] > v[$1] }) {
-            minutes(s, lists[s][i].words(atlas.approaches(of: s, to: lists[s][i].foe).count), sum[s][i] / max(tried[s][i], 1), Int(tried[s][i]))
+            minutes(s, lists[s][i].words(atlas.approaches(of: s, to: lists[s][i].foe).count), sum[s][i] / max(tried[s][i], 1), Int(tried[s][i]), chance(s, i))
         } } }
         let choices = (0..<sides).map { s in
             let v = worth(s), i = most(v, heat: 0.03, &dice)
@@ -243,14 +243,14 @@ package final class Council {
         }
         return (choices, (0..<sides).map { s in
             let v = worth(s)
-            return lists[s].indices.map { i in Weighed(idea: lists[s][i], legs: plans[s][i], worth: v[i], tried: Int(tried[s][i]), ends: ends[s][i].map { $0 / max(tried[s][i], 1) }) }
+            return lists[s].indices.map { i in Weighed(idea: lists[s][i], legs: plans[s][i], worth: v[i], tried: Int(tried[s][i]), chance: chance(s, i), ends: ends[s][i].map { $0 / max(tried[s][i], 1) }) }
         })
     }
 
     /// Whether one side should change something in the midst of it: send one corps elsewhere, or, if it is `turning`, the whole army. Each change is tried against
     /// a few things the enemy may be up to, and the likeliest again against others, since the best of many tries is mostly lucky. Nil if none is clearly better than going on.
     func again(_ side: Int, _ all: [Counter], going now: [[Leg]], idea: Idea?, at time: Float, turning: Bool, _ dice: inout Dice, fight: (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> Choice? {
-        var changes = errands(side, all, now, idea).map { e in var l = now; l[e.corps] = e.legs; return Choice(idea: idea, legs: l, value: 0.03) }
+        var changes = errands(side, all, now, idea).map { e in var l = now; l[e.corps] = e.legs; return Choice(idea: idea, legs: l, value: 0.03, why: e.why, spot: Int32(e.spot)) }
         if turning { changes += turns(side, all, now, idea, at: time, &dice) }
         /// What each of these is worth more than going on. The enemy goes on as he does, or does anything he might still think of.
         func gains(_ list: [Int], _ hands: [Bool]) -> [Float] {
@@ -273,7 +273,9 @@ package final class Council {
         guard !best.isEmpty else { return nil }
         let again = gains(best, [true, true, true, false, false]), i = again.indices.max { again[$0] - changes[best[$0]].value < again[$1] - changes[best[$1]].value }!
         guard again[i] > changes[best[i]].value else { return nil }
-        return Choice(idea: changes[best[i]].idea, legs: changes[best[i]].legs, value: again[i])
+        var taken = changes[best[i]]
+        taken.value = again[i]
+        return taken
     }
 
     /// What the whole army might do instead, and as `value` what that must be worth: one or two other plans; for whoever is the weaker, to let them come, or to stand
@@ -287,20 +289,20 @@ package final class Council {
         if even < 0.7 {
             var stand = now
             for c in mine { stand[c.corps] = home }
-            out.append(Choice(idea: idea, legs: stand, value: 0.05))
+            out.append(Choice(idea: idea, legs: stand, value: 0.05, why: .stand, spot: Int32(side)))
         }
         if k > 0 {
             let wait = even < 0.9 ? [Idea(kind: .counter, foe: foe, main: dice.below(k), hour: 12, feint: 0)] : []
             for i in wait + ideas(side, all, &dice).filter({ $0.kind != .counter }).prefix(2) where i != idea {
                 var legs = orders(i, side, all, now: time)
                 while legs.count < now.count { legs.append([]) }
-                out.append(Choice(idea: i, legs: legs, value: 0.05))
+                out.append(Choice(idea: i, legs: legs, value: 0.05, why: .turn, spot: Int32(foe)))
             }
         }
         for c in mine.filter({ $0.spent }).sorted(by: { $0.strength < $1.strength }).prefix(2) where now[c.corps] != home {
             var legs = now
             legs[c.corps] = home
-            out.append(Choice(idea: idea, legs: legs, value: 0.03))
+            out.append(Choice(idea: idea, legs: legs, value: 0.03, why: .rest, spot: Int32(c.corps)))
         }
         return out
     }
@@ -311,7 +313,7 @@ package final class Council {
         guard !list.isEmpty else { return nil }
         var hand = (0..<atlas.sides).map { $0 == side ? [] : onward($0, all, against: side) }
         let plans = list.map { orders($0, side, all, now: time) }, v = list.indices.map { i in hand[side] = plans[i]; return fight(hand, luck)[side] + temper.fancy(list[i]) }, i = v.indices.max { v[$0] < v[$1] }!
-        return Choice(idea: list[i], legs: plans[i], value: v[i])
+        return Choice(idea: list[i], legs: plans[i], value: v[i], why: .next, spot: Int32(list[i].foe))
     }
 
     /// Every corps of a side straight on from where it is seen.
@@ -327,17 +329,17 @@ package final class Council {
 
     /// What a corps that has its hands free might do instead of what it was told, the likeliest few: help where it goes worst, push where it goes best, meet whoever
     /// has come round, go for their seat, or come back to its own.
-    private func errands(_ side: Int, _ all: [Counter], _ now: [[Leg]], _ idea: Idea?) -> [(corps: Int, legs: [Leg])] {
+    private func errands(_ side: Int, _ all: [Counter], _ now: [[Leg]], _ idea: Idea?) -> [(corps: Int, legs: [Leg], why: Choice.Why, spot: Int)] {
         let foe = idea?.foe ?? side
         let ways = atlas.approaches(of: side, to: foe), free = all.filter { $0.side == side && !$0.show && !$0.busy && $0.corps < now.count }
         guard foe != side, !ways.isEmpty, !free.isEmpty else { return [] }
         func leg(_ spot: Int, _ kind: Scheme.Kind) -> Leg { Leg(spot: Int32(spot), kind: kind) }
         func far(_ c: Counter, _ spot: Int) -> Float { atlas.far[spot][c.square] / (c.horse ? 2 : 1) }
-        var out: [(corps: Int, legs: [Leg])] = []
-        func send(_ spot: Int, _ legs: (Counter) -> [Leg], horse: Bool? = nil) {
+        var out: [(corps: Int, legs: [Leg], why: Choice.Why, spot: Int)] = []
+        func send(_ spot: Int, _ why: Choice.Why, _ legs: (Counter) -> [Leg], horse: Bool? = nil) {
             guard let c = free.filter({ horse == nil || $0.horse == horse! }).min(by: { far($0, spot) < far($1, spot) }) else { return }
             let l = legs(c)
-            if l != now[c.corps], !out.contains(where: { $0.corps == c.corps && $0.legs == l }) { out.append((c.corps, l)) }
+            if l != now[c.corps], !out.contains(where: { $0.corps == c.corps && $0.legs == l }) { out.append((c.corps, l, why, spot)) }
         }
         // How strong each side is in each sector.
         let even = ways.map { w -> Float in
@@ -347,13 +349,13 @@ package final class Council {
         }
         let worst = even.indices.min { even[$0] < even[$1] }!, best = even.indices.max { even[$0] < even[$1] }!
         func push(_ k: Int) -> (Counter) -> [Leg] { { [self] c in atlas.far[ways[k].beyond][c.square] < 150 ? [leg(foe, .strike)] : [leg(ways[k].gate, .strike), leg(ways[k].beyond, .strike), leg(foe, .strike)] } }
-        send(ways[worst].gate, push(worst))
-        if best != worst { send(ways[best].gate, push(best)); if ways.count > 1 { let next = best == 0 ? 1 : best - 1; send(ways[best].beyond, { _ in [leg(ways[next].beyond, .strike), leg(foe, .strike)] }) } }
-        for left in [true, false] where !atlas.dugIn { if let w = atlas.round(left, of: side, to: foe) { send(w.near, { _ in [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank), leg(ways[ways.count / 2].beyond, .strike), leg(foe, .strike)] }, horse: true) } }
-        send(foe, { _ in [leg(foe, .strike)] }, horse: true)
+        send(ways[worst].gate, .help, push(worst))
+        if best != worst { send(ways[best].gate, .push, push(best)); if ways.count > 1 { let next = best == 0 ? 1 : best - 1; send(ways[best].beyond, .push, { _ in [leg(ways[next].beyond, .strike), leg(foe, .strike)] }) } }
+        for left in [true, false] where !atlas.dugIn { if let w = atlas.round(left, of: side, to: foe) { send(w.near, .round, { _ in [leg(w.near, .flank), leg(w.gate, .flank), leg(w.beyond, .flank), leg(ways[ways.count / 2].beyond, .strike), leg(foe, .strike)] }, horse: true) } }
+        send(foe, .seat, { _ in [leg(foe, .strike)] }, horse: true)
         // Whoever of them has come nearer to his seat than his own line is.
         let line = free.map { atlas.far[side][$0.square] }.reduce(0, +) / Float(free.count)
-        if all.contains(where: { $0.side != side && $0.strength > 2 && atlas.far[side][$0.square] < 0.8 * line }) { for h in [true, false] { send(side, { _ in [leg(side, .strike)] }, horse: h) } }
+        if all.contains(where: { $0.side != side && $0.strength > 2 && atlas.far[side][$0.square] < 0.8 * line }) { for h in [true, false] { send(side, .home, { _ in [leg(side, .strike)] }, horse: h) } }
         return Array(out.prefix(7))
     }
 }

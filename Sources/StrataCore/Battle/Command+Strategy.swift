@@ -40,7 +40,9 @@ extension Command {
     /// The generals make their plans, and each corps gets its orders.
     func plan(_ wits: [Wit], men: Int) {
         guard let counsel = counsel(wits, men: men) else { return }
-        adopt(counsel(&dice).choices, wits)
+        let verdict = counsel(&dice)
+        for (s, all) in verdict.weighed.enumerated() { chances[s] = all.first { $0.idea == verdict.choices[s].idea }?.odds }
+        adopt(verdict.choices, wits)
     }
     /// What each side's council of war comes to: a plan by temper alone, or the best of all that were tried on the table. It reads nothing that the battle
     /// changes, so it may sit on another thread while the battle goes on.
@@ -58,8 +60,8 @@ extension Command {
             return (zip(wits, zip(whims, taken)).map { $0 == .full ? $1.1 : $1.0 }, weighed.enumerated().map { wits[$0] == .full ? $1 : [] })
         }
     }
-    func adopt(_ choices: [Choice], _ wits: [Wit]) {
-        for (s, choice) in zip(staffs, choices) where wits[s.side] != .none {
+    func adopt(_ choices: [Choice], _ wits: [Wit], _ whose: [Staff]? = nil) {
+        for (s, choice) in zip(whose ?? staffs, choices) where wits[s.side] != .none {
             take(s, choice)
             if wits[s.side] != .rash { s.ponders = 5 + 5 * Float(s.side) / Float(sides) }
         }
@@ -222,13 +224,14 @@ extension Command {
     /// The general goes over it all again every few seconds, and sends a corps elsewhere if that is clearly better.
     func ponder(_ s: Staff) {
         guard let council else { return }
+        if let t = s.thought, !mute, time >= t.due - Telling.ahead * tempo / 30, telling.awaits[s.side] != t.due { foretell(s, t) }
         if let t = s.thought, time >= t.due {
             s.thought = nil
             s.ponders = time + 4
             if let new = t.choice {
                 if zip(new.legs, s.corps).filter({ !$0.isEmpty && $0 != bidden($1) }).count > 1 { s.turned = time }
                 // Whoever is told nothing new goes on as he was.
-                proclaim(s, new, was: s.idea)
+                proclaim(s, new)
                 s.idea = new.idea
                 schemes[s.side].made = time
                 sketch()

@@ -26,7 +26,6 @@ using namespace metal;
 #include "Reek.metal"
 #include "Banner.metal"
 #include "Plan.metal"
-#include "Dispatch.metal"
 #include "Veil.metal"
 #include "Craft.metal"
 #include "Works.metal"

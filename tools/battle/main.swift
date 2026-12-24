@@ -49,7 +49,7 @@ let usage = """
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
   place <out.png> --era jets --action rescue [--set place=0..8]   a raid's place as its seed makes it, drawn plainly (no GPU)
   raids --count 100 [--threads 4]  that many raids from --seed on: who wins how often, how long they take, and how each ended (no GPU)
-  mail --seed 5 --secs 200         every message of a battle on the staff's table, and what became of it (no GPU)
+  mail --seed 5 --secs 200         all that is told of a battle fought on the staff's table (no GPU)
   letters <out.png>                the lettering of every age
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
@@ -125,6 +125,13 @@ struct Arguments {
 let a = Arguments(CommandLine.arguments)
 setvbuf(stdout, nil, _IOLBF, 0)
 
+/// What whoever looks on has been told, once each, by his own seconds.
+nonisolated(unsafe) var read = Set<String>()
+func words(_ c: Command) {
+    for l in c.telling.lines.sorted(by: { $0.born < $1.born }) where l.born < c.clock && read.insert("\(l.side) \(l.words) \(l.born)").inserted {
+        print(String(format: "  %6.1f - %5.1f  %@  %@%@", l.born, l.gone, c.houses[l.side].name.padding(toLength: 9, withPad: " ", startingAt: 0), l.words, l.struck == nil ? "" : "  (struck out)"))
+    }
+}
 /// What each general means to do, whenever one has changed his mind.
 nonisolated(unsafe) var told: [Float] = []
 func plans(_ c: Command) {
@@ -149,6 +156,7 @@ case "clip":
     (t.ears, track.speed) = (track, a.speed)
     for _ in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         t.picture(after: a.speed / Double(a.fps), into: out, fixed: fixed)
+        if let b = t.fight as? Battle { words(b.command) }
         film.add(pixels(out))
     } }
     film.end()
