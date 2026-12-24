@@ -10,7 +10,7 @@ import simd
 let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of battle (one file per time)
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
-  map   <out.png>                  the ground alone, with its camps and places (no GPU)
+  map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
                                    --marks 1: and how many men are astray, or tremble
         --away 40                  and puts the battle away after that many seconds, to take it up again
@@ -200,16 +200,7 @@ case "wits": wits()
 case "toll": toll()
 case "foresee": foresee()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
-case "map":
-    let field = Field(seed: a.seed, size: SIMD2(1728, 1120), landform: a.landform, sides: a.sides), g = field.grid
-    var px = [UInt8](repeating: 0, count: g.x * g.y * 4)
-    for i in 0..<(g.x * g.y) {
-        let line = i % g.x + 1 < g.x && Int(field.height[i] / 5) != Int(field.height[i + 1] / 5) || i + g.x < field.height.count && Int(field.height[i] / 5) != Int(field.height[i + g.x] / 5)
-        px[i * 4] = field.water[i] > 0 ? 200 : line ? 150 : 0
-        px[i * 4 + 1] = UInt8(min(field.cover[i] * 90, 255)) + (line ? 90 : 0)
-        px[i * 4 + 2] = field.going[i] <= 0 && field.water[i] <= 0 ? 160 : line ? 90 : 0
-    }
-    png(px, g, a.file)
+case "map": map()
 case "survey": survey()
 case "camps": camps()
 case "sheet", "land": lands()

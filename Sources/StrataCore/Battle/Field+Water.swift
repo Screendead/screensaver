@@ -99,6 +99,8 @@ extension Maker {
             let l = Float(course.count)
             for i in course.indices { let p = course[i], e = min(Float(i), l - 1 - Float(i)); course[i] += SIMD2(noise.at(p / 58 + 60), noise.at(p / 58 + 15)) * 17 * swell(0, 30, e) }
             let s = Field.Stream(course: Maker.eased(course, 24), half: half).even(4)
+            // No brook runs through what an army has at its back.
+            guard s.course.allSatisfy({ p in plan.camps.prefix(plan.sides).allSatisfy { simd_distance($0.seat, p) > 84 * extent.x / 1728 } }) else { continue }
             streams.append(s)
             lay(s)
         }
