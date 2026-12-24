@@ -276,6 +276,8 @@ extension Command {
         case 14: units[i].way = ahead
         default: units[i].way = [place]
         } }
+        // An engine that has something to shoot at stays where it is set up.
+        if u.arm == .guns, d.long > 0, u.target != nil, u.shape == .line { units[i].way = [] }
         if units[i].quarry == nil { units[i].look = foe >= 0 && close < 320 ? simd_normalize(enemy.at - here + 0.01) : u.front }
 
         let stance = Minds.stance
