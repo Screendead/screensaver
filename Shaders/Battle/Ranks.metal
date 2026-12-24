@@ -2,16 +2,33 @@
 // drop out. Within a cell they stand in the order of their units and ranks, whatever order the GPU's threads came in, so that a battle
 // is the same battle every time it is fought.
 
-// A formation is rows of men from its front back; a ring's rows are rings, from the outermost in. Which row place k is in, the first
+// A formation is rows of men from its front back; a ring is a hollow square,
+// whose rows are squares, from the outermost in. Which row place k is in, the first
 // place of that row, and how many the row holds when it is full.
 struct Row { uint row, start, full; };
-static inline float ringOf(const Post p) { return p.files * p.gap * 0.5642; }  // the radius of as many men in a solid disc
+static inline float ringOf(const Post p) { return p.files * p.gap * 0.5642; }  // how far the middle of a ring lies behind its post
+// Half a side of a square's outermost row, in gaps: so many that all its men stand four deep, or three if they are few.
+static inline float halfOf(const Post p) {
+    const float n = p.files * p.files, deep = n < 160 ? 3 : 4;
+    return round(n / (4 * deep) + deep - 1) * 0.5;
+}
+// Once round a square from the middle of its back: the place t of 4 along the way, on the square whose sides are 1 from its middle, and back.
+static inline float2 roundAt(float t) {
+    t = fmod(t + 2.5, 4.0);
+    const float f = fract(t) * 2 - 1;
+    return t < 1 ? float2(f, -1) : t < 2 ? float2(1, f) : t < 3 ? float2(-f, 1) : float2(-1, -f);
+}
+static inline float roundOf(float2 q) {
+    const float2 p = q / max(max(abs(q.x), abs(q.y)), 1e-3);
+    const float t = abs(q.y) >= abs(q.x) ? (q.y < 0 ? (p.x + 1) / 2 : 2 + (1 - p.x) / 2) : (q.x > 0 ? 1 + (p.y + 1) / 2 : 3 + (1 - p.y) / 2);
+    return fmod(t + 1.5, 4.0);
+}
 static inline Row rowOf(uint k, const Post p) {
     if (p.shape == WEDGE) { const uint row = uint(sqrt(k + 0.5)); return { row, row * row, 2 * row + 1 }; }
     if (p.shape == RING) {
         uint start = 0;
         for (uint row = 0;; row++) {
-            const uint full = uint(max(2 * M_PI_F * (ringOf(p) * 1.25 - row * p.gap) / p.gap, 6.0));
+            const uint full = uint(max(8 * (halfOf(p) - row), 4.0));
             if (k < start + full) return { row, start, full };
             start += full;
         }
@@ -19,13 +36,12 @@ static inline Row rowOf(uint k, const Post p) {
     const uint files = max(uint(p.files), 1u), row = k / files;
     return { row, row * files, files };
 }
-// Place k of n, from the unit's post: so far to its right, so far back from its front; in a ring, which does not turn, from its middle.
+// Place k of n, from the unit's post: so far to its right, so far back from its front; in a ring, from its middle.
 static inline float2 station(uint k, uint n, const Post p) {
     const Row w = rowOf(k, p);
     const float men = clamp(int(n) - int(w.start), 1, int(w.full)), file = float(k - w.start);
     if (p.shape == RING) {
-        const float r = max(ringOf(p) * 1.25 - w.row * p.gap, p.gap * 0.5), a = ((file + 0.5) / men * 2 - 1) * M_PI_F;
-        return float2(cos(a), sin(a)) * r;
+        return roundAt((file + 0.5) / men * 4) * max(halfOf(p) - w.row, 0.5) * p.gap;
     }
     float2 at = float2(file - (men - 1) * 0.5, w.row) * p.gap;
     if (p.shape == LOOSE) at += clamp(gauss2(uint3(k, p.first, 9)), -2.0, 2.0) * p.gap * 0.22;
@@ -34,8 +50,8 @@ static inline float2 station(uint k, uint n, const Post p) {
 // The same on the ground: from a point on the unit's axis, off to the side and back. A column's axis is the way its post has come.
 struct Stand { float2 from, off; };
 static inline Stand standOf(float2 o, const Post p, constant float2* t) {
-    if (p.shape == RING) return { p.at - p.face * ringOf(p), o };
     float2 from = p.at, ahead = p.face;
+    if (p.shape == RING) from -= ahead * ringOf(p);
     if (p.shape == COLUMN) {
         float2 next = t[0], along = from - next;
         float left = o.y, len = length(along);
@@ -74,22 +90,32 @@ kernel void stand(const device Soldier* men [[buffer(0)]], device float2* places
     if (!(p.orders & 1)) return;
     const float2 o = a.at - p.at;
     float2 q = float2(dot(o, float2(-p.face.y, p.face.x)), -dot(o, p.face));
-    if (p.shape == RING) q = o;
     if (p.shape == COLUMN) q = alongTrail(a.at, p, trails + a.unit * TRAIL);
     places[p.first + a.rank] = float2(q.x, a.mood & BROKEN ? 1e6 : q.y);
 }
 constant float NOBODY = 1e9;
 // A place as its unit is ordered by it: along a row, and from the front back. A ring's men are ordered about their own middle.
-static inline float2 about(const device float2* places, const Post p) {
-    if (p.shape != RING) return 0;
+struct About { float2 middle, turn; };
+static inline About about(const device float2* places, const Post p) {
+    if (p.shape != RING) return { 0, float2(1, 0) };
     float3 sum = 0;
     for (uint j = p.first; j < p.first + p.men; j++) if (places[j].y < 1e6) sum += float3(places[j], 1);
-    return sum.xy / max(sum.z, 1.0);
+    const float2 middle = sum.xy / max(sum.z, 1.0);
+    // A square that wheels keeps every man his place: how far they all lag behind it is taken off before they are ordered.
+    float3 lag = 0;
+    for (uint j = p.first; j < p.first + p.men; j++) {
+        if (places[j].y >= 1e6) continue;
+        const float2 was = station(j - p.first, uint(sum.z), p), is = places[j] - middle;
+        lag += float3(dot(was, is), was.x * is.y - was.y * is.x, length(was) * length(is));
+    }
+    const float whole = length(lag.xy);
+    return { middle, whole > 0.9 * lag.z && whole > 1 ? lag.xy / whole : float2(1, 0) };
 }
-static inline float2 ordered(float2 q, float2 middle, const Post p) {
+static inline float2 ordered(float2 q, About a, const Post p) {
     if (p.shape != RING || q.y >= 1e6) return q;
-    q -= middle;
-    return float2(atan2(q.y, q.x), -length(q));
+    q -= a.middle;
+    q = float2(q.x * a.turn.x + q.y * a.turn.y, q.y * a.turn.x - q.x * a.turn.y);
+    return float2(roundOf(q), -max(abs(q.x), abs(q.y)));
 }
 kernel void rows(const device float2* places [[buffer(0)]], const device uint* unitOf [[buffer(1)]], constant Post* posts [[buffer(2)]], device uint2* ranks [[buffer(3)]],
                  device uint* numbers [[buffer(4)]], uint i [[thread_position_in_grid]]) {
@@ -97,7 +123,7 @@ kernel void rows(const device float2* places [[buffer(0)]], const device uint* u
     if (!(p.orders & 1)) return;
     ranks[i] = uint2(~0u, 0);
     if (places[i].y >= NOBODY) return;
-    const float2 middle = about(places, p);
+    const About middle = about(places, p);
     const float mine = ordered(places[i], middle, p).y;
     uint k = 0, n = 0;
     for (uint j = p.first; j < p.first + p.men; j++) {
@@ -114,7 +140,7 @@ kernel void files(const device float2* places [[buffer(0)]], const device uint* 
     if (!(p.orders & 1) || ranks[i].x == ~0u) return;
     const uint2 mine = ranks[i];
     if (mine.y >= 65536) { dressed[i] = mine.x; return; }
-    const float2 middle = about(places, p);
+    const About middle = about(places, p);
     const float x = ordered(places[i], middle, p).x;
     uint k = rowOf(mine.x, p).start;
     for (uint j = p.first; j < p.first + p.men; j++) {

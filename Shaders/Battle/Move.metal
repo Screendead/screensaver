@@ -48,6 +48,35 @@ static inline float2 seek(texture2d<float> shore, const device ushort* roads, co
     }
     return at + inland(shore, at, r) * 4;
 }
+static inline uint squareOf(float2 at, constant Rules& r) {
+    const int2 q = clamp(int2(at / r.size * float2(r.squares)), int2(0), r.squares - 1);
+    return q.y * r.squares.x + q.x;
+}
+// The way a man runs. Each has his own, off to one side or the other of straight home and away from whatever foes are about, and holds to it as
+// far as the ground lets him, so long as it brings him nearer the edge of the field: so a rout spreads as it goes.
+static inline float2 flee(texture2d<float> shore, const device ushort* roads, const device float2* stands, const device uint* hosts, float2 at, float2 home, uint side, uint self,
+                          constant Rules& r) {
+    const int2 c = int2(at / HOST), most = (r.cells + 1) / 2 - 1;
+    float2 fear = 0;
+    for (int y = max(c.y - 3, 0); y <= min(c.y + 3, most.y); y++) for (int x = max(c.x - 3, 0); x <= min(c.x + 3, most.x); x++) {
+        const device uint* h = hosts + hostOf(int2(x, y), r);
+        const float2 o = at - (float2(x, y) + 0.5) * HOST;
+        fear += o * float(h[0] + h[1] + h[2] + h[3] - h[side]) / (dot(o, o) + 16);
+    }
+    const float2 on = home + fear * min(1.0, 0.7 / max(length(fear), 0.01));
+    const float own = atan2(on.y, on.x) + (float(self) / 255 - 0.5) * 1.4;
+    if (r.open) return at + float2(cos(own), sin(own)) * 40;
+    const device ushort* far = roads + (r.goals.x * r.goals.y + side) * r.squares.x * r.squares.y;
+    const float here = far[squareOf(at, r)] / 8.0;
+    for (int k = 0; k < 9; k++) {
+        const float a = own + (k & 1 ? 1 : -1) * ((k + 1) / 2) * 0.35;
+        const float2 to = at + float2(cos(a), sin(a)) * 40;
+        if (any(to < 4) || any(to > r.size - 4)) { if (dot(to - at, home) > 20) return to; continue; }
+        const ushort there = far[squareOf(to, r)];
+        if (there != 65535 && here - there / 8.0 > 6 && walk(shore, at, to, 0.1, r) >= 1) return to;
+    }
+    return seek(shore, roads, stands, at, r.goals.x * r.goals.y + side, self, r);
+}
 static inline uint goalOf(float2 at, constant Rules& r) {
     const int2 g = clamp(int2(at / r.size * float2(r.squares)) / 2, int2(0), r.goals - 1);
     return g.y * r.goals.x + g.x;
@@ -141,16 +170,17 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     const bool cut = p.flags & (CUT | BESET);
     if (cut && !broken) drain += DT * r.cut * (p.flags & BESET ? 2.6 : 1);
     a.nerve = min(a.nerve - drain / grit + (s.foes == 0 && !cut && (broken || rout < 0.4) ? DT * r.calm * (broken ? 1.4 : 1) : 0), 1.0);
-    if (!broken && a.nerve < 0) { broken = true; a.nerve = -0.4; }
+    bool fresh = false;
+    if (!broken && a.nerve < 0) { broken = true; fresh = true; a.nerve = -0.4; }
     if (broken) {
         a.nerve = max(a.nerve, -1.0);
         if (a.nerve > 0.4 && self % 16 < 13) { broken = false; back = true; proven = RALLIED; }
     }
-    if (p.flags & BEATEN) broken = true;
+    if (p.flags & BEATEN) { fresh |= !broken; broken = true; }
     if (p.flags & (VICTOR | PHANTOM)) { broken = false; a.nerve = 1; }
 
     const float free = r.open ? 99 : room(shore, a.at, r), ease = max(going(land, a.at, r), 0.3);
-    const bool looks = ((r.n + self) % 8 == 0 || back) && !r.open;
+    const bool turn = (r.n + self) % 8 == 0 || back, looks = turn && !r.open;
     uint way = a.wait & (ROUND | HEADING | REACH | HUNTS), scared = a.wait >> SCARED;
     if (length_squared(fled) > 0 && !broken && arm != GUNS) { scared = 14 + self % 24; way = (way & REACH) | headed(fled); }
     float2 want;
@@ -158,21 +188,22 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     const bool charging = arm == HORSE && length_squared(a.speed) > GALLOP * GALLOP;
     if (broken) {
         scared = 0;
-        if (looks) way = ROUND | headed(seek(shore, roads, stands, a.at, r.goals.x * r.goals.y + side, self, r) - a.at);
-        want = r.open || !(way & ROUND) ? flights[side] : headingOf(way);
+        if (turn || fresh) way = ROUND | headed(flee(shore, roads, stands, hosts, a.at, flights[side], side, self, r) - a.at);
+        want = headingOf(way);
         if (s.near < 6 && !(p.flags & BEATEN && s.near > 3)) { want -= 1.2 * s.foe / max(s.near, 0.1); want /= max(length(want), 0.3); }
-        want += 0.45 * gauss2(uint3(a.unit << 8 | self, (r.n + self) / 14, 3));
+        want += 0.2 * gauss2(uint3(a.unit << 8 | self, (r.n + self) / 14, 3));
         want *= d.pace * (1.1 + 0.4 * unit(pcg3(uint3(self, a.unit, 12)).x));
     } else {
         // His place in the ranks. Those who waver give ground.
         float2 o = station(a.rank, max(numbers[a.unit], 1u), p);
         const float shy = s.foes > 0 || a.nerve < 0.35 ? max(0.45 - a.nerve, 0.0) : 0;
         if (p.shape == RING) o *= 1 - 0.5 * shy; else o.y += 14 * shy;
-        // The faster his unit goes, the looser it gets.
+        // On the march a unit opens its ranks and keeps them, a little ragged; the faster it goes the looser it gets, until in a charge there are none.
         const float busy = engagedOf(p.orders);
         float2 drift = (p.at - before[a.unit].at) / DT;
         drift = busy > 0.02 ? 0 : drift * min(1.0, p.pace / max(length(drift), 0.01));
-        const float gait = length(drift), loose = arm == GUNS ? 0 : saturate(gait / d.rush) * (p.shape == RING ? 0.4 : 1);
+        const float gait = length(drift), haste = saturate(gait / d.rush), loose = arm == GUNS ? 0 : haste * mix(0.22, 1.0, smoothstep(0.7, 0.95, haste)) * (p.shape == RING ? 0.6 : 1);
+        if (p.shape != RING && p.shape != LOOSE && arm != GUNS) o.y *= 1 + 0.3 * smoothstep(0.1, 0.5, haste);
         if (loose > 0.02) o += ragged(o, self, a.unit, p.gap, r) * loose * (p.shape == COLUMN ? float2(0.6, 1) : 1);
         const Stand stand = standOf(o, p, trails + a.unit * TRAIL);
         const float2 from = stand.from, place = stand.off;
@@ -267,7 +298,7 @@ kernel void enlist(device Soldier* men [[buffer(0)]], const device uint* unitOf 
     const uint rank = i - p.first;
     const float2 o = station(rank, p.men, p);
     Soldier a = {};
-    a.at = clamp(p.shape == RING ? p.at - p.face * ringOf(p) + o : p.at + float2(-p.face.y, p.face.x) * o.x - p.face * o.y, float2(3), r.size - 3);
+    a.at = clamp(p.at - (p.shape == RING ? p.face * ringOf(p) : 0) + float2(-p.face.y, p.face.x) * o.x - p.face * o.y, float2(3), r.size - 3);
     a.health = 1;
     a.nerve = 0.8 + 0.2 * rand3(uint3(i, r.seed, 1)).x;
     a.unit = u;

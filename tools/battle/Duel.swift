@@ -303,9 +303,7 @@ func table() {
     for w in [Way.stand, .rear] { list.append((.raiders, .loose, .foot, .line, w)) }
     print("A on B                                breaks: A  B  neither   after s   fallen then, % A   B   15 s on A   B")
     if a.scene == "foot" { return duels(Array(list[..<17])) }
-    let half = (list.count + 1) / 2
-    duels(Array(list[..<half]))
-    duels(Array(list[half...]))
+    for from in stride(from: 0, to: list.count, by: 14) { duels(Array(list[from..<min(from + 14, list.count)])) }
     fire()
     nerve()
     mines()
@@ -313,7 +311,7 @@ func table() {
 }
 /// Fights each pair out, and prints how it went.
 private func duels(_ list: [Pair]) {
-    let lanes = Lanes(list.count, wide: 1000, high: 320)
+    let lanes = Lanes(list.count, wide: 1000, high: 560)
     for (x, p, y, q, w) in list {
         lanes.add("\(short[x]!) \(p) on \(short[y]!) \(q), \(w.rawValue)") { s, at in
             let gun = x.drill.range > 0 && y.drill.range > 0, a = s.add(0, x, p, at - SIMD2(gun ? 35 : 110, 0), east)
