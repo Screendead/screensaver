@@ -141,6 +141,10 @@ def take(folder, row):
         x = np.concatenate([(head * rise + tail * fall) / np.sqrt(1 + 2 * alike * rise * fall), x[n:-n]])
     elif not row.get("loop"):
         x = faded(x, row)
+    if row.get("loop"):
+        # Small pieces cut short add up to something that leans to one side. Taken out as of a ring, so that the seam holds.
+        f = np.fft.rfftfreq(len(x), 1 / RATE)
+        x = np.fft.irfft(np.fft.rfft(x) * f ** 4 / np.sqrt(f ** 8 + 25.0 ** 8), len(x))
     x *= 10 ** (-1 / 20) / np.abs(x).max()
     return np.round(x * 32767).astype("<i2")
 
