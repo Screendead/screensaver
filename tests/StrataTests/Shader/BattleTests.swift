@@ -46,24 +46,27 @@ final class BattleTests: XCTestCase {
     }
 
     // Two small armies on a quarter of a field, near enough to be fighting within seconds: both go by the drill book, which no schooling changes.
-    private func theatre(_ numbers: [String: Float] = [:], truce: Truce? = nil) throws -> Theatre {
+    private func theatre(_ numbers: [String: Float] = [:], era: Era = .powder, truce: Truce? = nil) throws -> Theatre {
         let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2]
         var league = League()
         for h in league.houses.indices { league.houses[h].genome = Minds.drilled(7) }
-        return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, wish: Wish(era: .powder, action: .battle, armies: 2), league: league, overrides: small.merging(numbers) { $1 }, truce: truce))
+        return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, wish: Wish(era: era, action: .battle, armies: 2), league: league, overrides: small.merging(numbers) { $1 }, truce: truce))
     }
 
     // The saver puts a battle away as it goes and takes it up as it next comes up, and a bug report names one by its seed and tick: it
     // must be the same battle to the last man, put away in the thick of it or never.
     func testABattlePutAwayGoesOnAsIfItHadStayed() throws {
-        let stayed = try theatre()
-        stayed.run(to: 8)
-        let back = try theatre(truce: Truce(XCTUnwrap(stayed.keep()?.data)))
-        XCTAssertEqual(back.battle.n, 240)
-        XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
-        for t in [stayed, back] { t.run(to: 14) }
-        XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.9 * Float(stayed.battle.count), "nobody fought")
-        XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
+        // Chariots live in buffers of their own, as tanks do, which have to go along.
+        for era in [Era.powder, .bronze] {
+            let stayed = try theatre(era: era)
+            stayed.run(to: 8)
+            let back = try theatre(era: era, truce: Truce(XCTUnwrap(stayed.keep()?.data)))
+            XCTAssertEqual(back.battle.n, 240)
+            XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
+            for t in [stayed, back] { t.run(to: 14) }
+            XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.9 * Float(stayed.battle.count), "nobody fought")
+            XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
+        }
     }
 
     // A battle that has gone on too long is given to somebody, the league takes the result, and the next has the victor in it.
