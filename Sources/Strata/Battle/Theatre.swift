@@ -136,10 +136,10 @@ package final class Theatre {
         age += 1
         judge()
     }
-    /// The ticks due by `now`, for whichever display draws first in a frame. After a stall no more than two are made up, so that none
-    /// waits for another of the same frame.
+    /// The ticks due by `now`, for whichever display draws first in a frame. After a stall no more than two are made up, or three while a night
+    /// goes by, so that none waits for another of the same frame.
     package func advance(to now: CFTimeInterval) {
-        part += min(Float(now - (last ?? now)) * bout.fight.pace, 2)
+        part += min(Float(now - (last ?? now)) * bout.fight.pace, bout.fight.pace > 45 ? 3 : 2)
         last = now
         while part > 1 { tick(); part -= 1; ears?.hear(bout.fight, light: dawn * (1 - dusk)) }
     }
@@ -210,16 +210,31 @@ extension Theatre {
         while Double(age) < ticks { autoreleasepool { tick(waiting: true) } }
         part = Float(simd_clamp(ticks - Double(age - 1), 0, 1))
     }
-    /// Seconds of battle in a second of whoever looks on.
+    /// Seconds of battle in a second of whoever looks on, just now.
     package var speed: Double { Double(bout.fight.pace) / Double(Battle.rate) }
     /// The picture at `seconds` of battle since the first began, drawn for the onlooker's half second before as well, which is about how long its trails take.
     package func picture(at seconds: Double, into out: MTLTexture, headroom: Float = 1, lead: Int = 30, fixed: (SIMD2<Double>, Double)? = nil) {
         for f in (0...lead).reversed() { autoreleasepool {
             pass(to: max(seconds - Double(f) / 60 * speed, 0.1))
-            let cb = queue.makeCommandBuffer()!
-            draw(cb, display: 0, into: out, headroom: headroom, fixed: fixed)
-            cb.commit()
-            cb.waitUntilCompleted()
+            show(out, headroom, fixed)
         } }
+    }
+    /// The picture so many of the onlooker's seconds later, at whatever pace the fight has by then.
+    package func picture(after seconds: Double, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
+        var left = Float(seconds)
+        while case let room = (1 - part) / bout.fight.pace, left >= room {
+            left -= room
+            autoreleasepool { tick(waiting: true) }
+            part = 0
+            ears?.hear(bout.fight, light: dawn * (1 - dusk))
+        }
+        part += left * bout.fight.pace
+        autoreleasepool { show(out, headroom, fixed) }
+    }
+    private func show(_ out: MTLTexture, _ headroom: Float, _ fixed: (SIMD2<Double>, Double)?) {
+        let cb = queue.makeCommandBuffer()!
+        draw(cb, display: 0, into: out, headroom: headroom, fixed: fixed)
+        cb.commit()
+        cb.waitUntilCompleted()
     }
 }

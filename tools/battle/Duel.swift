@@ -215,7 +215,7 @@ func play(scene name: String) {
     if name == "cost" { return cost() }
     if name == "foot" || name == "rings" { return table() }
     if name == "cut" { return cutOff() }
-    guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
+    guard let make = scenes[name] ?? worksScenes[name] else { print("scenes: " + (Array(scenes.keys) + worksScenes.keys).sorted().joined(separator: ", ")); exit(2) }
     let stage = make(), t = stage.trial(), out = target(a.size), view = fixed ?? (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x))
     func tick() {
         if let away = a.away, t.battle.n == Int(away * 30) { t.renew() }

@@ -8,8 +8,8 @@ import StrataCore
 import simd
 
 let usage = """
-  still <out.png> --at 10,60       pictures after that many seconds of battle (one file per time)
-  clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]
+  still <out.png> --at 10,60       pictures after that many seconds of the fight, the night before a battle among them (one file per time)
+  clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]   from that many seconds of the fight, for so many of the onlooker's, with its sound
   din   <out.wav> --from 30 --secs 20   what the fight sounds like; --marks 1: through the engine the saver plays through (it plays nowhere)
         --sound cannon [--count 6] [--power 1] [--center x,y]   one sound alone, or --sound all: how loud each is
         --scene name                a scene played from a script, for fights nobody fights yet (tools/battle/Scenes.swift); no name lists them (no GPU)
@@ -32,6 +32,7 @@ let usage = """
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
   reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
+        --scene parapet            a scene of works on the staff's table: parapet, stakes, breach (tools/battle/Works.swift)
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200 [--threads 4] makes that many fields and says which fall short, and how long they take (no GPU)
@@ -44,7 +45,8 @@ let usage = """
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
         --seed n --size WxH --terrain t --armies 2..4 --league file.json --set name=value,... --span s [--center x,y]
-        --curtain 1                as the saver shows it: the armies have marched up to each other before the light comes up (live, always)
+        --eve 0                    a battle begins at sunrise, every man in his place, and not in camp the night before
+        --curtain 1                as the saver shows it: whatever is fought out of sight is over before the light comes up (live, always)
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
         --set sun=0.1              the hour, for a mass battle and for land and sheet: 1 noon, 0 the horizon, -0.3 night
@@ -96,6 +98,7 @@ struct Arguments {
             case "--threads": threads = Int(next()) ?? 0
             case "--marks": marks = next() != "0"
             case "--curtain": curtain = next() != "0"
+            case "--eve": set["eve"] = Float(next()) ?? 1
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
             }
@@ -131,12 +134,11 @@ case "clip":
     let t = theatre(), out = target(a.size), silent = a.file + ".silent.mp4", film = Film(silent, a.size, fps: a.fps), track = Track(seed: a.seed)
     track.warm(t, until: a.from)
     t.picture(at: a.from, into: out, fixed: fixed)
-    for f in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
-        let at = a.from + Double(f + 1) * a.speed * t.speed / Double(a.fps)
-        track.hear(t, until: at, speed: a.speed)
-        t.picture(at: at, into: out, lead: 0, fixed: fixed)
+    (t.ears, track.speed) = (track, a.speed)
+    for _ in 0..<Int(a.secs * Double(a.fps)) {
+        t.picture(after: a.speed / Double(a.fps), into: out, fixed: fixed)
         film.add(pixels(out))
-    } }
+    }
     film.end()
     track.join(silent, into: a.file)
     tell(t.fight)
@@ -217,7 +219,7 @@ case "din": din()
 case "school": school()
 case "trial": trial()
 case "graduate": graduate()
-case "reckon": reckon()
+case "reckon": a.scene.isEmpty ? reckon() : worksReckoned()
 case "tricks": tricks()
 case "lesson": lesson()
 case "market": market()
