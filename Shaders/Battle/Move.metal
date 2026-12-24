@@ -237,9 +237,9 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
         } else if (hand && !through && s.near < 6 && did != 2 && !bold && (p.flags & CHARGE || s.near < 5)) {
             const float2 u = s.foe / max(s.near, 0.1);
             const float gap = s.near - (d.reach + BODY[arm]) * 0.62;
-            // Two who fight go round each other, and so does the knot they are in.
+            // Two who fight lean on each other, and go round each other, and so does the knot they are in. The draw takes his speed for the way he strikes.
             const uint2 knot = uint2(a.at / 26 + 0.4 * sin(r.n * 0.006 + a.at.yx * 0.05));
-            want = u * clamp(gap * 6, -d.pace, d.rush) + float2(-u.y, u.x) * (pcg3(uint3(knot, r.seed)).x & 1 ? 9 : -9) * (s.near < 5);
+            want = u * clamp(gap * 6, 7.0, d.rush) + float2(-u.y, u.x) * (pcg3(uint3(knot, r.seed)).x & 1 ? 5 : -5) * (s.near < 5);
             way &= ~ROUND;
         } else if (way & HUNTS) want = headingOf(way) * d.rush * (0.7 + 0.4 * unit(pcg3(uint3(self, a.unit, 14)).x));
         else if (way & ROUND) want = headingOf(way) * hurry;
@@ -256,7 +256,7 @@ kernel void move(const device Soldier* sorted [[buffer(0)]], device Soldier* men
     // No one walks through a foe, and horse lose their impetus on each man they ride down.
     const float crush = s.did >> 2;
     if (charging) a.speed *= 1 - min(crush * 0.03, 0.6);
-    else if (s.near < 6 && !bold) { const float2 u = s.foe / max(s.near, 0.01); a.speed -= u * max(dot(a.speed, u) - max(s.near - 2.2, 0.0) * 14, 0.0); }
+    else if (s.near < 6 && !bold) { const float2 u = s.foe / max(s.near, 0.01); a.speed -= u * max(dot(a.speed, u) - max((s.near - 2.2) * 14, 7.0), 0.0); }
     float2 step = a.speed * DT + s.push * r.shove;
     step *= min(1.0, 4.0 / max(length(step), 0.01));
     float2 next = a.at + step;

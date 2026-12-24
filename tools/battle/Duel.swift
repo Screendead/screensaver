@@ -202,7 +202,7 @@ func play(scene name: String) {
     if name == "keeps" { return keeps() }
     if name == "stuck" { return stuck() }
     if name == "cost" { return cost() }
-    if name == "foot" { return table() }
+    if name == "foot" || name == "rings" { return table() }
     if name == "cut" { return cutOff() }
     guard let make = scenes[name] else { print("scenes: " + scenes.keys.sorted().joined(separator: ", ")); exit(2) }
     let stage = make(), t = stage.trial(), out = target(a.size), view = fixed ?? (SIMD2<Double>(stage.field.size) / 2, Double(stage.field.size.x))
@@ -302,6 +302,7 @@ func table() {
     for x in [Arm.foot, .horse] { list.append((x, habit[x]!, .rifles, .line, .flank)) }
     for w in [Way.stand, .rear] { list.append((.raiders, .loose, .foot, .line, w)) }
     print("A on B                                breaks: A  B  neither   after s   fallen then, % A   B   15 s on A   B")
+    if a.scene == "rings" { return duels(list.filter { $0.as == .ring }) }
     if a.scene == "foot" { return duels(Array(list[..<17])) }
     for from in stride(from: 0, to: list.count, by: 14) { duels(Array(list[from..<min(from + 14, list.count)])) }
     fire()

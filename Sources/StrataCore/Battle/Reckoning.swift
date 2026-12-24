@@ -113,11 +113,11 @@ package final class Reckoning {
                         guard far < g.range * 1.1 else { continue }
                         let moving = speed[t] > 5, sheltered = 1 - 0.6 * field.cover[field.index(r[t].at)], thick = 4.4 / (units[t].drill.gap * units[t].drill.gap)
                         if g.burst > 0 {
-                            let each = 11 * exp2(-(far - 200) / 230) * (loose ? 0.25 : b.shape == .ring ? 0.75 : 1) * (moving ? 0.65 : 1) * thick * (1 + 0.8 * min(press[t], 2)) / b.health
+                            let each = 11 * exp2(-(far - 200) / 230) * (loose ? 0.25 : b.shape == .ring ? 0.4 : 1) * (moving ? 0.65 : 1) * thick * (1 + 0.8 * min(press[t], 2)) / b.health
                             shelled[t] += powder * r[i].men * 0.068 * dt * min(each, 0.25 * r[t].men)
                         } else {
                             // Light troops pick their men; the others fire at a mass, and find little in open order.
-                            let picked = units[i].arm == .rangers, hit = (picked ? 0.22 : 0.54 * (1 - 0.62 * far / g.range)) * (loose ? (picked ? 0.55 : 0.25 * 2.1 / units[t].drill.gap) : b.shape == .ring ? 0.58 : 1)
+                            let picked = units[i].arm == .rangers, hit = (picked ? 0.22 : 0.54 * (1 - 0.62 * far / g.range)) * (loose ? (picked ? 0.55 : 0.25 * 2.1 / units[t].drill.gap) : b.shape == .ring ? 0.42 : 1)
                                 * (moving ? 0.3 : 1) * (b.arm == 2 ? 1.3 : 1)
                             shot[t] += powder * r[i].men * 30 / g.load * g.shot * hit * sheltered * (1 + 0.5 * min(press[t], 2)) / b.health * dt * (b.phantom ? 9 : 1)
                         }
