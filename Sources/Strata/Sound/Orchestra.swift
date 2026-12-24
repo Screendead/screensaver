@@ -102,7 +102,7 @@ package final class Orchestra: Ears {
         // By the square, so that it comes out of the dark after the picture and has gone before it.
         self.light = light * light
         let venue = Venue(fight)
-        synth.set(ground: venue.ground, gain: held ?? (playing ? volume * self.light : 0))
+        synth.set(ground: score.ground(venue), gain: held ?? (playing ? volume * self.light : 0))
         guard let battle = fight as? Battle else { score.hear(fight.din, on: venue); return }
         // A battle's men count what there is to hear on the GPU. The workbench waits for it; the saver is told a moment later, and has each thing heard at
         // its place in the time since this tick was made, which is when it began to be seen.
@@ -121,7 +121,7 @@ package final class Orchestra: Ears {
     package func begin(seed: UInt32, trims: [String: Float] = [:]) { score.reset(seed: seed); score.trims = trims }
     package func hear(_ din: Din, on venue: Venue, air: Bool = true) {
         bank?.prepare(venue.era, wait: patient)
-        synth.set(ground: venue.ground)
+        synth.set(ground: score.ground(venue))
         score.hear(din, on: venue, air: air)
     }
     /// The next `frames` samples, left and right by turns. Not rehearsed, it comes straight from the synth, whatever `volume` is until `fade` is called.

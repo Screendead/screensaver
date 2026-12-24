@@ -15,6 +15,8 @@ struct Cue {
     var bend: Float = 1
     /// A recorded take to play in place of the synthesizer's voice, or none; the pitch to play it at; and, of a loop, how far into it to begin, 0 to 1.
     var take: Int32 = -1, pitch: Float = 1, start: Float = 0
+    /// How much more or less of it the ground gives back than of others of its kind: of its wash, and of its single echoes.
+    var wet: Float = 1, echo: Float = 1
     var era: Int8 = 3, whose: Int8 = 0
 }
 
@@ -268,7 +270,7 @@ final class Synth {
         // The air takes the top off: at 60 m what is above 6 kHz is half gone, at 500 m what is above 1300.
         p.toDull = 1 - exp(-2 * .pi * min(13000 * 60 / (60 + far), 13000) / Synth.rate)
         let depth = (0.25 + 0.75 * far / (far + 160)) * c.gain
-        (p.send, p.slap, p.over, p.voice) = (wet * depth * 0.5, crack * c.gain, over, c.voice.rawValue)
+        (p.send, p.slap, p.over, p.voice) = (wet * c.wet * depth * 0.5, crack * c.echo * c.gain, over, c.voice.rawValue)
         // A tenth of what a head's width would make it: more, and the two speakers of a laptop, which reach both ears, turn whatever moves into a flanger.
         p.toLag = Int32(pan * 0.0001 * Synth.rate)
         if once {
@@ -380,14 +382,14 @@ struct Master {
     private var ducked: Float = 1, duckTo: Float = 1, duckFor = 0
     var stun: Float = 0
     private var ringing: Float = 0, deafL: Float = 0, deafR: Float = 0
-    private var hpL: Float = 0, hpR: Float = 0, softL: Float = 0, softR: Float = 0
+    private var hpL: Float = 0, hpR: Float = 0
     private let heldL: UnsafeMutablePointer<Float> = { let p = UnsafeMutablePointer<Float>.allocate(capacity: 256); p.initialize(repeating: 0, count: 256); return p }()
     private let heldR: UnsafeMutablePointer<Float> = { let p = UnsafeMutablePointer<Float>.allocate(capacity: 256); p.initialize(repeating: 0, count: 256); return p }()
     private var at = 0, squeeze: Float = 1, least: Float = 1, held = 0
     /// For the workbench: the samples it held down by more than a decibel, and the most it ever held down by.
     private(set) var held1 = 0, deepest: Float = 1
-    /// The loudest a sample may be: half of full scale. The mix is made to stay under it by itself; this is for the day it does not.
-    static let ceiling: Float = 0.5
+    /// The loudest a sample may be: 3 dB under full scale. The mix is made to stay under it by itself; this is for the shot that does not.
+    static let ceiling: Float = 0.7
 
     mutating func duck(to: Float, for seconds: Float) { (duckTo, duckFor) = (min(duckTo, to), max(duckFor, Int(seconds * Synth.rate))) }
 
@@ -411,9 +413,6 @@ struct Master {
                 (a, b) = (deafL + tone, deafR + tone * 0.92)
             }
             a += ol[i]; b += or[i]
-            // A gentle fall above 3 kHz: nothing in a battle heard from a hill is bright.
-            softL += 0.33 * (a - softL); softR += 0.33 * (b - softR)
-            a = 0.55 * a + 0.45 * softL; b = 0.55 * b + 0.45 * softR
             // Nothing below 25 Hz: it only takes room.
             hpL += 0.0033 * (a - hpL); hpR += 0.0033 * (b - hpR)
             a = (a - hpL) * gain; b = (b - hpR) * gain
