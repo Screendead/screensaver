@@ -479,7 +479,7 @@ extension Armada {
             let j = Int(ships[i].held)
             guard ships[j].held == Int32(i), afloat(i), afloat(j), ships[i].side != ships[j].side, simd_distance(ships[i].at, ships[j].at) < (rigs[Int(ships[i].rig)].long + rigs[Int(ships[j].rig)].long) * 0.62 else { ships[i].held = -1; continue }
             guard i < j else { continue }
-            let ci = max(ships[i].crew, 0.01), cj = max(ships[j].crew, 0.01), hot = 0.018 * dt * (0.7 + 0.6 * dice.uniform())
+            let ci = max(ships[i].crew, 0.01), cj = max(ships[j].crew, 0.01), hot = 0.013 * dt * (0.7 + 0.6 * dice.uniform())
             ships[i].crew -= hot * cj * 0.75 + hot * 0.12
             ships[j].crew -= hot * ci * 0.75 + hot * 0.12
             if !dream, dice.uniform() < dt * 5 { bang(.melee, (ships[i].at + ships[j].at) / 2 + heading(ships[i].head) * dice.uniform(-0.35, 0.35) * rigs[Int(ships[i].rig)].long, 5, side: dice.uniform() < ci / (ci + cj) ? Int(ships[i].side) : Int(ships[j].side)) }
