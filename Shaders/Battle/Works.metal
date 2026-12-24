@@ -26,11 +26,23 @@ static float shotThrough(texture2d<float> built, float2 from, float2 to, constan
 }
 // All else that works do to men is done by kernels of their own, which run only where something is built, between the men's kernels and on what those
 // read: nothing in the men's own is changed for it.
-// Before the shots of a tick come down: those that something stops go no further than the muzzle, where nobody is hit.
+// As the shots of a tick are fired: one that something will stop is to go no further than that, so that whoever looks on sees it stopped there. What stands
+// across the last 16 units of its way may stop it; and what its man stands in, at the edge of that.
 kernel void ward(device Shot* shots [[buffer(0)]], constant Rules& r [[buffer(1)]], texture2d<float> built [[texture(0)]], uint i [[thread_position_in_grid]]) {
     const Shot s = shots[i];
-    if (s.lands != r.n || s.burst > 0) return;
-    if (rand3(uint3(s.side, s.born, r.seed ^ 0x57a11)).y >= shotThrough(built, s.from, s.to, r)) shots[i].to = s.from;
+    if (s.born != r.n || s.lands <= s.born || s.burst > 0) return;
+    const float2 d = s.to - s.from;
+    const float far = length(d);
+    if (far < 1) return;
+    const float2 way = d / far;
+    const float3 luck = rand3(uint3(s.side, s.born, r.seed ^ 0x57a11));
+    for (float back = floor(min(16.0, far - 3) / 2) * 2; back >= 2; back -= 2) {
+        if (luck.y < builtAt(built, s.to - way * back, r).r) { shots[i].to = s.to - way * back; return; }
+    }
+    if (luck.z >= builtAt(built, s.to, r).g) return;
+    float back = 1;
+    while (back < 14 && builtAt(built, s.to - way * back, r).g > 0) back += 1;
+    shots[i].to = s.to - way * min(back + 1.5, far);
 }
 // Before the men move: whoever stands in shelter is given beforehand what the bursts of the tick would take from him and his shelter spares him; horse that
 // ride onto stakes, or into wire, are stopped there, and the faster they came the worse for them; and foot are held up by what is harder to cross than

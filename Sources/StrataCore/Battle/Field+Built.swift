@@ -61,12 +61,12 @@ extension Field {
         while back <= min(16, far - 3) { stops = max(stops, built[index(to - d / far * back)].x); back += 2 }
         return (1 - Float(stops) / 255) * (1 - Float(built[index(to)].y) / 255)
     }
-    /// How much of a charge of horse comes home: stakes and wire between it and its enemy stop most of it.
+    /// How much of a charge of horse comes home: stakes and wire before its enemy stop most of it, also once it is in among them.
     package func ridden(from: SIMD2<Float>, to: SIMD2<Float>) -> Float {
         guard !built.isEmpty else { return 1 }
         let d = to - from, far = simd_length(d)
         var most: UInt8 = 0, back: Float = 0
-        while back <= min(40, far) { most = max(most, built[index(to - d / max(far, 0.01) * back)].z); back += 2 }
+        while back <= 40 { most = max(most, built[index(to - d / max(far, 0.01) * back)].z); back += 2 }
         return 1 - 0.9 * Float(most) / 255
     }
     /// What stands between two bodies of men that would come to blows: 0 nothing, 1 a wall with a ladder or a bridge on it near by, 2 a wall and no way over.

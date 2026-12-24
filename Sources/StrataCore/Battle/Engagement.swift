@@ -35,7 +35,8 @@ package enum Action: String, CaseIterable, Codable {
     package var eras: [Era] {
         switch self {
         case .battle: return [.bronze, .antiquity, .medieval, .powder, .worldWar, .jets, .drones]
-        case .siege: return [.bronze, .antiquity, .medieval, .powder]
+        // The places of the earlier ages are built, and wait for their own men.
+        case .siege: return [.powder]
         case .trenches: return [.greatWar, .drones]
         case .streets: return [.worldWar, .jets, .drones]
         case .raid: return [.worldWar, .jets, .drones]
@@ -47,7 +48,8 @@ package enum Action: String, CaseIterable, Codable {
     package var ready: [Era] {
         switch self {
         case .battle: return [.powder]
-        case .siege: return [.bronze, .antiquity, .medieval, .powder]
+        // The places of the earlier ages are built, and wait for their own men.
+        case .siege: return [.powder]
         default: return []
         }
     }

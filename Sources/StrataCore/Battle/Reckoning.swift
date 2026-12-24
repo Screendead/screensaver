@@ -124,7 +124,7 @@ package final class Reckoning {
                             let each = 11 * exp2(-(far - 200) / 230) * (loose ? 0.25 : b.shape == .ring ? 0.4 : 1) * (moving ? 0.65 : 1) * thick * (1 + 0.8 * min(press[t], 2)) / b.health
                             shelled[t] += powder * r[i].men * 0.068 * dt * min(each, 0.25 * r[t].men) * field.bared(r[t].at)
                             // What misses the men falls on whatever is built about them.
-                            if !command.works.isEmpty { let wide = g.burst + g.stray * far; command.batter(at: r[t].at, size: wide, hurt: powder * g.shot * r[i].men * 30 / g.load * dt * (g.burst / wide) * (g.burst / wide)) }
+                            if !command.works.isEmpty { let wide = g.burst + g.stray * far; command.batter(at: r[t].at, size: wide, hurt: powder * g.shot * r[i].men * 30 / g.load * dt * 0.7 * g.burst / wide) }
                         } else {
                             // Light troops pick their men; the others fire at a mass, and find little in open order.
                             let picked = units[i].arm == .rangers, hit = (picked ? 0.22 : 0.54 * (1 - 0.62 * far / g.range)) * (loose ? (picked ? 0.55 : 0.25 * 2.1 / units[t].drill.gap) : b.shape == .ring ? 0.42 : 1)
@@ -173,7 +173,7 @@ package final class Reckoning {
                         // They go where their post is, unless someone stands in the way.
                         // Whoever fights hand to hand goes for an enemy close by without being told, unless he stands in a ring.
                         let joins = busy[i] == 0 && room[i] < 25 && u.drill.range == 0 && u.shape != .ring && !u.phantom && !(u.arm == .horse && u.charges)
-                        let to = joins ? SIMD2(wayX[i], wayY[i]) * (room[i] + 2) : u.middle - r[i].at, far = simd_length(to), pace = (joins ? u.drill.rush : command.pace(u)) * max(field.going[field.index(r[i].at)], 0.3) * 1.25 / (1 + press[i])
+                        let to = joins ? SIMD2(wayX[i], wayY[i]) * (room[i] + 2) : u.middle - r[i].at, far = simd_length(to), pace = (joins ? u.drill.rush : command.pace(u)) * max(field.going[field.index(r[i].at)], 0.3) * (u.arm == .horse ? field.ridden(from: r[i].at, to: r[i].at) : 1) * 1.25 / (1 + press[i])
                         var gait = min(pace, far / dt) * (busy[i] > 0 ? 0.04 : 1)
                         if busy[i] == 0, simd_dot(to, SIMD2(wayX[i], wayY[i])) > 0.3 * far { gait = min(gait, max(room[i] - 1, 0) / dt) }
                         if far > 0.01 { r[i].at += to / far * gait * dt }

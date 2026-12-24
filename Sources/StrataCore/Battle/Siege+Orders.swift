@@ -146,7 +146,12 @@ extension Command {
             // He is spent when two in five of his foot are gone; and the night is the garrison's.
             var left: Float = 0, all: Float = 0
             for (i, u) in units.enumerated() where u.side == 0 && siege.tasks[i].role == .storm { left += u.report.men; all += Float(u.men) }
-            if left < 0.62 * all || time > Siege.dawn + Siege.last { besieging = siege; award(to: 1); return }
+            if left < 0.62 * all || time > Siege.dawn + Siege.last {
+                bid(0, left < 0.62 * all ? "We are spent. Draw off." : "Night is on us. Draw off.")
+                besieging = siege
+                award(to: 1)
+                return
+            }
         }
         for i in units.indices { (units[i].cut, units[i].beset) = (0, 0) }
         besieging = siege

@@ -24,7 +24,7 @@ let worksScenes: [String: () -> Stage] = [
         s.script = { c, _ in for i in 0..<4 { engage(c, i, i ^ 1) } }
         return s
     },
-    // Horse on foot behind stakes, and on foot without; and foot crossing wire under fire, and open ground.
+    // Horse on foot that stands behind stakes, and on foot that stands without; and foot crossing wire under fire, and open ground.
     "stakes": {
         var s = Stage(SIMD2(800, 720))
         for (k, y) in ([90, 270, 450, 630] as [Float]).enumerated() {
@@ -32,7 +32,8 @@ let worksScenes: [String: () -> Stage] = [
             if k == 0 { s.build([Work(.stakes, from: SIMD2(322, y - 120), to: SIMD2(322, y + 120), width: 4, side: 0)]) }
             if k == 2 { s.build([Work(.wire, from: SIMD2(350, y - 130), to: SIMD2(350, y + 130), width: 8, side: 0)]) }
         }
-        s.script = { c, _ in for i in 0..<8 { engage(c, i, i ^ 1) } }
+        // The foot the horse rides at stands where it is, behind its stakes or without any.
+        s.script = { c, _ in for i in 0..<8 where i != 0 && i != 2 { engage(c, i, i ^ 1) } }
         return s
     },
     // Rifles on a wall against rifles below it; guns that batter the wall until a piece of it is down; and foot that waits for that, and goes in.
