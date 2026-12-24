@@ -28,17 +28,16 @@ package final class Battle: Fight {
     package let command: Command
     package internal(set) var n = 0
     private(set) var rules: Rules
-    let count: Int, ground: Ground, havoc: Havoc, rigs: Rigs, reek: Reek
+    let count: Int, ground: Ground, havoc: Havoc, reek: Reek, rigs: Rigs
     /// What else there is to see, lowest first.
     private(set) var layers: [any Layer] = []
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
     private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer
     private let senses: MTLBuffer, wounds: MTLBuffer
-    let shots: MTLBuffer, bursts: MTLBuffer, graves: MTLBuffer, heads: MTLBuffer
+    /// `drills`: what its troops can do (Drill).
+    let drills: MTLBuffer, shots: MTLBuffer, bursts: MTLBuffer, graves: MTLBuffer, heads: MTLBuffer
     private let fallen: MTLBuffer, versus: MTLBuffer, unitOf: MTLBuffer, places: MTLBuffer, ranks: MTLBuffer, dressed: MTLBuffer, hosts: MTLBuffer
-    /// What its troops can do (Drill).
-    let drills: MTLBuffer
     /// How many men each unit had in hand when it last dressed its ranks.
     let numbers: MTLBuffer
     /// The way from each place to the nearest where men can take cover.
@@ -231,12 +230,13 @@ package final class Battle: Fight {
         flying[slot] = cb
     }
 
-    /// A digest of every man and of the ground: two battles that agree in it are the same battle.
+    /// A digest of every man, every body and the ground: two battles that agree in it are the same battle.
     package var likeness: UInt64 {
-        let g = ground.relief.size, all = lab.buffer(men.length + g.x * g.y * 4, shared: true), cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
+        let g = ground.relief.size, bodies = rigs.count > 0 ? rigs.now(n) : nil, all = lab.buffer(men.length + g.x * g.y * 4 + (bodies?.length ?? 0), shared: true), cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
         e.copy(from: men, sourceOffset: 0, to: all, destinationOffset: 0, size: men.length)
         e.copy(from: ground.relief, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: g.x, height: g.y, depth: 1),
                to: all, destinationOffset: men.length, destinationBytesPerRow: g.x * 4, destinationBytesPerImage: g.x * g.y * 4)
+        if let bodies { e.copy(from: bodies, sourceOffset: 0, to: all, destinationOffset: men.length + g.x * g.y * 4, size: bodies.length) }
         e.endEncoding()
         cb.commit()
         cb.waitUntilCompleted()
@@ -252,7 +252,9 @@ package final class Battle: Fight {
 // What the theatre asks of a fight.
 extension Battle {
     package convenience init?(_ lab: Lab, _ e: Engagement, _ houses: [House], from put: (n: Int, parts: [Data])? = nil) {
-        let sides = houses.count, field = Field(seed: lab.seed, size: lab.grid, landform: e.terrain, sides: sides, for: e)
+        let sides = houses.count, old = e.era.number < Era.powder.number
+        // Nobody built star forts before there were guns to keep off.
+        let field = Field(seed: lab.seed, size: lab.grid, landform: e.terrain ?? (old && Landform(drawnBy: lab.seed) == .fortress ? .mesas : nil), sides: sides, for: e)
         guard let put else {
             self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides) * (e.action == .trenches ? 1.4 : 1))) / sides, seed: lab.seed,
                                    wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)]), e)

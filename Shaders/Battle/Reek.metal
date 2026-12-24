@@ -30,6 +30,14 @@ vertex Whiff whiffVertex(const device Soldier* men [[buffer(0)]], constant Rules
     const float pace = length(a.step) * 30;
     if (!(a.mood & LIVING) || posts[a.unit].flags & PHANTOM) return { float4(0, 0, -9, 1), 0, 0 };
     const float3 u = rand3(uint3(i, r.n, 44));
+    constant Drill& drill = drills[kindOf(a.mood)];
+    if (flash == 12 && quiet(drill)) return { float4(0, 0, -9, 1), 0, 0 };
+    if (flash == 12 && drill.missile != BALL) {
+        // Powder that hardly smokes.
+        const bool rifle = drill.missile == BULLET;
+        const float2 to = normalize(posts[a.unit].aim - a.at + 1e-3);
+        return { float4(((a.at + to * (drill.long_ + 3)) / r.size - 0.5) * float2(2, -2), 0, 1), rifle ? 2.0 : 6.0, rifle ? float4(0.03, 0, 0, 0.1) : float4(drill.missile == SHELL || drill.missile == GUN ? 0.35 : 0.55, 0.12, 0, 0.8) };
+    }
     if (flash == 12) {
         const bool gun = arm == GUNS;
         const float2 to = normalize(posts[a.unit].aim - a.at + 1e-3);

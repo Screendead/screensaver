@@ -265,7 +265,7 @@ kernel void fightOf(const device Figure* men [[buffer(0)]], const device uint* s
                 const float far = distance(to, a.at);
                 if (ready_ && far < (r.works ? worksReach(built, a.at, d.range, r) : d.range * 1.15)) {
                     to += h * far * d.stray;
-                    if (RICH && (d.missile == BOLT || (d.missile >= BULLET && d.missile != SHELL && d.missile != ROCKET))) to = stopped(relief, rigs, crews, drills, near, built, own, from_, to, r);
+                    if (RICH && (d.missile == BOLT || d.missile == BULLET || d.missile == GUN)) to = stopped(relief, rigs, crews, drills, near, built, own, from_, to, r);
                     else if ((!RICH || d.missile == BALL) && d.burst == 0) {
                         // A straight shot stops at the first hill in its way.
                         const float from = relief.sample(ground, a.at / r.size, level(0)).r + 2, there = relief.sample(ground, to / r.size, level(0)).r + 2;

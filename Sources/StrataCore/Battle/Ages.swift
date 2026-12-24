@@ -50,14 +50,17 @@ extension Age {
         let lean = usual.indices.map { exp(0.6 * minds.trait($0)) }
         let costs = usual.map { $0.share * $0.price }, dear = zip(costs, lean).map { $0 * $1 }.reduce(0, +) / costs.reduce(0, +)
         // How many units of each sort.
-        var n = [Int](repeating: 0, count: troops.count)
+        var n = [Int](repeating: 0, count: troops.count), over: Float = 0
         for (usual, lean) in zip(usual, lean) {
             let mine = troops.indices.filter { troops[$0].drill.arm == usual.arm && (troops[$0].whose < 0 || troops[$0].whose == side % 2) }
             for (k, i) in mine.enumerated() {
                 let share = budget * usual.share * lean / dear, unit = troops[i].drill.worth * troops[i].drill.men
                 n[i] = max(k == 0 ? 1 : 0, Int((share * troops[i].part / unit).rounded()))
+                over += Float(n[i]) * unit - share * troops[i].part
             }
         }
+        // Where a unit is worth many, a fraction more or less of one is made good in foot.
+        if era != .powder, let i = troops.indices.first(where: { troops[$0].drill.arm == .foot && n[$0] > 0 }) { n[i] = max(1, n[i] - Int((over / (troops[i].drill.worth * troops[i].drill.men)).rounded())) }
         func sorts(_ arm: Arm) -> [Int] { troops.indices.filter { troops[$0].drill.arm == arm } }
         let corps = min(max(Int((budget / 4700).rounded()), 2), 5), wings = sorts(.horse).reduce(0) { $0 + n[$1] } >= 4 ? 2 : 1
         var units: [Unit] = [], parts: [(units: Range<Int>, horse: Bool, phantom: Bool)] = []

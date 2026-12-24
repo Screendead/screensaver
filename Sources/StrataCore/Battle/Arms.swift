@@ -71,6 +71,8 @@ package struct Drill {
     package var knows: UInt32 = 0
     /// What it is drawn as, if it has a body, and what it shoots.
     package var craft: UInt32 = .max, missile: UInt32 = 0
+    /// What its men wear and carry, as a camera sees them (Dress); 0 as in the age of powder.
+    package var dress: UInt32 = 0
 
     /// Every age's, where a staff can look things up by the million.
     static let table: UnsafePointer<Drill> = {
@@ -83,6 +85,9 @@ package struct Drill {
 /// among them; what an engine shoots flat, and what it hurls; rifles and machine guns; guns that shoot flat, and those that shoot over; rockets; missiles that
 /// follow their mark, and the slow ones that do it on four rotors.
 package enum Missile: UInt32 { case ball, arrow, stone, bolt, boulder, bullet, gun, shell, rocket, steered, copter }
+
+/// Shaders/Battle/Troop.metal has them, in this order.
+package enum Dress: UInt32 { case powder, tower, axe, bow, legion, phalanx, sling, plate, pike, crossbow, rifle, machineGun, squad, tube, rider, knight }
 
 package func shapes(_ s: Shape...) -> UInt32 { s.reduce(0) { $0 | 1 << $1.rawValue } }
 

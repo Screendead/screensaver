@@ -58,10 +58,10 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     const bool fires = flash > 8;
     const float ago = flash ? ((fires ? 12.0 : 4.0) - flash + v.part - own.z) / v.rate : -1;
     if (ago >= 0 && ago < 0.16) {
-        light = max(light, ago < 0.07 ? 4.0 : 2.4);
+        light = max(light, fires && quiet(kind) ? 1.9 : ago < 0.07 ? 4.0 : 2.4);
         // Who strikes throws himself at his man.
         if (!fires) at += normalize(a.speed + p.face) * 1.1 * sin(M_PI_F * ago / 0.16);
-        if (fires && p.aim.x >= 0 && ago < 0.07) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
+        if (fires && p.aim.x >= 0 && ago < 0.07 && !quiet(kind)) { const float out = arm == GUNS ? 1.6 : 1.0; bar.x += out * v.line; at += along * out * v.line / pixelsPerUnit(v); }
     }
     for (uint k = 0; k < 4; k++) {
         const Tale::Fall f = tale.falls[k];
@@ -164,7 +164,16 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
             case GUN: return strokeAt(mix(s.from, s.to, max(t - (wake ? 90 : 40) / far, 0.0)), mix(s.from, s.to, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.15, wake ? seen(v, c * 0.35, float3(0), 0) : seen(v, mix(c * 4, float3(4.0, 3.4, 2.4), 0.5), float3(3, 2.2, 1.2), 2.5), corner, v);
             case SHELL: return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.6 + 0.8 * up), v.line * 0.3, wake ? seen(v, c * 0.16, float3(0), 0) : seen(v, c * 3.2, float3(0.03), 0.7), corner, v);
             case STEERED: return strokeAt(mix(s.from, s.to, max(t - (wake ? 20 : 8) / far, 0.0)), mix(s.from, s.to, t), v.line * (wake ? 0.9 : 1.1), v.line * 0.3, wake ? seen(v, float3(0.5, 0.42, 0.40), float3(0), 0) : seen(v, float3(4.0, 3.0, 1.4), float3(3, 2, 1), 2.8), corner, v);
-            default: { if (wake) return noStroke(); const float wide = max(v.line * 1.5, 1.3 * pixelsPerUnit(v)); return strokeAt(mix(s.from, s.to, max(t - 1.0 * px / far, 0.0)), mix(s.from, s.to, t), wide, wide, seen(v, c * (2.0 + 1.6 * sin(v.time * 40 + s.born)), float3(0.03), 0.8), corner, v); }
+            // It weaves as it looks for its man, and drops on him at the end.
+            default: {
+                const float2 way = (s.to - s.from) / far, own = rand3(uint3(s.born, s.side >> 5, 5)).xy;
+                const float back_ = max(t - (wake ? 9 : 2.0) * px / far, 0.0);
+                #define WEAVES(k) (mix(s.from, s.to, (k)) + float2(-way.y, way.x) * (sin((k) * far * 0.028 + 6.3 * own.x) * 9 + sin((k) * far * 0.071 + 6.3 * own.y) * 3) * min(1.0, 6 * (k)) * min(1.0, 5 * (1 - (k))))
+                const float2 a = WEAVES(back_), b = WEAVES(t);
+                #undef WEAVES
+                const float wide = max(v.line * 1.7, 1.3 * pixelsPerUnit(v));
+                return strokeAt(a, b, wake ? v.line * 0.5 : wide, wake ? v.line * 0.2 : wide, wake ? seen(v, c * 0.30, float3(0), 0) : seen(v, mix(c, float3(1), 0.35) * 3.2, float3(0.03), 0.8), corner, v);
+            }
         }
     }
     if (s.burst == 0) return strokeAt(mix(s.from, s.to, back), mix(s.from, s.to, t), v.line * 0.42, v.line * (wake ? 0.42 : 0.1), c * (wake ? 0.20 : 3.6), corner, v);

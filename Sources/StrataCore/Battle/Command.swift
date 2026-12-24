@@ -59,10 +59,11 @@ package final class Command {
     var mute: Bool { imagined || unseen }
     /// What part of its strength a side has left.
     func standing(_ s: Int) -> Float { beaten[s] ? -0.4 : units.reduce(Float(0)) { $0 + ($1.side == s && !$1.phantom ? $1.report.men * $1.drill.worth : 0) } / max(began[s], 1) }
-    /// What part of all the foot has an enemy within musket shot, skirmishers apart.
+    /// What part of all the foot has an enemy within shot, skirmishers apart.
     package var met: Float {
         let foot = units.filter { $0.fights && $0.arm == .foot }, all = units.filter { $0.fights && [.foot, .rifles, .horse].contains($0.arm) }
-        return Float(foot.filter { u in all.contains { $0.side != u.side && simd_distance_squared($0.report.at, u.report.at) < 150 * 150 } }.count) / Float(max(foot.count, 1))
+        let shot = max(150, (era.troop(.foot)?.drill.range ?? 0) * 0.9)
+        return Float(foot.filter { u in all.contains { $0.side != u.side && simd_distance_squared($0.report.at, u.report.at) < shot * shot } }.count) / Float(max(foot.count, 1))
     }
     /// What each side means to do, what it fights to keep, and who has the upper hand where.
     package internal(set) var schemes: [Scheme] = [], seats: [Seat] = [], sway: Sway
@@ -277,7 +278,7 @@ package final class Command {
             if staffed { bled[s] += dt * ((streets ? 0.0036 : 0.0012) * (most - held[s]) + late) }
             // They fight for all they have: to the last tenth of them, or until their seat is taken. In trenches three in ten who are left hold nothing any more, and in streets half of them,
             // and whose the square, the station and the bridges are weighs more.
-            will[s] = max(1 - (field.setting == nil ? 1.08 : dugIn ? 1.45 : 1.75) * (1 - part) - bled[s], 0)
+            will[s] = max(1 - (field.setting == nil ? 1.08 : dugIn ? 1.45 : era == .worldWar ? 1.75 : 1.35) * (1 - part) - bled[s], 0)
             if will[s] <= 0 { rout(s) }
         }
         let standing = (0..<sides).filter { !beaten[$0] }

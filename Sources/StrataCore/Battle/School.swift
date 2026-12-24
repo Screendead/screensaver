@@ -142,12 +142,12 @@ package final class School {
 
     /// Sets two genomes against each other on `battles` fresh fields, from either camp in turn: how many of them the first wins, how many end
     /// undecided, and its mean margin.
-    package static func trial(_ a: [Float], _ b: [Float], battles: Int, seed: UInt32, threads: Int, era: Era = .powder) -> (won: Int, open: Int, margin: Float, seconds: Float) {
+    package static func trial(_ a: [Float], _ b: [Float], battles: Int, seed: UInt32, threads: Int, era: Era = .powder, whole: Bool = false) -> (won: Int, open: Int, margin: Float, seconds: Float) {
         let lock = NSLock(), one = Minds(a), two = Minds(b)
         var won = 0, open = 0, margin: Float = 0, seconds: Float = 0
         DispatchQueue.concurrentPerform(iterations: threads) { t in
             for i in stride(from: t, to: battles, by: threads) {
-                let side = i % 2, o = Table(seed &+ UInt32(i / 2) &* 7717, era: era).play(side == 0 ? [one, two] : [two, one], seed: seed &+ UInt32(i))
+                let side = i % 2, o = Table(seed &+ UInt32(i / 2) &* 7717, size: whole ? SIMD2(1728, 1120) : SIMD2(864, 560), era: era).play(side == 0 ? [one, two] : [two, one], men: whole ? 50000 : 11000, seed: seed &+ UInt32(i))
                 lock.lock()
                 if o.victor == side { won += 1 } else if o.victor == nil { open += 1 }
                 margin += o.score(side) / Float(battles)

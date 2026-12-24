@@ -44,7 +44,7 @@ func fit() {
         }
         for (n, k) in some.enumerated() { for j in 0..<3 { list[k].secs += last[n * 3 + j].0 / 3; list[k].lost += last[n * 3 + j].1 / 3 } }
     }
-    for t in list { print(String(format: "%@ %@ %@: %.0f s, lost %.0f%% and %.0f%%", all[t.x].name, t.fire ? "fire on" : "against", all[t.y].name, t.secs, 100 * t.lost.x, 100 * t.lost.y)) }
+    if a.marks { for t in list { print(String(format: "%@ %@ %@: %.0f s, lost %.0f%% and %.0f%%", all[t.x].name, t.fire ? "fire on" : "against", all[t.y].name, t.secs, 100 * t.lost.x, 100 * t.lost.y)) } }
     try! JSONEncoder().encode(list).write(to: URL(fileURLWithPath: a.file))
 }
 
