@@ -112,8 +112,9 @@ package final class Battle: Fight {
         heard = (0...Battle.late).map { _ in lab.buffer(Battle.heardWords * 4, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
-        layers = [works, Mail(self)]
-        if command.night > 0 { layers += Night(self).parts }
+        let mail = Mail(self)
+        layers = [works, mail]
+        if command.night > 0 { layers += Night(self, among: mail.couriers).parts }
 
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0]], rules) }

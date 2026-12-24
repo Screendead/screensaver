@@ -14,7 +14,7 @@ final class Night {
     final class Part: Layer {
         let night: Night, depth: Depth
         init(_ night: Night, _ depth: Depth) { (self.night, self.depth) = (night, depth) }
-        func tick(_ p: Pass, _ battle: Battle) { if depth == .ground { night.tick(battle.command) } }
+        func tick(_ p: Pass, _ battle: Battle) { if depth == .ground { night.tick(battle) } }
         func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { night.draw(e, gpu, look, battle, depth) }
     }
     var parts: [any Layer] { [Part(self, .ground), Part(self, .men), Part(self, .chart)] }
@@ -29,8 +29,13 @@ final class Night {
     /// Of each of the staff's squares, the moment of the battle's clock at which somebody's scouts first saw it.
     private let opens: MTLTexture
     private let letters: Lettering
+    /// Whoever else writes on the map, and where the name of each plan stands, by its number: found as it is laid down, and kept.
+    private let couriers: Couriers
+    private var names: [Int: SIMD2<Float>] = [:]
+    private static let height: Float = 10
 
-    init(_ battle: Battle) {
+    init(_ battle: Battle, among couriers: Couriers) {
+        self.couriers = couriers
         let c = battle.command, eve = c.eve!, device = battle.lab.gpu.device
         func filled<T>(_ values: [T]) -> MTLBuffer { values.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: max($0.count, 16))! } }
         camps = filled(c.camps)
@@ -40,13 +45,30 @@ final class Night {
         let squares = c.field.ways.squares, d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r32Float, width: squares.x, height: squares.y, mipmapped: false)
         (opens, letters) = (device.makeTexture(descriptor: d)!, Lettering(device, c.era))
         eve.opens.withUnsafeBytes { opens.replace(region: MTLRegionMake2D(0, 0, squares.x, squares.y), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: squares.x * 4) }
-        tick(c)
+        tick(battle)
     }
 
-    private func tick(_ c: Command) {
+    private func tick(_ battle: Battle) {
+        let c = battle.command
         guard let eve = c.eve else { return }
         let f = fates.contents().bindMemory(to: Fate.self, capacity: c.units.count)
         for i in c.units.indices { f[i] = Fate(left: eve.left[i], torch: eve.dark[i] ? 0 : 1) }
+        for (i, k) in eve.sketches.enumerated() where !k.words.isEmpty && names[i] == nil && c.time >= k.laid {
+            let half = letters.room(k.words, size: Night.height) / 2 * Float(c.field.size.x) / 1728, lines = eve.sketches.filter { $0.laid <= k.laid && $0.struck > k.laid }.flatMap(\.way)
+            // Beside its arrow, near the tail rather than the head, and clear of all the arrows there are.
+            names[i] = couriers.keep(half, among: Night.beside(k.way, half), until: battle.seen(at: min(k.struck, Eve.heard + 4) + 1.6)) { p in
+                12 * lines.reduce(Float(0)) { all(abs($1 - p) .< half + 6) ? $0 + 1 : $0 }
+            }
+        }
+    }
+    /// The places beside a way for something `half` as wide and as high as this, from its tail on.
+    private static func beside(_ way: [SIMD2<Float>], _ half: SIMD2<Float>) -> [SIMD2<Float>] {
+        let n = way.count - 1
+        return (2...16).flatMap { k -> [SIMD2<Float>] in
+            let j = min(max(n * k / 20, 1), n), along = simd_normalize(way[min(j + 1, n)] - way[j - 1] + SIMD2(1e-4, 0)), side = SIMD2(-along.y, along.x)
+            let off = side * (11 + simd_dot(abs(side), half))
+            return [way[j] + off, way[j] - off]
+        }
     }
 
     private func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle, _ depth: Depth) {
@@ -97,7 +119,7 @@ final class Night {
         }
         // A plan: drawn from its tail to its head; then the body that was to carry it out goes up it as far as it got on the table, and is seen to break
         // there, or not; then it is struck out and fades. The one that is taken stays until the general's arrow has been drawn over it.
-        for k in eve.sketches where now > k.laid {
+        for (i, k) in eve.sketches.enumerated() where now > k.laid {
             let age = now - k.laid, n = k.way.count - 1, ink = inks[k.side], gone = k.struck.isFinite ? (now - k.struck) / 1.6 : (now - Eve.heard - 3) / 3
             guard gone < 1 else { continue }
             let fade = 1 - max(gone, 0), drawn = min(age / 2.2, 1), went = min(max((age - 2.6) / 2.2, 0), 1) * k.got, half: Float = 5
@@ -119,11 +141,8 @@ final class Night {
                 else if k.broke { for e: Float in [-1, 1] { out.append(Stroke(a: at + SIMD2(-9, -9 * e), b: at + SIMD2(9, 9 * e), ink: SIMD3(repeating: 2.6) * fade, wide: 1)) } }
                 else { ring(at, 8, ink * 2.6 * fade, part: 1) }
             }
-            // What it is, written beside its tail as it is laid down and taken away as it goes.
-            if !k.words.isEmpty {
-                let at = k.way[min(n / 5, n)], lies = aside(min(n / 5, n)) / half
-                letters.write(k.words, at: at + lies * (lies.y > 0 ? 18 : -18), ink: c.houses[k.side].ink, size: 10, much: gone > 0 ? 1 + gone : min(age / 1.6, 1), light: 1.8)
-            }
+            // What it is, written as it is laid down and taken away as it goes.
+            if let at = names[i] { letters.write(k.words, at: at, ink: c.houses[k.side].ink, size: Night.height, much: gone > 0 ? 1 + gone : min(age / 1.6, 1), light: 1.8) }
             // Struck out: a stroke across its middle.
             if gone > -0.5, k.struck.isFinite {
                 let mid = k.way[n / 2], along = simd_normalize(k.way[min(n / 2 + 2, n)] - k.way[max(n / 2 - 2, 0)] + SIMD2(1e-4, 0)), across = SIMD2(-along.y, along.x)
