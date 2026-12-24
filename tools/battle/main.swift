@@ -31,6 +31,7 @@ let usage = """
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200 [--threads 4] makes that many fields and says which fall short, and how long they take (no GPU)
+  fleets --era powder --count 8    that many naval battles fought out without a picture: when they met, who won and what it cost (no GPU)
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
   land  <out.png> [--marks 1]      one field's ground
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
@@ -207,6 +208,7 @@ case "council": council()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map": map()
 case "survey": survey()
+case "fleets": fleets()
 case "camps": camps()
 case "sheet", "land": lands()
 case "ground": groundBench()
