@@ -291,7 +291,8 @@ extension Command {
         for d in eve!.digs where eve!.come[d.unit] && works[d.work].stands < 1 { labour(on: d.work, by: 1 / 270) }
         for s in staffs {
             if due(0.5, s.side) { look(s); gather(s); chart(s) }
-            for i in units.indices where units[i].side == s.side && eve!.told[i] <= time && !eve!.come[i] {
+            // Nobody leaves his fires before the last of the councils has risen: the armies march up in the dark.
+            for i in units.indices where eve!.spoken == sides && units[i].side == s.side && eve!.told[i] <= time && !eve!.come[i] {
                 let falls = eve!.left[i] == .infinity
                 if falls { eve!.left[i] = time }
                 if falls || due(0.7, i) { usher(s, i) }

@@ -64,6 +64,6 @@ kernel void feed(texture2d<float> signal [[texture(0)]], texture2d<float, access
     // White is white; only what burnt the sensor out is a little more, where the screen has room.
     c = min(c, 1 + saturate(here.a) * (min(v.headroom, 1.8) - 1));
     const float open = smoothstep(0.0, 1.0, v.dawn) * (1 - smoothstep(0.0, 0.95, v.dusk));
-    c *= open * open;
+    c *= open * open * lit(v);
     out.write(float4(v.encoded ? linearToSRGB(saturate(c)) : c, 1), id);
 }

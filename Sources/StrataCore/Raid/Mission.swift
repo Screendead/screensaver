@@ -26,6 +26,8 @@ extension Mission {
         package var shy: UInt8 = 0
         /// How much of his light he has, for whoever looks on: all of it while he does something.
         package var glow: Float = 0
+        /// The tick at which he fell.
+        package var fell = 0
 
         package var able: Bool { mode != .down && mode != .gone && mode != .yields && mode != .bound && mode != .sleeps && mode != .led }
         /// Somebody a raider may have to shoot: not one who is still getting out of bed.
@@ -268,7 +270,7 @@ package struct Mission: Codable {
         if people[j].health <= 0 { fall(site, j) }
     }
     mutating func fall(_ site: Site, _ j: Int) {
-        (people[j].mode, people[j].path, people[j].foe, people[j].load, people[j].step) = (.down, [], -1, -1, .zero)
+        (people[j].mode, people[j].path, people[j].foe, people[j].load, people[j].step, people[j].fell) = (.down, [], -1, -1, .zero, n)
         noise(site, .thud, at: people[j].at, reach: 7, loud: false, power: 0.4)
         if people[j].side == 0 {
             din.add(.scream, at: people[j].at / site.size, power: 0.5); say("MAN DOWN", from: people[j].at, to: people[j].home, up: true)

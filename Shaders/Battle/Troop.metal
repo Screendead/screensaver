@@ -269,15 +269,18 @@ fragment float4 trooperShadeFragment(Shade in [[stage_in]]) {
     return saturate((wide - length(float2(in.on.x - clamp(in.on.x, 0.0, in.size.x), in.on.y))) * in.px + 0.5);
 }
 
+// How much there is to be seen of one who fell so many seconds ago: he is seen to fall, and then no more until it is over (toll, 0 to 1: Fight.toll).
+static inline float lies(float age, float toll, float own) { return max(saturate((1.6 - age) / 0.9), saturate(toll * 1.7 - 0.7 * own)); }
 // The fallen lie as they fell, in the cloth they wore, and cool within a minute or two.
 vertex Trooper fallenVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], const device Burst* bursts [[buffer(3)]], constant uint& most [[buffer(4)]],
-                            uint i [[vertex_id]]) {
+                            constant float& toll [[buffer(5)]], uint i [[vertex_id]]) {
     const Grave g = graves[i];
     const float3 u = rand3(uint3(i, g.born, 2));
     // Until his moment comes he is among the living (seenMan).
     const float age = since(g.born, v) - (g.born == v.n ? fallsAt(g.at, g.born, bursts, most) / v.rate : 0), px = pixelsPerUnit(v);
-    if (age < 0) return noTrooper();
-    return { float4(onScreen(g.at + (FED ? strayOf(g.at, 0.5, v, 1) : float2(0)), v), 0, 1), 2 * (2.3 * px + 1), 2.3 + 1 / px, turned(6.2831853 * u.y), mix(coatOf(v, inkOf(g.side, inks)), float3(0.06, 0.05, 0.04), 0.5) * (0.42 + 0.22 * u.x), u, float2(age, 0), px, 9, 1 };
+    const float there = lies(age, toll, u.x);
+    if (age < 0 || there <= 0) return noTrooper();
+    return { float4(onScreen(g.at + (FED ? strayOf(g.at, 0.5, v, 1) : float2(0)), v), 0, 1), 2 * (2.3 * px + 1), 2.3 + 1 / px, turned(6.2831853 * u.y), mix(coatOf(v, inkOf(g.side, inks)), float3(0.06, 0.05, 0.04), 0.5) * (0.42 + 0.22 * u.x), u, float2(age, there), px, 9, 1 };
 }
 fragment float4 fallenFragment(Trooper in [[stage_in]], constant Look& v [[buffer(0)]], texture2d<float> lie [[texture(7)]], float2 p [[point_coord]]) {
     const float2 o = (p - 0.5) * 2 * in.reach, q = float2(dot(o, in.along), dot(o, float2(-in.along.y, in.along.x)));
@@ -286,6 +289,6 @@ fragment float4 fallenFragment(Trooper in [[stage_in]], constant Look& v [[buffe
     // As warm as the ground, in the end.
     const float ground_ = v.sun > 0 ? 0.22 : 0.10, warm = mix(ground_, 0.58, exp(-in.fire.x / 45));
     const float3 skin = mix(in.cloth, float3(0.09, 0.06, 0.045), head);
-    const float on = a * (1 - 0.92 * l.g) * (l.b > 0 ? 0.45 : 1.0) * (v.optic == THERMAL ? saturate(exp(-in.fire.x / 60) * 3) : 1);
+    const float on = in.fire.y * a * (1 - 0.92 * l.g) * (l.b > 0 ? 0.45 : 1.0) * (v.optic == THERMAL ? saturate(exp(-in.fire.x / 60) * 3) : 1);
     return float4((v.optic == THERMAL ? heatOf(warm) : skin * (skylight(v) + sunlight(v) * l.r * flatOf(v))) * on, on);
 }

@@ -536,6 +536,6 @@ kernel void expose(texture2d<float> picture [[texture(0)]], texture2d<float, acc
     // The picture's three channels are not equally fine, and a grey is to be grey.
     if (v.optic == THERMAL && all(abs(c - c.g) < 0.04 * c.g)) c = c.g;
     c *= min(1.0, BRIGHTEST / max(max(c.r, max(c.g, c.b)), 1e-3));
-    c = shown(c, v.headroom);
+    c = shown(c, v.headroom) * lit(v);
     out.write(float4(v.encoded ? linearToSRGB(saturate(c)) : c, 1), id);
 }

@@ -238,6 +238,7 @@ extension Armada {
         (d.dream, d.bangs, d.puffs, d.washes, d.pending, d.held, d.musings, d.dispatches, d.sketches, d.telling) = (true, [], [], [], [], [], [nil, nil], [], [], Telling())
         d.dice = Dice(luck, 73)
         for i in d.ships.indices { (d.ships[i].sheer, d.ships[i].ease) = (0, 1) }
+        d.haste = 1
         // What nobody has seen might be somewhere else.
         for q in d.squads.indices where d.squads[q].side != s && d.squads[q].ships.allSatisfy({ d.ships[$0].heard < 0 }) {
             let off = SIMD2(d.dice.uniform(-90, 90), d.dice.uniform(-190, 190))
@@ -419,7 +420,7 @@ extension Armada {
         sketches.append(Sketch(side: s, kind: o.kind, way: way, great: true, wide: 17, made: time + after, sets: time + 999, squad: o.main, bold: true, flies: o.sets > 0 ? 1e6 : 0))
     }
     private mutating func decide(_ s: Int, _ p: Pending, _ values: [Float], _ sea: Sea) {
-        admirals[s].ponders = n + 30 * 28 + s * 60
+        admirals[s].ponders = n + 30 * 60 + s * 90
         guard values.count == p.options.count + 1, let best = p.options.indices.max(by: { values[$0] < values[$1] }) else { return }
         admirals[s].weighed = zip(p.options, values).map { String(format: "%@ %+.2f", $0.name, $1) }
         let was = p.options.firstIndex { $0.name == admirals[s].plan }
@@ -453,7 +454,7 @@ extension Armada {
     private mutating func act(_ h: Held, _ sea: Sea) {
         let (s, o, late) = (h.side, h.option, clock - h.made)
         guard admirals[s].broken == nil, victor == nil, squads[o.main].left > 0 || !o.sorties.isEmpty else { return }
-        admirals[s].ponders = n + 30 * (h.opening ? 34 : 28) + s * 60
+        admirals[s].ponders = n + 30 * (h.opening ? 80 : 60) + s * 90
         // To turn away without a deck is to leave the sea to them.
         if o.name == "away", era == .worldWar || era == .jets { breaks(s, sea, said: true); return }
         fly(o, s, late: late)

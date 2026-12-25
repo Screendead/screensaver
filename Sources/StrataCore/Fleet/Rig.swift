@@ -49,8 +49,11 @@ package struct Navy {
     package let metre: Float, rigs: [Rig]
     /// What each side brings; a second list is what the other brings, who fights in his own way.
     let fleets: [[Muster]]
-    /// How much faster it all goes while nobody is near anybody, and how near that is.
-    let haste: Float, near: Float
+    /// How many of the fight's own seconds, by which its rigs and its guns are laid down, go by in one of whoever looks on: so many that a ship takes as long for her own length as
+    /// she does in life, or nearly.
+    let life: Float
+    /// How near two fleets are to each other when a fight begins in earnest; and how far out from their own edges of the sea they are when the light comes up.
+    let near: Float, forth: Float
     /// The sun over it, as it begins and as it has gone on for five minutes.
     package let sun: (Float, Float)
     /// How far a signal is seen or a call heard, and how often one is not.
@@ -71,7 +74,7 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 13, duty: .line, form: .abreast, gap: 1.0, name: "CENTRE"), Muster(rig: 0, count: 8, duty: .wing, form: .abreast, gap: 1.0, name: "LEFT WING"),
                                 Muster(rig: 0, count: 8, duty: .wing, form: .abreast, gap: 1.0, name: "RIGHT WING"), Muster(rig: 0, count: 5, duty: .reserve, form: .abreast, gap: 1.0, name: "RESERVE"),
                                 Muster(rig: 0, count: 2, duty: .scouts, form: .loose, gap: 5, name: "SCOUTS")]],
-                        haste: 2.0, near: 280, sun: (0.35, 0.8), hail: 700, deaf: 0.12, radio: false, heart: 0.76)
+                        life: 0.30, near: 280, forth: 240, sun: (0.35, 0.8), hail: 700, deaf: 0.12, radio: false, heart: 0.76)
         case .antiquity:
             let m: Float = 0.80
             return Navy(metre: m, rigs: [Rig(.galley, m, 1, .oars, speed: 19, turn: 1.0, gather: 1.8, pivot: 0.42, guns: [bows(95, 0.006, load: 2.6)], ram: 0.62),
@@ -79,7 +82,7 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 38, duty: .line, form: .abreast, ranks: 2, gap: 0.62, name: "CENTRE"), Muster(rig: 0, count: 26, duty: .wing, form: .abreast, ranks: 2, gap: 0.62, name: "LEFT WING"),
                                 Muster(rig: 0, count: 26, duty: .wing, form: .abreast, ranks: 2, gap: 0.62, name: "RIGHT WING"), Muster(rig: 1, count: 12, duty: .reserve, form: .abreast, gap: 0.8, name: "RESERVE"),
                                 Muster(rig: 0, count: 3, duty: .scouts, form: .loose, gap: 5, name: "SCOUTS")]],
-                        haste: 2.2, near: 250, sun: (0.3, 0.75), hail: 700, deaf: 0.12, radio: false, heart: 0.8)
+                        life: 0.27, near: 250, forth: 240, sun: (0.3, 0.75), hail: 700, deaf: 0.12, radio: false, heart: 0.8)
         case .medieval:
             let m: Float = 1.45
             return Navy(metre: m, rigs: [Rig(.cog, m, 1.15, .sail, speed: 11, turn: 1.6, gather: 4, pivot: 0.05, hull: 1.6, crew: 1.6, guns: [bows(150, 0.006, load: 1.4)], boards: true),
@@ -87,7 +90,7 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 14, duty: .line, form: .abreast, gap: 0.9, name: "GREAT SHIPS"), Muster(rig: 0, count: 7, duty: .wing, form: .abreast, gap: 0.9, name: "LEFT"),
                                 Muster(rig: 1, count: 8, duty: .wing, form: .abreast, gap: 0.8, name: "RIGHT"), Muster(rig: 1, count: 6, duty: .reserve, form: .abreast, gap: 0.8, name: "LONGSHIPS"),
                                 Muster(rig: 1, count: 2, duty: .scouts, form: .loose, gap: 5, name: "SCOUTS")]],
-                        haste: 2.0, near: 260, sun: (0.35, 0.7), hail: 600, deaf: 0.16, radio: false, heart: 0.66)
+                        life: 0.42, near: 260, forth: 190, sun: (0.35, 0.7), hail: 600, deaf: 0.16, radio: false, heart: 0.66)
         case .powder:
             let m: Float = 0.50
             func side(_ n: Int, _ range: Float, _ power: Float) -> Gun { Gun(kind: .broadside, range: range, load: 9.5, shots: n, speed: 150, spread: 7, power: power) }
@@ -98,7 +101,7 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 6, duty: .line, form: .ahead, gap: 1.35, name: "VAN"), Muster(rig: 0, count: 6, duty: .line, form: .ahead, gap: 1.35, name: "CENTRE"),
                                 Muster(rig: 0, count: 5, duty: .line, form: .ahead, gap: 1.35, name: "REAR"), Muster(rig: 2, count: 4, duty: .scouts, form: .loose, gap: 5, name: "FRIGATES"),
                                 Muster(rig: 3, count: 1, duty: .fire, form: .ahead, gap: 3, name: "FIRESHIP")]],
-                        haste: 2.6, near: 210, sun: (0.45, 0.8), hail: 420, deaf: 0.2, radio: false, heart: 0.55)
+                        life: 0.25, near: 210, forth: 190, sun: (0.45, 0.8), hail: 420, deaf: 0.2, radio: false, heart: 0.55)
         case .greatWar:
             let m: Float = 0.068
             func great(_ n: Int, _ power: Float) -> Gun { Gun(kind: .turret, range: 690, load: 7.5, shots: n, speed: 190, spread: 46, power: power) }
@@ -110,7 +113,7 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 12, duty: .line, form: .ahead, gap: 1.4, name: "BATTLE LINE"), Muster(rig: 1, count: 4, duty: .wing, form: .ahead, gap: 1.5, name: "BATTLE CRUISERS"),
                                 Muster(rig: 2, count: 4, duty: .scouts, form: .loose, gap: 4, name: "LIGHT CRUISERS"), Muster(rig: 3, count: 8, duty: .strike, form: .ahead, gap: 1.3, name: "FIRST FLOTILLA"),
                                 Muster(rig: 3, count: 8, duty: .strike, form: .ahead, gap: 1.3, name: "SECOND FLOTILLA")]],
-                        haste: 2.4, near: 470, sun: (0.55, 0.3), hail: 900, deaf: 0.15, radio: true, heart: 0.56)
+                        life: 0.23, near: 470, forth: 60, sun: (0.55, 0.3), hail: 900, deaf: 0.15, radio: true, heart: 0.56)
         case .worldWar:
             let m: Float = 0.036
             let flak = Gun(kind: .flak, range: 95, load: 0.5, shots: 1, speed: 300, spread: 13, power: 0.03)
@@ -123,7 +126,7 @@ package struct Navy {
                         fleets: [[Muster(rig: 0, count: 3, duty: .carriers, form: .abreast, gap: 2.4, name: "CARRIERS"), Muster(rig: 1, count: 2, duty: .line, form: .ahead, gap: 2.0, name: "BATTLESHIPS"),
                                 Muster(rig: 2, count: 4, duty: .screen, form: .ring, gap: 90, name: "CRUISERS"), Muster(rig: 3, count: 9, duty: .screen, form: .ring, gap: 145, name: "DESTROYERS"),
                                 Muster(rig: 4, count: 3, duty: .hunters, form: .loose, gap: 6, name: "SUBMARINES")]],
-                        haste: 1.5, near: 520, sun: (0.5, 0.55), hail: 9999, deaf: 0.04, radio: true, heart: 0.6)
+                        life: 0.28, near: 520, forth: 0, sun: (0.5, 0.55), hail: 9999, deaf: 0.04, radio: true, heart: 0.6)
         case .jets:
             let m: Float = 0.030
             let shield = Gun(kind: .shield, range: 175, load: 1.6, shots: 1, speed: 150, spread: 0, power: 0.6), close = Gun(kind: .flak, range: 42, load: 0.16, shots: 1, speed: 420, spread: 3, power: 0.12)
@@ -134,7 +137,7 @@ package struct Navy {
                                          Rig(.submarine, m, 5.0, .screw, speed: 7, turn: 1.6, gather: 4, hull: 0.3, worth: 0.8, sight: 250, guns: [Gun(kind: .torpedo, range: 170, load: 24, shots: 2, speed: 26, spread: 0.03, power: 0.6), fire(3, 420)], dives: true)],
                         fleets: [[Muster(rig: 0, count: 1, duty: .carriers, form: .abreast, gap: 3, name: "CARRIER"), Muster(rig: 1, count: 6, duty: .screen, form: .ring, gap: 110, name: "ESCORT"),
                                 Muster(rig: 2, count: 5, duty: .strike, form: .ahead, gap: 1.9, name: "SURFACE GROUP"), Muster(rig: 3, count: 2, duty: .hunters, form: .loose, gap: 8, name: "SUBMARINES")]],
-                        haste: 1.5, near: 620, sun: (0.42, 0.5), hail: 9999, deaf: 0.05, radio: true, heart: 0.66)
+                        life: 0.36, near: 620, forth: 0, sun: (0.42, 0.5), hail: 9999, deaf: 0.05, radio: true, heart: 0.66)
         case .drones:
             let m: Float = 0.13
             let close = Gun(kind: .flak, range: 125, load: 0.14, shots: 1, speed: 420, spread: 4, power: 0.128), shield = Gun(kind: .shield, range: 260, load: 2.2, shots: 1, speed: 170, spread: 0, power: 0.62)
@@ -148,7 +151,7 @@ package struct Navy {
                                  [Muster(rig: 2, count: 13, duty: .strike, form: .abreast, gap: 2.6, name: "SWARM ONE"), Muster(rig: 2, count: 13, duty: .strike, form: .abreast, gap: 2.6, name: "SWARM TWO"),
                                   Muster(rig: 2, count: 13, duty: .strike, form: .abreast, gap: 2.6, name: "SWARM THREE"), Muster(rig: 2, count: 11, duty: .reserve, form: .abreast, gap: 2.6, name: "SWARM FOUR"),
                                   Muster(rig: 1, count: 2, duty: .line, form: .ahead, gap: 2, name: "CORVETTES")]],
-                        haste: 1.5, near: 380, sun: (0.16, 0.36), hail: 9999, deaf: 0.05, radio: true, heart: 0.6)
+                        life: 0.36, near: 380, forth: 130, sun: (0.16, 0.36), hail: 9999, deaf: 0.05, radio: true, heart: 0.6)
         }
     }
 }

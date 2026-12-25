@@ -74,7 +74,7 @@ extension Armada {
                 shots.append(Shot(from: from, to: to + simd_normalize(to - from) * dice.uniform(0, 5), born: clock + late, lands: clock + late + flight, power: worth, side: a.side, kind: .broadside, by: Int16(i)))
                 if !dream {
                     bang(.muzzle, from, 11, side: Int(a.side), way: out, late: late / haste)
-                    puffs[puff] = Puff(at: from + out * 3, drift: out * dice.uniform(11, 19) + way * a.speed * 0.5, born: time + late / haste, life: dice.uniform(16, 30), size: dice.uniform(7, 11), kind: Puff.Kind.powder.rawValue)
+                    puffs[puff] = Puff(at: from + out * 3, drift: out * dice.uniform(11, 19) + way * a.speed * haste * 0.5, born: time + late / haste, life: dice.uniform(16, 30), size: dice.uniform(7, 11), kind: Puff.Kind.powder.rawValue)
                     puff = (puff + 1) % puffs.count
                 }
             }
@@ -127,9 +127,9 @@ extension Armada {
     }
     /// Whether a bank of smoke lies between.
     func screened(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
-        let d = b - a, l = max(simd_length_squared(d), 1)
+        let d = b - a, l = max(simd_length_squared(d), 1), hour = hour
         for s in screens {
-            let old = clock - s.born, r = 9 + min(old, 14) * 0.9, x = min(max(simd_dot(s.at - a, d) / l, 0), 1)
+            let old = hour - s.born, r = 9 + min(old, 14) * 0.9, x = min(max(simd_dot(s.at - a, d) / l, 0), 1)
             if x > 0.03, x < 0.97, simd_distance_squared(s.at, a + d * x) < r * r { return true }
         }
         return false
@@ -384,9 +384,9 @@ extension Armada {
             if let since = spent, clock - since > 12 { breaks(left[0] < left[1] ? 0 : 1, sea) }
         }
         // Nor does anybody fight on for ever.
-        if time > 260, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
+        if clock > 300, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
         // It is over once they can be seen to run, and not before.
-        for s in 0..<2 where victor == nil { if let b = admirals[s].broken, clock - b > (dream ? 5 : 14), dream || clock - b > 30 || clear(s) { conclude(1 - s, sea) } }
+        for s in 0..<2 where victor == nil { if let b = admirals[s].broken, clock - b > (dream ? 5 : 8), dream || clock - b > 18 || clear(s) { conclude(1 - s, sea) } }
     }
     /// What a side can still send up: on decks that can be flown from, and in the air.
     func planes(_ s: Int) -> Int {
@@ -457,7 +457,7 @@ extension Armada {
             if ships[i].trail >= rig.long * 0.3, a.under < 1.5 {
                 ships[i].trail = 0
                 ships[i].mark = (a.mark + 1) % UInt16(Armada.marks)
-                washes[i * Armada.marks + Int(ships[i].mark)] = Wash(at: a.at - way * rig.long * 0.42, born: time, force: min(abs(a.speed) / rig.speed, 1.2) * (a.under > 0.5 ? 0.35 : 1))
+                washes[i * Armada.marks + Int(ships[i].mark)] = Wash(at: a.at - way * rig.long * 0.42, born: clock, force: min(abs(a.speed) / rig.speed, 1.2) * (a.under > 0.5 ? 0.35 : 1))
             }
             if a.fire > 0.08, a.gone < 0.85, dice.uniform() < 0.25 + 0.5 * a.fire {
                 smoke(.fire, a.at + way * dice.uniform(-0.3, 0.3) * rig.long, rig.long * (0.10 + 0.16 * a.fire), life: dice.uniform(12, 24), drift: blow * dice.uniform(0, 3))
@@ -465,20 +465,20 @@ extension Armada {
             if a.state == .sinks, a.gone < 0.9, (n + i) % 36 == 0 { bang(.boil, a.at + way * dice.uniform(-0.25, 0.25) * rig.long, rig.long * (0.35 + 0.35 * a.gone), side: Int(a.first)) }
             guard rig.drive == .screw, rig.long > 11, a.state != .sinks else { continue }
             // Coal, then oil: thick when they press on.
-            if era == .greatWar, (n + i) % 4 == 0 { smoke(.coal, a.at + way * rig.long * 0.08, rig.long * 0.075 + 0.9, life: dice.uniform(8, 13) * (0.5 + 0.5 * a.speed / rig.speed), drift: way * a.speed * 0.3) }
-            if era == .worldWar, (n + i) % 11 == 0 { smoke(.exhaust, a.at, rig.long * 0.08 + 1, life: dice.uniform(4, 7), drift: way * a.speed * 0.3) }
+            if era == .greatWar, (n + i) % 4 == 0 { smoke(.coal, a.at + way * rig.long * 0.08, rig.long * 0.075 + 0.9, life: dice.uniform(8, 13) * (0.5 + 0.5 * a.speed / rig.speed), drift: way * a.speed * haste * 0.3) }
+            if era == .worldWar, (n + i) % 11 == 0 { smoke(.exhaust, a.at, rig.long * 0.08 + 1, life: dice.uniform(4, 7), drift: way * a.speed * haste * 0.3) }
         }
         // Flotillas lay smoke across those who aim at their own great ships.
         if era == .greatWar || era == .worldWar {
             for q in squads where q.left > 0 && (q.order.act == .dash || q.duty == .strike && admirals[q.side].veils > clock) {
                 for i in q.ships where fights(i) && ships[i].speed > 8 && (n + i) % 6 == 0 {
                     let at = ships[i].at - heading(ships[i].head) * rig(i).long * 0.5
-                    if q.done.map({ clock - $0 < 13 }) ?? false || admirals[q.side].veils > clock { smoke(.screen, at, dice.uniform(6, 9), life: dice.uniform(24, 34)); if (n + i) % 18 == 0 { screens.append(Screen(at: at, born: clock)) } }
+                    if q.done.map({ clock - $0 < 13 }) ?? false || admirals[q.side].veils > clock { smoke(.screen, at, dice.uniform(6, 9), life: dice.uniform(24, 34)); if (n + i) % 18 == 0 { screens.append(Screen(at: at, born: hour)) } }
                 }
             }
         }
-        for k in screens.indices { screens[k].at += sea.wind * dt * 0.55 }
-        let now = time, hour = clock
+        for k in screens.indices { screens[k].at += sea.wind * dt / haste * 0.55 }
+        let now = time, hour = hour
         screens.removeAll { hour - $0.born > 34 }
         bangs.removeAll { now - $0.born > 9 }
         // What goes on and on is said anew in every tick.

@@ -58,8 +58,9 @@ package struct Campaign: Codable {
     package static func middle(_ sector: Int, _ field: Field) -> Float { (0.5 + ((Float(sector) + 0.5) / Float(sectors) - 0.5) * inset) * Float(field.size.y) }
     /// Which part of the front a place lies in.
     package static func part(_ y: Float, _ field: Field) -> Int { min(max(Int(((y / Float(field.size.y) - 0.5) / inset + 0.5) * Float(parts)), 0), parts - 1) }
-    /// Ticks a second whoever looks on sees, and seconds of battle in a second of his.
-    static let cadence: Float = 16, second = cadence / 30, life: Float = 8
+    /// The hours of an attack are laid down in seconds of so much of battle, in trenches and in a city; and so many ticks a second does whoever looks on see of trenches, where a wave
+    /// goes over at a run.
+    static let second: Float = 16.0 / 30, life: Float = 8, pace: Float = 4
     /// How fast a wave goes, in units a second of battle, on good ground.
     static let stride: Float = 66
     /// Between waves; and the seconds of his that the lines are quiet.

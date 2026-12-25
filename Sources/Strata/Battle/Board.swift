@@ -135,8 +135,8 @@ final class Board: Easel {
         lay(.ground, e)
         atlas.draw(e, gpu, look, inks: inks, great: battle.command.time < 0 ? false : nil)
         bind(e, "graveVertex", "soldierFragment", [battle.graves], points: true)
-        var shown: Float = battle.command.campaign == nil ? 1 : 6
-        e.setVertexBytes(&shown, length: 4, index: 3)
+        var toll = battle.toll(part)
+        e.setVertexBytes(&toll, length: 4, index: 3)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)
         bind(e, "wholeVertex", "trailFragment", [])
         e.setFragmentTexture(trail, index: 0)

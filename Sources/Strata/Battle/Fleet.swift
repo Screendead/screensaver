@@ -16,8 +16,9 @@ final class Fleet: Fight {
     var n: Int { armada.n }
     var pace: Float { 30 }
     var victor: Int? { armada.victor }
+    private(set) var won: Int?
     var leader: Int { let s = (0..<2).map { armada.strength($0) / max(armada.admirals[$0].began, 0.01) }; return s[1] > s[0] ? 1 : 0 }
-    var longest: Int { Int(lab.number("longest", 420)) * 30 }
+    var longest: Int { Int(lab.number("longest", 420) * 30 / navy.life) }
     var sun: Float { lab.number("sun", navy.sun.0 + (navy.sun.1 - navy.sun.0) * min(Float(n) / 9000, 1)) }
     var din: Din { armada.din }
 
@@ -73,6 +74,7 @@ final class Fleet: Fight {
 
     func tick(_ cb: MTLCommandBuffer) {
         armada.step(sea)
+        if won == nil, victor != nil { won = n }
         plans.tick(armada, at: time)
     }
     func award(to side: Int) { armada.award(to: side, sea) }

@@ -19,6 +19,7 @@ final class Raid: Fight {
     var n: Int { mission.n }
     var pace: Float { 30 }
     var victor: Int? { mission.victor }
+    private(set) var won: Int?
     var leader: Int { mission.secured != nil ? 0 : 1 }
     var longest: Int { 12_600 }
 
@@ -72,6 +73,7 @@ final class Raid: Fight {
     func tick(_ cb: MTLCommandBuffer) {
         if let w = mission.wonders, mission.n >= w + 89 { hear() }
         mission.tick(site)
+        if won == nil, victor != nil { won = n }
         guard mission.wonders == mission.n else { return }
         let (m, site, group) = (mission, site, DispatchGroup())
         thought = group

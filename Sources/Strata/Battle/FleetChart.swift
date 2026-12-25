@@ -132,13 +132,15 @@ final class FleetChart: Easel {
         func way(_ was: Float, _ to: Float) -> SIMD2<Float> { let d = (to - was) / (2 * .pi), x = was + (d - d.rounded()) * 2 * .pi * part; return SIMD2(cos(x), sin(x)) }
         let sterns = ships.map { s -> Stern in
             let r = navy.rigs[Int(s.rig)], h = way(s.headed, s.head), sails = s.state != .gone && s.under < 1.5
-            return Stern(at: at(s) - h * r.long * 0.42, head: h, born: now, force: sails ? min(abs(s.speed) / r.speed, 1.2) * (s.under > 0.5 ? 0.35 : 1) : -1, wide: r.wide, long: r.long, mark: UInt32(s.mark), side: UInt32(s.first), seen: s.seen, gone: s.gone)
+            return Stern(at: at(s) - h * r.long * 0.42, head: h, born: clock, force: sails ? min(abs(s.speed) / r.speed, 1.2) * (s.under > 0.5 ? 0.35 : 1) : -1, wide: r.wide, long: r.long, mark: UInt32(s.mark), side: UInt32(s.first), seen: s.seen, gone: s.gone)
         }
         if let marks = buffer(a.washes), let heads = buffer(sterns) {
             bind(e, "fleetWakeVertex", "fleetWakeFragment", [marks, heads])
             strips(e, ships.count * Armada.marks)
         }
-        list(e, "fleetWreckVertex", "fleetWreckFragment", a.wrecks)
+        // Where a ship went down is marked for a moment, and again once it is over (Fight.toll).
+        let over = fleet.toll(part)
+        list(e, "fleetWreckVertex", "fleetWreckFragment", a.wrecks.map { var w = $0; if now - w.born > 1.5 { w.born = now - max(1.5 * over, 4.5 - (now - w.born), 0) }; return w })
         list(e, "fleetTrackVertex", "strokeFragment", a.runners.filter { $0.kind == .torpedo && $0.born <= a.clock }.map { r -> Dart in
             Dart(from: r.start, to: r.was + (r.at - r.was) * part, born: r.born, lands: clock, side: UInt32(r.side), kind: 0)
         }, each: 10)

@@ -84,7 +84,7 @@ func fleets() {
         for k in 0..<a.count {
             let seed = a.seed + UInt32(k), sea = Sea(seed: seed, size: grid, era: era), start = CACurrentMediaTime()
             var f = Armada(sea, era: era, seed: seed, houses: ["A", "B"]), sense = Sense(), met = -1.0, slow = 0.0, over = -1.0
-            while f.n < 30 * 60 * 8, over < 0 {
+            while f.n < 30 * 60 * 30, over < 0 {
                 // On the screen a council has its seconds; here it is waited for, and its time is not the tick's.
                 f.hush()
                 let t = CACurrentMediaTime()

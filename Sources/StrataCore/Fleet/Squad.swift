@@ -200,7 +200,7 @@ extension Armada {
                 if !rig.dives, s.order.act == .charge || s.order.act == .pierce && s.done != nil, !waits, let e = nearest(lead, 9999, scouts: false), simd_distance(ships[e].at, me) < (drive == .oars ? 150 : 170) { squads[q].loose = true }
                 if s.order.act == .lurk, let e = nearest(lead, 170, scouts: false), ships[e].seen > 0.3 { squads[q].loose = true }
             }
-            if let to = aim { aim = keepOff(q, to, sea, rig) }
+            if let to = aim { aim = keepOff(q, lined && s.duty != .line ? round(q, to) : to, sea, rig) }
             // Whoever has beaten those before him goes into the flank of those who still stand.
             if !dream || n % 4 == 0, met != nil, drive == .oars || era == .medieval, s.duty != .scouts, admirals.allSatisfy({ $0.broken == nil }) {
                 let near = !waits && (s.order.act == .charge || s.order.act == .stand || s.order.act == .lurk) && nearest(lead, 240, scouts: false) == nil
@@ -476,6 +476,16 @@ extension Armada {
         }
     }
 
+    /// Nobody goes through his own line of battle, but round its head or its tail, whichever is the shorter way.
+    private func round(_ q: Int, _ to: SIMD2<Float>) -> SIMD2<Float> {
+        let me = ships[squads[q].lead].at, line = squads.indices.filter { squads[$0].side == squads[q].side && squads[$0].duty == .line }.flatMap(fighting).map { ships[$0].at }
+        guard line.count > 2, let head = line.first, let tail = line.last else { return to }
+        func side(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ p: SIMD2<Float>) -> Bool { (b.x - a.x) * (p.y - a.y) > (b.y - a.y) * (p.x - a.x) }
+        guard zip(line, line.dropFirst()).contains(where: { side(me, to, $0) != side(me, to, $1) && side($0, $1, me) != side($0, $1, to) }) else { return to }
+        // Far enough before the head to be gone before it comes up.
+        let ends = [head + simd_normalize(head - line[1] + SIMD2(1e-3, 0)) * 130, tail + simd_normalize(tail - line[line.count - 2] + SIMD2(1e-3, 0)) * 70]
+        return ends.min { simd_distance(me, $0) + simd_distance($0, to) < simd_distance(me, $1) + simd_distance($1, to) }!
+    }
     /// Where those go who are not of the line while it fights: abreast of the middle of all of it, on the side away from the enemy, and there round its head or its tail, never through it.
     /// Also which way the line goes there. On which side is settled once.
     private mutating func lee(_ q: Int, _ van: Squad) -> (SIMD2<Float>, SIMD2<Float>) {
@@ -576,7 +586,7 @@ extension Armada {
                 ships[i].speed *= 1 - min(dt * 1.5, 0.5)
             }
             ships[i].at = to
-            if rig.drive == .oars, live, ships[i].held < 0 { ships[i].beat += dt * (ships[i].pace == 0 ? 0.12 : 0.34 + 0.62 * abs(ships[i].speed) / rig.speed) * (ships[i].pace < 0 ? -1 : 1) }
+            if rig.drive == .oars, live, ships[i].held < 0 { ships[i].beat += dt / haste * 0.5 * (ships[i].pace == 0 ? 0.12 : 0.34 + 0.62 * abs(ships[i].speed) / rig.speed) * (ships[i].pace < 0 ? -1 : 1) }
             else if rig.drive == .screw { ships[i].beat += dt * ships[i].speed * 0.1 }
             if ships[i].state == .runs || prize(i), !sea.inside(ships[i].at, -70) { ships[i].state = .gone }
             if lands[Int(ships[i].squad)], !sea.inside(ships[i].at, -20), fights(i) { ships[i].state = .gone; admirals[Int(ships[i].side)].landed += rig.worth }

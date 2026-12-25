@@ -86,6 +86,8 @@ final class Camera {
         bind(e, "fallenVertex", "fallenFragment", [battle.graves], points: true)
         e.setVertexBuffer(battle.bursts, offset: 0, index: 3)
         e.setVertexBytes(&rules.bursts, length: 4, index: 4)
+        var toll = battle.toll(part)
+        e.setVertexBytes(&toll, length: 4, index: 5)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)
         men(e, "trooperVertex", "trooperFragment", seen, points: true)
         e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)

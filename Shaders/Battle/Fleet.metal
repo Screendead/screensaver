@@ -26,7 +26,7 @@ vertex FleetWake fleetWakeVertex(const device FleetWash* washes [[buffer(0)]], c
     way = length(way) > 0.01 ? normalize(way) : s.head;
     // How far behind the stern: by the way she has made since the last mark, or all of it would step out whenever she leaves another.
     const float behind = j == 0 ? 0 : min(distance(s.at, MARK(0).at), s.long_ * 0.3) + (j - 1) * s.long_ * 0.3;
-    const float age = max(v.time - here.born, 0.0), spread = max(fleetBoil(s.wide, age), s.wide * 0.5 + min(behind, s.long_ * 2.4) * 0.36), reach = spread + 2.5 * v.line / pixelsPerUnit(v), t = corner & 1 ? 1 : -1;
+    const float age = max(w.clock - here.born, 0.0), spread = max(fleetBoil(s.wide, age), s.wide * 0.5 + min(behind, s.long_ * 2.4) * 0.36), reach = spread + 2.5 * v.line / pixelsPerUnit(v), t = corner & 1 ? 1 : -1;
     const float2 at = here.at + float2(-way.y, way.x) * t * reach;
     return { float4(onScreen(at, v), 0, 1), at, t * reach, age, behind, here.force, s.wide, s.long_, inkOf(s.side, inks) * mix(0.4, 1.0, s.seen), 0 };
     #undef MARK

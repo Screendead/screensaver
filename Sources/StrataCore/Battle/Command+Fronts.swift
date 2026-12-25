@@ -8,8 +8,16 @@ extension Command {
     /// Whether they fight in a city.
     var streets: Bool { field.setting?.trace.isEmpty == true }
 
-    /// Ticks a second whoever looks on should see just now; nil where a battle has no say in it. In trenches a man crosses in twenty seconds what took him two minutes.
-    package var cadence: Float? { field.setting == nil ? nil : streets ? Campaign.life : Campaign.cadence }
+    /// Ticks a second whoever looks on should see; nil where a battle has no say in it.
+    package var cadence: Float? { dugIn ? Campaign.pace : nil }
+    /// Whether nothing goes on just now that anybody would miss, and nobody speaks: an army marches up by night; a siege has its quiet days; in a city they make ready for the next house.
+    package var idle: Bool {
+        guard victor == nil, clock > telling.over else { return false }
+        if let eve, time < 0 { return eve.spoken == sides && time < -1.6 }
+        if let besieging { return besieging.idle(time) }
+        guard streets, let a = campaign?.attack else { return false }
+        return a.over.map { time > $0 + 1 } ?? (time < a.opens - 0.8)
+    }
     /// How high the sun stands over trenches, or a city: 1 at noon, 0 on the horizon. The last attacks upon trenches are made by night.
     package var light: Float? {
         guard field.setting != nil else { return nil }

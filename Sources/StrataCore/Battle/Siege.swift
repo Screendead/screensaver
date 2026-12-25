@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-/// A siege, as the two who command in it run it: the days of digging and battering, which go by fast, and the storm, at the pace of life. Side 0 sits before the place,
+/// A siege, as the two who command in it run it: the days of digging and battering, of which only some hours are seen, and the storm. Side 0 sits before the place,
 /// side 1 holds it. The place itself is the field's (Stronghold); here is what is done about it.
 package struct Siege: Codable {
     /// What a unit is for. Wall: a stretch of wall to man. Reserve: wherever they come over. Keep: the last of it. Sally: out by the back gate, at the engines. Shot:
@@ -81,13 +81,16 @@ package struct Siege: Codable {
     /// The barricade the besieged have thrown up behind where he batters.
     var barred: Int?
 
-    /// Ticks in a second of whoever looks on: the days go by fast, the storm at the pace of men, and a sally by night near enough to it to be followed.
-    package func pace(_ t: Float) -> Float {
-        if out != nil, began == nil || leaving != nil { return 18 }
-        // Once they are in, what is left is the way to the keep.
-        if lodged, let over = storms.last?.over { return 8 + 4 * swell(over + 2, over + 6, t) }
-        if let last = storms.last, storms.count > 1 || thrown, thrown || t < last.from - 1 { return 18 }
-        return 8 + 52 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t))
+    /// Whether nothing happens at a time that anybody would miss: the days before the storm, but for the first hours of either, a sally, and a wall as it comes down; and between one
+    /// storm and the next, once those who were thrown back are out of it.
+    func idle(_ t: Float) -> Bool {
+        if out != nil { return false }
+        guard let last = storms.last, began != nil else {
+            let falls = falls.last.map { t - Float($0.tick) / 30 < 1.6 } ?? false, sally = stand.sally == 1 && (27.5..<36).contains(t)
+            return !(t < 3.6 || (Siege.day * 1.6..<Siege.day * 1.6 + 3.2).contains(t) || t > Siege.dawn - 3.5 || falls || sally)
+        }
+        if thrown { return t > last.over! + 3 }
+        return storms.count > 1 && !lodged && t < last.from - 1.2
     }
     /// How high the sun stands: a day of digging in and the night of the sally, a day of battering and the night before the storm, then the day of the storm, which ends with it.
     package func sun(_ t: Float) -> Float {

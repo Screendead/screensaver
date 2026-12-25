@@ -207,6 +207,8 @@ vertex RaidBody raidManVertex(const device RaidMan* men [[buffer(0)]], constant 
     const RaidMan m = men[i];
     // On a photograph a shadow first, thrown by the lamps' side of the night; elsewhere there is none.
     if (shade && (v.optic != SATELLITE || (!FED && m.lit < 0.05))) return { float4(0, 0, -9, 1) };
+    // Of one who has fallen there is so much to be seen (RaidEasel), of all others all.
+    const float fade = raidFade(v) * (m.pose == POSE_DOWN ? float((m.flags >> 8) & 255) / 255 : 1.0);
     const float2 q = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * 1.25, across = float2(-m.face.y, m.face.x);
     const float2 at = m.at + (shade ? float2(0.22, 0.3) * raidGrown(v) : float2(0)) + (m.face * q.x + across * q.y) * raidGrown(v);
     if (FED && shade) {
@@ -218,11 +220,11 @@ vertex RaidBody raidManVertex(const device RaidMan* men [[buffer(0)]], constant 
         const float runs = m.pose == POSE_UP ? 2.1 : 1.2;
         const float2 p = lies ? q : float2((q.x + 1.25) / 2.5 * (runs + 0.7) - 0.35, q.y * 0.4);
         const float2 to = m.at + (lies ? dir * 0.2 + m.face * q.x + across * q.y : dir * p.x + float2(-dir.y, dir.x) * p.y) * raidGrown(v);
-        return { float4(onScreen(to, v), 0, 1), p, pixelsPerUnit(v) * raidGrown(v), 0, lies ? 0 : runs, 0, m.pose, 0, shade, 0, 0, 0, m.lit, raidFade(v), v.time };
+        return { float4(onScreen(to, v), 0, 1), p, pixelsPerUnit(v) * raidGrown(v), 0, lies ? 0 : runs, 0, m.pose, 0, shade, 0, 0, 0, m.lit, fade, v.time };
     }
     const float3 ink = m.side == 2 ? float3(0.8, 0.85, 0.9) : inks[m.side].rgb;
     const float3 cloth = m.side == 0 ? float3(0.022, 0.024, 0.026) : m.side == 1 ? float3(0.12, 0.11, 0.07) : float3(0.3, 0.26, 0.22);
-    return { float4(onScreen(at, v), 0, 1), q, pixelsPerUnit(v) * raidGrown(v), m.stride, m.fired, m.notice, m.pose, m.flags, shade, ink, m.side == 0 && m.element < 8 ? ELEMENT[m.element] : ink, cloth, m.lit, raidFade(v), v.time };
+    return { float4(onScreen(at, v), 0, 1), q, pixelsPerUnit(v) * raidGrown(v), m.stride, m.fired, m.notice, m.pose, m.flags, shade, ink, m.side == 0 && m.element < 8 ? ELEMENT[m.element] : ink, cloth, m.lit, fade, v.time };
 }
 fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float2 p = in.p;        // metres of his own: x the way he faces, y to his left

@@ -90,6 +90,7 @@ package struct Armada: Codable {
     /// What flies fast leaves its puffs further apart than they are wide. So that its trail is one, the drift of a puff of steam is so small a part of the way to the one
     /// before it that nobody sees it move, and the shader draws it as far as that one (FLEET_REACH).
     package static let reach: Float = 50
+    /// (Of the fight's own seconds: a wake is as long as the ship was fast.)
     package struct Wash { package var at: SIMD2<Float>, born: Float, force: Float }
     /// Smoke laid on purpose, which guns cannot see through.
     package struct Screen { package var at: SIMD2<Float>, born: Float }
@@ -110,7 +111,7 @@ package struct Armada: Codable {
     @Packed package var wrecks: [Wreck] = []
     package internal(set) var squads: [Squad] = [], admirals: [Admiral]
     package internal(set) var dispatches: [Dispatch] = [], telling = Telling()
-    /// Ticks; seconds of the fight, which go by faster while nothing happens; the same a tick ago; how much faster just now.
+    /// Ticks; seconds of the fight; the same a tick ago; and how many of them go by in one of the onlooker's (Navy.life), or while it is only thought of.
     package internal(set) var n = 0, clock: Float = 0, clocked: Float = 0, haste: Float
     /// How near the two fleets are, and when they first met.
     package internal(set) var gap: Float = 9999, met: Float?
@@ -136,16 +137,18 @@ package struct Armada: Codable {
     package var navy: Navy { Navy.of[age] }
     /// Seconds of whoever looks on.
     package var time: Float { Float(n) / 30 }
+    /// By which smoke drifts and thins: in a fight that is only thought of there is but one clock.
+    var hour: Float { dream ? clock : time }
 
     /// Two fleets come up over the edges of the sea.
     package init(_ sea: Sea, era: Era, seed: UInt32, houses: [String]) {
         (self.era, self.seed, age) = (era, seed, Era.allCases.firstIndex(of: era)!)
         dice = Dice(seed, 72)
         let navy = Navy[era], swap = navy.fleets.count > 1 && dice.uniform() < 0.5
-        haste = navy.haste
+        haste = navy.life
         admirals = (0..<2).map { Admiral(side: $0, name: $0 < houses.count ? houses[$0] : "") }
         for s in 0..<2 {
-            let gate = sea.gates[s], fleet = navy.fleets[(swap ? 1 - s : s) % navy.fleets.count], left = leftOf(gate.face)
+            let gate = (at: sea.gates[s].at + sea.gates[s].face * navy.forth, face: sea.gates[s].face), fleet = navy.fleets[(swap ? 1 - s : s) % navy.fleets.count], left = leftOf(gate.face)
             // Squadrons come on side by side or one behind the other, wings on their own sides, scouts ahead.
             var ahead: Float = 0, wing: Float = 1, strikes = 0
             // Ranks lie side by side from shore to shore, the wings beside the centre; those there is no room for form behind.
@@ -225,9 +228,6 @@ package struct Armada: Codable {
         let navy = navy, rigs = navy.rigs
         din = Din()
         n += 1
-        // Time goes faster while nobody is near anybody.
-        let calm: Float = victor != nil || admirals.contains { $0.broken != nil } ? 0 : swell(navy.near, navy.near * 1.7, gap)
-        haste += ((1 + (navy.haste - 1) * calm) - haste) * min(dt * 0.6, 1)
         let dt = dt * haste
         beat = dt
         clocked = clock

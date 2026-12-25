@@ -8,7 +8,7 @@ import StrataCore
 /// victor for a while, the light goes, the league takes the result, and the next comes up on another field.
 package final class Theatre {
     // Seconds the victor has the field for, and that the light takes to go and to come back.
-    private static let aftermath: Float = 8, dark: Float = 4, light: Float = 3
+    private static let aftermath: Float = 12, dark: Float = 4, light: Float = 3
 
     /// One fight, and what it was made from.
     struct Bout {
@@ -138,11 +138,11 @@ package final class Theatre {
         judge()
     }
     /// The ticks due by `now`, for whichever display draws first in a frame. After a stall no more than two are made up, or three while a night
-    /// goes by, so that none waits for another of the same frame.
+    /// goes by, so that none waits for another of the same frame; in the dark nobody sees one that is late.
     package func advance(to now: CFTimeInterval) {
-        part += min(Float(now - (last ?? now)) * bout.fight.pace, bout.fight.pace > 45 ? 3 : 2)
+        part += min(Float(now - (last ?? now)) * bout.fight.pace, bout.fight.pace > 100 ? 8 : bout.fight.pace > 45 ? 3 : 2)
         last = now
-        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight, light: dawn * (1 - dusk)) }
+        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight, light: dawn * (1 - dusk) * (1 - bout.fight.dark(1))) }
     }
 
     /// Seconds since a tick of this battle, for whoever looks on.
