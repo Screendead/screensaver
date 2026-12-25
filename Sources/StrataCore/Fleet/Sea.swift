@@ -16,7 +16,7 @@ package final class Sea {
     package let gates: [(at: SIMD2<Float>, face: SIMD2<Float>)]
     /// What land there is to hide behind: islands well out in the water, as middles and half breadths.
     package let isles: [(at: SIMD2<Float>, half: Float)]
-    /// The islands and the shores by name, as the chart has them.
+    /// The islands, the capes and the shores by name, as the chart has them.
     package let labels: [Label]
     /// A coarse net of water to find ways on, and which of it is open.
     private let squares: SIMD2<Int>, free: [Bool]
@@ -97,7 +97,7 @@ package final class Sea {
         return (depth, isles.map { ($0.at, max($0.half.x, $0.half.y)) })
     }
     private static func chart(_ size: SIMD2<Float>, _ cells: SIMD2<Int>, _ depth: [Float], _ isles: [(at: SIMD2<Float>, half: Float)]) -> [Label] {
-        let names = Gazetteer.told(isles.map { _ in Spot("island", "by") }, isles.map(\.at), size)
+        let names = Gazetteer.told(isles.map { Spot(joined(cells, depth, $0) ? "cape" : "island", "by") }, isles.map(\.at), size)
         var all = zip(names, isles).map { Label($0.name, at: $1.at, half: SIMD2(repeating: $1.half * 0.8)) }
         for (name, south) in [("the north shore", false), ("the south shore", true)] {
             // How far the land comes out at each place along the edge; its name stands where there is room for it.
@@ -111,9 +111,25 @@ package final class Sea {
         }
         return all
     }
-    /// What lies by a place on the water, if anything does that has a name: an island, or a shore.
+    /// Whether an island has grown together with a shore: then its land runs on along the edge of the picture for longer than it is broad itself.
+    private static func joined(_ cells: SIMD2<Int>, _ depth: [Float], _ isle: (at: SIMD2<Float>, half: Float)) -> Bool {
+        func off(_ i: Int) -> Float { simd_distance((SIMD2(Float(i % cells.x), Float(i / cells.x)) + 0.5) * cell, isle.at) }
+        guard let from = depth.indices.filter({ depth[$0] < 0 && off($0) < isle.half }).min(by: { off($0) < off($1) }) else { return false }
+        var seen = [Bool](repeating: false, count: depth.count), next = [from], edge = 0
+        seen[from] = true
+        while let i = next.popLast() {
+            let x = i % cells.x, y = i / cells.x
+            if x == 0 || y == 0 || x == cells.x - 1 || y == cells.y - 1 { edge += 1 }
+            for (a, b) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] where a >= 0 && b >= 0 && a < cells.x && b < cells.y && depth[b * cells.x + a] < 0 && !seen[b * cells.x + a] {
+                seen[b * cells.x + a] = true
+                next.append(b * cells.x + a)
+            }
+        }
+        return Float(edge) * cell > isle.half * 2.4
+    }
+    /// What lies by a place on the water, if anything does that has a name: an island, a cape, or a shore.
     func near(_ p: SIMD2<Float>) -> Spot? {
-        if let k = isles.indices.filter({ simd_distance(isles[$0].at, p) < isles[$0].half + 90 }).min(by: { simd_distance(isles[$0].at, p) < simd_distance(isles[$1].at, p) }) { return Spot(labels[k].name, "by") }
+        if let k = isles.indices.filter({ simd_distance(isles[$0].at, p) < isles[$0].half + 90 }).min(by: { simd_distance(isles[$0].at, p) < simd_distance(isles[$1].at, p) }) { return Spot(labels[k].name, labels[k].name.hasSuffix("cape") ? "off" : "by") }
         return labels.dropFirst(isles.count).first { l in stride(from: Float(0), through: 110, by: 10).contains { depth(at: SIMD2(p.x, min(max(p.y + (l.name == "the south shore" ? $0 : -$0), 0), size.y))) < 0 } }.map { Spot($0.name, "off") }
     }
     private static func open(_ depth: [Float], _ cells: SIMD2<Int>, _ squares: SIMD2<Int>, _ draught: Float) -> [Bool] {
