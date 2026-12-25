@@ -329,7 +329,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
             const float2 down = normalize(c);
             const float3 face = W_STONE[min(all.era, 7u)] * mix(0.34, 0.56, lattice(float2(dot(in.p, float2(-down.y, down.x)) / 1.3, dot(in.p, down) / 9), 95)) * (skylight(v) * 0.7 + sunlight(v) * 0.45 * saturate(dot(down, SUNWARD)));
             const float on = saturate(((kind == W_TOWER ? towerOf(in.seed, half_).x : half_) - off) * px + 0.5);
-            return float4(face * on, on);
+            return float4(felt(v, face, 0.24) * on, on);
         }
         float a = saturate((half_ - off) * px + 0.5) * 0.62 * smoothstep(0.0, 0.12, v.sun);
         // What is low and broken throws a broken shadow.
@@ -354,7 +354,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
         const float body = saturate(-out * px + 0.5) * made;
         if (FED && kind >= W_WALL && kind <= W_HOUSE) {
             const float4 built = workBuilt(in, v, all.era, float2(x, y), far);
-            return float4(built.rgb, 1) * saturate(-built.a * px + 0.5);
+            return float4(felt(v, built.rgb, kind == W_HOUSE ? 0.30 : 0.27), 1) * saturate(-built.a * px + 0.5);
         }
         switch (kind) {
             case W_WALL: case W_TOWER: case W_GATE: {
@@ -441,7 +441,7 @@ vertex BreachStrip breachVertex(const device WallFall* falls [[buffer(0)]], cons
     const WallFall f = falls[i];
     float2 outwards = float2(-f.way.y, f.way.x);
     if (dot(outwards, f.at - place) < 0) outwards = -outwards;
-    const float t = since(uint(f.born), v), reach = (f.mine == 1 ? 330 : 240) + f.half_;
+    const float t = since(uint(f.born), v), reach = (f.mine == 1 ? 262 : 190) + f.half_;
     const float2 q = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
     BreachStrip o = { float4(onScreen(f.at + f.way * q.x + outwards * q.y, v), 0, 1), q, f.half_, t, f.mine, pixelsPerUnit(v), v.line, uint(f.seed) + 77 };
     if (t < 0) o.at = float4(0, 0, -9, 1);
@@ -466,7 +466,7 @@ fragment float4 breachFragment(BreachStrip in [[stage_in]], constant Look& v [[b
     // The dust: puffs that roll out and grow, and thin away.
     const float grown = 1 - exp(-t / 1.5), hangs = exp(-max(t - 2.5, 0.0) / 5) * smoothstep(0.0, 0.1, t);
     float cloud = 0;
-    for (uint k = 0; k < 14; k++) {
+    for (uint k = 0; k < 14 && !FED; k++) {
         const float3 u = rand3(uint3(k, in.seed, 7)), w = rand3(uint3(k, in.seed, 8));
         const float turn = (u.y - 0.5) * round_, r = (10 + 22 * w.y) * big * (0.25 + 0.75 * grown);
         const float2 c = float2((u.x * 2 - 1) * in.half_, 0) + float2(sin(turn), cos(turn)) * (8 + 70 * w.x) * big * grown;

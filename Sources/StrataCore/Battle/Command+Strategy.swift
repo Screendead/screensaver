@@ -195,6 +195,7 @@ extension Command {
         var room: Float = 0
         while case let p = at - face * room, p.x > 14, p.y > 14, p.x < Float(field.size.x) - 14, p.y < Float(field.size.y) - 14 { room += 10 }
         arrange(s, c, on: f, room: room)
+        sort(s, c)
         pass(s, c)
     }
 

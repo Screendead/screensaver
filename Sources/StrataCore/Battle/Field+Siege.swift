@@ -12,6 +12,13 @@ package struct Stronghold {
     package var corners: [SIMD2<Float>] = []
     /// The middle of the inner ward and how far its wall is from it; and the open ground before the keep, which whoever holds it fights to keep.
     package var ward: SIMD2<Float>, close: Float, keep: SIMD2<Float>
+    /// Open ground within, where a company can stand ready without a house or a wall in its ranks, and the way it looks there: behind each gate and each part of the wall, and before the gate of the
+    /// inner ward (`square`, the first of them). Then those he is likeliest to come at, and behind those there is room for another, `rear`.
+    package struct Yard { package var at: SIMD2<Float>, out: SIMD2<Float>, rear: SIMD2<Float>? = nil }
+    package var yards: [Yard] = []
+    package var square: Yard { yards[0] }
+    /// Where stones and arrows are kept.
+    package var store = SIMD2<Float>()
     /// The tower at the corner where each stretch begins, the drawbridge, and whether water lies before the walls.
     package var towers: [Int?] = [], bridge: Int?, moat = false
 
@@ -182,6 +189,34 @@ extension Maker {
         built.append(StrataCore.Work(.tower, from: tall, to: tall, width: era == .medieval ? 30 : 24, side: 1))
         (hold.ward, hold.close, hold.keep) = (ward, close, ward + simd_normalize(hold.inner[door].mid - ward) * close * 0.3)
 
+        // Room for those within to stand and to go: half as wide and as deep as a company, and some way from the wall, for its own men are there.
+        let half = SIMD2<Float>(36, 20)
+        func clear(_ p: SIMD2<Float>, wall: Float = 34) -> Bool { off(p) < -wall && Stronghold.off(p, inner) > half.y + 2 }
+        func yard(_ p: SIMD2<Float>, _ out: SIMD2<Float>, _ depths: [Float]) {
+            guard let at = depths.lazy.map({ p - out * $0 }).first(where: { q in clear(q) && hold.yards.allSatisfy { simd_distance($0.at, q) > 68 } }) else { return }
+            hold.yards.append(Stronghold.Yard(at: at, out: out))
+        }
+        let byHim = hold.stretches.indices.sorted { simd_dot(hold.stretches[$0].out, out) > simd_dot(hold.stretches[$1].out, out) }
+        let before = hold.inner[door]
+        hold.yards = [Stronghold.Yard(at: before.mid + before.out * 40, out: before.out)]
+        if let s = byHim.first(where: { hold.stretches[$0].gate != nil }) { yard(hold.stretches[s].mid, hold.stretches[s].out, [76, 68]) }
+        if let s = byHim.first(where: { hold.stretches[$0].gate == nil }) { yard(hold.stretches[s].mid, hold.stretches[s].out, [50, 60, 44, 72]) }
+        for s in byHim {
+            let w = hold.stretches[s], along = SIMD2(-w.out.y, w.out.x), n = max(Int((w.long / 115).rounded()), 1)
+            for k in 0..<n { yard(w.mid + along * ((Float(k) + 0.5) / Float(n) - 0.5) * w.long, w.out, w.gate == nil ? [50, 60, 44, 72] : [76, 68]) }
+        }
+        for k in 1..<min(3, hold.yards.count) {
+            let y = hold.yards[k], along = SIMD2(-y.out.y, y.out.x)
+            let spots = [y.at - y.out * 48, y.at + along * 78, y.at - along * 78, y.at - y.out * 44 + along * 56, y.at - y.out * 44 - along * 56]
+            hold.yards[k].rear = spots.first { p in clear(p) && hold.yards.indices.allSatisfy { simd_distance(hold.yards[$0].at, p) > ($0 == k ? 40 : 62) } }
+        }
+        let beside = SIMD2(-before.out.y, before.out.x)
+        hold.store = [Float(1), -1].map { before.mid + before.out * 34 + beside * 66 * $0 }.first { p in off(p) < -30 && hold.yards.allSatisfy { simd_distance($0.at, p) > 40 } } ?? before.mid + before.out * 34 + beside * 52
+        /// Whether a house there would stand in somebody's way.
+        func trodden(_ p: SIMD2<Float>) -> Bool {
+            simd_distance(p, hold.store) < 24 || hold.yards.contains { y in [y.at, y.rear].contains { q in q.map { abs(simd_dot(p - $0, y.out)) < half.y + 9 && abs(simd_dot(p - $0, SIMD2(-y.out.y, y.out.x))) < half.x + 9 } ?? false } }
+        }
+
         // Houses along streets that run from the gates inwards, clear of the walls; outside a castle, its village.
         let lot: Float = era == .bronze ? 21 : 25
         func house(_ p: SIMD2<Float>, _ whose: Int) {
@@ -192,7 +227,7 @@ extension Maker {
         func street(_ p: SIMD2<Float>) -> Bool { gates.contains { g in let ab = hold.inner[door].mid - g, t = min(max(simd_dot(p - g, ab) / simd_length_squared(ab), 0), 1); return simd_distance(p, g + ab * t) < 15 } }
         for y in stride(from: -room, through: room, by: lot) { for x in stride(from: -room, through: room, by: lot) {
             let p = at + side * x + out * y + SIMD2(d.uniform(-2, 2), d.uniform(-2, 2))
-            guard off(p) < -(lot * 0.7 + 14), simd_distance(p, ward) > close + lot * 0.7 + 6, simd_distance(p, at) > (era == .antiquity ? 34 : 20), !street(p), d.uniform() < (era == .medieval || star ? 0.5 : 0.82) else { continue }
+            guard off(p) < -(lot * 0.7 + 14), simd_distance(p, ward) > close + lot * 0.7 + 6, simd_distance(p, at) > (era == .antiquity ? 34 : 20), !street(p), !trodden(p), d.uniform() < (era == .medieval || star ? 0.5 : 0.82) else { continue }
             house(p, 1)
         } }
         if era == .medieval, let g = gates.first {

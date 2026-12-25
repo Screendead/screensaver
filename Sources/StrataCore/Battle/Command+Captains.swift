@@ -16,12 +16,13 @@ extension Command {
     package var sting: Float { afield ? era.age.sting : 1 }
     package var afield: Bool { era != .powder && field.setting == nil && field.stronghold == nil && campaign == nil && besieging == nil }
 
-    /// The nearest of its own, whom a unit keeps clear of.
+    /// The nearest of its own, whom a unit keeps clear of: those before it rather than those behind.
     func mates(_ s: Staff, _ i: Int) {
-        var beside = SIMD8<Int32>(repeating: -1), gaps = SIMD8<Float>(repeating: 170 * 170)
+        var beside = SIMD8<Int32>(repeating: -1), gaps = SIMD8<Float>(repeating: 200 * 200)
+        let at = units[i].at + units[i].moved * 1.2
         for f in s.own where f.unit != i {
-            let gap = simd_distance_squared(f.at, units[i].at)
-            if gap < gaps.max() { var k = 0; for n in 1..<8 where gaps[n] > gaps[k] { k = n }; (gaps[k], beside[k]) = (gap, Int32(f.unit)) }
+            let gap = simd_distance_squared(f.at, at)
+            if gap < gaps.max(), formed(f.unit) { var k = 0; for n in 1..<8 where gaps[n] > gaps[k] { k = n }; (gaps[k], beside[k]) = (gap, Int32(f.unit)) }
         }
         units[i].beside = beside
     }
@@ -34,7 +35,7 @@ extension Command {
             if away < 14 { return [] }
             if away < 400, open(u.at, u.station) { return [u.station] }
         }
-        return router.way(from: u.at, down: s.far[c], reach: 130)
+        return abreast(s.corps[c], u.at) ?? router.way(from: u.at, down: s.far[c], reach: 130)
     }
 
     /// Tanks. They stop where they can see the enemy and he is well within range, at a crest or the edge of a wood if there is one, a good way from each other, and
@@ -56,7 +57,7 @@ extension Command {
         let rounds = tank && !k.there && k.leg < k.legs.count && k.legs[k.leg].kind == .flank
         guard foe >= 0, close < range * (rounds ? 0.3 : pours(k) ? 1.05 : 1.7) else {
             units[i].way = onward(s, c, i)
-            units[i].shape = tank && (simd_distance(here, u.station) > 160 || pours(k)) ? .column : u.drill.knows(.line) ? .line : .loose
+            units[i].shape = tank && (simd_distance(here, u.station) > 160 || pours(k)) && files(u, k, (units[i].way.last ?? here) - here) ? .column : u.drill.knows(.line) ? .line : .loose
             units[i].look = u.front
             return
         }

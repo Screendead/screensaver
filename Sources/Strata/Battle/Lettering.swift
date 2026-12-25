@@ -30,13 +30,26 @@ final class Lettering {
     private static let letters = Array(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~—–’“”°·×→←↑↓é".utf16)
     private static let place = Dictionary(uniqueKeysWithValues: letters.enumerated().map { ($1, $0) })
 
-    private let device: MTLDevice, face: Face, sizes: [Float], lock = NSLock()
-    private var cases: [Int: Case] = [:], measures: [String: SIMD2<Float>] = [:], out = SIMD2<Float>()
-    private struct Line { let words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float, much: Float, hang: SIMD2<Float> }
+    private let device: MTLDevice, face: Face, lining: Bool, lock = NSLock()
+    /// Those that will be asked for.
+    var sizes: [Float]
+    private var cases: [Int: Case] = [:], measures: [String: SIMD2<Float>] = [:], settings: [String: [(letter: Int, at: Float, end: Float)]] = [:], out = SIMD2<Float>()
+    private struct Line { let words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float, much: Float, hang: SIMD2<Float>, figures: Bool }
     private var lines: [Line] = []
 
-    /// `sizes`: those that will be asked for.
-    init(_ device: MTLDevice, _ era: Era, sizes: [Float] = []) { (self.device, face, self.sizes) = (device, Lettering.face(era), sizes) }
+    /// `sizes`: those that will be asked for. `lining`: with figures as tall as capitals, for a table of them, where the face has such.
+    init(_ device: MTLDevice, _ era: Era, sizes: [Float] = [], lining: Bool = false) { (self.device, face, self.sizes, self.lining) = (device, Lettering.face(era), sizes, lining) }
+    private func glyph(_ letter: UInt16, _ font: CTFont) -> CGGlyph? {
+        var u = letter, g = CGGlyph()
+        // A face that has no such letter leaves a gap rather than a box.
+        guard CTFontGetGlyphsForCharacters(font, &u, &g, 1) else { return nil }
+        guard lining, letter >= 48, letter <= 57 else { return g }
+        let upper = [kCTFontFeatureSettingsAttribute: [[kCTFontFeatureTypeIdentifierKey: kNumberCaseType, kCTFontFeatureSelectorIdentifierKey: kUpperCaseNumbersSelector]]] as CFDictionary
+        let tall = CTFontCreateCopyWithAttributes(font, 0, nil, CTFontDescriptorCreateWithAttributes(upper))
+        let line = CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, String(utf16CodeUnits: [letter], count: 1) as CFString, [kCTFontAttributeName: tall] as CFDictionary))
+        if let run = (CTLineGetGlyphRuns(line) as? [CTRun])?.first { CTRunGetGlyphs(run, CFRange(location: 0, length: 1), &g) }
+        return g
+    }
     /// To be called before there is anything to read: the letters of a size take three pictures' time to cut, so it is done elsewhere.
     func ready(for look: Look) {
         guard look.out != out else { return }
@@ -44,14 +57,19 @@ final class Lettering {
         let pixels = Set(sizes.map { Lettering.pixels($0, look) })
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in for p in pixels { _ = self?.cut(p) } }
     }
+    /// Whether that is done; and has it done, if not.
+    func isReady(for look: Look) -> Bool {
+        ready(for: look)
+        return lock.withLock { sizes.allSatisfy { cases[Lettering.pixels($0, look)] != nil } }
+    }
     private static func pixels(_ size: Float, _ look: Look) -> Int { max(Int((size * look.out.x / 1728).rounded()), 6) }
 
     /// These words, here on the field, in this ink, so high in points of a 1728-point screen, and this much of them: from 0 to 1 they are written letter by letter, and from 1 to 2
     /// they go dark again, all at once. `light`: how many times the ink's own. `hang`: which part of them is at `at`: 0 the middle, -1 the left or the upper end, 1 the other.
-    /// A "\n" begins a new line.
-    func write(_ words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float = 11, much: Float = 1, light: Float = 2.2, hang: SIMD2<Float> = .zero) {
+    /// A "\n" begins a new line. `figures`: a number, whose digits are all as wide as each other, so that nothing moves when it changes.
+    func write(_ words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float = 11, much: Float = 1, light: Float = 2.2, hang: SIMD2<Float> = .zero, figures: Bool = false) {
         guard much > 0, much < 2, light > 0, !words.isEmpty else { return }
-        lines.append(Line(words: words, at: at, ink: SIMD4(ink.x, ink.y, ink.z, light), size: size, much: much, hang: hang))
+        lines.append(Line(words: words, at: at, ink: SIMD4(ink.x, ink.y, ink.z, light), size: size, much: much, hang: hang, figures: figures))
     }
     /// How wide and how high words come out, in points of a 1728-point screen, which are units of a field that fills it.
     func room(_ words: String, size: Float = 11) -> SIMD2<Float> {
@@ -65,11 +83,34 @@ final class Lettering {
     /// From one line to the next, of the size.
     private static let leading: Float = 1.4
 
+    /// How wide a number comes out, likewise.
+    func room(figures: String, size: Float) -> Float { (line(figures: figures, 100).last?.end ?? 0) * size / 100 }
+    private func line(figures: String, _ size: Float) -> [(letter: Int, at: Float, end: Float)] {
+        let all = digits.max() ?? 0
+        var x: Float = 0
+        return figures.utf16.map { u in
+            // What sets off the thousands takes no more room than it needs.
+            let digit = u >= 48 && u <= 57, own = (digit ? digits[Int(u) - 48] : all * 0.42) * size, room = digit ? all * 1.06 * size : own
+            defer { x += room }
+            return (Lettering.place[u] ?? 0, x + (room - own) / 2, x + room)
+        }
+    }
+    /// How wide each digit is, of the size.
+    private lazy var digits: [Float] = {
+        let font = CTFontCreateWithName(face.name as CFString, CGFloat(100 * face.scale), nil)
+        return (UInt16(48)..<58).map { u in var g = glyph(u, font) ?? 0, a = CGSize.zero; CTFontGetAdvancesForGlyphs(font, .horizontal, &g, &a, 1); return Float(a.width) / 100 }
+    }()
+
     /// Where each letter begins and the next one would, and which it is.
     private func set(_ words: String, _ font: CTFont, _ size: Float) -> [(letter: Int, at: Float, end: Float)] {
+        let known = "\(size) \(words)"
+        if let k = settings[known] { return k }
         let line = CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, words as CFString, [kCTFontAttributeName: font] as CFDictionary))
         let text = Array(words.utf16), begins = (0...text.count).map { Float(CTLineGetOffsetForStringIndex(line, $0, nil)) + Float($0) * face.apart * size }
-        return text.indices.map { (Lettering.place[text[$0]] ?? 0, begins[$0], begins[$0 + 1] - ($0 == text.count - 1 ? face.apart * size : 0)) }
+        let out = text.indices.map { (letter: Lettering.place[text[$0]] ?? 0, at: begins[$0], end: begins[$0 + 1] - ($0 == text.count - 1 ? face.apart * size : 0)) }
+        if settings.count > 400 { settings = [:] }
+        settings[known] = out
+        return out
     }
 
     /// `pixels`: the size it was asked for in, on this display.
@@ -91,9 +132,7 @@ final class Lettering {
                 c.setLineWidth(CGFloat(2 * width))
                 c.setTextDrawingMode(dark ? .fillStroke : .fill)
                 for (i, letter) in Lettering.letters.enumerated() {
-                    var u = letter, g = CGGlyph()
-                    // A face that has no such letter leaves a gap rather than a box.
-                    guard CTFontGetGlyphsForCharacters(font, &u, &g, 1) else { continue }
+                    guard var g = glyph(letter, font) else { continue }
                     var p = CGPoint(x: i % row * side + first, y: tall - (i / row + 1) * side + base)
                     CTFontDrawGlyphs(font, &g, &p, 1, c)
                 }
@@ -111,19 +150,20 @@ final class Lettering {
         return c
     }
 
-    /// Draws all that was written since it last did.
-    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, into format: MTLPixelFormat = Board.light) {
+    /// Draws all that was written since it last did. `together`: none of it lies on any other, so that what is of one size goes in one piece.
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, into format: MTLPixelFormat = Board.light, together: Bool = false) {
         ready(for: look)
         defer { lines.removeAll(keepingCapacity: true) }
         guard !lines.isEmpty else { return }
         var look = look
         e.setRenderPipelineState(gpu.shape("letterVertex", "letterFragment", format))
         e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
-        for l in lines {
-            let pixels = Lettering.pixels(l.size, look), c = cut(pixels), size = Float(pixels), rows = l.words.split(separator: "\n", omittingEmptySubsequences: false).map { set(String($0), c.font, size) }
+        var out: [Letter] = []
+        for (i, l) in lines.enumerated() {
+            let pixels = Lettering.pixels(l.size, look), c = cut(pixels), size = Float(pixels), rows = l.words.split(separator: "\n", omittingEmptySubsequences: false).map { l.figures ? line(figures: String($0), size) : set(String($0), c.font, size) }
             let count = Float(rows.reduce(0) { $0 + $1.count }), box = SIMD2(rows.map { $0.last?.end ?? 0 }.max() ?? 0, Float(rows.count) * Lettering.leading * size)
             let corner = -box * (l.hang + 1) / 2
-            var out: [Letter] = [], n: Float = 0
+            var n: Float = 0
             for (k, row) in rows.enumerated() {
                 // A shorter line hangs as the whole does.
                 let aside = (box.x - (row.last?.end ?? 0)) * (l.hang.x + 1) / 2
@@ -138,6 +178,8 @@ final class Lettering {
                     out.append(Letter(at: l.at, off: SIMD2(corner.x + aside + x.at, base) - c.foot, size: SIMD2(repeating: Float(c.side)), from: from, ink: SIMD4(l.ink.x, l.ink.y, l.ink.z, l.ink.w * (1 + 0.8 * (1 - come)) * come * (1 - gone))))
                 }
             }
+            if together, i + 1 < lines.count, lines[i + 1].size == l.size { continue }
+            defer { out.removeAll(keepingCapacity: true) }
             guard !out.isEmpty, let b = out.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { continue }
             var each = UInt32(out.count)
             e.setVertexBuffer(b, offset: 0, index: 0)

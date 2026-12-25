@@ -561,9 +561,11 @@ extension Command {
     package var scene: SIMD2<Float>? {
         guard streets, let c = campaign, let a = c.attack else { return nil }
         // It stays on the last house until the word about it has been read.
-        let k = set.keeps[time < a.opens - 3 * second && c.tried.count > 1 ? c.tried[c.tried.count - 2].sector : a.plan.sector], d = k.commands - k.at, far = simd_length(d)
-        return k.at + d / max(far, 1) * min(far * 0.35, 60)
+        return scene(set.keeps[time < a.opens - 3 * second && c.tried.count > 1 ? c.tried[c.tried.count - 2].sector : a.plan.sector])
     }
+    private func scene(_ k: Setting.Keep) -> SIMD2<Float> { let d = k.commands - k.at, far = simd_length(d); return k.at + d / max(far, 1) * min(far * 0.35, 60) }
+    /// Of every building that can be fought for.
+    package var scenes: [SIMD2<Float>] { streets ? set.keeps.map(scene) : [] }
     /// How brightly a house is drawn.
     package func lit(_ house: Int) -> Float {
         guard let a = campaign?.attack, a.over == nil, time >= a.opens - second else { return 0 }

@@ -7,16 +7,16 @@ struct Man { float4 at [[position]]; float box [[point_size]]; float reach [[fla
 static inline Man noMan() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0 }; }
 
 // The fallen lie as they fell, small and dark, in their own colour.
-// `shown`: how much is to be seen of them; 1, but more where it is they who say what an attack has cost.
-vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& shown_ [[buffer(3)]], uint i [[vertex_id]]) {
+vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& toll [[buffer(3)]], uint i [[vertex_id]]) {
     const Grave g = graves[i];
     const float3 u = rand3(uint3(i, g.born, 2));
     if ((v.dusk > 0 && 0.35 + 0.6 * u.x < v.dusk) || 0.5 + 0.5 * u.x > v.dawn) return noMan();
     const float age = since(g.born, v) - u.z / v.rate;
-    if (age < 0) return noMan();
+    const float there = lies(age, toll, u.x);
+    if (age < 0 || there <= 0) return noMan();
     const float2 bar = max(float2(0.62, 0.24) * v.line, 0.5);
     return { float4(onScreen(g.at, v), 0, 1), 2 * length(bar) + 2, length(bar) + 1, turned(6.2831853 * u.y), float4(bar, 0, 0), 0,
-             float4(inkOf(g.side, inks) * mix((0.065 + 0.05 * u.z) * shown_, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)), 0 };
+             float4(inkOf(g.side, inks) * mix(0.26 + 0.14 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), there * 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)), 0 };
 }
 
 vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
@@ -39,9 +39,10 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     float light = 1.4 * (0.84 + 0.32 * own.x) * (0.94 + 0.12 * hue), pale = 0;
     float3 ink = inkOf(p.colours, inks);
 
-    if (broken) { light = 0.8; pale = 0.7; bar *= 0.86; }
+    if (broken) { light = 0.42; pale = 0.35; bar *= 0.86; }
     else light *= mix(0.30, 1.0, smoothstep(0.0, 0.55, a.nerve));
-    if (pace > 3 && (broken || arm == HORSE)) along = a.step * 30 / pace;
+    // A horse looks where it goes, once it goes anywhere.
+    if (pace > 3 && (broken || arm == HORSE)) along = normalize(mix(along, a.step * 30 / pace, broken ? 1.0 : smoothstep(5, 14, pace)) + 1e-3);
     else if ((arm == GUNS || arm == RIFLES) && p.aim.x >= 0) along = normalize(p.aim - a.at + 1e-3);
     // One under false colours shows his own for a moment, now and then, as it runs down the ranks.
     if (p.colours != p.side && fract(v.time / 7 + hue - a.rank * 0.0002) < 0.022) { ink = inkOf(p.side, inks); light = 2.6; }
@@ -171,7 +172,7 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
         // From near, tracer is a short dash that goes where it was aimed, and not a stick: no longer in the picture than from far.
         const float near = pixelsPerUnit(v) * 1728 / v.out.x;
         const float gone = max(t - (what == GUN ? min(46.0, 80 / near) : what == BULLET ? min(16.0, 26 / near) : what == STEERED ? 12.0 : what == BALL ? 7.0 : 9.0) / far, 0.0), wide = v.line * (what == BULLET || what == GUN ? (near > 3 ? 0.5 : 0.7) : what == BALL ? 0.8 + 0.6 * up : 0.45 + 0.25 * up);
-        return strokeAt(arcs ? aloft(s, gone) : mix(s.from, s.to, gone), arcs ? aloft(s, t) : mix(s.from, s.to, t), wide, wide * 0.12, what == BALL && blastOf(s.burst) != 3 ? float3(0.42) * daylight(v, flatOf(v)) : (what == BULLET && near > 3 ? float3(3.0, 1.8, 0.7) : what == BULLET || what == GUN ? float3(3.2, 2.5, 1.5) : float3(0.9, 0.7, 0.45)) / exposureOf(v), corner, v);
+        return strokeAt(arcs ? aloft(s, gone) : mix(s.from, s.to, gone), arcs ? aloft(s, t) : mix(s.from, s.to, t), wide, wide * 0.12, what == BALL && blastOf(s.burst) != 3 ? float3(0.42) * daylight(v, flatOf(v)) : v.optic == THERMAL ? heatOf(what == BULLET || what == GUN ? 1.6 : 0.9) : (what == BULLET && near > 3 ? float3(3.0, 1.8, 0.7) : what == BULLET || what == GUN ? float3(3.2, 2.5, 1.5) : float3(0.9, 0.7, 0.45)) / exposureOf(v), corner, v);
     }
     if (what != BALL && what != STRIKES && blastOf(s.burst) != 3) {
         // Drawn among the trails, to cool there, or as it flies.
@@ -225,6 +226,6 @@ kernel void present(texture2d<float> picture [[texture(0)]], texture2d<float, ac
     float3 c = picture.read(uint2(clamp(int2(id) - int2(round(push)), int2(0), int2(v.out) - 1))).rgb;
     // `shown` turns what will not fit towards white; the less room there is, the sooner a flash is held down to keep its hue instead.
     c *= min(1.0, mix(1.9, BRIGHTEST, saturate((v.headroom - 1) / 3)) / max(max(c.r, max(c.g, c.b)), 1e-3));
-    c = shown(c, v.headroom);
+    c = shown(c, v.headroom) * lit(v);
     out.write(float4(v.encoded ? linearToSRGB(saturate(c)) : c, 1), id);
 }

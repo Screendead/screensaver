@@ -44,6 +44,7 @@ constant bool FED = false;
 #include "Skies.metal"
 #include "Works.metal"
 #include "Board.metal"
+#include "Legend.metal"
 #include "FleetSea.metal"
 #include "Fleet.metal"
 #include "Eve.metal"

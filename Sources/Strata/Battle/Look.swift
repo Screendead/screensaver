@@ -6,7 +6,7 @@ import StrataCore
 struct Look {
     var center: SIMD2<Float>, span: SIMD2<Float>, out: SIMD2<Float>
     var line: Float, part: Float, time: Float, dawn: Float, dusk: Float, headroom: Float
-    var encoded: UInt32, n: UInt32, rate: Float, optic: UInt32, sun: Float, metre: Float, sunward = SIMD2<Float>(0.6, 0.8), warm: Float = 0
+    var encoded: UInt32, n: UInt32, rate: Float, optic: UInt32, sun: Float, metre: Float, sunward = SIMD2<Float>(0.6, 0.8), warm: Float = 0, dark: Float = 0
 }
 
 extension Look {
@@ -19,12 +19,13 @@ extension Look {
         line = max(1.25 * Float(out.width) / 1728, 1)
         (self.part, self.dawn, self.dusk, self.headroom, self.metre) = (part, dawn, dusk, headroom, metre)
         time = fight.seconds + part / fight.pace
-        (encoded, n, rate, self.optic, sun) = (out.pixelFormat == .rgba16Float ? 0 : 1, UInt32(fight.n), fight.pace, optic.number, fight.sun)
-        if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: 0.40) }
+        dark = fight.dark(part)
+        (encoded, n, rate, self.optic, sun) = (out.pixelFormat == .rgba16Float ? 0 : 1, UInt32(fight.n), fight.pace, optic.number, (fight as? Battle)?.sun(part) ?? fight.sun)
+        if optic == .satellite, fight is Battle { sun = Look.low(sun, under: 0.62) }
         // Not in the open battle of powder, which is as it was passed.
         if optic == .thermal, !(fight.engagement.era.passed && fight.engagement.action == .battle) { warm = simd_smoothstep(0.25, 0.5, sun) }
         // Between houses of five floors a low sun reaches nothing: over a city the camera's stands high enough to light one side of a street.
-        if optic == .satellite, fight is Battle, fight.engagement.action == .streets, sun > 0 { sun = 0.44 + 0.3 * sun }
+        if optic == .satellite, fight is Battle, fight.engagement.action == .streets, sun > 0 { sun = 0.62 + 0.25 * sun }
     }
     /// In a city the sun looks along the streets, a little askew: one way of them lies in the light, and the houses' shadows fall into the yards.
     mutating func turn(along way: SIMD2<Float>) {

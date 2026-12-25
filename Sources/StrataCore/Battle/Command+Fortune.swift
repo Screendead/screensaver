@@ -44,11 +44,6 @@ extension Command {
         let f = fortunes[u.side]
         return f.gave.indices.contains(u.corps) && u.arm != .raiders ? f.gave[u.corps] != nil : f.retreat != nil && f.gave.allSatisfy { $0 != nil }
     }
-    /// Whether a place is another army's ground: in or about its camp, or nearer to what it fights to keep than to one's own.
-    func foreign(_ side: Int, _ p: SIMD2<Float>, about: Float = 200) -> Bool {
-        (0..<sides).contains { $0 != side && (field.camps[$0].off(p) < about || simd_distance_squared(p, seats[$0].at) < simd_distance_squared(p, seats[side].at)) }
-    }
-
     /// What a general hears, and what he says to it, where he need not think it over.
     private func herald(_ side: Int, _ hears: Word, _ says: Word?, at: SIMD2<Float>, weight: Int, lasts: Float = 12) {
         guard !mute, staffed else { return }

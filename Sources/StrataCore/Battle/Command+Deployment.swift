@@ -118,6 +118,8 @@ extension Command {
         }
         // The first line holds as many as there is room for, those he most wants there. No corps stands deeper than the field allows: it widens.
         var behind: Float = 0
+        // What the lines take up, as the second echelon has to know: along the front, and back from it.
+        var taken: [(at: SIMD2<Float>, half: SIMD2<Float>)] = []
         for (n, c) in van.enumerated() {
             let wide = camp.width / Float(van.count), x = (Float(n) + 0.5) * wide - camp.width / 2, p = army.place(x, back: 0), look = simd_normalize(p.face + camp.face)
             behind = max(behind, arrange(s, c, on: army, middle: x, wide: wide, now: true) + 16)
@@ -145,19 +147,21 @@ extension Command {
             for k in pack(row) {
                 let p = army.place(k.x, back: behind), look = simd_normalize(p.face + camp.face)
                 (s.corps[k.corps].objective, s.corps[k.corps].face, s.corps[k.corps].standard, s.corps[k.corps].heading, s.corps[k.corps].wide) = (p.at, look, p.at, look, k.wide)
-                reaches = max(reaches, arrange(s, k.corps, on: army, middle: k.x, wide: k.wide, back: behind, room: room(k.x), now: true))
+                let to = arrange(s, k.corps, on: army, middle: k.x, wide: k.wide, back: behind, room: room(k.x), now: true)
+                let middle = army.place(k.x, back: (behind + to) / 2).at - camp.at
+                taken.append((SIMD2(simd_dot(middle, right), camp.depth / 2 - simd_dot(middle, camp.face)), SIMD2(k.wide, to - behind) / 2))
+                reaches = max(reaches, to)
                 if s.corps[k.corps].legs.isEmpty { router.distances(to: p.at, into: s.far[k.corps]) }
             }
             behind = reaches + (line == 0 ? 10 : 0)
         }
         // The second echelon stands between the line and the seat, each corps on the openest ground there is, foot in the middle and horse at the wings.
         let line = camp.at + camp.face * camp.depth / 2, seat = seats[s.side].at
-        var taken: [(at: SIMD2<Float>, half: SIMD2<Float>)] = []
         for (n, c) in s.corps.indices.filter({ s.corps[$0].deep && !s.corps[$0].units.isEmpty && !van.contains($0) }).sorted(by: { !s.corps[$0].horse && s.corps[$1].horse }).enumerated() {
             let size = area(c), wide = min(max((size * 1.6).squareRoot(), 130), 400), half = SIMD2(wide, size / wide * 1.1) / 2
             var best: (Float, SIMD2<Float>, SIMD2<Float>) = (-.infinity, seat, seat)
-            for back in [0.4, 0.55, 0.7, 0.85] as [Float] { for x in stride(from: Float(-520), through: 520, by: 40) {
-                let q = SIMD2(x, back * simd_distance(line, seat)), p = simd_mix(line, seat, SIMD2(repeating: back)) + right * x
+            for back in stride(from: Float(0.25), through: 0.85, by: 0.1) { for x in stride(from: Float(-520), through: 520, by: 40) {
+                let p = simd_mix(line, seat, SIMD2(repeating: back)) + right * x, q = SIMD2(simd_dot(p - line, right), -simd_dot(p - line, camp.face))
                 var open: Float = 0
                 for u in -2...2 { for v in -2...2 {
                     let e = p + right * (Float(u) / 2 * half.x) + camp.face * (Float(v) / 2 * half.y)
@@ -167,7 +171,7 @@ extension Command {
                 for t in taken { let d = abs(t.at - q), r = t.half + half + 14; clash += max(0, 1 - d.x / r.x) * max(0, 1 - d.y / r.y) }
                 // Whoever is to go round stands behind the end he goes round.
                 let round = !era.passed && s.corps[c].legs.first?.kind == .flank ? berth(s, c).map { $0.across * 440 } : nil
-                let want: Float = round ?? (s.corps[c].horse ? (n % 2 == 0 ? -330 : 330) : 0), v = 5 * open - 9 * clash - abs(x - want) / (round == nil ? 450 : 150) - abs(back - 0.55)
+                let want: Float = round ?? (s.corps[c].horse ? (n % 2 == 0 ? -330 : 330) : 0), v = 5 * open - 9 * clash - abs(x - want) / (round == nil ? 450 : 150) - 2 * abs(back - 0.45)
                 if v > best.0 { best = (v, p, q) }
             } }
             taken.append((best.2, half))

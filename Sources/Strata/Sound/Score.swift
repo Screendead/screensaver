@@ -114,6 +114,7 @@ final class Score {
         case .musket, .rifle: return 0.72
         case .mortar, .flashbang, .round: return 0.6
         case .launch, .crash, .melee: return 0.5
+        case .plates: return 0.8
         case .catapult: return 0.45
         case .splash: return 0.4
         case .incoming: return 0.3
@@ -150,16 +151,37 @@ final class Score {
     /// -18 LUFS. A fight of blades has no guns to fill it, and twenty men in a house are few; each is turned up by what it lacks. Measured, not
     /// reckoned: tools/sound/loud.py over a minute of each.
     private func loud(_ s: Venue) -> (single: Float, bed: Float) {
-        let blades = s.era == .bronze || s.era == .antiquity || s.era == .medieval, level = trims["level"] ?? 1
+        let level = trims["level"] ?? 1
         var (single, bed): (Float, Float)
         switch s.action {
         case .raid, .rescue: (single, bed) = (1.8, 1)
-        // Bronze's ships lie side by side, and ten times as many come to blows.
-        case .sea: (single, bed) = s.era == .bronze ? (0.4, 0.36) : blades ? (0.9, 1.4) : s.era == .powder ? (0.35, 0.5) : (0.5, 0.6)
-        case .siege: (single, bed) = blades ? (0.55, 0.85) : s.era == .powder ? (0.45, 0.6) : (0.4, 0.5)
+        case .sea:
+            switch s.era {
+            // Bronze's ships lie side by side, and ten times as many come to blows.
+            case .bronze: (single, bed) = (0.58, 0.52)
+            case .antiquity: (single, bed) = (0.95, 1.5)
+            case .medieval: (single, bed) = (0.62, 1.7)
+            case .powder: (single, bed) = (0.6, 0.85)
+            case .drones: (single, bed) = (0.8, 1)
+            default: (single, bed) = (0.75, 0.9)
+            }
+        case .siege:
+            switch s.era {
+            case .bronze: (single, bed) = (0.88, 1.35)
+            case .antiquity: (single, bed) = (0.58, 0.9)
+            case .powder: (single, bed) = (0.6, 0.8)
+            default: (single, bed) = (0.7, 1.1)
+            }
         case .trenches: (single, bed) = (0.58, 0.6)
-        case .streets: (single, bed) = s.era == .drones ? (0.87, 0.85) : (0.8, 1)
-        default: (single, bed) = blades ? (0.28, 0.46) : s.era == .powder ? (0.36, 0.15) : s.era == .drones ? (0.62, 0.6) : (0.4, 0.5)
+        case .streets: (single, bed) = s.era == .drones ? (1.25, 1.25) : s.era == .jets ? (0.95, 1.2) : (1.15, 1.45)
+        default:
+            switch s.era {
+            case .bronze: (single, bed) = (0.28, 0.46)
+            case .antiquity, .medieval: (single, bed) = (0.2, 0.32)
+            case .powder: (single, bed) = (0.46, 0.19)
+            case .drones: (single, bed) = (0.62, 0.6)
+            default: (single, bed) = (0.42, 0.52)
+            }
         }
         return (single * level, bed * level)
     }
@@ -179,7 +201,7 @@ final class Score {
         case .squelch: return 0.35
         case .flare: return 0.6
         case .catapult: return 0.8
-        case .crash: return 0.45
+        case .crash, .plates: return 0.45
         case .musket, .rifle: return 0.5
         case .round: return 0.35
         case .suppressed: return 0.6
@@ -357,7 +379,7 @@ final class Score {
             case .suppressed where !above: for _ in 0..<min(Int(n.many + luck()), 3) { one(.suppressed, n) }
             // What is big enough to be seen from anywhere.
             case .catapult: seen.append((.catapult, n))
-            case .crash: seen.append((.crash, n))
+            case .crash: seen.append((sea && era > 3 ? .plates : .crash, n))
             // A ship's great gun is said as a cannon's in any age: after black powder it is a gun.
             case .cannon: seen.append((era > 3 ? .gun : .cannon, n))
             case .gun: seen.append((.gun, n))
@@ -419,7 +441,7 @@ final class Score {
             // its clap, in front: at sea all there is, on land half a second of it; a broadside is a roll of them from bow to stern.
             for (_, n) in seen where n.sound != .magazine { largest = max(largest, n.size) }
             for (v, n) in seen {
-                let burst = v == .blast || v == .bomb || v == .crash || v == .splash, strike = v == .crash && era == 3 && !sea
+                let burst = v == .blast || v == .bomb || v == .crash || v == .plates || v == .splash, strike = v == .crash && era == 3 && !sea
                 let size = n.size > 0 ? n.size : v == .bomb ? 15 : 4 + 10 * n.power
                 let heavy = (v == .blast || v == .bomb) && size >= 14 && bank?.has(.bomb, age: age) ?? false
                 let level: Float = v == .magazine ? 1 : !burst ? mix.gun : mix.shell * (n.size > 0 ? min(max(size / largest, 0.14), 1) * (strike ? 0.5 : 1) : 0.3 + 0.7 * min(n.power, 1))

@@ -6,18 +6,25 @@ import StrataCore
 /// A fight between two fleets (StrataCore's Armada), and what every picture of it is made from.
 final class Fleet: Fight {
     let lab: Lab, engagement: Engagement, sea: Sea, houses: [House], navy: Navy
-    private(set) var armada: Armada
+    private(set) var armada: Armada, gunner: Gunner, heats: [Gunner.Heat] = []
     var telling: Telling? { armada.telling }
+    var tally: Tally { armada.tally }
+    var labels: [Label] { sea.labels }
     let plans = FleetPlans(), teller: Teller
     /// How deep it is, once for all; and the waves of a wind at rest, from which any moment of them follows.
     let depth: MTLTexture, swells: [MTLTexture]
     static let waves = 256
 
     var n: Int { armada.n }
-    var pace: Float { 30 }
+    /// In the dark, as many ticks as a picture has time for.
+    var pace: Float { armada.dim.x >= 1 && armada.haste != navy.life ? 480 : 30 }
+    var seconds: Float { Float(n - 1) / 30 }
+    func dark(_ part: Float) -> Float { armada.dim.x + (armada.dim.y - armada.dim.x) * part }
+    private(set) var ahead = ""
     var victor: Int? { armada.victor }
+    private(set) var won: Int?
     var leader: Int { let s = (0..<2).map { armada.strength($0) / max(armada.admirals[$0].began, 0.01) }; return s[1] > s[0] ? 1 : 0 }
-    var longest: Int { Int(lab.number("longest", 420)) * 30 }
+    var longest: Int { Int(lab.number("longest", 420) * 30 / navy.life) }
     var sun: Float { lab.number("sun", navy.sun.0 + (navy.sun.1 - navy.sun.0) * min(Float(n) / 9000, 1)) }
     var din: Din { armada.din }
 
@@ -26,13 +33,14 @@ final class Fleet: Fight {
         (self.lab, engagement, self.houses) = (lab, e, houses)
         let navy = Navy[e.era], sea = Sea(seed: lab.seed, size: lab.grid, era: e.era)
         (self.navy, self.sea) = (navy, sea)
+        gunner = put.flatMap { $0.parts.count > 1 ? try? PropertyListDecoder().decode(Gunner.self, from: $0.parts[1]) : nil } ?? Gunner(over: sea.size, across: 0.30)
         if let put {
             guard let data = put.parts.first, let a = try? PropertyListDecoder().decode(Armada.self, from: data), a.n == put.n else { return nil }
             armada = a
         } else { armada = Armada(sea, era: e.era, seed: lab.seed, houses: houses.map(\.name)) }
         teller = Teller(lab.gpu.device, e.era, inks: houses.map(\.ink), names: houses.map(\.name), size: sea.size, seats: sea.gates.map(\.at),
                         // Where the fleets lie when they are spoken of most.
-                        busy: sea.gates.flatMap { g in (0..<5).flatMap { x in (-2...2).map { y in let p = g.at + g.face * Float(40 + 70 * x) + SIMD2(-g.face.y, g.face.x) * Float(y) * 60; return SIMD3(p.x, p.y, 4) } } })
+                        busy: sea.gates.flatMap { g in (0..<5).flatMap { x in (-2...2).map { y in let p = g.at + g.face * Float(40 + 70 * x) + SIMD2(-g.face.y, g.face.x) * Float(y) * 60; return SIMD3(p.x, p.y, 4) } } }, labels: sea.labels) { [size = SIMD2<Double>(sea.size)] in [(size / 2, min(size.x, size.y * $0) * 0.985)] }
         func filled(_ format: MTLPixelFormat, _ size: SIMD2<Int>, _ bytes: Int, _ values: UnsafeRawBufferPointer) -> MTLTexture {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size.x, height: size.y, mipmapped: false)
             d.storageMode = .shared
@@ -73,7 +81,14 @@ final class Fleet: Fight {
 
     func tick(_ cb: MTLCommandBuffer) {
         armada.step(sea)
+        if won == nil, victor != nil { won = n }
         plans.tick(armada, at: time)
+        if armada.dim.x == 0, armada.dim.y > 0 { ahead = ahead.isEmpty ? "An hour later" : "Later" }
+        // As the light comes back he is where it is wanted, and nobody has seen him go there.
+        let unseen = armada.dim.x >= 1 && armada.haste == navy.life, asks = unseen || gunner.asks(at: time)
+        if unseen { gunner.forget() }
+        if asks { heats = armada.heats(ahead: Gunner.ahead) }
+        gunner.tick(asks ? heats : nil, at: time, dt: 1 / 30)
     }
     func award(to side: Int) { armada.award(to: side, sea) }
     func easel() -> any Easel { FleetChart(self) }
@@ -81,7 +96,8 @@ final class Fleet: Fight {
         armada.hush()
         let e = PropertyListEncoder()
         e.outputFormat = .binary
-        return (try? e.encode(armada)).map { [$0] }
+        guard let armada = try? e.encode(armada), let gunner = try? e.encode(gunner) else { return nil }
+        return [armada, gunner]
     }
     var likeness: UInt64 { armada.likeness }
     var story: String {

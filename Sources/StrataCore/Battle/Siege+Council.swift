@@ -4,7 +4,6 @@ import simd
 /// The two councils of a siege. Each lists what could be done, and every plan of the one is fought out against every plan of the other on the staff's table, from the
 /// first spadeful to the night of the storm, before a man moves: so each reckons with an enemy who thinks as well as he does.
 extension Command {
-    private var hold: Stronghold { field.stronghold! }
     /// The stretches he can come at that have no gate, the nearest to him first; and the one with the gate that looks at him.
     private var open: [Int] { hold.stretches.indices.filter { simd_dot(hold.stretches[$0].out, hold.out) > 0.3 && hold.stretches[$0].gate == nil }.sorted { simd_dot(hold.stretches[$0].out, hold.out) > simd_dot(hold.stretches[$1].out, hold.out) } }
     private var gated: Int? { hold.stretches.indices.filter { hold.stretches[$0].gate != nil }.max { simd_dot(hold.stretches[$0].out, hold.out) < simd_dot(hold.stretches[$1].out, hold.out) } }
@@ -148,24 +147,25 @@ extension Command {
         return Siege.Verdict(storm: next, why: why(next))
     }
 
+    /// What a stretch is called: the south wall, or by its gate if it has one.
     func compass(_ k: Int) -> String {
         let o = hold.stretches[k].out, a = atan2(-o.y, o.x) / (.pi / 4)
-        return ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"][(Int(a.rounded()) + 8) % 8]
+        return ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"][(Int(a.rounded()) + 8) % 8] + (hold.stretches[k].gate == nil ? " wall" : " gate")
     }
     func words(_ p: Siege.Storm) -> String {
-        let wall = "the \(compass(p.site)) wall"
+        let wall = "the \(compass(p.site))"
         var s: String
         switch p.way {
         case .breach: s = "batter \(wall) down and storm the breach"
         case .mine: s = "spring a mine under \(wall) and storm what falls"
         case .escalade: s = "ladders to \(wall), at dawn"
-        case .ram: s = "a ram at the \(compass(p.site)) gate"
+        case .ram: s = "a ram at \(wall)"
         }
         if let show = p.show { s += ", with a show on the \(compass(show))" }
         if let again = p.again { s += "; thrown back, ladders on the \(compass(again))" }
         return s
     }
     func words(_ p: Siege.Stand) -> String {
-        "the reserve behind the \(compass(p.behind)) wall, " + ["no sally", "a sally by night"][p.sally] + (p.yield > 0.25 ? ", the outer wall given up early" : ", the outer wall held to the last")
+        "the reserve behind the \(compass(p.behind)), " + ["no sally", "a sally by night"][p.sally] + (p.yield > 0.25 ? ", the outer wall given up early" : ", the outer wall held to the last")
     }
 }

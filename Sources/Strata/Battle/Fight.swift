@@ -12,6 +12,10 @@ package protocol Fight: AnyObject {
     var n: Int { get }
     /// Ticks in a second of whoever looks on, just now: many while a night goes by, few in the thick of it. What it shows of its own accord goes by the seconds these add up to.
     var pace: Float { get }
+    /// How dark the picture is kept `part` of the way through a tick, 0 to 1, while the fight goes on: what there is nothing to see in is left out.
+    func dark(_ part: Float) -> Float
+    /// What the light comes back to.
+    var ahead: String { get }
     /// Those seconds, at the last tick but one.
     var seconds: Float { get }
     /// How high the sun stands over it: 1 at noon, 0 on the horizon, below that it is night.
@@ -22,8 +26,9 @@ package protocol Fight: AnyObject {
     func tick(_ cb: MTLCommandBuffer)
     /// Goes on, before anybody looks, to where it is worth looking at. `gently`: while another fight is on the screen.
     func begin(gently: Bool)
-    /// Who has won, once somebody has; who would have, if it were stopped now; and the tick at which it is.
+    /// Who has won, once somebody has, and since which tick; who would have, if it were stopped now; and the tick at which it is.
     var victor: Int? { get }
+    var won: Int? { get }
     var leader: Int { get }
     var longest: Int { get }
     func award(to side: Int)
@@ -34,21 +39,33 @@ package protocol Fight: AnyObject {
     func easel() -> any Easel
     /// All that its next tick starts from, but for what its seed makes again.
     var kept: [Data]? { get }
+    /// Where the thermal sight looks, and what it goes by.
+    var gunner: Gunner { get }
+    var heats: [Gunner.Heat] { get }
     /// A digest of all of it: two fights that agree in it are the same fight.
     var likeness: UInt64 { get }
     /// What whoever looks on is told.
     var telling: Telling? { get }
+    /// What each side has left, for whoever looks on.
+    var tally: Tally { get }
+    /// The places on its map that what is told names.
+    var labels: [Label] { get }
     /// How it goes, in a line; and what a bug report should say of it.
     var story: String { get }
     var account: [String: Any] { get }
 }
 extension Fight {
     package var seconds: Float { Float(n - 1) / pace }
+    package func dark(_ part: Float) -> Float { 0 }
+    package var ahead: String { "" }
+    /// How much there is to be seen of those who fell. Each is seen to fall, and then no more until somebody has won: nobody could tell the living among so many. Then all of them come up.
+    func toll(_ part: Float) -> Float { won.map { min((Float(n - $0) + part) / pace / 4, 1) } ?? 0 }
     package var sun: Float { 1 }
     package var patient: Bool { get { false } set {} }
     package func begin(gently: Bool) {}
     package var plans: [Int?]? { nil }
     package var telling: Telling? { nil }
+    package var labels: [Label] { [] }
     package var din: Din { Din() }
     package var account: [String: Any] { [:] }
 }

@@ -35,6 +35,12 @@ package struct Armada: Codable {
         package var gone: Float = 0
         /// Seconds until each of its guns may fire again; a broadside has two, one for each side.
         var load = SIMD4<Float>(repeating: 0)
+        /// How far it bears off from its captain's course, and how much of his pace it makes, or how much at the least, to keep clear of others.
+        var sheer: Float = 0, ease: Float = 1, least: Float = 0
+        /// The pace it is driven at.
+        var drives: Float { least > 0 ? max(pace * ease, least) : pace * ease }
+        /// The way that blows have given it beside its own, and the swing; when it last ran into anybody.
+        package var slip = SIMD2<Float>(), swing: Float = 0, crashed: Float = -99
         /// Which way its guns look, and what they look at; how many salvoes they have had to find its range.
         package var aim: Float, target: Int32 = -1, found: Float = 0
         /// The ship it is made fast to, or -1; seconds for which it backs away.
@@ -86,6 +92,7 @@ package struct Armada: Codable {
     /// What flies fast leaves its puffs further apart than they are wide. So that its trail is one, the drift of a puff of steam is so small a part of the way to the one
     /// before it that nobody sees it move, and the shader draws it as far as that one (FLEET_REACH).
     package static let reach: Float = 50
+    /// (Of the fight's own seconds: a wake is as long as the ship was fast.)
     package struct Wash { package var at: SIMD2<Float>, born: Float, force: Float }
     /// Smoke laid on purpose, which guns cannot see through.
     package struct Screen { package var at: SIMD2<Float>, born: Float }
@@ -106,7 +113,7 @@ package struct Armada: Codable {
     @Packed package var wrecks: [Wreck] = []
     package internal(set) var squads: [Squad] = [], admirals: [Admiral]
     package internal(set) var dispatches: [Dispatch] = [], telling = Telling()
-    /// Ticks; seconds of the fight, which go by faster while nothing happens; the same a tick ago; how much faster just now.
+    /// Ticks; seconds of the fight; the same a tick ago; and how many of them go by in one of the onlooker's (Navy.life; more where nobody looks).
     package internal(set) var n = 0, clock: Float = 0, clocked: Float = 0, haste: Float
     /// How near the two fleets are, and when they first met.
     package internal(set) var gap: Float = 9999, met: Float?
@@ -121,29 +128,34 @@ package struct Armada: Codable {
     var sorties: [Sortie] = [], pending: [Pending] = [], held: [Held] = []
     /// What the councils are at work on just now, side by side; it is put away as what they found.
     var musings: [Musing?] = [nil, nil]
+    /// How dark the picture is kept, 0 to 1, a tick ago and now; and since when there has been light and nobody has spoken (Lull.swift).
+    package internal(set) var dim = SIMD2<Float>()
+    var lit: Float = 0, cuts = 0
     /// Seconds of the last tick, for what fires oftener than an imagined fight ticks.
     var beat: Float = 0
     /// Fought in somebody's head: nothing is made for the eye.
     var dream = false
     package var din = Din()
 
-    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, telling, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending, held, bled, still, spent }
+    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, telling, n, clock, clocked, haste, dim, lit, cuts, gap, met, victor, dice, puff, sketches, sorties, pending, held, bled, still, spent }
 
     package var navy: Navy { Navy.of[age] }
     /// Seconds of whoever looks on.
     package var time: Float { Float(n) / 30 }
+    /// By which smoke drifts and thins: in a fight that is only thought of there is but one clock.
+    var hour: Float { dream ? clock : time }
 
     /// Two fleets come up over the edges of the sea.
     package init(_ sea: Sea, era: Era, seed: UInt32, houses: [String]) {
         (self.era, self.seed, age) = (era, seed, Era.allCases.firstIndex(of: era)!)
         dice = Dice(seed, 72)
         let navy = Navy[era], swap = navy.fleets.count > 1 && dice.uniform() < 0.5
-        haste = navy.haste
+        haste = navy.life
         admirals = (0..<2).map { Admiral(side: $0, name: $0 < houses.count ? houses[$0] : "") }
         for s in 0..<2 {
-            let gate = sea.gates[s], fleet = navy.fleets[(swap ? 1 - s : s) % navy.fleets.count], left = leftOf(gate.face)
+            let gate = (at: sea.gates[s].at + sea.gates[s].face * navy.forth, face: sea.gates[s].face), fleet = navy.fleets[(swap ? 1 - s : s) % navy.fleets.count], left = leftOf(gate.face)
             // Squadrons come on side by side or one behind the other, wings on their own sides, scouts ahead.
-            var ahead: Float = 0, wing: Float = 1
+            var ahead: Float = 0, wing: Float = 1, strikes = 0
             // Ranks lie side by side from shore to shore, the wings beside the centre; those there is no room for form behind.
             let line = fleet.indices.filter { fleet[$0].form == .abreast && (fleet[$0].duty == .line || fleet[$0].duty == .wing) }
             let shore = sea.shores(gate.at + gate.face * 130), tight = line.isEmpty ? 1 : Armada.deep(line.map { fleet[$0] }, navy.rigs, within: shore.1 - shore.0)
@@ -153,12 +165,17 @@ package struct Armada: Codable {
                 let rig = navy.rigs[m.rig], q = squads.count, first = ships.count, long = m.form == .ahead ? Float(m.count) * rig.long * m.gap : rig.long * 2 * Float(m.ranks)
                 var at = gate.at + gate.face * 40, face = gate.face
                 switch m.duty {
-                case .line where m.form == .ahead: at = gate.at + gate.face * ((era == .drones ? 160 : 270) - ahead); ahead += Float(m.count) * rig.long * m.gap
+                case .line where m.form == .ahead: at = gate.at + gate.face * ((era == .drones ? 160 : era == .worldWar ? 315 : 270) - ahead); ahead += Float(m.count) * rig.long * m.gap
                 case .line, .carriers: at = gate.at + gate.face * (90 - ahead); ahead += long + 26
                 case .wing: at = gate.at + gate.face * 100 + left * wing * (navy.radio ? 130 : 250); wing = -wing
                 case .scouts: at = gate.at + gate.face * 210
                 case .screen: at = gate.at + gate.face * 60
-                case .strike: at = gate.at + gate.face * 130 + left * wing * (90 + 70 * Float(q % 2)); wing = -wing
+                case .strike:
+                    // Clear of the ships in the middle, and the third behind the first.
+                    let half = m.form == .abreast ? breadth(m) / 2 + 18 : 0
+                    at = gate.at + gate.face * (130 - 45 * Float(strikes / 2)) + left * wing * max(90 + 70 * Float(q % 2), half)
+                    wing = -wing
+                    strikes += 1
                 case .reserve: at = gate.at - gate.face * 60
                 case .fire: at = gate.at + gate.face * 20 + left * 90
                 case .hunters: at = gate.at + gate.face * 330 + left * dice.uniform(-160, 160)
@@ -202,6 +219,8 @@ package struct Armada: Codable {
     /// Taken: a few of those who took it bring it home.
     @inline(__always) func prize(_ i: Int) -> Bool { ships[i].state == .struck && ships[i].side != ships[i].first }
     @inline(__always) func fights(_ i: Int) -> Bool { ships[i].state == .fights }
+    /// How much of her length the sea has closed over.
+    package static func drowned(_ s: Ship) -> Float { min(max((s.gone - 0.15) / 0.83, 0), 1) }
     /// What a side still has that will fight.
     package func strength(_ s: Int) -> Float {
         let rigs = navy.rigs
@@ -216,9 +235,6 @@ package struct Armada: Codable {
         let navy = navy, rigs = navy.rigs
         din = Din()
         n += 1
-        // Time goes faster while nobody is near anybody.
-        let calm: Float = victor != nil || admirals.contains { $0.broken != nil } ? 0 : swell(navy.near, navy.near * 1.7, gap)
-        haste += ((1 + (navy.haste - 1) * calm) - haste) * min(dt * 0.6, 1)
         let dt = dt * haste
         beat = dt
         clocked = clock
@@ -235,7 +251,10 @@ package struct Armada: Codable {
         fly(sea, rigs, dt)
         damage(sea, rigs, dt)
         judge(sea)
-        if !dream { show(sea, rigs, dt) }
+        if !dream {
+            show(sea, rigs, dt)
+            lull(rigs)
+        }
     }
 
     // What is made for the eye.

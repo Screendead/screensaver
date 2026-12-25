@@ -22,9 +22,21 @@ kernel void sense(texture2d<float> picture [[texture(0)]], texture2d<float, acce
                   constant float4& air [[buffer(2)]], constant float& grain [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
     const float2 size = v.out, at = (float2(id) + 0.5) * across, off = at / size - 0.5;
     // No lens is quite sharp, and less so towards its corners.
-    const float far = 4 * dot(off, off), soft = 0.80 * (1 + 0.3 * far) * across;
+    const float far = 4 * dot(off, off), soft = (v.optic == THERMAL ? 1.15 : 0.80) * (1 + 0.3 * far) * across;
     float3 c = 0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += picture.sample(sensed, (at + float2(x, y) * soft) / size, level(0)).rgb * (x ? 1.0 : 2.0) * (y ? 1.0 : 2.0) / 16;
+    if (v.optic == THERMAL) {
+        // It has one channel, and what it holds is warmth. A cooled sensor is quiet, but its columns are never quite alike; and what is hotter than it was set for is flat white.
+        // It sets its black by the ground, whatever that is.
+        c *= smoothstep(-0.10, 0.30, dot(c, GREYS));
+        const float past = max(dot(c, GREYS) - 1.0, 0.0);
+        c = linearToSRGB(saturate(c * (1 - 0.16 * far)));
+        c = saturate(0.02 + 1.04 * c);
+        const uint frame = uint(max(v.time, 0.0) * 30);
+        c += grain * (0.013 * gauss2(uint3(id, frame)).x + 0.006 * gauss2(uint3(id.x, 7, 9)).x);
+        signal.write(float4(saturate(c), min(past, 3.0)), id);
+        return;
+    }
     c *= exposureOf(v) * 1.25;
     const float2 over = air.x > 0 ? sky.sample(sensed, at / size, level(0)).rg : float2(0);
     // The shadows of clouds, hundreds of metres wide, go over all of it, and fires burn on in them.
@@ -60,10 +72,10 @@ kernel void feed(texture2d<float> signal [[texture(0)]], texture2d<float, access
     const float sharp = bright + clamp(0.6 * (bright - about), -0.10, 0.10);
     const float spill = 0.30 * near.a + 0.35 * signal.sample(sensed, q, level(2.2)).a + 0.25 * signal.sample(sensed, q, level(3.2)).a;
     float3 c = srgbToLinear(saturate(sharp + hue - dot(hue, GREYS)));
-    c += spill * float3(1.0, 0.93, 0.80);
+    c += spill * (v.optic == THERMAL ? float3(0.5) : float3(1.0, 0.93, 0.80));
     // White is white; only what burnt the sensor out is a little more, where the screen has room.
     c = min(c, 1 + saturate(here.a) * (min(v.headroom, 1.8) - 1));
     const float open = smoothstep(0.0, 1.0, v.dawn) * (1 - smoothstep(0.0, 0.95, v.dusk));
-    c *= open * open;
+    c *= open * open * lit(v);
     out.write(float4(v.encoded ? linearToSRGB(saturate(c)) : c, 1), id);
 }

@@ -8,15 +8,17 @@ final class Reek {
     /// The smoke at the last tick and the one before it.
     var now: MTLTexture { air[0] }
     var before: MTLTexture { air[1] }
-    let wear: MTLTexture
+    /// How the ground is worn at the last tick, and at the one before it.
+    let wear: MTLTexture, wore: MTLTexture
     private var air: [MTLTexture]
 
     init(_ lab: Lab, _ field: Field) {
         let g = field.size / Reek.cell
         air = (0..<2).map { _ in lab.texture(.rgba16Float, g, drawn: true) }
         wear = lab.texture(.rgba16Float, g, drawn: true)
+        wore = lab.texture(.rgba16Float, g, drawn: true)
         let cb = lab.queue.makeCommandBuffer()!
-        for t in air + [wear] { Reek.open(cb, t, .clear).endEncoding() }
+        for t in air + [wear, wore] { Reek.open(cb, t, .clear).endEncoding() }
         cb.commit()
     }
     private static func open(_ cb: MTLCommandBuffer, _ t: MTLTexture, _ load: MTLLoadAction) -> MTLRenderCommandEncoder {
@@ -48,6 +50,9 @@ final class Reek {
         add(e, "whiffVertex", "whiffFragment", battle.men, battle.count)
         add(e, "burstWhiffVertex", "whiffFragment", battle.bursts, Int(rules.bursts))
         e.endEncoding()
+        let b = cb.makeBlitCommandEncoder()!
+        b.copy(from: wear, to: wore)
+        b.endEncoding()
         e = Reek.open(cb, wear, .load)
         e.setRenderPipelineState(gpu.shape("wholeVertex", "coolingFragment", .rgba16Float, .cooling))
         e.setBlendColor(red: 1, green: 1, blue: exp(-second / 14), alpha: exp(-second / 11))

@@ -17,7 +17,7 @@ final class Board: Easel {
     /// Who holds the ground, for each of the frames that may be on their way.
     private var sways: [MTLTexture] = [], frame = 0
     /// In place of all of these while the battle is seen through a camera.
-    private var camera: Camera?, gaze = Gaze()
+    private var camera: Camera?
 
     init(_ battle: Battle) { self.battle = battle }
 
@@ -44,10 +44,10 @@ final class Board: Easel {
         // `gone`: thirtieths of the onlooker's seconds since the last picture.
         let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4), gone = Float(ticks) * 30 / battle.pace
         drawn = now
-        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed ?? (optic == .satellite || optic != .strategic && battle.glide != nil ? battle.gazed(&gaze, shape: Double(out.width) / Double(out.height), now: battle.seconds) : battle.framed(part, shape: Double(out.width) / Double(out.height)))), inks = battle.lit(look)
+        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed ?? (optic == .satellite ? battle.overhead(Double(out.width) / Double(out.height)) : optic == .thermal ? battle.gunner.view(part, shape: Double(out.width) / Double(out.height)) : battle.framed(part, shape: Double(out.width) / Double(out.height)))), inks = battle.lit(look)
         guard optic == .strategic else {
             (picture, camera) = (nil, camera ?? Camera())
-            camera!.draw(cb, look, battle, sway: sway, into: out)
+            camera!.draw(cb, look, battle, into: out)
             return
         }
         camera = nil
@@ -135,8 +135,8 @@ final class Board: Easel {
         lay(.ground, e)
         atlas.draw(e, gpu, look, inks: inks, great: battle.command.time < 0 ? false : nil)
         bind(e, "graveVertex", "soldierFragment", [battle.graves], points: true)
-        var shown: Float = battle.command.campaign == nil ? 1 : 6
-        e.setVertexBytes(&shown, length: 4, index: 3)
+        var toll = battle.toll(part)
+        e.setVertexBytes(&toll, length: 4, index: 3)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)
         bind(e, "wholeVertex", "trailFragment", [])
         e.setFragmentTexture(trail, index: 0)

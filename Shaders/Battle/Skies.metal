@@ -106,6 +106,13 @@ fragment float4 tuftFragment(Puffed in [[stage_in]], constant Look& v [[buffer(0
     const float px = pixelsPerUnit(v), far = length(in.from), x = in.age / HANGS;
     const float3 own = rand3(uint3(in.seed, 8, 2));
     const float2 dir = in.from / max(far, 1e-3);
+    if (v.optic == THERMAL) {
+        // A wink, and a scrap of warm smoke that is cold and gone within two seconds.
+        const float open = in.size * (0.35 + 0.40 * (1 - exp(-in.age * 6)) + 0.12 * in.age) * (0.6 + 0.8 * lattice(dir * 2.6 + own.zx * 30, in.seed + 2)), torn = 0.6 * lattice(in.from / 2.0 + own.xy * 60, in.seed) + 0.4 * lattice(in.from / 0.8 + own.yz * 60, in.seed + 1);
+        const float thick = smoothstep(1.05, 0.10, far / open + 1.2 * (torn - 0.5)), hot = exp(-in.age * 3.5), a = thick * pow(saturate(1 - in.age / 2.0), 1.5) * (0.45 + 0.55 * hot);
+        const float glare = far * (0.5 + 1.2 * torn) / in.size, flash = exp(-in.age / 0.03) * exp(-3 * glare * glare / 0.12);
+        return mix(float4(heatOf(0.36 + 1.0 * hot * thick), 1) * a, float4(heatOf(2.2), 1), saturate(flash * 1.5));
+    }
     if (in.age < 0.09) {
         const float n = 6 + floor(own.x * 4), saw = abs(fract(atan2(dir.y, dir.x) / 6.2831853 * n + own.y) - 0.5) * 2, edge = in.size * (0.32 + 1.1 * pow(saw, 3.0));
         const float a = saturate((edge - far) * px * 0.7 + 0.5);
@@ -119,7 +126,7 @@ fragment float4 tuftFragment(Puffed in [[stage_in]], constant Look& v [[buffer(0
     const float hot = saturate(1 - in.age * 3);
     const float3 ink = mix(float3(0.030, 0.018, 0.045), in.own * 0.75 * (1 - 0.7 * x), rim) + float3(1.6, 0.35, 0.04) * hot * rough;
     const float3 skin = daylight(v, 0.8) * 0.045 + float3(1.2, 0.4, 0.05) * hot * rough;
-    const float a = body * (v.optic == THERMAL ? 0.75 * (1 - x) : 1.0);
+    const float a = body;
     return float4(seen(v, ink, skin, mix(0.4, 1.8, hot)) * a, a);
 }
 
@@ -143,6 +150,8 @@ fragment float4 fallFragment(Fallen in [[stage_in]], constant Look& v [[buffer(0
         const float far = length(in.from), r = in.half_.x, a = saturate((r - far) * px + 0.5);
         if (in.shade) return float4(seen(v, in.own * 0.07, float3(0.02), 0.2) * a, a) * (v.optic == THERMAL ? 0.0 : v.optic == SATELLITE ? 0.55 : 1.0);
         const float gore = abs(fract(atan2(in.from.y, in.from.x) / 6.2831853 * 8 + in.turn) - 0.5) * 2, rib = saturate(1.2 - gore * far * 0.8 * px / max(v.line, 1.0)), rim = saturate(1.3 - (r - far) * px / max(v.line * 0.8, 1.0));
+        // Cold silk, thin enough to see that somebody hangs under it.
+        if (v.optic == THERMAL) return float4(heatOf(mix(0.27 + 0.10 * gore, 0.66, smoothstep(0.9, 0.4, length(in.from - 0.5)))), 1) * a * mix(0.55, 1.0, smoothstep(0.9, 0.4, length(in.from - 0.5)));
         const float lit = 0.75 + 0.35 * dot(in.from / max(r, 1e-3), -SUNWARD);
         return float4(seen(v, in.own * (rim > 0.3 ? 2.6 * rim : rib > 0.4 ? 0.7 : 0.10), daylight(v, lit) * mix(float3(0.24, 0.235, 0.20), in.own, 0.10) * (0.75 + 0.25 * gore), 0.5 + 0.12 * (1 - far / r)) * a, a);
     }

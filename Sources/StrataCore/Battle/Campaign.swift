@@ -58,8 +58,10 @@ package struct Campaign: Codable {
     package static func middle(_ sector: Int, _ field: Field) -> Float { (0.5 + ((Float(sector) + 0.5) / Float(sectors) - 0.5) * inset) * Float(field.size.y) }
     /// Which part of the front a place lies in.
     package static func part(_ y: Float, _ field: Field) -> Int { min(max(Int(((y / Float(field.size.y) - 0.5) / inset + 0.5) * Float(parts)), 0), parts - 1) }
-    /// Ticks a second whoever looks on sees, and seconds of battle in a second of his.
-    static let cadence: Float = 16, second = cadence / 30, life: Float = 8
+    /// The hours of an attack are laid down in seconds of so much of battle, in trenches and in a city; and so many ticks a second does whoever looks on see of trenches, where a wave
+    /// goes over at a run.
+    package static let second: Float = 16.0 / 30
+    static let life: Float = 8, pace: Float = 4
     /// How fast a wave goes, in units a second of battle, on good ground.
     static let stride: Float = 66
     /// Between waves; and the seconds of his that the lines are quiet.
@@ -79,7 +81,7 @@ extension Campaign {
     /// Both armies: those who hold the lines, the machine guns between the sectors, and those who wait behind for their turn to go over.
     static func muster(_ field: Field, _ sides: Int, seed: UInt32) -> (Campaign, [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])]) {
         if field.setting!.trace.isEmpty { return quarters(field, sides, seed: seed) }
-        var d = Dice(seed, 83), c = Campaign(held: (0..<sides).map { s in field.setting!.trace[s].map { _ in Array(repeating: s, count: parts) } }, most: 5 + d.below(2)), out: [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])] = []
+        var d = Dice(seed, 83), c = Campaign(held: (0..<sides).map { s in field.setting!.trace[s].map { _ in Array(repeating: s, count: parts) } }, most: 3 + d.below(2)), out: [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])] = []
         let era = field.engagement.era, wide = Float(field.size.y) * inset / Float(sectors) * 0.96, foot = era.troop(.foot)!, gap = foot.drill.gap * (foot.drill.knows(.line) ? 1 : 1.7)
         func many(_ width: Float, _ ranks: Float) -> Int { max(Int(width / gap * ranks), 3) }
         for s in 0..<sides {
@@ -424,7 +426,7 @@ extension Command {
         if let s = staffs.first(where: { $0.side == a.plan.side }), let g = chief(a.plan.side) { send(side: a.plan.side, rank: 0, up: true, from: officers[s.corps[1].marshal].at, to: officers[g].at) }
         let ground = (0..<2).map { s in (0..<Campaign.sectors).filter { campaign!.has(s, $0) }.count }
         // Late in the day, with two sectors of three gone, a line cannot be held any more. Otherwise the end of it decides.
-        if campaign!.count > 5, let s = (0..<2).first(where: { ground[$0] - ground[1 - $0] > 1 }) { award(to: s) } else if campaign!.tried.filter({ $0.how != .counter }).count >= campaign!.most { award(to: ground[0] != ground[1] ? (ground[0] > ground[1] ? 0 : 1) : standing(0) > standing(1) ? 0 : 1) }
+        if campaign!.count > 3, let s = (0..<2).first(where: { ground[$0] - ground[1 - $0] > 1 }) { award(to: s) } else if campaign!.tried.filter({ $0.how != .counter }).count >= campaign!.most { award(to: ground[0] != ground[1] ? (ground[0] > ground[1] ? 0 : 1) : standing(0) > standing(1) ? 0 : 1) }
     }
 
     // MARK: For whoever looks on

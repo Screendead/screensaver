@@ -40,6 +40,11 @@ package struct Unit: Codable {
     package var colours: Int
     /// The nearest of its own, whom it keeps clear of until it is near the enemy; -1 for none. And how near he is, as far as its captain knows.
     var beside = SIMD8<Int32>(repeating: -1), foe = Float.greatestFiniteMagnitude
+    /// How it goes round others of its own (Command+Order.swift): turned so far from its way, or waiting; the seconds until it looks again; for how long it has been held up; how it went last; and how fast it goes, which
+    /// changes by and by.
+    var veer: Float = 0, waits = false, eyes: Float = 0, held: Float = 0, moved = SIMD2<Float>(), speed: Float = 0
+    /// Until when its ranks are open for others to go through, 0 if they are not; and until when it stands in a block, because others left it no room for a line.
+    var opens: Float = 0, narrow: Float = 0
     /// Whether it still keeps its distance from the others of its side.
     var orderly: Bool { (foe > 240 || drill.tank) && !charges && report.engaged < 0.04 }
     /// Whether nobody else can go through it: it stands shoulder to shoulder, or has a body.
@@ -91,7 +96,8 @@ package struct Unit: Codable {
         case .column: return (max(min(drill.chariot ? files(drill.deep) : drill.long > 0 ? 1 : drill.men < 40 && drill.heads > 1 ? 2 : arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
         case .line: return spread ? (files(Unit.spread.deep), gap * Unit.spread.gap) : (files(drill.deep), gap)
         case .block: return (max((n * 1.8).squareRoot().rounded(.up), 1), tight ? 3.4 : gap)
-        case .loose: return (files(drill.men < 40 && drill.missile > 0 ? drill.deep : 4), gap * 1.7)
+        // Ranks opened to let others through are the deeper for it, and no wider.
+        case .loose: return (files(opens > 0 ? drill.deep * 1.7 : drill.men < 40 && drill.missile > 0 ? drill.deep : 4), gap * 1.7)
         case .wedge, .ring: return (max(n.squareRoot().rounded(.up), 1), gap)
         }
     }

@@ -1,7 +1,8 @@
 // Everything men drive, push, ride in, fly and sail, from straight above. Each is drawn once in Swift, in metres (Sources/Strata/Battle/Craft+*.swift, with
 // CraftPen, whose records these are), as triangles that know which part they belong to; here the parts move, and are given their light.
 
-// One of them (Piece, in Sources/StrataCore/Battle/Craft.swift).
+// One of them (Piece, in Sources/StrataCore/Battle/Craft.swift). Of a ship that goes down `lift` is CRAFT_DROWNS less how far along her, in metres from her middle, the water has come
+// from her stern; or from her bow, by the 512 of her flags.
 struct Piece { float2 at, head, aim; float lift, scale, heat, beat, harm; uint craft, side, flags; };
 
 struct CraftStuff { packed_float3 skin; float gloss, warmth, heat, dye, coat; };
@@ -13,6 +14,7 @@ struct CraftPoint { float2 at, out, slope; float across; uint part; };
 constant uint CRAFT_AIMS = 1, CRAFT_SPINS = 2, CRAFT_SWINGS = 3, CRAFT_STRIDES = 4, CRAFT_ROLLS = 5, CRAFT_CRAWLS = 6, CRAFT_RECOILS = 7, CRAFT_ROWS = 8, CRAFT_HURLS = 9, CRAFT_DRAWN = 10, CRAFT_SWAYS = 11;
 constant uint CRAFT_FILL = 0, CRAFT_LINE = 1, CRAFT_SHADE = 2, CRAFT_BEAM = 3, CRAFT_SCAR = 4, CRAFT_SMOKE = 5;
 constant uint CRAFT_RUNNING = 1, CRAFT_RESTING = 2;
+constant float CRAFT_DROWNS = -1000;
 // CraftSeen.lit, how a part comes by its light: by daylight, 1; of its own, 2; by its warmth, 3; a shadow, 4; smoke, 5.
 constant uint CRAFT_SHADES = 4, CRAFT_SMOKES = 5;
 
@@ -42,6 +44,9 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
             p.lift = mix(b.lift, p.lift, t); p.scale = mix(b.scale, p.scale, t); p.heat = mix(b.heat, p.heat, t); p.beat = mix(b.beat, p.beat, t); p.harm = mix(b.harm, p.harm, t);
         }
     }
+    const bool drowns = p.lift < CRAFT_DROWNS / 2;
+    const float water = p.lift - CRAFT_DROWNS;
+    if (drowns) p.lift = 0;
     const float far = length_squared(p.head), own = length_squared(p.aim);
     p.head = far > 1e-8 ? p.head / sqrt(far) : float2(1, 0);
     p.aim = own > 1e-8 ? p.aim / sqrt(own) : p.head;
@@ -104,6 +109,11 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         n = j.parent;
     }
     if (there <= 0) return craftUnseen();
+    // The sea closes over her from one end, along her rails first.
+    if (drowns) {
+        const float line = water + 0.3 * abs(at.y) + 0.6 * sin(at.y * 1.7 + who);
+        at.x = p.flags & 512 ? min(at.x, -line) : max(at.x, line);
+    }
     // What sinks lies over on its side.
     if (asked.z) { at.y *= 1 - 0.20 * wreck; if (part.kind <= CRAFT_LINE) slope.y += 0.55 * wreck; }
     slope = craftOnto(slope, p.head);
@@ -236,7 +246,7 @@ vertex Whole craftCoverVertex(const device Piece* pieces [[buffer(0)]], const de
     const Piece p = pieces[i];
     if (p.craft != asked.x || p.scale <= 0) return { float4(0, 0, -9, 1) };
     const float r = reach.x * v.metre * p.scale + 2 / pixelsPerUnit(v) + (v.part < 1 ? distance(before[i].at, p.at) : 0.0);
-    const float2 far = shadowOf(v) * (reach.y * v.metre * p.scale + p.lift);
+    const float2 far = shadowOf(v) * (reach.y * v.metre * p.scale + max(p.lift, 0.0));
     // A camera may have the sun from any side (Look.sunward).
     return { float4(onScreen(p.at + mix(min(far, 0.0) - r, max(far, 0.0) + r, float2(corner & 1, corner >> 1)), v), 0, 1) };
 }

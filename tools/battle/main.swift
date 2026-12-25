@@ -9,7 +9,7 @@ import simd
 
 let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of the fight, the night before a battle among them (one file per time)
-  contrast <still.png> --at 60     how far each man who stands alone is told from the ground about him in a still of that moment (--span and --center, or --whole 1, as it was made)
+  contrast <still.png> --at 60     how far each man who stands alone is told from the ground about him in a still of that moment (--view, and --span and --center, as it was made)
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]   from that many seconds of the fight, for so many of the onlooker's, with its sound
   din   <out.wav> --from 30 --secs 20   what the fight sounds like; --marks 1: through the engine the saver plays through (it plays nowhere)
         --sound cannon [--count 6] [--power 1] [--center x,y]   one sound alone, or --sound all: how loud each is
@@ -18,7 +18,8 @@ let usage = """
         --scene name                a scene played from a script, for fights nobody fights yet (tools/battle/Scenes.swift); no name lists them (no GPU)
   map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
-                                   --marks 1: and how many men are astray, or tremble, stand where it burns, or sit in vehicles hull against hull
+                                   --marks 1: and how many men are astray, or tremble, stand where it burns, or sit in vehicles hull against hull,
+                                   and at the end for how many seconds formed units of one side lay across each other, why, and where it was worst
         --corps 1                  and what each corps has been told and how far it has come; in trenches and in a city, how the attack goes (2: and every unit, for tools/perf/pace.py)
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
@@ -33,6 +34,7 @@ let usage = """
                                    and whether it holds (no GPU)
   council --seed 3                 what each side's council of war makes of its options, tried on the staff's table (no GPU)
   wits full --against rash --set battles=60,whole=1   what it is worth to have a general who thinks: full, quick, rash or none (no GPU)
+        --marks 1                  and for how long formed units lay across each other
   sky --era jets --count 12         what the war in the air is worth to who alone has it, beside what a corps is worth (no GPU)
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
@@ -55,9 +57,12 @@ let usage = """
   mail --seed 5 --secs 200         all that is told of a battle fought on the staff's table (no GPU)
   letters <out.png>                the lettering of every age
   tour  <folder>                   every fight of every age as map, camera and thermal, four moments to a sheet, and what is said in it: for a look at all of it
-                                   (--era and --action: those alone; at --size 1296x838 some ten minutes)
+                                   (--era and --action: those alone; --view satellite or thermal: no other; at --size 1296x838 some ten minutes)
   seams [<worst.png>] --count 40   whether the picture runs on from tick to tick: how far it jumps as one ends and the next begins, in every fight at its busiest or --at so many
                                    seconds; --whole 1: through every optic; a file: the worst of them, before, after, and four times what differs
+  tally --secs 400                 whether the legend's numbers agree with the fight, tick by tick to its end, in every fight of every age or of --era and --action
+  twitch --from 30 --secs 5        whether units turn or step back and forth from tick to tick, or stop and go, as nobody would
+  gaze  [--count 3]                how well the thermal sight chooses where to look, over whole fights: every one, or --era and --action, for so many seeds; --marks 1: every moment
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
@@ -177,7 +182,10 @@ case "clip":
 case "play":
     var t = theatre(), s = 0.0
     let start = CACurrentMediaTime()
+    var crossed = Crossings()
     while s < a.secs {
+        // Twice a second somebody looks whether anybody walks through anybody.
+        if a.marks { for k in stride(from: s - a.every + 0.5, to: s, by: 0.5) where k > 0 { guard t.run(to: k) else { break }; if let c = (t.fight as? Battle)?.command { crossed.look(c) } } }
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
         if a.corps > 0, let c = (t.fight as? Battle)?.command, case let cut = c.dispatches.filter({ $0.lost != nil }), !cut.isEmpty { print("        \(cut.count) messages lost on the way just now, \(cut.filter { $0.manner == .wire }.count) by wire") }
@@ -190,6 +198,7 @@ case "play":
     }
     if let b = t.fight as? Battle { annals(b.command) }
     tell(t.fight, digest: true)
+    if a.marks { print("over \(Int((t.fight as? Battle)?.command.time ?? 0)) s, " + crossed.words); for l in crossed.worst(a.corps > 0 ? 40 : 8) { print("      " + l) } }
     print(String(format: "%.1f s of the fight in %.1f s", Double(t.fight.n) / Double(Battle.rate), CACurrentMediaTime() - start))
 case "war":
     var t = theatre(), s = 0.0, slow = 0.0, fought = t.seed
@@ -289,6 +298,9 @@ case "raids": raids()
 case "craft": craftSheet()
 case "tour": tour()
 case "seams": seams()
+case "tally": tallies()
+case "gaze": gaze()
+case "twitch": twitch()
 default:
     print(usage)
     exit(a.verb == "help" ? 0 : 2)

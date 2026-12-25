@@ -15,9 +15,11 @@ struct Look {
     float metre;                // units in a metre
     float2 sunward;             // for a camera: which way the light travels over the field
     float warm;                 // for the thermal sight: how far it sets its black by the ground the day has warmed, 0 to 1, so that what lives stands out
+    float dark;                 // how far the light has been taken away while something goes by that is not shown, 0 to 1
 };
 // Seconds since something came about in tick `born`, for whoever looks on: what happens in a tick is seen between the last one and it.
 static inline float since(uint born, constant Look& v) { return (float(v.n) + v.part - float(born)) / v.rate; }
+static inline float lit(constant Look& v) { return pow(1 - smoothstep(0.0, 1.0, v.dark), 2.0); }
 static inline float2 onScreen(float2 at, constant Look& v) { return (at - v.center) / v.span * float2(2, -2); }
 static inline float pixelsPerUnit(constant Look& v) { return v.out.x / v.span.x; }
 

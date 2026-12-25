@@ -357,8 +357,6 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     float warm = mix(0.07 + 0.15 * holds + 0.04 * dry_, 0.10 + 0.09 * holds + 0.14 * sunny * (0.55 + 0.6 * dry_) + 0.05 * dry_, day) + 0.05 * fine + 0.05 * (n1.r - 0.5) + 0.02 * h.x / 100;
     warm = mix(warm, 0.10 + 0.03 * fine, 0.85 * white);
     warm = mix(warm, mix(0.175, 0.11, day) + 0.012 * (n1.r - 0.5), swims) + 0.028 * min(trod.b, 1.2) * (1 - swims) - 0.03 * mud;
-    // Hot earth lies in clods, not in a haze.
-    warm += 0.95 * trod.a * smoothstep(0.30, 0.62, 0.6 * trod.a + 0.9 * (n2.b - 0.3) + 0.8 * fine);
     // Lava, under a crust that has cracked.
     if (in_.y > -4) {
         const float runs = saturate(in_.y * pixelsPerUnit(v) + 0.5), crust = smoothstep(0.30, 0.62, n2.b + 0.3 * (n3.b - 0.4) + 0.12 * (n1.r - 0.5));
@@ -496,14 +494,23 @@ fragment Plate crownFragment(Crown in [[stage_in]], constant Look& v [[buffer(0)
 
 // The plate under a picture, with the shadows of whatever moves on it, and light on the water. `umbra`: how much of the sun is kept off by what moves.
 fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant float2& wind [[buffer(2)]], texture2d<float> coat [[texture(0)]],
-                              texture2d<float> lie [[texture(1)]], texture2d<float> umbra [[texture(2)]], texture2d<float> grain [[texture(3)]], texture2d<float> reek [[texture(4)]]) {
+                              texture2d<float> lie [[texture(1)]], texture2d<float> umbra [[texture(2)]], texture2d<float> grain [[texture(3)]], texture2d<float> reek [[texture(4)]],
+                              texture2d<float> wore [[texture(5)]], texture2d<float> wear [[texture(8)]]) {
     const uint2 id = uint2(in.at.xy);
     float3 c = coat.read(id).rgb / exposureOf(v);
     const float3 l = lie.read(id).rgb;
     // By day the thermal sight sets its black by the warm ground, so that what lives stands out from it.
-    if (v.optic == THERMAL) c *= 1 - 0.5 * v.warm;
-    if (v.optic == THERMAL && l.b <= 0) return float4(c, 1);
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
+    if (v.optic == THERMAL) {
+        c *= 0.62 * (1 - 0.35 * v.warm);
+        // What a shell or a mine has heated glows from the moment it burst, and cools. It lies in clods, not in a haze.
+        // In which moment of a tick it burst only the burst knows: so the tick's heat comes as it ends, under the fire.
+        const float4 n = grainAt(grain, at, 71), m = grainTurned(grain, at, 23);
+        const float2 bent = (at + 15 * (n.rg - 0.5) + 6 * (m.gb - 0.5)) / r.size;
+        const float heat = min(mix(wore.sample(ground, bent).a, wear.sample(ground, bent).a, pow(v.part, 12.0)), 1.1);
+        if (heat > 0.02) c = max(c, heatOf(0.85 * heat * mix(heat, 1.0, 0.3) * (0.35 + 0.75 * smoothstep(0.30, 0.70, 0.25 * heat + n.b + 0.7 * (m.a - 0.5)))));
+        if (l.b <= 0) return float4(c, 1);
+    }
     if (v.optic == SATELLITE) {
         const float3 sky = skylight(v), all = sky + sunlight(v) * flatOf(v);
         const float4 cloud = reek.sample(ground, (at - shadowOf(v) * 9) / r.size);
@@ -526,16 +533,4 @@ fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
         c += sunlight(v) * l.r * smoothstep(1.34, 1.46, glint) * 0.8 * saturate(l.b * 8);
     }
     return float4(c, 1);
-}
-
-// The last step of a photograph, and of a picture by warmth: the exposure, and how it comes up out of the dark and goes back. The coldest come last and go first.
-kernel void expose(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> out [[texture(1)]], constant Look& v [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
-    float3 c = picture.read(id).rgb * exposureOf(v);
-    const float open = smoothstep(0.0, 1.0, v.dawn) * (1 - smoothstep(0.0, 0.95, v.dusk));
-    if (v.optic == THERMAL) { const float shut = 1 - open; c *= saturate(1 - shut * 1.02 + max(c.g - shut * 1.2, 0.0) * 2); } else c *= open * open;
-    // The picture's three channels are not equally fine, and a grey is to be grey.
-    if (v.optic == THERMAL && all(abs(c - c.g) < 0.04 * c.g)) c = c.g;
-    c *= min(1.0, BRIGHTEST / max(max(c.r, max(c.g, c.b)), 1e-3));
-    c = shown(c, v.headroom);
-    out.write(float4(v.encoded ? linearToSRGB(saturate(c)) : c, 1), id);
 }

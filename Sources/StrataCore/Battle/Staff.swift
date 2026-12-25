@@ -20,6 +20,8 @@ struct Corps: Codable {
     var objective = SIMD2<Float>(), face = SIMD2<Float>(1, 0)
     /// Its standard, which goes there by the roads and passes with the whole corps drawn up round it, and the way it is going; how wide it stands.
     var standard = SIMD2<Float>(), heading = SIMD2<Float>(1, 0), way = Route(), wide: Float = 200, there = true
+    /// While every unit of it pushes on for itself: how far it goes next, all of it the same way, so that neighbours stay neighbours.
+    var stride = SIMD2<Float>()
     /// What the general tells its marshal, and what he tells his captains.
     var plan = SIMD8<Float>(), orders = SIMD4<Float>()
     /// Until when no one gives its orders, its marshal having fallen.

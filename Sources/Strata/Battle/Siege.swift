@@ -22,7 +22,7 @@ final class Leaguer: Layer {
             let to = simd_normalize(u.face + SIMD2(1e-4, 0))
             // What they bring is seen coming from far off.
             // On the map; a camera has them nearer what they are: a belfry is a little higher than the wall it is made for.
-            let near = look.optic == Optic.satellite.number
+            let near = look.optic != Optic.strategic.number
             pieces.append(Piece(craft, side: 0, at: u.report.at + to * (craft == .ladder ? 0 : 6), head: to, scale: craft == .ladder ? 2.4 : craft == .siegeTower && near ? 0.62 : near ? 1.3 : 2, beat: t * 0.7))
         }
         // A ladder that is up lies on its wall. Thrown down, it goes over backwards and lies in the ditch.
@@ -44,8 +44,8 @@ final class Breaches: Layer {
 
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
         guard let siege = battle.command.besieging else { return }
-        // Its dust is gone after a quarter of a minute of battle.
-        let falls = siege.falls.filter { battle.n - $0.tick < 450 }.enumerated().map { Fallen(at: $1.at, way: $1.way, half: $1.half, born: Float($1.tick), mine: $1.mine ? 1 : $1.quiet ? 2 : 0, seed: Float($0)) }
+        // Its dust is gone within half a minute.
+        let falls = siege.falls.filter { Float(battle.n - $0.tick) < 25 * battle.pace }.enumerated().map { Fallen(at: $1.at, way: $1.way, half: $1.half, born: Float($1.tick), mine: $1.mine ? 1 : $1.quiet ? 2 : 0, seed: Float($0)) }
         guard !falls.isEmpty else { return }
         var look = look, out = SIMD2<Float>(battle.command.field.stronghold!.at)
         e.setRenderPipelineState(gpu.shape("breachVertex", "breachFragment", Board.light))
@@ -58,17 +58,26 @@ final class Breaches: Layer {
 }
 
 extension Battle {
-    /// What a display looks at, where that is not the whole field: a siege is seen whole while the lines are dug, and from nearer and nearer as the storm comes on. `steady`: from as near as it comes, all the while.
-    func framed(_ part: Float, shape: Double, steady: Bool = false) -> (SIMD2<Double>, Double)? {
+    /// What a display looks at, where that is not the whole field: a siege is seen whole while the lines are dug, and from nearer and nearer as the storm comes on.
+    /// `nearest`: as it is then.
+    func framed(_ part: Float, shape: Double, nearest: Bool = false) -> (SIMD2<Double>, Double)? {
         guard let hold = command.field.stronghold else { return glide?.at(seconds + part / pace, shape) }
         let field = SIMD2<Double>(command.field.size), whole = min(field.x, field.y * shape) * 0.985, reach = Double(hold.reach)
         let near = min(max(2 * (reach + 110) * shape, 2 * reach + 620), whole), t = Double(command.time) + (Double(part) - 1) / Double(Battle.rate)
-        let x = min(max((t - 0.3 * Double(Siege.day)) / Double(Siege.dawn - 4 - 0.3 * Siege.day), 0), 1), close = steady ? 1 : x * x * (3 - 2 * x), across = whole + (near - whole) * close
+        let x = nearest ? 1 : min(max((t - 0.3 * Double(Siege.day)) / Double(Siege.dawn - 4 - 0.3 * Siege.day), 0), 1), close = x * x * (3 - 2 * x), across = whole + (near - whole) * close
         // The place and whoever lies before it, as far as the field goes.
         // As far towards him as leaves all of the place in the picture.
         let half = SIMD2(across, across / shape) / 2, way = SIMD2<Double>(hold.out), room = (half - reach - 50) / simd_max(simd_abs(way), SIMD2(repeating: 1e-3))
         let middle = SIMD2<Double>(hold.at) + way * min(max(room.min(), 0), 150)
         let at = simd_clamp(field / 2 + (middle - field / 2) * close, half, simd_max(field - half, half))
         return (at, across)
+    }
+    /// What the satellite's camera hangs over from first to last: the whole field, or as near as leaves all that is fought for in the picture.
+    func overhead(_ shape: Double) -> (SIMD2<Double>, Double)? {
+        if command.besieging != nil { return framed(1, shape: shape, nearest: true) }
+        guard let first = command.scenes.first else { return nil }
+        let low = command.scenes.reduce(first, simd_min), high = command.scenes.reduce(first, simd_max), room = SIMD2<Double>(high - low) + SIMD2(320, 260)
+        let field = SIMD2<Double>(command.field.size), across = min(max(room.x, room.y * shape), min(field.x, field.y * shape) * 0.985), half = SIMD2(across, across / shape) / 2
+        return (simd_clamp(SIMD2<Double>(low + high) / 2, half, field - half), across)
     }
 }

@@ -4,7 +4,7 @@ import simd
 /// Everything the synth can make, by the part of it that makes it. The score turns what a fight says (Din.Sound) into these.
 enum Voice: Int32, CaseIterable {
     // Single blows, shots and bursts (Hit).
-    case clink, knock, thud, drum, bell, gong, flare, squelch, twang, pebble, catapult, crash
+    case clink, knock, thud, drum, bell, gong, flare, squelch, twang, pebble, catapult, crash, plates
     case musket, rifle, round, suppressed, cannon, gun, mortar, launch, incoming, blast, bomb, breach, flashbang, magazine, splash
     // Blown (Tone).
     case horn, trumpet, whistle
@@ -133,8 +133,8 @@ extension Hit {
                 for k in 0..<5 { ring(k, 140 * pow(5, l.u()), 0.12 * l.v(0.5), 0.14) }
             }
             m.echo = 0.4
-        case .crash:
-            // Stone into masonry or timber: the blow, what it splinters, and the rubble after it.
+        case .crash, .plates:
+            // Stone into masonry or timber, or one hull into another: the blow, what it splinters, and the rubble after it.
             boom(0.9, from: 150 * l.v(0.2), to: 62, 0.22, glide: 0.07, drive: 2.5)
             body(0.8, from: 2400, to: 320, 0.4, glide: 0.08, band: 0.2)
             for k in 0..<6 { ring(k, 170 * pow(6, l.u()), 0.1 * (0.5 + l.u()), 0.12) }

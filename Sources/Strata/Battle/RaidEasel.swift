@@ -25,16 +25,16 @@ final class RaidEasel: Easel {
     init(_ raid: Raid) {
         self.raid = raid
         lettering = Lettering(raid.lab.gpu.device, raid.engagement.era, sizes: [15])
-        // The words stand where least lies under them: in a corner, or at the middle of the upper or the lower edge.
-        let site = raid.site, block = SIMD2<Float>(470, 158 + 46) * site.size.x / 1728
+        // The words stand where least lies under them: in a corner, or beside the compass or the numbers in one, or at the middle of the upper or the lower edge.
+        let site = raid.site, block = SIMD2<Float>(640, 158 + 46) * site.size.x / 1728
         let rooms = site.rooms.flatMap { r in [r.box.mid, SIMD2(Float(r.box.x0), Float(r.box.y0)), SIMD2(Float(r.box.x1), Float(r.box.y0)), SIMD2(Float(r.box.x0), Float(r.box.y1)), SIMD2(Float(r.box.x1), Float(r.box.y1))].map { SIMD3($0, 2) } }
         let busy = rooms + site.posts.map { SIMD3($0.at, 1) } + raid.routes.joined().joined().map { SIMD3($0, 0.3) } + (site.ways + site.perches + [site.lz, site.prize]).map { SIMD3($0, 2) }
         func cost(_ seat: SIMD2<Float>) -> Float {
             let x = seat.x / site.size.x, middle = SIMD2(x < 0.36 ? seat.x + block.x / 2 : x > 0.64 ? seat.x - block.x / 2 : seat.x, seat.y < site.size.y / 2 ? seat.y + block.y / 2 : seat.y - block.y / 2)
             return busy.reduce(0) { $0 + (all(abs(SIMD2($1.x, $1.y) - middle) .< block / 2 + 2) ? $1.z : 0) }
         }
-        let seats = [SIMD2<Float>(0.03, 0.03), SIMD2(0.97, 0.03), SIMD2(0.03, 0.97), SIMD2(0.97, 0.97), SIMD2(0.5, 0.03), SIMD2(0.5, 0.97)].map { $0 * site.size }
-        teller = Teller(raid.lab.gpu.device, raid.engagement.era, inks: raid.inks, names: raid.names, size: site.size, seats: [seats.min { cost($0) < cost($1) }!], busy: busy)
+        let seats = [SIMD2<Float>(0.03, 0.03), SIMD2(0.895, 0.03), SIMD2(0.225, 0.97), SIMD2(0.97, 0.97), SIMD2(0.5, 0.03), SIMD2(0.5, 0.97)].map { $0 * site.size }
+        teller = Teller(raid.lab.gpu.device, raid.engagement.era, inks: raid.inks, names: raid.names, size: site.size, seats: [seats.min { cost($0) < cost($1) }!], busy: busy, wide: 640, labels: raid.labels) { [size = SIMD2<Double>(site.size)] in [(size / 2, min(size.x, size.y * $0) * 0.985)] }
         let lines = raid.site.lines.map { Line(a: $0.a, b: $0.b, found: $0.found, kind: $0.kind) }
         (plan, planned) = (lines.withUnsafeBytes { raid.lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }, lines.count)
         // Nothing bends a raid's picture.
@@ -44,17 +44,9 @@ final class RaidEasel: Easel {
     }
 
     func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
-        let m = raid.mission, site = raid.site, gpu = optic == .satellite ? raid.lab.gpu.camera : raid.lab.gpu, size = out.size, inks = raid.inks
+        let m = raid.mission, site = raid.site, gpu = optic == .strategic ? raid.lab.gpu : raid.lab.gpu.camera, size = out.size, inks = raid.inks
         if picture?.size != size { picture = raid.lab.texture(Board.light, size, drawn: true) }
-        var fixed = fixed
-        if fixed == nil, optic == .satellite {
-            // The buildings, and as much round them as whoever comes at them needs.
-            let shape = Double(out.width) / Double(out.height), whole = min(Double(site.size.x), Double(site.size.y) * shape) * 0.985, boxes = site.rooms.map(\.box)
-            let low = SIMD2<Double>(Double(boxes.map(\.x0).min()!), Double(boxes.map(\.y0).min()!)) - 11, high = SIMD2<Double>(Double(boxes.map(\.x1).max()!), Double(boxes.map(\.y1).max()!)) + 11
-            let across = min(max(high.x - low.x, (high.y - low.y) * shape, whole * 0.6), whole), half = SIMD2(across, across / shape) / 2, all = SIMD2<Double>(site.size)
-            fixed = (simd_clamp((low + high) / 2, simd_min(half, all / 2), simd_max(all - half, all / 2)), across)
-        }
-        let look = Look(raid, field: site.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: 1, fixed: fixed)
+        let look = Look(raid, field: site.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: 1, fixed: fixed ?? (optic == .thermal ? raid.gunner.view(part, shape: Double(out.width) / Double(out.height)) : nil))
         let now = Float(m.n - 1) + part, map = optic == .strategic, far = simd_length(site.size)
         var view = View(size: site.size, survey: min(now / Float(Mission.survey), 1.2), power: m.power ? 1 : 0, goal: UInt32(site.goal + 1), prize: m.prize)
         func found(_ p: SIMD2<Float>) -> Float { min(simd_distance(p, site.ways[0]) / far * 1.05, 1) }
@@ -62,7 +54,7 @@ final class RaidEasel: Easel {
         // What is drawn under the people: doors where they hang, rounds, ways in, marks; and what is hatched.
         var under: [Line] = [], over: [Line] = [], hatch: [Point] = []
         // What the leader drew goes from the picture in the second after the mark: `found` is then the tick at which it begins to.
-        let quiet = m.phase < .assault, gone: Float = quiet ? -1 : Float(m.mark ?? 0), chart = optic != .satellite && (quiet || now < gone + 36)
+        let quiet = m.phase < .assault, gone: Float = quiet ? -1 : Float(m.mark ?? 0), chart = map && (quiet || now < gone + 36)
         func ring(_ c: SIMD2<Float>, _ r: Float, kind: UInt32, ink: UInt32, born: Float, steps: Int = 16, into list: inout [Line]) {
             for k in 0..<steps { let a = Float(k) / Float(steps) * 2 * .pi, b = Float(k + 1) / Float(steps) * 2 * .pi; list.append(Line(a: c + SIMD2(cos(a), sin(a)) * r, b: c + SIMD2(cos(b), sin(b)) * r, found: gone, born: born, kind: kind, ink: ink)) }
         }
@@ -86,7 +78,7 @@ final class RaidEasel: Easel {
             }
         }
         // What it is all about, the one thing that stands out from the first moment: the room hatched and drawn round, or a ring about the thing; brighter still while it is spoken of.
-        if optic != .satellite, m.secured.map({ now < Float($0) + 30 }) ?? true {
+        if map, m.secured.map({ now < Float($0) + 30 }) ?? true {
             let left = m.secured.map { max(1 - (now - Float($0)) / 30, 0) } ?? 1, f = min(now / 45, 1) * left * (now / 30 < m.roomUntil ? 2.2 : 1)
             if site.goal >= 0 {
                 let b = site.rooms[site.goal].box, c = [SIMD2(Float(b.x0), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y1)), SIMD2(Float(b.x0), Float(b.y1))]
@@ -98,7 +90,7 @@ final class RaidEasel: Easel {
         // The council: each way in is laid over the plan in its turn, and then only the one the leader has settled on, until the team sets out.
         let first = Mission.survey + 20, each = (Mission.sets - 240 - first) / max(m.schemes.count, 1), turn = (m.n - first) / max(each, 1), settled = turn >= m.schemes.count
         let born = Float(settled ? first + m.schemes.count * each : first + turn * each)
-        if !m.schemes.isEmpty, m.n > Mission.survey, optic != .satellite {
+        if !m.schemes.isEmpty, m.n > Mission.survey, map {
             if m.n < Mission.sets {
                 // Each drawn once, from where the team comes to what it is after.
                 for (k, way) in raid.routes[settled ? m.chosen : turn].enumerated() {
@@ -121,7 +113,7 @@ final class RaidEasel: Easel {
             }
         }
         // Once it has set out, each team's way is what is still before it: what has been walked is gone from the picture.
-        if m.phase >= .approach, m.phase < .out, optic != .satellite {
+        if m.phase >= .approach, m.phase < .out, map {
             for (k, e) in m.elements.enumerated() {
                 var way: [SIMD2<Float>] = []
                 let lead = e.men.first { m.people[$0].able }.map { m.people[$0].at - m.people[$0].step * (1 - part) }
@@ -141,7 +133,7 @@ final class RaidEasel: Easel {
             }
         }
         // Where it is fetched, once it has sent for that.
-        if let called = m.called, m.kit.air, !site.afloat, m.victor == nil, optic != .satellite { ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: Float(called), into: &under) }
+        if let called = m.called, m.kit.air, !site.afloat, m.victor == nil, map { ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: Float(called), into: &under) }
         // What every guard who is up can see, as far as the walls let him: arcs a pace apart, all but dark unless he makes somebody out.
         if map {
             let ink = inks[1]
@@ -160,12 +152,16 @@ final class RaidEasel: Easel {
 
         // The people: the fallen and the sleeping first, so that whoever stands is drawn over them.
         var men: [Man] = []
+        let toll = raid.toll(part)
         for lying in [true, false] {
             for (i, p) in m.people.enumerated() where p.mode != .gone && (p.mode == .down || p.mode == .sleeps) == lying {
                 // On the map nobody is there until the survey has found him; whom it has not found, the team does not know of, and he is drawn faintly.
                 let unknown = map && p.side == 1 && !p.known && quiet
                 if map, m.n < Mission.survey, unknown { continue }
                 let carried = p.mode == .down && m.people.contains { $0.load == i }
+                // Who has fallen is seen to fall, and then only if somebody has him on his shoulders, until it is over.
+                let there = p.mode != .down ? p.side == 2 ? 1 : p.glow : carried ? 1 : max((1.6 - (now - Float(p.fell)) / 30) / 0.9, toll)
+                guard p.mode != .down || there > 0 else { continue }
                 // A marksman lies at his perch.
                 let prone = p.side == 0 && p.duty == Mission.Person.marksman && p.crouch && simd_length_squared(p.step) < 1e-6
                 let pose: UInt32 = p.mode == .down ? 2 : p.mode == .sleeps ? 3 : p.mode == .yields ? 4 : p.mode == .bound || p.mode == .sits ? 5 : prone ? 6 : p.crouch ? 1 : 0
@@ -173,7 +169,7 @@ final class RaidEasel: Easel {
                 let element = p.side == 0 && p.unit >= 0 && p.unit < m.elements.count ? UInt32(m.elements[p.unit].colour) : 255
                 men.append(Man(at: p.at - p.step * (1 - part) + (carried ? SIMD2(0.3, 0.2) : .zero), face: p.face, stride: p.stride, fired: (now - Float(p.fired)) / 30, lit: m.power ? site.lit[site.cell(p.at)] : 0,
                                notice: p.side == 1 && quiet ? p.notice : p.stun > m.n ? 0.5 : 0, side: UInt32(p.side), element: element, pose: pose,
-                               flags: (armed ? 1 : 0) | (unknown ? 2 : 0) | (i == m.spoken && now / 30 < m.spokenUntil ? 4 : 0) | (p.side == 0 ? 8 : 0) | UInt32(min(max(p.side == 2 ? 1 : p.glow, 0), 1) * 255) << 8))
+                               flags: (armed ? 1 : 0) | (unknown ? 2 : 0) | (i == m.spoken && now / 30 < m.spokenUntil ? 4 : 0) | (p.side == 0 ? 8 : 0) | UInt32(min(max(there, 0), 1) * 255) << 8))
             }
         }
         var traces = m.traces.map { Trace(at: $0.at, age: (now - Float($0.born)) / 30, size: $0.kind == 0 ? 0.3 : $0.kind == 1 ? 4.5 : 7, kind: UInt32($0.kind), ink: 0) }
@@ -263,11 +259,10 @@ final class RaidEasel: Easel {
         Pieces.draw(e, gpu, optic == .satellite ? Array(pieces.dropFirst(site.parked.count)) : pieces, look, inks)
         strips(e, "raidLineVertex", "raidStrokeFragment", optic == .satellite ? over.filter { !inside($0.a) } : over, each: 2)
         strips(e, "blastVertex", "blastFragment", optic == .satellite ? bursts.filter { $0.size > 2 || !inside($0.at) } : bursts)
-        // Words and numbers are on the map and on the picture by warmth; the camera's own has nothing on it but what was there.
-        if optic != .satellite {
+        if map {
             numbers(now, part)
             lettering.draw(e, gpu, look)
-            teller.draw(m.telling, [], standards: [m.people.first { $0.side == 0 && $0.duty == Mission.Person.leader && $0.able }.map { $0.at - $0.step * (1 - part) }], e, gpu, look)
+            teller.draw(m.telling, [], standards: [m.people.first { $0.side == 0 && $0.duty == Mission.Person.leader && $0.able }.map { $0.at - $0.step * (1 - part) }], labels: raid.labels, e, gpu, look)
         }
         e.endEncoding()
 

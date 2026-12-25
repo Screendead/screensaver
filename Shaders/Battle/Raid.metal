@@ -25,7 +25,7 @@ constant uint MAN_ARMED = 1, MAN_UNKNOWN = 2, MAN_TOLD = 4, MAN_TEAM = 8;
 constant float3 ELEMENT[8] = { float3(1, 0.06, 0.1), float3(0.1, 0.42, 1), float3(1, 0.72, 0.04), float3(0.1, 1, 0.3), float3(0.55, 0.6, 0.65), float3(0.6, 0.2, 1), float3(1, 0.35, 0.6), float3(0.9, 0.95, 1) };
 static inline float3 raidInk(uint ink, constant float4* inks) { return ink < 8 ? ELEMENT[ink] : ink == 10 ? float3(0.85, 0.9, 1) : inks[ink - 8].rgb; }
 // The light comes up on a raid and goes from it all at once: what a plan is drawn in has nothing to burn down.
-// A photograph and a picture by warmth are brought up and taken away by the camera itself (expose).
+// A photograph and a picture by warmth are brought up and taken away by the camera itself (Feed.metal).
 static inline float raidFade(constant Look& v) { return v.optic == STRATEGIC ? smoothstep(0.0, 1.0, v.dawn) * (1 - smoothstep(0.0, 0.9, v.dusk)) : 1.0; }
 // What a lamp adds to the light of the night, close under it: the camera's exposure for the night makes a pool of it.
 constant float3 RAID_LAMP = float3(1.0, 0.78, 0.5) * 0.12;
@@ -103,7 +103,7 @@ fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buf
     float open = 1;
     if (FED) { const float2 cast = shadowOf(v) * RAID_TALL; for (int k = 1; k <= 40; k++) { const float2 q = at - cast * (float(k) - 0.5) / 40; if (roofedAt(q, r, cells)) { open = 0; break; } } }
     const float3 light = FED ? raidMoon(v, open) + RAID_LAMP * 1.2 * pow(lamp, 1.7) : daylight(v, flatOf(v)) + RAID_LAMP * lamp;
-    return float4(seen(v, float3(0), skin * light, warmth + 0.015 * (fine - 0.5)) * raidFade(v), 1);
+    return float4((v.optic == THERMAL ? felt(v, skin * daylight(v, 0.6), (c.g > 0 ? 1.25 : 2.0) * warmth) : seen(v, float3(0), skin * light, warmth)) * raidFade(v), 1);
 }
 
 // Strokes: walls as fine double lines, and the rest each in its own hand. As a stroke of the Cinders, but that it knows how far along it is, for dots and dashes.
@@ -207,6 +207,8 @@ vertex RaidBody raidManVertex(const device RaidMan* men [[buffer(0)]], constant 
     const RaidMan m = men[i];
     // On a photograph a shadow first, thrown by the lamps' side of the night; elsewhere there is none.
     if (shade && (v.optic != SATELLITE || (!FED && m.lit < 0.05))) return { float4(0, 0, -9, 1) };
+    // Of one who has fallen there is so much to be seen (RaidEasel), of all others all.
+    const float fade = raidFade(v) * (m.pose == POSE_DOWN ? float((m.flags >> 8) & 255) / 255 : 1.0);
     const float2 q = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * 1.25, across = float2(-m.face.y, m.face.x);
     const float2 at = m.at + (shade ? float2(0.22, 0.3) * raidGrown(v) : float2(0)) + (m.face * q.x + across * q.y) * raidGrown(v);
     if (FED && shade) {
@@ -218,11 +220,11 @@ vertex RaidBody raidManVertex(const device RaidMan* men [[buffer(0)]], constant 
         const float runs = m.pose == POSE_UP ? 2.1 : 1.2;
         const float2 p = lies ? q : float2((q.x + 1.25) / 2.5 * (runs + 0.7) - 0.35, q.y * 0.4);
         const float2 to = m.at + (lies ? dir * 0.2 + m.face * q.x + across * q.y : dir * p.x + float2(-dir.y, dir.x) * p.y) * raidGrown(v);
-        return { float4(onScreen(to, v), 0, 1), p, pixelsPerUnit(v) * raidGrown(v), 0, lies ? 0 : runs, 0, m.pose, 0, shade, 0, 0, 0, m.lit, raidFade(v), v.time };
+        return { float4(onScreen(to, v), 0, 1), p, pixelsPerUnit(v) * raidGrown(v), 0, lies ? 0 : runs, 0, m.pose, 0, shade, 0, 0, 0, m.lit, fade, v.time };
     }
     const float3 ink = m.side == 2 ? float3(0.8, 0.85, 0.9) : inks[m.side].rgb;
     const float3 cloth = m.side == 0 ? float3(0.022, 0.024, 0.026) : m.side == 1 ? float3(0.12, 0.11, 0.07) : float3(0.3, 0.26, 0.22);
-    return { float4(onScreen(at, v), 0, 1), q, pixelsPerUnit(v) * raidGrown(v), m.stride, m.fired, m.notice, m.pose, m.flags, shade, ink, m.side == 0 && m.element < 8 ? ELEMENT[m.element] : ink, cloth, m.lit, raidFade(v), v.time };
+    return { float4(onScreen(at, v), 0, 1), q, pixelsPerUnit(v) * raidGrown(v), m.stride, m.fired, m.notice, m.pose, m.flags, shade, ink, m.side == 0 && m.element < 8 ? ELEMENT[m.element] : ink, cloth, m.lit, fade, v.time };
 }
 fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float2 p = in.p;        // metres of his own: x the way he faces, y to his left
@@ -263,9 +265,11 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     // Whoever the line that stands is about has more than his own.
     if (in.flags & MAN_TOLD) ink = mix(in.ink, float3(1), 0.55) * 3.6;
     float a = saturate(0.5 - d * in.px);
+    // He is warmest where he is thickest: his clothes keep some of it, and his edges give it to the night.
+    if (v.optic == THERMAL && arm > min(body, feet)) warmth *= mix(0.62, 1.0, smoothstep(0.0, 0.13, -d)) * (0.90 + 0.2 * lattice(p * 9, uint(in.stride) + 40));
     float3 c = seen(v, ink, skin, warmth);
     // By their warmth all are alike: each has a breath of the colour he is drawn in on the map.
-    if (v.optic == THERMAL) c *= mix(float3(1), in.ink / max(max(in.ink.r, max(in.ink.g, in.ink.b)), 1e-3), 0.3);
+    if (v.optic == THERMAL) c *= mix(float3(1), in.ink / max(max(in.ink.r, max(in.ink.g, in.ink.b)), 1e-3), 0.28);
     if (in.fired < 0.045 && star < 0) { c = seen(v, float3(4, 3.2, 1.6), float3(4, 3.4, 2.2) / exposureOf(v), 2.5); a = 1; }
     return float4(c * a * in.fade, a * in.fade);
 }
@@ -288,7 +292,9 @@ fragment float4 raidTraceFragment(RaidMark in [[stage_in]], constant Look& v [[b
         // The breath of a flashbang: hot gas that spreads and is gone, ragged at its edge.
         const float x = in.age / 5, edge = in.size * (0.35 + 0.6 * saturate(x * 3)) * (0.6 + 0.6 * lattice(in.p * 1.3 + in.age * 0.4, in.seed));
         a = saturate((edge - far) * px * 0.5 + 0.5) * saturate(1 - x) * (v.optic == THERMAL ? 0.8 : v.optic == SATELLITE ? 0.25 : 0.0);
-        skin = float3(0.5) * daylight(v, flatOf(v)) * 3; warmth = 0.5 + 0.6 * (1 - x);
+        // By its warmth it is a glow without an edge, through which the men are seen.
+        if (v.optic == THERMAL) a = 0.75 * smoothstep(1.0, 0.1, far / edge + 0.5 * (lattice(in.p * 2.9, in.seed + 3) - 0.5)) * pow(saturate(1 - x), 1.5);
+        skin = float3(0.5) * daylight(v, flatOf(v)) * 3; warmth = 0.42 + 0.7 * pow(saturate(1 - x), 3.0);
     } else if (in.kind == 2) {
         // What has been blown up, burning: flat tongues of fire that break up, in steps of heat.
         const float hot = 1.15 - far / in.size * (1.2 + 0.25 * saturate(in.age / 40)) + 0.9 * (lattice(in.p * 0.9 + float2(0, -v.time * 1.7), in.seed) - 0.5) + 0.5 * (lattice(in.p * 2.3 + float2(0, -v.time * 3.1), in.seed + 1) - 0.5);

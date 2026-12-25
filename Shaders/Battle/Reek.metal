@@ -85,12 +85,12 @@ fragment float4 reekFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     const float puffs = saturate(0.18 + 1.10 * abs(2 * n1.g - 1) + 0.70 * abs(2 * n2.r - 1) + 0.26 * abs(2 * n3.r - 1)), thick = s.r + s.g + s.b, body = thick * (0.42 + 1.25 * puffs);
     const float4 ahead = HANGS(at - SUNWARD * 6), past = HANGS(at + SUNWARD * 6);
     #undef HANGS
-    if (FED && dust.a < 0.75) {
+    if (v.optic == SATELLITE) {
         // Dust is no smoke: it starts at the feet and hangs low, thin enough to see the men through it, is drawn out along the wind, and is the ground's own colour, a little
         // paler, with the sun on the side it comes from. Smoke stands in it as it would anywhere.
         const float2 way = wind / max(length(wind), 1e-3), along = float2(dot(blown, way), dot(blown, float2(-way.y, way.x)));
         const float streaks = grain.sample(again, along / float2(310, 64)).r + 0.6 * (grain.sample(again, along / float2(120, 23) + 0.4).g - 0.5), smoke = s.r + s.b;
-        const float veil = 0.40 * (1 - exp(-1.5 * s.g * saturate(1.7 * streaks - 0.25))), pall = 0.94 - 0.94 * exp(-1.9 * max(smoke * (0.42 + 1.25 * puffs) - 0.09 * (1 - puffs), 0.0));
+        const float veil = 0.30 * (1 - exp(-1.5 * s.g * saturate(1.7 * streaks - 0.25))), pall = 0.70 - 0.70 * exp(-1.5 * max(smoke * (0.42 + 1.25 * puffs) - 0.09 * (1 - puffs), 0.0));
         const float3 sky = skylight(v), sun = sunlight(v) * mix(0.28, 1.0, flatOf(v));
         const float towards = saturate(0.55 + 2.5 * (past.g - ahead.g)), lit = saturate(0.50 + 1.1 * (puffs - 0.40) + 0.9 * clamp((past.r + past.b) - (ahead.r + ahead.b), -0.5, 0.5));
         const float3 pale = mix(float3(dot(dust.rgb, GREYS)), dust.rgb, 0.55) * 0.78 * (sky + sun * (0.55 + 0.45 * towards));
@@ -115,12 +115,13 @@ fragment float4 reekFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
 }
 
 // Woods on fire, as a camera sees them: sheets of flame between the crowns, white in the middle, that tear and close as they are blown along.
-fragment float4 pyreFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant float2& wind [[buffer(2)]], texture2d<float> blaze [[texture(0)]], texture2d<float> grain [[texture(1)]]) {
+fragment float4 pyreFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant float2& wind [[buffer(2)]], texture2d<float> blaze [[texture(0)]], texture2d<float> grain [[texture(1)]], texture2d<float> was [[texture(2)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
-    if (blaze.sample(ground, at / r.size).r < 0.02) discard_fragment();
+    if (max(blaze.sample(ground, at / r.size).r, was.sample(ground, at / r.size).r) < 0.02) discard_fragment();
     const float2 way = wind / max(length(wind), 1e-3), side = float2(-way.y, way.x);
     const float4 n1 = grainAt(grain, at - way * v.time * 6, 47), n2 = grainTurned(grain, at - way * v.time * 10 + side * v.time * 3, 24);
-    const float burns = smoothAt(blaze, at + 7 * (n1.rg - 0.5) + 5 * (n2.gr - 0.5), r.size).r;
+    const float2 licks = at + 7 * (n1.rg - 0.5) + 5 * (n2.gr - 0.5);
+    const float burns = mix(smoothAt(was, licks, r.size).r, smoothAt(blaze, licks, r.size).r, v.part);
     const float hot = 0.72 * burns + 1.0 * (n1.r - 0.5) + 0.9 * (n2.g - 0.5) + 0.8 * (n2.b - 0.45) - 0.52, a = smoothstep(0.0, 0.05, hot) * smoothstep(0.02, 0.10, burns);
     const float3 fire = mix(float3(0.95, 0.20, 0.02), mix(float3(2.0, 0.85, 0.14), float3(3.2, 2.3, 0.95), smoothstep(0.26, 0.55, hot)), smoothstep(0.02, 0.24, hot));
     // What has burnt out cools: by its warmth a wood that burnt a minute ago is embers, warm and no more, and only what still burns is white.
