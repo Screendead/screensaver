@@ -29,16 +29,34 @@ extension Command {
         let plain = gates.map(part), names = Set(plain.map(\.name)).count == gates.count ? plain : gates.map { quarter($0, among: gates) }
         return (names, [-1, 1].map { quarter(middle + right * $0 * 200, among: [middle - right * 200, middle + right * 200]) }, round)
     }
-    /// A plan in a few words.
-    func title(_ i: Idea, of side: Int) -> String {
-        let q = quarters(side, i.foe), k = min(i.main, q.ways.count - 1)
+    /// Where a plan falls on the enemy as its orders have it, from his left end to his right: a way round that somebody takes, or a sector of the front that is broken through, by the
+    /// spot half way. Whoever was to go round where there is no way goes through them there. Nowhere in particular if everybody goes at once.
+    func thrusts(_ i: Idea, _ side: Int, by legs: [[Leg]]) -> [(gate: Int, round: Bool, at: Spot)] {
+        guard let atlas, case let ways = atlas.approaches(of: side, to: i.foe), !ways.isEmpty, i.kind != .storm else { return [] }
+        let q = quarters(side, i.foe), last = ways.count - 1
+        func end(_ e: Int) -> (gate: Int, round: Bool, at: Spot) {
+            if let r = q.round[e], legs.contains(where: { $0.contains { $0.kind == .flank && [r.near, r.gate, r.beyond].contains(Int($0.spot)) } }) { return (r.gate, true, q.ends[e]) }
+            return (ways[e * last].gate, false, q.ways[e * last])
+        }
+        switch i.kind {
+        case .hook: return [end(i.main == 0 ? 0 : 1)]
+        case .pincers: let both = [end(0), end(1)]; return both[0].gate == both[1].gate ? [both[0]] : both
+        default: let k = min(i.main, last); return [(ways[k].gate, false, q.ways[k])]
+        }
+    }
+    /// A plan in a few words, by what its orders make of it.
+    func title(_ i: Idea, of side: Int, by legs: [[Leg]]) -> String {
+        let q = quarters(side, i.foe), k = min(i.main, q.ways.count - 1), falls = thrusts(i, side, by: legs), foe = sides > 2 ? houses[i.foe].name : nil
         guard k >= 0 else { return "" }
-        return Word.plan(i.kind, q.ways[k], end: q.ends[i.main == 0 ? 0 : 1], show: q.ways[min(i.feint, q.ways.count - 1)], foe: sides > 2 ? houses[i.foe].name : nil).said(era)
+        if falls.count == 2, falls.contains(where: { !$0.round }) { return (falls.contains(where: \.round) ? Word.oneEnd(foe: foe) : .bothWings(foe: foe)).said(era) }
+        let kind = i.kind == .hook || i.kind == .pincers && falls.count == 1 ? falls[0].round ? .hook : .through : i.kind
+        return Word.plan(kind, kind == i.kind ? q.ways[k] : falls[0].at, end: q.ends[i.main == 0 ? 0 : 1], show: q.ways[min(i.feint, q.ways.count - 1)], foe: foe).said(era)
     }
 
     /// What a general's scouts have found that matters for what he will do, and where it is. All of it is so.
-    private func finding(_ s: Staff, _ idea: Idea) -> (word: Word, at: SIMD2<Float>, reach: Float)? {
+    private func finding(_ s: Staff, _ plan: Weighed) -> (word: Word, at: SIMD2<Float>, reach: Float)? {
         guard let atlas, let e = eve else { return nil }
+        let idea = plan.idea, round = thrusts(idea, s.side, by: plan.legs).filter(\.round)
         let foe = idea.foe, ways = atlas.approaches(of: s.side, to: foe), q = quarters(s.side, foe), k = min(idea.main, ways.count - 1), camp = field.camps[foe]
         let theirs = units.indices.filter { units[$0].side == foe && !units[$0].phantom }, ours = units.indices.filter { units[$0].side == s.side && !units[$0].phantom }
         guard k >= 0, !theirs.isEmpty else { return nil }
@@ -51,8 +69,6 @@ extension Command {
         let mean = lies.reduce(0, +) / Float(lies.count), here = lies[k] > 0 ? at[k] / lies[k] : atlas.spots[ways[k].beyond]
         /// Where nobody of theirs lies: at an end of their line, at a place between the armies, before a sector.
         func empty(_ p: SIMD2<Float>, _ far: Float = 170) -> Bool { !theirs.contains { simd_distance(e.bivouacs[$0].at, p) < far } }
-        let wide = ways.map { atlas.spots[$0.gate] }, middle = wide.reduce(.zero, +) / Float(wide.count), left = simd_normalize(wide[0] - middle + (wide.count < 2 ? -camp.along : .zero)) * (camp.width / 2 + 60)
-        func end(_ k: Int) -> SIMD2<Float> { q.round[k].map { atlas.spots[$0.gate] } ?? simd_clamp(middle + (k == 0 ? left : -left), SIMD2(90, 90), SIMD2<Float>(field.size) - 90) }
         func count(_ of: [Int], _ arm: Arm) -> Float { of.reduce(0) { $0 + (units[$1].arm == arm ? Float(units[$1].men) : 0) } }
         func thickest(_ arm: Arm) -> SIMD2<Float>? {
             let all = theirs.filter { units[$0].arm == arm }.map { e.bivouacs[$0].at }
@@ -73,8 +89,11 @@ extension Command {
             return wet >= 4 ? (Float(broad) * 0.02 * simd_distance(from, to) < 160 ? "the river" : "the water", at, true) : wooded >= 4 ? ("the wood", at, false) : nil
         }()
         switch idea.kind {
-        case .hook: if case let k = idea.main == 0 ? 0 : 1, empty(end(k)) { return (.open(q.ends[k]), end(k), 80) }
-        case .pincers: if empty(end(0)), empty(end(1)) { return (.ends, end(0), 80) }
+        case .hook, .pincers:
+            if round.count == 2, round.allSatisfy({ empty(atlas.spots[$0.gate]) }) { return (.ends, atlas.spots[round[0].gate], 80) }
+            if round.count == 1, case let p = atlas.spots[round[0].gate], empty(p) { return (.open(round[0].at), p, 80) }
+            // Whoever goes for both ends finds the middle strong.
+            if idea.kind == .pincers, case let m = ways.count / 2, ways.count > 2, lies[m] > mean { return (.strong(q.ways[m]), at[m] / lies[m], 110) }
         case .counter:
             if let b = between, b.water { return (.between(b.name), b.at, 70) }
             if Float(men) > 1.03 * Float(own) { return (.outnumbered, camp.at, 170) }
@@ -98,10 +117,13 @@ extension Command {
         guard let atlas, let e = eve else { return [] }
         return staffs.flatMap { s in s.corps.filter { !$0.phantom && !$0.units.isEmpty }.flatMap { k -> [SIMD2<Float>] in
             let from = k.units.reduce(SIMD2<Float>()) { $0 + e.bivouacs[$1].at } / Float(k.units.count)
-            return (0..<sides).filter { $0 != s.side }.flatMap { foe in atlas.approaches(of: s.side, to: foe).flatMap { w in
-                let way = road(atlas, from: from, by: [w.near, w.gate, w.beyond, foe].map(Int32.init)).way
-                return stride(from: 0, to: way.count, by: 2).map { way[$0] }
-            } }
+            return (0..<sides).filter { $0 != s.side }.flatMap { foe -> [SIMD2<Float>] in
+                let ways = atlas.approaches(of: s.side, to: foe), round = ways.isEmpty ? [] : [true, false].compactMap { atlas.round($0, of: s.side, to: foe) }
+                return (ways.map { ($0, foe) } + round.map { ($0, ways[ways.count / 2].beyond) }).flatMap { w, end in
+                    let spots = [w.near, w.gate, w.beyond, end].map(Int32.init), way = drawn(road(atlas, from: from, by: spots).way, spots, round: end == foe ? nil : foe)
+                    return stride(from: 0, to: way.count, by: 2).map { way[$0] }
+                }
+            }
         } }
     }
 
@@ -110,11 +132,12 @@ extension Command {
     /// better, that is not shown. Nobody is shown to turn down the better of two poor plans: whoever has little hope takes what he takes as the best chance there is.
     func turn(_ s: Staff, _ all: [Weighed], taken: Idea?) {
         guard let e = eve, let best = all.first(where: { $0.idea == taken }) else { return }
-        let h = e.hours, begins = h.begins(s.side), ends = begins + h.turn, name = title(best.idea, of: s.side), fancies = Temper(houses[s.side])
+        let h = e.hours, begins = h.begins(s.side), ends = begins + h.turn, fancies = Temper(houses[s.side])
+        func name(_ w: Weighed) -> String { title(w.idea, of: s.side, by: w.legs) }
         telling.turns.append(Telling.Turn(side: s.side, from: seen(begins), until: seen(ends)))
         // Never two that would read the same, and each better than the one before it.
         var shown: [Weighed] = []
-        func fits(_ w: Weighed) -> Bool { w.tried > 1 && title(w.idea, of: s.side) != name && !shown.contains { title($0.idea, of: s.side) == title(w.idea, of: s.side) || $0.odds == w.odds } }
+        func fits(_ w: Weighed) -> Bool { w.tried > 1 && name(w) != name(best) && !shown.contains { name($0) == name(w) || $0.odds == w.odds } }
         // The enemy's council went by the same trials: what it was tried against most is what it looks for.
         let looked = all.map(\.tried).max() ?? 0
         func but(_ w: Weighed) -> Word? { w.tried == looked ? .expected : fancies.fancy(w.idea) < fancies.fancy(best.idea) ? .unlike : nil }
@@ -126,7 +149,7 @@ extension Command {
         }
         shown.sort { $0.odds < $1.odds }
 
-        if let f = finding(s, best.idea) {
+        if let f = finding(s, best) {
             telling.write(s.side, .hears, f.word.said(era), row: 0, from: seen(begins), until: seen(ends))
             telling.mark(s.side, at: simd_clamp(f.at, SIMD2(repeating: f.reach + 18), SIMD2<Float>(field.size) - f.reach - 18), reach: f.reach, born: seen(begins) + 0.5, gone: seen(begins + h.hears))
         }
@@ -134,7 +157,7 @@ extension Command {
         for (n, w) in (shown + [best]).enumerated() {
             let last = n == shown.count, dear = w.idea == rival?.idea, over = last ? ends : ends - h.best - (dear ? 0 : rival == nil ? h.poor * Float(shown.count - 1 - n) : h.poor * Float(shown.count - 1 - n) + h.but)
             let laid = last ? ends - h.best : over - h.poor - (dear ? h.but : 0), goes = laid + 2.6, sees = goes + 3
-            telling.write(s.side, .says, title(w.idea, of: s.side), row: 1, from: seen(laid), until: seen(over) - 0.25, struck: last ? nil : seen(over) - 1.0)
+            telling.write(s.side, .says, name(w), row: 1, from: seen(laid), until: seen(over) - 0.25, struck: last ? nil : seen(over) - 1.0)
             telling.write(s.side, .odds, (last && !bold ? Word.chance : .odds(w.odds)).said(era), row: 2, from: seen(sees), until: seen(over) - 0.25)
             if last { telling.write(s.side, .but, Word.agreed.said(era), row: 3, from: seen(sees) + 1.1, until: seen(over) - 0.25) }
             if dear, let why = but(w) { telling.write(s.side, .but, why.said(era), row: 3, from: seen(sees) + 0.8, until: seen(over) - 0.25) }
@@ -145,23 +168,23 @@ extension Command {
     /// A plan's great arrow, or two: from those who were to attack, or go round, where they lie now.
     private func lay(_ s: Staff, _ w: Weighed, laid: Float, goes: Float, struck: Float) {
         guard let atlas else { return }
-        typealias Band = (secret: Bool, spots: [Int32], corps: [Int], weight: Float)
-        let round = w.idea.kind == .hook || w.idea.kind == .pincers, stand = parade().filter { $0.side == s.side }
-        // Together, if they had the same road before them; the two strongest such bodies, or the one.
-        var bands: [Band] = []
-        for c in stand.sorted(by: { $0.strength > $1.strength }) where !c.show && c.corps < w.legs.count {
-            let legs = w.legs[c.corps].filter { $0.kind == .strike || $0.kind == .flank }
-            guard let last = w.legs[c.corps].last, last.kind == .strike || last.kind == .flank else { continue }
-            let secret = legs.contains { $0.kind == .flank }, spots = legs.map(\.spot)
-            if let b = bands.firstIndex(where: { $0.secret == secret && oneRoad($0.spots, spots) }) { bands[b].weight += c.strength; bands[b].corps.append(c.corps) } else { bands.append((secret, spots, [c.corps], c.strength)) }
+        // Together, if they had the same road before them, or went round the same end.
+        var bands: [(round: [Int32], spots: [Int32], corps: [Int], weight: Float)] = []
+        let stand = parade().filter { $0.side == s.side && !$0.show && $0.corps < w.legs.count }, first = stand.map { leads(w.legs[$0.corps], horse: $0.horse, at: $0.at, strength: $0.strength) }
+        for (c, _) in zip(stand, first).sorted(by: { $0.1 > $1.1 }) {
+            let legs = w.legs[c.corps], round = legs.filter { $0.kind == .flank }.map(\.spot), spots = blows(legs)
+            guard let last = legs.last, last.kind == .strike || last.kind == .flank else { continue }
+            if let b = bands.firstIndex(where: { $0.round.isEmpty == round.isEmpty && (oneRoad($0.spots, spots) || $0.round.contains(where: round.contains)) }) { bands[b].weight += c.strength; bands[b].corps.append(c.corps) }
+            else { bands.append((round, spots, [c.corps], c.strength)) }
         }
-        func rank(_ b: Band) -> Float { b.weight * (round && b.secret ? 2.5 : 1) }
-        bands.sort { rank($0) > rank($1) }
-        for (k, b) in bands.prefix(w.idea.kind == .storm || w.idea.kind == .pincers ? 2 : 1).enumerated() where k == 0 || rank(b) >= 0.6 * rank(bands[0]) {
-            let lead = b.corps[0], camps = s.corps[lead].units.map { eve!.bivouacs[$0].at }, from = camps.reduce(.zero, +) / Float(max(camps.count, 1)), way = road(atlas, from: from, by: b.spots).way
+        bands.sort { $0.weight > $1.weight }
+        // Whoever goes where the plan falls; or, if everybody goes at once, the strongest.
+        let told = thrusts(w.idea, s.side, by: w.legs).compactMap { t in bands.first { $0.spots.contains(Int32(t.gate)) } }
+        for b in told.isEmpty ? bands.prefix(2).filter({ $0.weight >= 0.6 * bands[0].weight }) : told {
+            let lead = b.corps[0], camps = s.corps[lead].units.map { eve!.bivouacs[$0].at }, from = camps.reduce(.zero, +) / Float(max(camps.count, 1)), way = drawn(road(atlas, from: from, by: b.spots).way, b.spots, round: b.round.isEmpty ? nil : w.idea.foe)
             guard way.count > 3 else { continue }
             let end = lead < w.ends.count ? w.ends[lead] : SIMD3(way[0].x, way[0].y, 1), near = way.indices.min { simd_distance_squared(way[$0], SIMD2(end.x, end.y)) < simd_distance_squared(way[$1], SIMD2(end.x, end.y)) }!
-            let body = Scheme.Body(kind: b.secret ? .flank : .strike, great: true, key: 5000 + eve!.sketches.count, way: way, weight: b.weight, sets: .infinity, made: laid, spots: b.spots)
+            let body = Scheme.Body(kind: b.round.isEmpty ? .strike : .flank, great: true, key: 5000 + eve!.sketches.count, way: way, weight: b.weight, sets: .infinity, made: laid, spots: b.spots)
             eve!.sketches.append(Eve.Sketch(side: s.side, body: body, corps: b.corps, got: min(max(Float(near) / Float(way.count - 1), 0.25), 0.94), broke: struck.isFinite && w.odds < 6, laid: laid, goes: goes, struck: struck))
         }
     }

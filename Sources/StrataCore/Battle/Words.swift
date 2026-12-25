@@ -36,6 +36,8 @@ enum Word {
     // By night. What a general means to do, `end`: the end of their line that he goes round, `show`: where he makes his show, `foe`: whom it is against, if there are several; and
     // how often that wins, in ten.
     case plan(Idea.Kind, Spot, end: Spot, show: Spot, foe: String?), odds(Int), chance
+    // A ring that is to close where there is a way round one end of their line only, or round neither.
+    case oneEnd(foe: String?), bothWings(foe: String?)
     // What his scouts have found: nobody at a place, or at either end of their line; few of them, or most, in one place; more of an arm than he has; more of them, or fewer; a place that
     // nobody holds; what lies between them; that they are awake. And why he does not take the best plan there is; or that this is the one.
     case open(Spot), ends, thin(Spot), strong(Spot), more(Arm), outnumbered, few, free(Spot), between(String), awake, expected, unlike, agreed
@@ -89,6 +91,10 @@ enum Word {
             case .counter: return say("Let \(them) come. Then strike back.", "Let \(them) come. Then strike back.", "Let \(them) come. Then hit back.", "Let \(them) come. Then hit back.")
             case .storm: return foe.map { "All of us, at \($0)." } ?? say("All of us, forward.", "The whole line, forward.", "Over the top, all of us.", "Everybody goes at once.")
             }
+        case .oneEnd(let foe):
+            let of = foe.map { " of \($0)" } ?? ""
+            return say("Ride round one end\(of). Break through the other.", "Round one end\(of), and through the other.", "Round one end\(of). Through the other.", "Round one end\(of). Punch through the other.")
+        case .bothWings(let foe): return foe.map { "Break both wings of \($0)." } ?? say("Break both their wings. Close the ring.", "Through both wings, and close the ring.", "Through both wings. Close the ring.", "Punch through both wings. Close the ring.")
         // It is what he believes: both may.
         case .odds(let n): return n <= 0 ? "We never win that." : n == 1 ? "We win that once in 10." : "We win that \(n) times in 10."
         case .chance: return "It is our best chance."

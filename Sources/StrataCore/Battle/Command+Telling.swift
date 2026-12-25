@@ -69,7 +69,7 @@ extension Command {
         case .turn:
             // Whoever goes on with what he said he would do says nothing.
             let words = title(new, of: s)
-            guard words != schemes[s.side].spoken ?? s.idea.map({ title($0, of: s.side) }) else { return nil }
+            guard words != schemes[s.side].spoken ?? s.idea.map({ title($0, of: s.side, by: s.corps.map(\.legs)) }) else { return nil }
             // Nobody hears that it cannot be done there and then orders it done there.
             func unless(_ word: Word, _ p: Spot) -> Word? { words.contains(p.name) && !words.contains("by " + p.name) ? nil : word }
             // Where most of his men are fighting for the old plan.
@@ -295,7 +295,7 @@ extension Command {
         var from = clock + 7.4
         for s in staffs {
             let siege = besieging.map { s.side == 0 ? Word.assault($0.storm.way, compass($0.storm.site)).said(era) : Word.defence($0.stand).said(era) }
-            guard let words = siege ?? s.idea.map({ title($0, of: s.side) }), !words.isEmpty else { continue }
+            guard let words = siege ?? s.idea.map({ title($0, of: s.side, by: s.corps.map(\.legs)) }), !words.isEmpty else { continue }
             if let siege = besieging, s.side == 0 { telling.mark(0, at: field.stronghold!.stretches[siege.storm.site].mid, reach: 46, born: from + 0.3, gone: from + 5) }
             telling.turns.append(Telling.Turn(side: s.side, from: from, until: from + 6))
             telling.write(s.side, .says, words, row: 0, from: from, until: from + 5.8)

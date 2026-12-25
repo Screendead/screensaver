@@ -4,7 +4,10 @@ import simd
 /// The country as a general sees it: the ways from seat to seat, and the few spots on them that plans are made of. It is the same for every side.
 final class Atlas {
     /// A sector of the ground between two camps, or a way round it: a spot at each side's front, and one half way. `round`: which end it goes round, 0 for a sector.
-    struct Avenue { let ends: SIMD2<Int>, mouths: SIMD2<Int>, gate: Int, round: Int }
+    struct Avenue {
+        let ends: SIMD2<Int>, mouths: SIMD2<Int>, gate: Int, round: Int
+        func has(_ spot: Int32) -> Bool { [mouths.x, mouths.y, gate].contains(Int(spot)) }
+    }
 
     let sides: Int, squares: Int
     /// The seats first, in the order of the sides.

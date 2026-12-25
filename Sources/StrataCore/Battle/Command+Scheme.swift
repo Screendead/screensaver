@@ -49,11 +49,14 @@ extension Command {
         }
         return out
     }
-    /// A road as a general draws it for his army: from its beginning to its end with one bend, through the place where it goes furthest out of the straight.
-    private func bend(_ way: [SIMD2<Float>]) -> [SIMD2<Float>] {
-        guard way.count > 2, let a = way.first, let b = way.last, simd_distance(a, b) > 1 else { return way }
-        let d = simd_normalize(b - a), n = SIMD2(-d.y, d.x), m = way.max { abs(simd_dot($0 - a, n)) < abs(simd_dot($1 - a, n)) }!
-        let c = abs(simd_dot(m - a, n)) < 0.08 * simd_distance(a, b) ? (a + b) / 2 : 2 * m - (a + b) / 2, steps = max(Int(long(way) / 16), 2)
+    /// A road as a general draws it for his army: from its beginning to its end with one bend, through a gate that lies about half way; or else through the place where it goes furthest out
+    /// of the straight, `past`: once it has come so much of its way.
+    private func bend(_ way: [SIMD2<Float>], through gate: SIMD2<Float>? = nil, past: Float = -.infinity) -> [SIMD2<Float>] {
+        guard way.count > 2, let a = way.first, let b = way.last, case let far = simd_distance(a, b), far > 1 else { return way }
+        let d = (b - a) / far
+        func out(_ p: SIMD2<Float>) -> Float { abs(simd_dot(p - a, SIMD2(-d.y, d.x))) }
+        let gate = gate.flatMap { (0.25...0.75).contains(simd_dot($0 - a, d) / far) ? $0 : nil }, m = gate ?? way.filter { simd_dot($0 - a, d) >= past * far }.max { out($0) < out($1) }!
+        let c = gate == nil && out(m) < 0.08 * far ? (a + b) / 2 : 2 * m - (a + b) / 2, steps = max(Int(long(way) / 16), 2)
         return (0...steps).map { i in
             let t = Float(i) / Float(steps), p = (1 - t) * (1 - t) * a + 2 * t * (1 - t) * c + t * t * b
             return simd_clamp(p, SIMD2(8, 8), SIMD2<Float>(field.size) - 8)
@@ -107,12 +110,24 @@ extension Command {
         }
         return .infinity
     }
-    /// A way as it is drawn.
-    private func drawn(_ road: [SIMD2<Float>]) -> [SIMD2<Float>] { mortal ? bend(road) : road }
-    /// Those of a corps' legs that its arrow goes by. Where armies are led as armies are, the arrow of whoever goes round ends where his blow falls, not at the far end of all he may do after it.
-    private func blows(_ legs: [Leg]) -> [Int32] {
+    /// A road along these spots as it is drawn: bent where it goes through the enemy's line, or round it, whatever turns it takes behind that. `round`: whose line it goes round, if it does:
+    /// then it comes at the middle of that line from behind, half way to his seat, and what it winds about its own camp is left out; and once it is round, it goes straight for him.
+    func drawn(_ road: [SIMD2<Float>], _ spots: [Int32], round foe: Int?) -> [SIMD2<Float>] {
+        guard let atlas, mortal || foe != nil, let first = spots.first, let end = road.last else { return road }
+        let line = atlas.avenues.first { $0.has(first) }, past = line.flatMap { spots.prefix(while: $0.has).last }.map { atlas.spots[Int($0)] }
+        let k = past.map { p in road.indices.min { simd_distance_squared(road[$0], p) < simd_distance_squared(road[$1], p) }! } ?? 0, out = k > 2 ? Array(road[...k]) : road
+        if let foe, case let to = (end + atlas.spots[foe]) / 2 { return bend((line?.round ?? 0) != 0 ? out + [to] : [road[0], (road[0] + to) / 2, to], past: 0.25) }
+        return bend(out + [end], through: line.flatMap { spots.contains(Int32($0.gate)) ? atlas.spots[$0.gate] : nil })
+    }
+    /// Who of those who go together is drawn as going first: of those who go round, the horse, and whoever has the shortest way; else the strongest.
+    func leads(_ legs: [Leg], horse: Bool, at: SIMD2<Float>, strength: Float) -> Float {
+        guard let atlas, let end = legs.last(where: { $0.kind == .flank }) else { return strength }
+        return (horse ? 20000 : 10000) - min(atlas.far[Int(end.spot)][field.ways.footing(at)], 9000)
+    }
+    /// Those of a corps' legs that its arrow goes by. That of whoever goes round ends where his blow falls, not at the far end of all he may do after it.
+    func blows(_ legs: [Leg]) -> [Int32] {
         let all = legs.filter { $0.kind == .strike || $0.kind == .flank }
-        return all.prefix(mortal ? all.lastIndex { $0.kind == .flank }.map { $0 + 2 } ?? all.count : all.count).map(\.spot)
+        return all.prefix(all.lastIndex { $0.kind == .flank }.map { $0 + 2 } ?? all.count).map(\.spot)
     }
     /// By which side of an enemy's army a way goes round it, as one sees it on the picture; nil if it goes through it.
     private func passes(_ way: [SIMD2<Float>], _ side: Int, _ foe: Int) -> Spot? {
@@ -126,66 +141,77 @@ extension Command {
         return Spot(abs(off.x) > abs(off.y) ? (off.x < 0 ? "the west" : "the east") : off.y < 0 ? "the north" : "the south", "in", loose: true)
     }
     /// The way of the strongest of those who are told to go round; of those, if there are any, who are told so only now.
-    private func detour(_ s: Staff, _ legs: [[Leg]]) -> [SIMD2<Float>]? {
+    private func detour(_ s: Staff, _ legs: [[Leg]], round foe: Int) -> [SIMD2<Float>]? {
         let round = s.corps.indices.filter { $0 < legs.count && !s.corps[$0].phantom && legs[$0].contains { $0.kind == .flank } }, new = round.filter { legs[$0] != bidden(s.corps[$0]) }
         guard let atlas, let c = (new.isEmpty ? round : new).max(by: { s.corps[$0].strength < s.corps[$1].strength }) else { return nil }
-        return drawn(road(atlas, from: s.corps[c].at, by: blows(legs[c])).way)
+        let way = road(atlas, from: s.corps[c].at, by: blows(legs[c]))
+        return drawn(way.way, way.spots, round: foe)
     }
     /// The side by which whoever is told to go round will be seen to go, if nobody to speak of stands in his way.
     func roundabout(_ s: Staff, _ new: Choice) -> Spot? {
-        guard let i = new.idea, let way = detour(s, new.legs), reach(way, s.side, against: 1) == .infinity else { return nil }
+        guard let i = new.idea, let way = detour(s, new.legs, round: i.foe), reach(way, s.side, against: 1) == .infinity else { return nil }
         return passes(way, s.side, i.foe)
     }
     /// A plan made in the midst of it, in a few words: named by the way that is drawn. A way round that goes through them is none.
     func title(_ new: Choice, of s: Staff) -> String {
         guard let i = new.idea else { return "" }
-        guard i.kind == .hook || i.kind == .pincers, let way = detour(s, new.legs) else { return title(i, of: s.side) }
+        guard i.kind == .hook || i.kind == .pincers, let way = detour(s, new.legs, round: i.foe) else { return title(i, of: s.side, by: new.legs) }
         let foe = sides > 2 ? houses[i.foe].name : nil
         guard let end = passes(way, s.side, i.foe) else {
             let at = part(way.min { abs(simd_distance($0, s.at) - 260) < abs(simd_distance($1, s.at) - 260) }!)
             return Word.plan(i.kind == .hook ? .through : .storm, at, end: at, show: at, foe: foe).said(era)
         }
-        return i.kind == .pincers ? title(i, of: s.side) : Word.plan(.hook, end, end: end, show: end, foe: foe).said(era)
+        return i.kind == .pincers ? title(i, of: s.side, by: new.legs) : Word.plan(.hook, end, end: end, show: end, foe: foe).said(era)
     }
 
     private func bodies(_ s: Staff, _ was: Scheme) -> [Scheme.Body] {
         guard let atlas else { return [] }
         // By day what a corps has been told is what is drawn, from the moment it is said, though the messenger is still on his way; and whoever has given way is told nothing.
         func ahead(_ c: Int) -> [Leg] { time < 0 ? s.corps[c].ahead : bidden(s.corps[c]) }
+        /// All that it has been told, with what of it is behind it.
+        func told(_ c: Int) -> [Leg] { s.corps[c].mail.last { $0.legs != nil }?.legs ?? s.corps[c].legs }
         func fit(_ c: Int) -> Bool { s.corps[c].strength > 0.3 && (!mortal || fortunes[s.side].gave[c] == nil) }
         /// Whoever is sent home, which is no attack.
         func homeward(_ c: Int) -> Bool { ahead(c).last.map { Int($0.spot) == s.side && $0.kind == .strike } ?? false }
-        // Whoever is to attack, or go round, now or when the hour strikes: together, if they have the same road before them.
-        struct Band { var kind: Scheme.Kind, spots: [Int32], corps: [Int], weight: Float, lead: Float }
+        // Whoever is to attack, or go round, now or when the hour strikes: together, if they have the same road before them, or go round the same end.
+        struct Band { var kind: Scheme.Kind, spots: [Int32], round: [Int32], corps: [Int], weight: Float }
         var bands: [Band] = []
-        for c in s.corps.indices.sorted(by: { s.corps[$0].strength > s.corps[$1].strength }) {
+        let first = s.corps.indices.map { leads(told($0), horse: s.corps[$0].horse, at: s.corps[$0].at, strength: s.corps[$0].strength) }
+        for c in s.corps.indices.sorted(by: { first[$0] > first[$1] }) {
             let k = s.corps[c], legs = ahead(c)
             guard !k.phantom, fit(c), !homeward(c), let last = legs.last, last.kind == .strike || last.kind == .flank else { continue }
             // By day whoever lets them come has no arrow until he strikes.
             if time >= 0, let now = legs.first, now.kind == .hold || now.kind == .reserve || s.idea?.kind == .counter && now.wait > time { continue }
-            let kind: Scheme.Kind = (k.mail.contains { $0.legs != nil } ? legs : k.legs).contains { $0.kind == .flank } ? .flank : .strike
+            let round = told(c).filter { $0.kind == .flank }.map(\.spot), kind: Scheme.Kind = round.isEmpty ? .strike : .flank
             let spots = road(atlas, from: k.at, by: blows(legs)).spots
-            if let b = bands.firstIndex(where: { $0.kind == kind && oneRoad($0.spots, spots) }) { bands[b].corps.append(c); bands[b].weight += k.strength }
-            else { bands.append(Band(kind: kind, spots: spots, corps: [c], weight: k.strength, lead: k.strength)) }
+            if let b = bands.firstIndex(where: { $0.kind == kind && (oneRoad($0.spots, spots) || $0.round.contains(where: round.contains)) }) { bands[b].corps.append(c); bands[b].weight += k.strength }
+            else { bands.append(Band(kind: kind, spots: spots, round: round, corps: [c], weight: k.strength)) }
         }
         let greats = was.bodies.filter(\.great)
         // Where armies are led as armies are, an arrow belongs to the troops it was drawn for: others on the same road have one of their own.
         func before(_ b: Band) -> Scheme.Body? { greats.first { old in (old.kind == b.kind || old.kind == .strike && b.kind == .flank) && (oneRoad(old.spots, b.spots) || old.spots.suffix(b.spots.count) == b.spots[...]) && (!mortal || b.corps.contains(where: old.corps.contains)) } }
-        // Where the plan is to go round, that is the plan, however many others keep the enemy busy; and what was the plan stays it until something else is clearly more.
-        let round = s.idea?.kind == .hook || s.idea?.kind == .pincers
+        // Whoever goes where the plan falls is the plan, however many others keep the enemy busy; and what was the plan stays it until something else is clearly more.
+        let falls = s.idea.map { thrusts($0, s.side, by: s.corps.indices.map(told)).map { Int32($0.gate) } } ?? []
+        func meant(_ b: Band) -> Int? { falls.firstIndex { gate in b.corps.contains { told($0).contains { $0.spot == gate } } } }
         // And whoever a general has just named is whom one looks for.
-        let named = mortal && time > 0 ? was.told : nil
-        func rank(_ b: Band) -> Float { (named.map(b.corps.contains) ?? false ? 100 : 1) * b.weight * (round && b.kind == .flank ? 2.5 : 1) * (before(b) != nil ? 1.4 : 1) }
+        func named(_ b: Band) -> Bool { mortal && time > 0 && was.told.map(b.corps.contains) ?? false }
+        func weight(_ b: Band) -> Float { b.weight * (before(b) != nil ? 1.4 : 1) }
+        func rank(_ b: Band) -> (Int, Float) { (named(b) ? 2 : meant(b) != nil ? 1 : 0, weight(b)) }
         bands.sort { rank($0) > rank($1) }
-        let most = bands.first.map(rank) ?? 0
+        // Beside the first there is room for one that is as much the plan, at the other end; or by day for one that is nearly as strong, and whoever goes round counts for more than he weighs.
+        func beside(_ b: Band, _ first: Band) -> Bool {
+            if named(first) { return false }
+            if let one = meant(first), let two = meant(b) { return one != two }
+            return (time >= 0 || falls.isEmpty) && weight(b) >= (first.kind == .flank && meant(first) != nil ? 1.5 : 0.6) * weight(first)
+        }
 
         var out: [Scheme.Body] = [], done: Set<Int> = [], serial = was.serial
-        for (n, b) in bands.prefix(2).enumerated() where n == 0 || rank(b) >= 0.6 * most {
-            // Its tail is where those stand whom it was first drawn for, while any of them are left to go; of new ones, the strongest corps.
-            let lead = named.flatMap { b.corps.contains($0) ? [$0] : nil } ?? (mortal ? before(b).map { old in b.corps.filter(old.corps.contains) } ?? Array(b.corps.prefix(1)) : b.corps)
+        for b in bands.prefix(1) + (bands.first.flatMap { first in bands.dropFirst().first { beside($0, first) } }.map { [$0] } ?? []) {
+            // Its tail is where those stand whom it was first drawn for, while any of them are left to go; of new ones, those who lead.
+            let led = mortal || b.kind == .flank, still = led ? before(b).map { old in b.corps.filter(old.corps.contains) } ?? [] : b.corps, lead = named(b) ? [was.told!] : still.isEmpty ? Array(b.corps.prefix(1)) : still
             guard let m = mass(s.side, lead.flatMap { Array(s.corps[$0].units) }) else { continue }
             done.formUnion(b.corps)
-            let (spots, road) = road(atlas, from: m.at, by: b.spots), all = drawn(road), start = cut(all, 0, 110), old = before(b)
+            let (spots, road) = road(atlas, from: m.at, by: b.spots), all = drawn(road, spots, round: b.kind == .flank ? s.idea?.foe : nil), start = cut(all, 0, 110), old = before(b)
             guard let to = start.last, simd_distance(to, m.at) > 1 else { continue }
             let hour = b.corps.map { c in ahead(c).first { $0.kind == .strike || $0.kind == .flank }?.wait ?? 0 }.min()!
             var way = cut(all, front(m.at, m.units, simd_normalize(to - m.at)))
@@ -204,7 +230,7 @@ extension Command {
             // Two that push on beside each other are one push.
             if let o = out.first, way.filter({ p in o.way.contains { simd_distance_squared($0, p) < 90 * 90 } }).count * 5 > way.count * 3 { continue }
             let kind = old?.kind ?? (time > 0 && b.kind == .flank && s.idea.map { passes(all, s.side, $0.foe) == nil } ?? false ? .strike : b.kind)
-            var body = Scheme.Body(kind: kind, great: true, key: 0, way: way, weight: b.weight, sets: hour, made: time, spots: spots, corps: mortal ? lead : b.corps, shut: shut, post: post, since: since, slow: slow)
+            var body = Scheme.Body(kind: kind, great: true, key: 0, way: way, weight: b.weight, sets: hour, made: time, spots: spots, corps: led ? lead : b.corps, shut: shut, post: post, since: since, slow: slow)
             if let old, !out.contains(where: { $0.key == old.key }) { (body.key, body.made) = (old.key, old.made) } else {
                 serial += 1
                 body.key = 1000 + serial
