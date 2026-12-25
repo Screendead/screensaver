@@ -14,22 +14,24 @@ final class Legend {
     private let letters: Lettering, houses: [House]
     /// Points of a 1728-point screen: how large its numbers are, the right edge of each column, and all of it; and how far it stays off the edges of the picture.
     private let figure: Float, columns: [Float], size: SIMD2<Float>, words: Float
-    private static let most = SIMD2<Float>(330, 190), off = SIMD2<Float>(18, 14), sign: Float = 30, edge: Float = 5
+    private static let most = SIMD2<Float>(340, 190), off = SIMD2<Float>(18, 14), sign: Float = 30, edge: Float = 5
     private let row: Float
     private var sheet: MTLTexture?, shown: Tally?
 
     init(_ device: MTLDevice, _ era: Era, _ houses: [House], _ tally: Tally) {
-        let letters = Lettering(device, era)
+        let letters = Lettering(device, era, lining: true)
         (self.letters, self.houses) = (letters, houses)
         row = min((Legend.most.y - 2 * Legend.edge) / Float(tally.rows.count + 1), 22)
         // As large as there is room for, with as much of it to each number as the largest of its column may need.
         var figure: Float = 18, columns: [Float] = [], words: Float = 0
         repeat {
-            words = figure * 0.74
+            words = figure * (houses.count > 2 ? 0.7 : 0.74)
             var x = Legend.edge + Legend.sign + (tally.rows.map { letters.room($0.name, size: words).x }.max() ?? 0)
-            columns = houses.indices.map { s in
-                let wide = max(tally.rows.map { letters.room(figures: Legend.said($0.many[s] ?? 0), size: figure) }.max() ?? 0, letters.room("00", size: figure).x, letters.room(houses[s].name, size: words).x)
-                x += wide + figure * (houses.count > 2 ? 0.7 : 1.3)
+            // All columns are as wide as the widest.
+            let wide = houses.indices.map { s in max(tally.rows.map { letters.room(figures: Legend.said($0.many[s] ?? 0), size: figure) }.max() ?? 0, letters.room(figures: "00", size: figure), letters.room(houses[s].name, size: words).x) }.max() ?? 0
+            x -= figure * 0.3
+            columns = houses.indices.map { _ in
+                x += wide + figure * (houses.count > 2 ? 0.8 : 1.3)
                 return x
             }
             figure -= 0.5
