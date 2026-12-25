@@ -23,10 +23,10 @@ static inline float frontGrain(float2 p, uint s) {
 // The way to the sun, or by night to the moon.
 static inline float3 frontSun(constant Look& v) { const float s = heightOf(v); return float3(-SUNWARD * sqrt(1 - s * s), s); }
 // The light on what lies flat at a place on the screen, where the sun may not come.
-static inline float3 frontLight(constant Look& v, texture2d<float> umbra, float2 at) { return v.optic == SATELLITE ? skylight(v) + sunlight(v) * flatOf(v) * (1 - umbra.read(uint2(at)).r) : float3(1); }
+static inline float3 frontLight(constant Look& v, texture2d<float> umbra, float2 at) { return v.optic == SATELLITE ? skylight(v) * (FED ? 1.5 : 1.0) + sunlight(v) * flatOf(v) * (1 - umbra.read(uint2(at)).r) : float3(1); }
 
 // What years of wheels, rain and mending leave on whatever is paved, for the camera.
-static inline float frontStain(float2 at) { return 0.42 + 0.50 * frontGrain(at * 0.021, 91) + 0.34 * frontGrain(at * 0.15, 92) + 0.28 * frontGrain(at * 1.1, 93); }
+static inline float frontStain(float2 at) { return 0.62 + 0.62 * frontGrain(at * 0.021, 91) + 0.34 * frontGrain(at * 0.15, 92) + 0.28 * frontGrain(at * 1.1, 93); }
 // The paving of a city, over all of the field but its water.
 fragment float4 cityFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& size [[buffer(1)]], texture2d<float> wet [[texture(0)]], texture2d<float> umbra [[texture(6)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
@@ -119,17 +119,22 @@ vertex HoleOut holeVertex(const device packed_float3* holes [[buffer(0)]], const
 }
 fragment float4 holeFragment(HoleOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float2 way = in.on / max(length(in.on), 0.01);
-    const float d = length(in.on) * (1 + 0.10 * sin(3 * atan2(in.on.y, in.on.x) + 6 * in.tone)), x = d / in.r, facing = dot(way, SUNWARD);
+    // For the camera each has an outline of its own, as the ground gave way.
+    const float2 bent = way * 1.7 + in.tone * 90;
+    const float d = length(in.on) * (FED ? 0.72 + 0.42 * frontGrain(bent, 25) + 0.22 * frontGrain(bent * 2.6, 26) : 1 + 0.10 * sin(3 * atan2(in.on.y, in.on.x) + 6 * in.tone)), x = d / in.r, facing = dot(way, SUNWARD);
     if (v.optic == STRATEGIC) {
         // As the contours are: the rim that faces the light, and little of the other.
         const float a = inked((d - in.r) * in.px, v.line * 0.13) * smoothstep(0.6, 1.8, in.r * in.px / v.line) * mix(0.12, 1.0, smoothstep(-0.5, 0.9, facing));
         return float4(float3(0.12, 0.105, 0.10), 1) * a;
     }
-    const float slope = x < 1 ? 0.75 * x : -0.5 * saturate((1.45 - x) / 0.45), a = x < 1 ? 1 : saturate((1.45 - x) / 0.45);
+    const float old = FED ? smoothstep(0.05, 0.85, fract(in.tone * 57)) : 0;
+    const float slope = (x < 1 ? 0.75 * x : -0.5 * saturate((1.45 - x) / 0.45)) * (FED ? 1 - 0.75 * old : 1.0);
+    // The oldest are hardly more than a dip that the rain has filled in.
+    const float a = (x < 1 ? 1 : saturate((1.45 - x) / 0.45)) * (FED ? 1 - 0.72 * old : 1.0);
     const float3 n = normalize(float3(-way * slope, 1));
     const bool pond = in.tone > 0.72 && x < 0.5;
     const float3 mud = mix(float3(0.10, 0.08, 0.055), float3(0.235, 0.20, 0.15), smoothstep(0.55, 1.05, x) * (0.6 + 0.4 * in.tone)) * (FED ? 0.45 + 0.7 * frontGrain(in.on * 0.45 + in.tone * 50, 24) : 1.0);
-    return float4(seen(v, 0, pond ? float3(0.075, 0.085, 0.085) * daylight(v, 0.9) : mud * daylight(v, dot(n, frontSun(v))), pond ? 0.12 : 0.17 + 0.17 * saturate(v.sun)), 1) * a * 0.85 * saturate(in.r * in.px - 0.5);
+    return float4(seen(v, 0, pond ? float3(0.075, 0.085, 0.085) * daylight(v, 0.9) + (FED ? skylight(v) * (0.25 + 0.5 * fract(in.tone * 31)) : 0) : mud * daylight(v, dot(n, frontSun(v))), pond ? 0.12 : 0.17 + 0.17 * saturate(v.sun)), 1) * a * 0.85 * saturate(in.r * in.px - 0.5);
 }
 
 // How high its walls stand, for a camera.
@@ -164,7 +169,7 @@ fragment float4 houseShade(HouseOut in [[stage_in]]) {
 struct CityCrown { float4 at [[position]]; float2 on; float r [[flat]]; float px [[flat]]; float tone [[flat]]; };
 vertex CityCrown cityCrownVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant uint& shadow [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Tree t = trees[i];
-    const float px = pixelsPerUnit(v), r = 2.6 + 2.4 * t.size, reach = r + 1 / px;
+    const float px = pixelsPerUnit(v), r = FED ? (2.6 + 2.4 * t.size) * (0.55 + 0.75 * fract(t.shade * 61)) : 2.6 + 2.4 * t.size, reach = r + 1 / px;
     const float2 on = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
     float2 at = t.at + on + (shadow ? shadowOf(v) * r * 1.6 : 0);
     if (FED && !shadow) at += leanOf(v, t.at, r * 2.6);
@@ -190,6 +195,8 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
     const float2 h = in.half_, on = in.on, e = h - abs(on), side = float2(-in.way.y, in.way.x);
     float edge = min(e.x, e.y);
     const uint roof = in.roof;
+    // Nobody's eaves are straight any more.
+    if (FED) edge -= 0.7 * frontGrain(on * 0.35 + in.seed, 50) + 0.4 * frontGrain(on * 1.7 + in.seed, 51) - 0.3;
     const float2 lengthwise = h.x >= h.y ? on : on.yx, hl = h.x >= h.y ? h : h.yx;
     if (roof == R_CHURCH) {
         // A nave with its transept, and a tower at one end.
@@ -246,6 +253,19 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
         // Years of rain and soot: no two alike, and hardly a colour left; here and there a patch that was mended.
         const float worn = frontGrain(on * float2(0.33, 0.33) + in.seed * 3, 48), patch_ = step(0.80, frontGrain(floor(on / 4.5) + in.seed, 49));
         c = mix(float3(dot(c, float3(0.3, 0.6, 0.1))), c, 0.42) * float3(1.06, 1.0, 0.94) * (0.62 + 0.75 * fract(in.tone * 23)) * mix(0.62, 1.25, worn) * (1 + 0.35 * patch_);
+    }
+    if (FED && (roof == R_GABLE || roof == R_HIP)) {
+        // Dormers, chimneys, skylights and leaning sheds, each with its shadow down the tiles; and tiles that sag, so that no slope is one tone.
+        n = normalize(n + float3(0.28 * (float2(frontGrain(on * 0.21 + in.seed, 52), frontGrain(on * 0.21 + in.seed, 53)) - 0.5), 0));
+        const float2 fall = float2(dot(SUNWARD, in.way), dot(SUNWARD, side)), cell = floor(on / 4.4);
+        for (int k = 0; k < 4; k++) {
+            const float2 q = cell + float2(k & 1, k >> 1) - step(fract(on / 4.4), 0.5), u = rand3(uint3(uint2(int2(q) + 512), uint(in.seed) + 7)).xy, mid = (q + 0.5 + 0.5 * (u - 0.5)) * 4.4, o = on - mid;
+            if (u.x > 0.62 || any(abs(mid) > h - 1.0)) continue;
+            const float2 half_ = u.x < 0.28 ? float2(0.55, 0.45) : u.x < 0.5 ? float2(1.25, 0.95) : float2(0.7, 0.9);
+            const float2 b = half_ - abs(o), f = half_ - abs(o - fall * (u.x < 0.28 ? 1.7 : 1.1));
+            if (min(b.x, b.y) > 0) c = u.x < 0.28 ? float3(0.20, 0.13, 0.10) * (min(b.x, b.y) > 0.2 ? 0.35 : 1.4) : u.x < 0.5 ? c * (dot(o, fall) < 0 ? 1.45 : 0.6) : float3(0.05, 0.065, 0.08);
+            else if (min(f.x, f.y) > 0) c *= 0.38;
+        }
     }
     float3 lit = c * daylight(v, dot(n, sun));
     // Chimneys, and the ridge itself.
@@ -317,9 +337,15 @@ fragment float4 wasteFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
     const float2 e = float2(1.6, 0);
     const float2 slope = float2(frontGrain((at + e.xy) * 0.17 + broad * 3, 84) - frontGrain((at - e.xy) * 0.17 + broad * 3, 84), frontGrain((at + e.yx) * 0.17 + broad * 3, 84) - frontGrain((at - e.yx) * 0.17 + broad * 3, 84)) * 0.42;
     float3 mud = mix(float3(0.070, 0.053, 0.036), float3(0.165, 0.130, 0.090), broad * 0.7 + 0.3 * fine);
+    float2 lies = slope;
+    if (FED) {
+        const float2 s = float2(0.7, 0);
+        lies = 0.30 * slope * frontGrain(at * 0.03, 89) + 0.32 * float2(frontGrain((at + s.xy) * 0.62, 90) - frontGrain((at - s.xy) * 0.62, 90), frontGrain((at + s.yx) * 0.62, 90) - frontGrain((at - s.yx) * 0.62, 90)) * frontGrain(at * 0.09, 94);
+        mud *= 0.45 + 0.65 * frontGrain(at * 0.0045 + 9, 95) + 0.55 * frontGrain(at * 0.27, 96);
+    }
     // Wet in the hollows, dry and pale where it drains, with what grass is left: patches of every size.
     if (FED) mud = mix(mud * mix(0.55, 1.35, frontGrain(at * 0.011, 85) * 0.6 + frontGrain(at * 0.06, 86) * 0.4), float3(0.088, 0.092, 0.050), 0.55 * smoothstep(0.58, 0.75, frontGrain(at * 0.022, 87) * 0.7 + frontGrain(at * 0.31, 88) * 0.3));
-    return float4(seen(v, 0, mud * (skylight(v) + sunlight(v) * facingOf(v, slope) * (1 - umbra.read(uint2(in.at.xy)).r)), 0.15 + 0.17 * saturate(v.sun) + 0.03 * broad), 1) * a;
+    return float4(seen(v, 0, mud * (skylight(v) + sunlight(v) * facingOf(v, FED ? lies : slope) * (1 - umbra.read(uint2(in.at.xy)).r)), 0.15 + 0.17 * saturate(v.sun) + 0.03 * broad), 1) * a;
 }
 // What is left of a tree: a trunk seen from its end, and its shadow, which is all one notices.
 vertex SpanOut snagVertex(const device float2* snags [[buffer(0)]], constant Look& v [[buffer(1)]], constant uint& shadow [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
