@@ -79,7 +79,7 @@ extension Armada {
                 q.map { [($0, Order(act: .charge, route: far < 420 ? [] : way($0, at + axis * far * 0.4 + left * hand * wide, foe.at + left * hand * wide * 0.72 - axis * 20), hour: hour, pace: 0.92))] } ?? []
             }
             let after = on(v, 0, 0.62, hour: now + 24)
-            add("through", era == .medieval ? "Bear down on them with the wind." : "Straight through their line.", on(main, 0) + on(l, 250) + on(r, -250) + after)
+            add("through", era == .medieval ? "Bear down on them with the wind." : "Straight through their line.", on(main, 0).map { q, o in var o = o; o.target = theirs.first { squads[$0].duty == .line } ?? -1; return (q, o) } + on(l, 250) + on(r, -250) + after)
             add("round left", "Go round them by \(edge(left)).", kind: .flank, main: l, on(main, 0, 0.4) + round(l, 1) + on(r, -230, 0.45) + on(v, 180, 0.7, hour: now + 12))
             add("round right", "Go round them by \(edge(-left)).", kind: .flank, main: r, on(main, 0, 0.4) + round(r, -1) + on(l, 230, 0.45) + on(v, -180, 0.7, hour: now + 12))
             if waits { add("crescent", era == .medieval ? "Chain the great ships. Let them come." : "Let them in. Then close the ring.", kind: .hold,
@@ -122,7 +122,8 @@ extension Armada {
             if line >= 0, ahead > 560, across / rig(first).speed < (ahead - 400) / (rig(first).speed + rig(van).speed * 0.8) + 8 { add("cross", "Cut across their bows.", kind: .flank, [(main, Order(act: .cross, target: line, range: 400))] + fast.map { ($0, Order(act: .cross, target: line, range: 330)) } + dash(45) + eyes) }
             add("line", "Side by side, ship against ship.", [(main, Order(act: .abeam, target: line, range: 380))] + fast.map { ($0, Order(act: .abeam, target: wing, range: 350)) } + dash(40) + eyes)
             if opening || boats.contains(where: { squads[$0].left > 2 && squads[$0].ships.contains { fights($0) && ships[$0].stock > 0 } }) { add("torpedoes", "Torpedo boats first, through smoke.", main: boats.first ?? main, [(main, Order(act: .abeam, target: line, range: 450))] + fast.map { ($0, Order(act: .abeam, target: line, range: 400)) } + dash(20) + eyes) }
-            if !opening { add("away", "Turn away, all together, behind smoke.", kind: .feint, [(main, Order(act: .about, route: way(main, squads[main].at - axis * 420)))] + fast.map { ($0, Order(act: .about, route: way($0, squads[$0].at - axis * 420))) } + dash(0) + eyes, veils: true) }
+            // Not both at once: whoever sees the others turn stays.
+            if !opening, line < 0 || squads[line].order.act != .about, !held.contains(where: { $0.side != s && $0.option.name == "away" }) { add("away", "Turn away, all together, behind smoke.", kind: .feint, [(main, Order(act: .about, route: way(main, squads[main].at - axis * 280)))] + fast.map { ($0, Order(act: .about, route: way($0, squads[$0].at - axis * 280))) } + dash(0) + eyes, veils: true) }
         case .worldWar, .jets:
             let decks = all(.carriers).flatMap { squads[$0].ships.filter { fights($0) } }, target = ships.indices.filter { Int(ships[$0].side) != s && fights($0) && ships[$0].heard >= 0 }.max { rig($0).worth < rig($1).worth } ?? -1, jets = era == .jets
             func fly(_ share: Float, _ guard_: Float, _ after: Float = 0, _ at_: Int? = nil) -> [Sortie] {
@@ -275,6 +276,8 @@ extension Armada {
             sight(s, sea)
             // Both think at the same time, once the scouts have had theirs.
             let start = 270
+            // Nor does he order anything more once both have shot their bolt.
+            if admirals[s].ponders == n, spent != nil { admirals[s].ponders = n + 30 * 6; continue }
             if n == start || admirals[s].ponders == n, !held.contains(where: { $0.side == s }), pending.allSatisfy({ $0.side != s }) {
                 // One order is carried out before the next is thought of.
                 if n != start, sketches.contains(where: { $0.side == s && $0.bold && $0.ends == 0 && $0.filled > 0.1 }) { admirals[s].ponders = n + 30 * 6; continue }
@@ -359,7 +362,7 @@ extension Armada {
         default: break
         }
         guard let e = t.target >= 0 && squads[t.target].left > 0 ? t.target : squads.indices.filter({ squads[$0].side != q.side && squads[$0].left > 0 && squads[$0].duty != .scouts && squads[$0].duty != .fire && squads[$0].duty != .hunters })
-            .min(by: { simd_distance(squads[$0].at, from) < simd_distance(squads[$1].at, from) }) else { return [] }
+            .min(by: { simd_distance(squads[$0].at, t.route.last ?? from) < simd_distance(squads[$1].at, t.route.last ?? from) }) else { return [] }
         let foe = squads[e], bow = heading(foe.face), pace = max(ships[foe.lead].speed, rig(foe.lead).speed * 0.5), speed = rig(q.lead).speed * max(t.pace, 0.4) * 0.85, van = ships[foe.lead].at
         // Boats that wait for their hour go up with the great ships meanwhile.
         var way = [from]
