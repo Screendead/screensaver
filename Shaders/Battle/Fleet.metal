@@ -44,7 +44,7 @@ fragment float4 fleetWakeFragment(FleetWake in [[stage_in]], constant Look& v [[
     }
     // White at first, then lace that is eaten away, then only a smooth pale road where the swell is broken.
     const float force = in.force, lace = fleetNoise(in.field / max(in.wide * 0.16, 0.55), 401, 3), broad = fleetNoise(in.field / max(in.wide * 0.6, 2.0), 411, 2);
-    const float body = saturate((core * (0.8 + 0.5 * broad) - y) / (core * 0.45)), fresh = exp(-in.age * 0.55), old = exp(-in.age * 0.11);
+    const float body = saturate((core * (0.8 + 0.5 * broad) - y) / (core * 0.45)), fresh = exp(-in.age * 0.55) * (FED && w.era < 4 ? 0.3 : 1.0), old = exp(-in.age * (FED ? 0.24 : 0.11));
     const float white = saturate(body * force * (1.25 * fresh + 0.75 * old) - (lace * 1.7 - 0.35) * (1 - 0.65 * fresh)) * (0.35 + 0.65 * old);
     const float rim = smoothstep(0.35, 0.0, abs(y - core * 0.92) / core) * old * force * smoothstep(0.38, 0.6, lace) * 0.5;
     // Feathers off the bow, and the crossing crests between them.
@@ -84,7 +84,7 @@ vertex Stroke fleetTrackVertex(const device FleetDart* tracks [[buffer(0)]], con
     const float x = 1 - k / 10;
     const float3 ink = inkOf(d.side, inks) * (k == 0 ? 3.6 : 1.5 * x * x), skin = float3(0.62, 0.70, 0.72) * daylight(v, flatOf(v));
     Stroke s = strokeAt(a, b, v.line * (k == 0 ? 0.9 : 0.5) + (v.optic == STRATEGIC ? 0.0 : (1 - x) * 1.6 * pixelsPerUnit(v)), v.line * 0.5 + (v.optic == STRATEGIC ? 0.0 : (1 - x + 0.1) * 1.6 * pixelsPerUnit(v)), seen(v, ink, skin, 0.24), corner, v);
-    if (v.optic != STRATEGIC) s.ink.a *= x * 0.75;
+    if (v.optic != STRATEGIC) s.ink.a *= x * (FED ? 0.32 : 0.75);
     return s;
 }
 
@@ -96,24 +96,31 @@ static inline float2 fleetDrift(FleetPuff p, float age, constant FleetWater& w) 
 // The colour of each kind, and how much it hides.
 constant float4 FLEET_SMOKE[7] = { float4(0.56, 0.555, 0.54, 0.80), float4(0.075, 0.068, 0.062, 0.36), float4(0.035, 0.032, 0.032, 0.85), float4(0.62, 0.63, 0.65, 0.75), float4(0.42, 0.43, 0.44, 0.72), float4(0.27, 0.22, 0.155, 0.72), float4(0.20, 0.19, 0.18, 0.35) };
 
+// The same for the camera: how pale, how brown, and how much it hides.
+constant float4 FLEET_AIR[7] = { float4(0.25, 0.08, 0, 0.55), float4(0.070, 0.25, 0, 0.36), float4(0.034, 0.10, 0, 0.80), float4(0.40, 0, 0, 0.30), float4(0.22, 0, 0, 0.50), float4(0.21, 0.80, 0, 0.62), float4(0.19, 0.20, 0, 0.35) };
+
 constant float FLEET_REACH = 50;    // Armada.reach
 struct FleetHaze { float4 at [[position]]; float2 p; float x [[flat]]; float age [[flat]]; float2 seed [[flat]]; uint kind [[flat]]; float2 way [[flat]]; float half_ [[flat]]; };
 vertex FleetHaze fleetPuffVertex(const device FleetPuff* puffs [[buffer(0)]], constant Look& v [[buffer(1)]], constant FleetWater& w [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FleetPuff p = puffs[i];
-    const float age = v.time - p.born, x = age / p.life, r = p.size * (0.45 + 0.75 * sqrt(age + 0.02) * (p.kind == PUFF_STEAM ? 0.6 : 1.0));
+    const float age = v.time - p.born, x = age / p.life;
+    float r = p.size * (0.45 + 0.75 * sqrt(age + 0.02) * (p.kind == PUFF_STEAM ? 0.6 : 1.0));
     if (age < 0 || x >= 1) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0 };
     const float3 u = rand3(uint3(as_type<uint>(p.at.x), as_type<uint>(p.at.y), 7));
     // Of a trail each puff goes back to the one before.
     const float back = p.kind == PUFF_STEAM ? length(p.drift) * FLEET_REACH : 0;
     const float2 way = back > 0 ? normalize(p.drift) : float2(1, 0), q = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * float2(1.15 + 0.5 * back / r, 1.15);
-    return { float4(onScreen(fleetDrift(p, age, w) - way * back * 0.5 + (way * q.x + float2(-way.y, way.x) * q.y) * r, v), 0, 1), q, x, age, u.xy * 90, p.kind, way, 0.5 * back / r };
+    float2 at = fleetDrift(p, age, w);
+    // The hotter a fire the higher its smoke goes, up into more wind: seen from above it is drawn out into a plume.
+    if (FED && p.kind == PUFF_FIRE) { r = p.size * (0.42 + 0.36 * sqrt(age + 0.02)); at += w.wind * 0.085 * p.size * (age - (1 - exp(-0.5 * age)) / 0.5); }
+    return { float4(onScreen(at - way * back * 0.5 + (way * q.x + float2(-way.y, way.x) * q.y) * r, v), 0, 1), q, x, age, u.xy * 90, p.kind, way, 0.5 * back / r };
 }
 fragment float4 fleetPuffFragment(FleetHaze in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float2 off = float2(sign(in.p.x) * max(abs(in.p.x) - in.half_, 0.0), in.p.y);
     const float far = length(off);
     if (far > 1.12) return 0;
     const float n = 0.62 * lattice(in.p * 1.7 + in.seed, 421) + 0.38 * lattice(in.p * 4.1 + in.seed.yx + in.age * 0.12, 422);
-    const float a = smoothstep(0.0, 0.55, 1.0 - far * far + (n - 0.55) * 1.25 - 0.9 * in.x * in.x) * (1 - smoothstep(0.55, 1.0, in.x));
+    const float a = smoothstep(0.0, FED ? 0.95 : 0.55, 1.0 - far * far + (n - 0.55) * 1.25 - 0.9 * in.x * in.x) * (1 - smoothstep(0.55, 1.0, in.x));
     const float4 stuff = FLEET_SMOKE[min(in.kind, 6u)];
     if (v.optic == THERMAL) {
         // Warm as it comes out, and soon no warmer than the air: then it can hardly be seen.
@@ -122,15 +129,61 @@ fragment float4 fleetPuffFragment(FleetHaze in [[stage_in]], constant Look& v [[
         return float4(heatOf(0.12 + hot) * b, b);
     }
     const float light = 0.66 + 0.55 * dot(in.way * off.x + float2(-in.way.y, in.way.x) * off.y, -SUNWARD) + 0.75 * (n - 0.5);
+    if (FED) {
+        // For the camera a puff says only what is there: r how pale, g how brown, b the heat of a fire, a how much is hidden. fleetHazeFragment gives all of it one shape and one light.
+        const float4 made = FLEET_AIR[min(in.kind, 6u)];
+        if (in.kind == PUFF_STEAM) { const float b = a * made.a * (1 - in.x) * (1 - in.x); return float4(made.x * daylight(v, flatOf(v) * (0.8 + 0.4 * light)) * b, b); }
+        const float hides = a * made.a * (in.kind == PUFF_COAL || in.kind == PUFF_EXHAUST ? 0.25 + 0.75 * smoothstep(0.3, 1.8, in.age) : in.kind == PUFF_FIRE ? 1 - 0.7 * in.x : 1.0);
+        return float4(made.xy * hides, in.kind == PUFF_FIRE ? exp(-in.age * 1.9) * smoothstep(0.95, 0.15, far) : 0.0, hides);
+    }
     // Funnel smoke thickens as it leaves the ship, which it would hide.
     const float b = a * stuff.a * (in.kind == PUFF_COAL || in.kind == PUFF_EXHAUST ? 0.25 + 0.75 * smoothstep(0.3, 1.8, in.age) : 1.0);
     // Fire lights its own smoke from below while it is young.
     const float3 c = stuff.rgb * daylight(v, flatOf(v) * light * 1.15) + (in.kind == PUFF_FIRE ? float3(1.9, 0.55, 0.08) * exp(-in.age * 2.0) / exposureOf(v) : float3(0));
     return float4(c * b, b);
 }
+// Smoke swells in lumps, each of them round: x how high it is at p, 0 to 1, yz how far p is from the middle of its lump.
+static inline float3 fleetLumps(float2 p, uint seed) {
+    const int2 i = int2(floor(p));
+    float all = 0;
+    float2 off = 0;
+    for (int k = 0; k < 9; k++) {
+        const int2 c = i + int2(k % 3 - 1, k / 3 - 1);
+        const float2 o = p - float2(c) - 0.5 - 0.85 * (rand3(uint3(uint2(c + 32768), seed)).xy - 0.5);
+        const float near = exp(-9 * dot(o, o));
+        all += near;
+        off += o * near;
+    }
+    return float3(saturate(1 + log(max(all, 1e-4)) / 5), off / max(all, 1e-4));
+}
+// Smoke as a camera has it: one cloud, however many puffs it is made of, whose billows go with the wind, lit from the sun's side; and where something burns, flames that lick out of it.
+static inline float4 fleetSmoke(float2 uv, constant Look& v, constant FleetWater& w, texture2d<float> haze) {
+    const float2 at = v.center + (uv - 0.5) * v.span, blown = at - w.wind * 0.62 * v.time;
+    const float2 ahead = SUNWARD * 7 / v.span, side = float2(-SUNWARD.y, SUNWARD.x) * 7 / v.span;
+    const float past = haze.sample(ground, uv + ahead).a, before = haze.sample(ground, uv - ahead).a;
+    const float dark = haze.sample(ground, uv - shadowOf(v) * 5 / v.span).a * 0.42 * smoothstep(0.0, 0.2, v.sun);
+    if (past + before + dark + haze.sample(ground, uv).a + haze.sample(ground, uv + side).a + haze.sample(ground, uv - side).a < 0.004) return 0;
+    const float2 bent = float2(lattice(blown / 17, 454), lattice(blown / 17 + 31, 455)) - 0.5, frayed = float2(lattice(blown / 5.5 + 3 * bent.y, 456), lattice(blown / 5.5 + 3 * bent.x + 13, 457)) - 0.5;
+    const float4 c = haze.sample(ground, uv + (8 * bent + 3.5 * frayed) / v.span);
+    const float3 great = fleetLumps((blown + 9 * bent) / 11.5, 451), small = fleetLumps((blown + 5 * frayed) / 4.7 + 0.8 * great.yz + 0.03 * v.time, 452);
+    const float swell = 0.62 * great.x + 0.38 * small.x, rise = -dot(0.60 * great.yz + 0.40 * small.yz, SUNWARD), pale = c.r / max(c.a, 1e-3), brown = c.g / max(c.a, 1e-3);
+    // What burns boils up black and hard; powder and a screen lie on the water, a pale bank with hardly a crease.
+    const float bank = smoothstep(0.08, 0.19, pale), hides = 1 - pow(1 - min(c.a, 0.985), mix(0.45 + 1.4 * swell, 0.60 + 0.65 * swell, bank));
+    const float facing = flatOf(v) + mix(1.7, 0.32, bank) * rise + mix(0.45, 0.20, bank) * (past - before);
+    const float3 skin = pale * mix(float3(1.0, 0.99, 0.97), float3(1.22, 1.0, 0.70), brown);
+    float4 out = float4(skin * (skylight(v) * mix(0.5 + 0.7 * swell, 1.0, bank) + sunlight(v) * saturate(facing) * mix(0.6 + 0.55 * swell, 0.80 + 0.12 * swell, bank)) * hides, hides);
+    if (c.b > 0.01) {
+        const float lick = 0.5 * lattice(at / 2.9 + float2(0.6, -2.0) * v.time, 458) + 0.32 * lattice(at / 1.3 + float2(-1.7, -2.9) * v.time, 459) + 0.18 * lattice(at / 0.6 + float2(2.6, 3.7) * v.time, 460);
+        const float hot = c.b * (0.05 + 1.75 * lick), flame = smoothstep(0.50, 0.62, hot);
+        out.rgb += float3(0.45, 0.12, 0.015) * c.b * swell * hides / exposureOf(v);
+        out = mix(out, float4(mix(float3(1.15, 0.26, 0.03), float3(2.1, 0.95, 0.22), smoothstep(0.6, 1.15, hot)) / exposureOf(v), 1), flame);
+    }
+    return float4(out.rgb, out.a + (1 - out.a) * dark);
+}
 // All smoke at once, with its shadow on the water.
-fragment float4 fleetHazeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], texture2d<float> haze [[texture(0)]]) {
+fragment float4 fleetHazeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant FleetWater& w [[buffer(1)]], texture2d<float> haze [[texture(0)]]) {
     const float2 uv = in.at.xy / v.out;
+    if (FED) return fleetSmoke(uv, v, w, haze);
     const float4 c = haze.sample(ground, uv);
     if (v.optic == THERMAL) return c;
     const float shade = haze.sample(ground, uv - shadowOf(v) * 5 / v.span).a * 0.42 * smoothstep(0.0, 0.2, v.sun);
@@ -177,6 +230,12 @@ fragment float4 fleetBangFragment(FleetFlash in [[stage_in]], constant Look& v [
             return float4(seen(v, fire, float3(3.4, 2.3, 0.9) / exposureOf(v), 3.0) * a, a);
         }
         case BANG_HIT: case BANG_RAM: {
+            if (FED) {
+                // No camera sees splinters fly: a light with no shape for a moment where a shell went home, and what was thrown up, in bits that fall back.
+                const float lit = in.kind == BANG_HIT ? saturate((in.size * 0.35 * (0.6 + 0.8 * ragged) - far) * px * 0.5 + 0.5) * step(in.age, 0.07) : 0;
+                const float bits = step(0.74, lattice(in.p * 2.3 + in.seed, 433)) * smoothstep(1.0, 0.3, far / (in.size * (0.5 + 0.9 * in.x) * (0.6 + 0.6 * ragged))) * (1 - in.x) * 0.7;
+                return float4(mix(float3(0.30, 0.25, 0.19) * light * bits, float3(3.0, 1.8, 0.7) / exposureOf(v), lit), max(bits, lit));
+            }
             // Splinters, flung on along the way it came.
             const float n = in.kind == BANG_RAM ? 15 : 9, ray = abs(fract(turn / 6.2831853 * n + in.seed) - 0.5) * 2 * far * 3.1416 / n, out_ = in.size * 1.5 * (1 - exp(-in.age * 9)) * (0.4 + fine), in_ = in.size * 1.6 * smoothstep(0.1, 1.0, in.x);
             float a = saturate((0.45 * v.line / px * (1 - in.x) - ray) * px + 0.5) * step(in_, far) * step(far, out_);
@@ -186,6 +245,8 @@ fragment float4 fleetBangFragment(FleetFlash in [[stage_in]], constant Look& v [
             return float4(seen(v, ink, skin, flash > 0 ? 2.4 : 0.5 * (1 - in.x)) * a, a);
         }
         case BANG_MELEE: case BANG_ARROWS: {
+            // A sign for the map: steel on a deck and arrows in the air are not seen from so high.
+            if (FED) return 0;
             const float a = saturate((in.size * 0.16 * (1 - in.x) - min(abs(in.p.x), abs(in.p.y)) * 1.6 - far * 0.25) * px + 0.5) * step(far, in.size);
             return float4(seen(v, in.ink * 3.8, float3(1.1, 1.0, 0.9) * light, 0.9) * a, a);
         }
@@ -212,12 +273,12 @@ fragment float4 fleetBangFragment(FleetFlash in [[stage_in]], constant Look& v [
         return float4((boil ? in.ink * 0.9 : mix(in.ink, float3(0.5, 0.8, 1.0), 0.45) * (jet > 0 ? 1.6 : 1.0)) * a, a);
     }
     const float lace = fleetNoise((in.p + in.seed) / max(in.size * 0.10, 0.5), 441, 3), patch = in.size * (boil ? 0.45 + 0.6 * in.x : 0.42 + 0.30 * in.x);
-    const float foam = saturate(1.5 * (1 - far / (patch * (0.7 + 0.6 * ragged))) + 0.9 - lace * 1.6 - 1.5 * in.x) * (1 - in.x);
+    const float foam = saturate(1.5 * (1 - far / (patch * (0.7 + 0.6 * (FED ? lattice(in.p / max(in.size * 0.3, 0.5) + in.seed, 434) : ragged)))) + 0.9 - lace * 1.6 - 1.5 * in.x) * (1 - in.x);
     // The column leans on nothing: seen from above it is a white flower, and its shadow says how tall it stands.
     const float2 shadow = in.p - shadowOf(v) * in.size * 0.30 * up;
-    const float column = saturate((in.size * 0.42 * up * (0.45 + 0.9 * fine) - far) * px * 0.6 + 0.5) * step(0.05, up), dark = saturate((in.size * 0.32 * up - length(shadow - SUNWARD * clamp(dot(shadow, SUNWARD), -in.size * 0.4 * up, 0.0))) * px * 0.4 + 0.5) * 0.45 * step(0.05, up) * smoothstep(0.0, 0.2, v.sun);
+    const float column = saturate((in.size * 0.42 * up * (FED ? 0.55 + 0.5 * lattice(in.p / max(in.size * 0.26, 0.5) + in.seed, 434) + 0.35 * lattice(in.p / max(in.size * 0.09, 0.3) + in.seed, 435) : 0.45 + 0.9 * fine) - far) * (FED ? min(px * 0.6, 5.0 / in.size) : px * 0.6) + 0.5) * step(0.05, up), dark = saturate((in.size * 0.32 * up - length(shadow - SUNWARD * clamp(dot(shadow, SUNWARD), -in.size * 0.4 * up, 0.0))) * px * 0.4 + 0.5) * 0.45 * step(0.05, up) * smoothstep(0.0, 0.2, v.sun);
     if (v.optic == THERMAL) { const float a = max(foam * 0.6, column); return float4(heatOf(plume ? 0.16 + 1.2 * exp(-in.age * 5) : 0.17) * a, a); }
-    const float3 white = mix(float3(0.84, 0.89, 0.92), float3(1.0), column) * light * (column > 0 ? 0.85 + 0.35 * dot(in.p, -SUNWARD) / max(in.size * 0.4, 0.1) : 1.0);
+    const float3 white = mix(float3(0.84, 0.89, 0.92), float3(FED ? 0.80 : 1.0), column) * light * (column > 0 ? 0.85 + 0.35 * dot(in.p, -SUNWARD) / max(in.size * 0.4, 0.1) : 1.0);
     const float a = max(foam * 0.9, column);
     return float4(white * a, a + (1 - a) * dark);
 }

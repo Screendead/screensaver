@@ -115,10 +115,11 @@ final class FleetChart: Easel {
         }
 
         // Smoke, soft as it is, is drawn at half the size.
+        let steam = Armada.Puff.Kind.steam.rawValue
         let puffs = (0..<a.puffs.count).map { a.puffs[(a.puff + $0) % a.puffs.count] }.filter { $0.born <= now && now - $0.born < $0.life }
         if optic != .strategic {
             let e = target(cb, haze, .clear)
-            list(e, "fleetPuffVertex", "fleetPuffFragment", puffs, into: haze.pixelFormat)
+            list(e, "fleetPuffVertex", "fleetPuffFragment", optic == .satellite ? puffs.filter { $0.kind != steam } : puffs, into: haze.pixelFormat)
             e.endEncoding()
         }
 
@@ -170,6 +171,8 @@ final class FleetChart: Easel {
         }, look, inks)
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.muzzle, .hit, .ram, .melee, .arrows, .launch].map(\.rawValue).contains($0.kind) })
         if optic != .strategic { whole(e, "fleetHazeFragment", [haze]) }
+        // The camera has all smoke as one cloud, and the trails of missiles, which are none, by themselves.
+        if optic == .satellite { list(e, "fleetPuffVertex", "fleetPuffFragment", puffs.filter { $0.kind == steam }) }
         list(e, "fleetDartVertex", "strokeFragment", a.shots.filter { $0.born <= clock && clock < $0.lands }.map { s in
             Dart(from: s.from, to: s.to, born: s.born, lands: s.lands, side: UInt32(s.side), kind: UInt32(s.kind.rawValue))
         })
@@ -179,7 +182,7 @@ final class FleetChart: Easel {
             return Atlas.Burst(at: b.at, size: b.size, born: UInt32(max(b.born * 30, 0)), side: b.side, seed: UInt32(truncatingIfNeeded: Int(b.at.x * 16) &* 31 &+ Int(b.at.y * 16)) & 0xFFFF, kind: kind)
         })
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { $0.kind == Armada.Bang.Kind.flak.rawValue })
-        Pieces.draw(e, gpu, a.runners.compactMap { r in FleetChart.flier(r, a.era, part, navy.metre) }, look, inks)
+        Pieces.draw(e, gpu, a.runners.compactMap { r in FleetChart.flier(r, a.era, part, navy.metre, near: optic == .satellite) }, look, inks)
         if optic != .satellite { fleet.teller.draw(a.telling, a.dispatches, standards: a.admirals.map { $0.broken != nil ? nil : $0.flag.map { at(a.ships[$0]) } }, e, gpu, look) }
         if optic == .strategic, dawn < 1 || dusk > 0 { whole(e, "fleetVeilFragment", [], .veil) }
         e.endEncoding()
@@ -198,8 +201,9 @@ final class FleetChart: Easel {
         let half = head + wind * 1.0, l = simd_length(half)
         return l > 0.2 ? half / l : simd_normalize(head + SIMD2(-head.y, head.x) * 0.9)
     }
-    private static func flier(_ r: Armada.Runner, _ era: Era, _ part: Float, _ metre: Float) -> Piece? {
-        let craft: Craft, wide: Float, lift: Float
+    /// `near`: for the camera, which is near enough for an aircraft to be small beside a ship, as it is.
+    private static func flier(_ r: Armada.Runner, _ era: Era, _ part: Float, _ metre: Float, near: Bool) -> Piece? {
+        var craft: Craft, wide: Float, lift: Float
         switch r.kind {
         case .fighter: (craft, wide, lift) = era == .jets ? (.jet, 9, 16) : (.fighter, 7, 14)
         case .bomber: (craft, wide, lift) = (.diveBomber, 8.5, r.phase == .attacks ? 9 : 17)
@@ -210,6 +214,7 @@ final class FleetChart: Easel {
         case .missile: (craft, wide, lift) = (.missile, 3, 4)
         default: return nil
         }
+        if near, r.kind != .missile { wide *= 0.45 }
         let d = (r.head - r.headed) / (2 * .pi), x = r.headed + (d - d.rounded()) * 2 * .pi * part, up = min(r.trail / 60, 1)
         return Piece(craft, side: Int(r.side), at: r.was + (r.at - r.was) * part, head: SIMD2(cos(x), sin(x)), lift: lift * (0.15 + 0.85 * up), scale: wide / (max(craft.size.y, craft == .missile ? 1.5 : 0) * metre) * (0.6 + 0.4 * up), heat: 0.8, beat: r.trail * 0.4)
     }

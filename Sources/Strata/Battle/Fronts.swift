@@ -76,7 +76,7 @@ final class Fronts: Layer {
     /// The building that is fought for is lit, and a street for a moment when it changes hands; of all else there is only the outline.
     private func glow(_ c: Command, _ now: Float, _ pace: Float) {
         for h in roofs.indices {
-            let aim = now - roofs[h].since < 1.5 && now > 2 ? 0.6 : c.lit(h)
+            let aim = roofs[h].stands < 0.1 ? 0 : now - roofs[h].since < 1.5 && now > 2 ? 0.6 : c.lit(h)
             roofs[h].light += (aim - roofs[h].light) * min((aim > roofs[h].light ? 4 : 1.2) / pace, 1)
         }
         made.roofs = roofs.withUnsafeBytes { gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
@@ -120,7 +120,7 @@ final class Fronts: Layer {
         let told = c.attack?.over != nil && decided != c.count ? c.attack!.plan : nil
         if told != nil { decided = c.count }
         for i in fronts.indices {
-            let s = i / each / 3, k = i / each % 3, part = min(i % each * Campaign.parts / each, Campaign.parts - 1), sector = part * Campaign.sectors / Campaign.parts, owner = c.held[s][k][part]
+            let s = i / each / 3, k = i / each % 3, part = Campaign.part((Float(i % each) + 0.5) / Float(each) * Float(field.size.y), field), sector = part * Campaign.sectors / Campaign.parts, owner = c.held[s][k][part]
             // While it is fought for it is the front, whoever is in it.
             let foremost = a?.plan.sector == sector && a?.plan.how != .counter ? k == 0 : owner != s || !(0..<Campaign.sectors).contains { $0 == sector && c.has(owner, $0) } && (k == 0 || c.held[s][k - 1][part] != s)
             let light: Float = !foremost ? 0.10 : a?.plan.sector == sector ? 2.4 : 0.6
@@ -296,9 +296,9 @@ final class Flares: Layer {
         (trace, seed, wind) = (t, field.seed, field.wind)
     }
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
-        let time = battle.command.time + look.part / Float(Battle.rate), last = Int(16 / Flares.every)
+        let time = battle.command.time + look.part / Float(Battle.rate)
         var all: [Flare] = []
-        for k in max(Int((time - Flares.burns) / Flares.every), 0)...max(Int(time / Flares.every), 0) where k < last && !trace.isEmpty {
+        for k in max(Int((time - Flares.burns) / Flares.every), 0)...max(Int(time / Flares.every), 0) where !trace.isEmpty && (battle.command.light ?? 1) < 0.1 {
             var d = StrataCore.Dice(seed, UInt32(9000 + k))
             let born = (Float(k) + d.uniform(0, 0.8)) * Flares.every, lit = (time - born) / Flares.burns, s = d.below(2)
             guard lit > 0, lit < 1, d.uniform() < 0.8 else { continue }

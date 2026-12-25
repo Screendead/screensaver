@@ -13,7 +13,8 @@ final class Camera {
         let inks = battle.command.houses.map(\.ink), shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
         // Where men are few they are drawn larger than life for the camera, or nobody would find them.
         // In a city it is near enough for a man to be a man beside a car: nobody there is more than a third larger than life (MAN in Troop.metal is a fifth of that).
-        let larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", battle.engagement.action == .streets ? 1.1 : [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
+        let few = [.worldWar, .jets, .drones].contains(battle.engagement.era) ? Float(2.6) : 2
+        let larger: Float = look.optic != Optic.satellite.number ? (look.optic == Optic.thermal.number && battle.engagement.action == .trenches ? few : 1) : lab.number("larger", battle.engagement.action == .streets ? 1.1 : [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
         // Men who have lain three days before a place, or held it, do not stand as on parade.
         var seen = SIMD2(larger, look.optic == Optic.satellite.number && battle.command.besieging != nil ? 2.2 : 1)
         var tale = havoc.tale, wind = havoc.wind, rules = battle.rules, look = look
@@ -156,7 +157,7 @@ extension Battle {
         if engagement.action == .streets { return g.cuts(to: command.scene, across: across * Double(lab.number("house", 0.74)), field: field, shape: shape) }
         if engagement.action == .trenches, let a = command.campaign?.attack {
             // A front is too long to be seen from near: the camera has the sector of the attack there is, from before its first shell.
-            let y = (Float(a.plan.sector) + 0.5) / Float(Campaign.sectors) * field.y, sector = [-0.12, 0, 0.12].map { (at: SIMD2(field.x / 2, y + $0 * field.y), much: Float(1)) }
+            let y = Campaign.middle(a.plan.sector, command.field), sector = [-0.12, 0, 0.12].map { (at: SIMD2(field.x / 2, y + $0 * field.y), much: Float(1)) }
             return g.rests(on: sector[1].at, across: across, field: field, shape: shape, fight: sector, now: now, patience: 0.2)
         }
         let fight = command.units.filter { !$0.phantom && $0.report.engaged > 0.02 }.map { (at: $0.report.at, much: $0.report.men * $0.report.engaged) }

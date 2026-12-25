@@ -18,7 +18,7 @@ package struct Age {
     var phantoms = 5, raiders = 5
     /// In the open field, what part of what a hit does elsewhere it does there, so that a battle lasts as long as one likes to watch; and how much wider a gun that is
     /// laid by eye at hundreds of metres scatters.
-    var sting: Float = 1, wild: Float = 1
+    package var sting: Float = 1, wild: Float = 1
     /// Its drills there, for the soldiers; the staff's table reckons with the same (Reckoning.swift).
     package var fielded: [Drill] { troops.map { t in var d = t.drill; d.health /= sting; if d.missile == Missile.gun.rawValue { d.stray *= wild }; return d } }
 

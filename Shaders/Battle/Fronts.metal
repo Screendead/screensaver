@@ -395,7 +395,8 @@ vertex FlareOut flareVertex(const device FrontFlare* flares [[buffer(0)]], const
 // How many times lighter the ground is in its light.
 fragment float4 flareLight(FlareOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float d = length(in.on), a = saturate((in.r - d) * in.px + 0.5), gone = 1 - smoothstep(0.8, 1.0, in.lit);
-    return float4(float3(1) + a * gone * (v.optic == SATELLITE ? 5.0 * float3(1.0, 0.97, 0.88) * pow(saturate(1 - d / max(in.r, 0.1)), 0.8) : float3(0)), 1);
+    // By day a star shell lights nothing: the sun does.
+    return float4(float3(1) + a * gone * (v.optic == SATELLITE ? 5.0 * float3(1.0, 0.97, 0.88) * pow(saturate(1 - d / max(in.r, 0.1)), 0.8) * (FED ? 1 - smoothstep(-0.05, 0.12, v.sun) : 1.0) : float3(0)), 1);
 }
 fragment float4 flareStar(FlareOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float d = length(in.on) * in.px / v.line, a = saturate(1.05 - d + 0.15 * sin(v.time * 31 + in.lit * 60)) * (1 - smoothstep(0.9, 1.0, in.lit));
