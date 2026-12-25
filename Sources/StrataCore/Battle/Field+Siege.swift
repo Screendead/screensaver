@@ -199,11 +199,11 @@ extension Maker {
         let byHim = hold.stretches.indices.sorted { simd_dot(hold.stretches[$0].out, out) > simd_dot(hold.stretches[$1].out, out) }
         let before = hold.inner[door]
         hold.yards = [Stronghold.Yard(at: before.mid + before.out * 40, out: before.out)]
-        if let s = byHim.first(where: { hold.stretches[$0].gate != nil }) { yard(hold.stretches[s].mid, hold.stretches[s].out, [72, 60, 48]) }
+        if let s = byHim.first(where: { hold.stretches[$0].gate != nil }) { yard(hold.stretches[s].mid, hold.stretches[s].out, [76, 68]) }
         if let s = byHim.first(where: { hold.stretches[$0].gate == nil }) { yard(hold.stretches[s].mid, hold.stretches[s].out, [50, 60, 44, 72]) }
         for s in byHim {
             let w = hold.stretches[s], along = SIMD2(-w.out.y, w.out.x), n = max(Int((w.long / 115).rounded()), 1)
-            for k in 0..<n { yard(w.mid + along * ((Float(k) + 0.5) / Float(n) - 0.5) * w.long, w.out, w.gate == nil ? [50, 60, 44, 72] : [72, 50, 44]) }
+            for k in 0..<n { yard(w.mid + along * ((Float(k) + 0.5) / Float(n) - 0.5) * w.long, w.out, w.gate == nil ? [50, 60, 44, 72] : [76, 68]) }
         }
         for k in 1..<min(3, hold.yards.count) {
             let y = hold.yards[k], along = SIMD2(-y.out.y, y.out.x)

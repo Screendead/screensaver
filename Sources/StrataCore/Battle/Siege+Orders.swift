@@ -47,6 +47,11 @@ extension Command {
         (units[i].look, units[i].charges, units[i].shape) = (simd_normalize(foe.at - units[i].report.at + SIMD2(1e-3, 0)), far < 110, units[i].arm == .horse ? .wedge : .block)
     }
 
+    /// Whether men can go straight from one place to another.
+    private func across(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
+        let n = max(Int(simd_distance(a, b) / 4), 1)
+        return (0...n).allSatisfy { field.going[field.index(simd_mix(a, b, SIMD2(repeating: Float($0) / Float(n))))] > 0 }
+    }
     /// Whom it shoots at. Nobody sees over a wall whoever stands behind it, but those on its walk see and are seen.
     private func shoot(_ s: Staff, _ i: Int, _ siege: Siege) {
         let u = units[i], here = u.report.at, range = u.drill.range, within = inside(here)
@@ -507,6 +512,8 @@ extension Command {
             case .sally:
                 // Horse does not wait for foot to make way.
                 units[i].foe = 0
+                // With the wall lost it rides at whoever comes near, and goes in with the others.
+                if t.to != nil { serve(s, i, &t, siege, foe); break }
                 // Out by the gate nearest his engines, straight at them, a torch to one or two, and back before his horse has cut them off.
                 let mark = siege.engines.indices.filter { siege.engines[$0].burnt == nil }.min { simd_distance_squared(siege.engines[$0].at, here) < simd_distance_squared(siege.engines[$1].at, here) }
                 guard let door = hold.stretches.filter({ $0.gate != nil && !works[$0.gate!].fallen }).max(by: { simd_dot($0.out, hold.out) < simd_dot($1.out, hold.out) }), let g = door.gate else { units[i].way = []; break }
@@ -523,8 +530,8 @@ extension Command {
                     else if siege.began != nil, let foe = nearest(s, here, within: 240, where: { [self] in !inside($0.at) }) { fall(on: i, foe) }
                     else if let mark {
                         let e = siege.engines[mark].at
-                        march(s, c, i, to: e, straight: true)
-                        units[i].way = [e]
+                        // Round the moat, and the last of it straight.
+                        if across(here, e) { units[i].way = [e] } else { march(s, c, i, to: e, straight: true) }
                         (units[i].shape, units[i].charges) = (.wedge, true)
                         if simd_distance(here, e) < 34 {
                             siege.engines[mark].burnt = time

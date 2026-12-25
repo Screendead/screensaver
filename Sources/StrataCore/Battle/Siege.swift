@@ -121,7 +121,7 @@ extension Siege {
     /// `walls`: how hard the walls hit back (Siege.walls): oil and stones do little to a legion under its shields, and much to spearmen without armour.
     /// `bears`: how much of a division must be left for it to go on (Siege.bears): knights are not spent as freely as others.
     private static func odds(_ era: Era) -> (within: Float, walls: Float, bears: Float) {
-        switch era { case .bronze: (0.31, 0.8, 0.59); case .antiquity: (0.385, 2.4, 0.57); case .medieval: (0.41, 2.6, 0.6); default: (0.325, 1.4, 0.585) }
+        switch era { case .bronze: (0.31, 1, 0.59); case .antiquity: (0.385, 2.8, 0.57); case .medieval: (0.41, 2.6, 0.6); default: (0.325, 1.25, 0.585) }
     }
     /// Both armies, unit by unit, each with what it is for: fifteen to thirty thousand without, three to eight within, by the seed. `men`: what a side would
     /// bring to a battle in the field, by which a trial can make it a small one.
@@ -158,7 +158,9 @@ extension Siege {
         (units, parts, corps, first) = ([], [], 0, 0)
         // Within: a company to each stretch of wall, one to each yard and one more, those who build and carry, the keep's own, and a few horse to sally with.
         let walls = hold.stretches.count
-        raise(.rifles, walls, min(max(within * 0.3 / Float(walls), 30), 170), .wall, side: 1) { $0 }; close()
+        // Half as many where there is a gate, for they stand to one side of it.
+        for (k, s) in hold.stretches.enumerated() { raise(.rifles, 1, min(max(within * 0.3 / Float(walls), 30), 170) * (s.gate == nil ? 1 : 0.5), .wall, side: 1) { _ in k } }
+        close()
         let posts = min(hold.yards.count, 9), companies = posts + (hold.yards.contains { $0.rear != nil } ? 1 : 0)
         raise(.foot, companies, min(within * min(0.5 / Float(companies), 0.07), 480), .reserve, side: 1) { $0 < posts ? $0 : -1 }
         raise(.foot, 4, max(within * 0.004, 24), .work, side: 1) { $0 }; close()
@@ -190,10 +192,10 @@ extension Command {
         put(i, p, out, .block)
         (siege.tasks[i].to, siege.tasks[i].face, siege.tasks[i].since) = (p, out, -1000)
     }
-    /// Where a wall's own men stand on it: the front rank on its walk. Not in its gate, nor in a tower, where nobody can stand and none of them would find his place: behind the one, and beside the other.
+    /// Where a wall's own men stand on it: the front rank on its walk. Not in its gate, where the others go out, nor in a tower, where nobody can stand and none of them would find his place: beside it.
     private func walk(_ s: Stronghold.Stretch) -> SIMD2<Float> {
-        if let g = s.gate { return s.mid - s.out * (works[g].half + 3.5) }
         let p = s.mid - s.out * 2.8
+        if let g = s.gate { return (works[g].a + works[g].b) / 2 - s.out * 2.8 + SIMD2(-s.out.y, s.out.x) * min(38, s.long / 2 - 14) }
         return works.contains { $0.kind == .tower && simd_distance($0.a, p) < $0.half + 3 } ? p + SIMD2(-s.out.y, s.out.x) * 30 : p
     }
     /// The piece in the middle of a stretch, and the place before it.
