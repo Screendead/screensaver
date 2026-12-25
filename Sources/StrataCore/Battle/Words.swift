@@ -48,7 +48,7 @@ enum Word {
     case halt, lost, retreat, fleeing, pursue, screen, relieve(Party)
     // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
-    case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, repulsed(Siege.Way, Siege.Try.End), retry(Siege.Why, Siege.Way, String), leave(Siege.Why), keep, drawOff, nightfall
+    case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally(String), repulsed(Siege.Way, Siege.Try.End), retry(Siege.Why, Siege.Way, String), leave(Siege.Why), keep, drawOff, nightfall, kept, stormed
     // A city: what a building is worth, how it is to be taken, and how that goes: it is cut off, or not quite; they are in, by the wall or the door; they lose a room again; and the end. Why a building is brought down
     // instead, that it is, and that it was; that nobody was in it any more, or that they were lying in wait.
     case house(String), storm(Campaign.How), cutOff, gap, inside(Campaign.How), room, held(String), thrownOut, keptOut, hard, fell, felled, slipped, lurking
@@ -139,14 +139,14 @@ enum Word {
             switch way {
             case .breach: return "Batter down the \(wall) wall."
             case .mine: return "Dig under the \(wall) wall, and " + say("bring it down.", "blow it up.", "blow it up.", "blow it up.")
-            case .escalade: return "Ladders on every wall at once."
+            case .escalade: return "Ladders to the \(wall) wall, at first light."
             case .ram: return "A ram to the \(wall) gate."
             }
-        case .defence(let s): return s.sally == 1 ? "By night we go out and burn their engines." : s.sally == 2 ? "When they come, we strike from behind." : s.yield > 0.25 ? "Hold the wall. Then hold the keep." : "Hold the wall to the last man."
+        case .defence(let s): return s.sally == 1 ? "By night we go out and burn their engines." : s.yield > 0.25 ? "Hold the wall. Then hold the keep." : "Hold the wall to the last man."
         case .dawn: return "It is light. Go in."
         case .walls: return "They are coming. Everyone to the walls."
         case .dud: return "The mine has failed. Bring ladders."
-        case .sally: return "Open the gate. Burn their engines."
+        case .sally(let gate): return "Open the \(gate) gate. Burn their engines."
         case .repulsed(let way, let end):
             switch way {
             case .escalade: return end == .shut ? "They threw our ladders down." : "They threw us off the wall."
@@ -168,8 +168,10 @@ enum Word {
             default: return "It would cost us too many. We leave it."
             }
         case .keep: return "The wall is lost. Back to the keep."
-        case .drawOff: return "Too many are dead. Give it up."
-        case .nightfall: return "It is getting dark. Give it up."
+        case .drawOff: return "Too many are dead. We leave it."
+        case .nightfall: return "It is getting dark. We leave it."
+        case .kept: return "They are going. We have held."
+        case .stormed: return "The keep is ours."
 
         case .house(let what): return "Whoever has that house has \(what)."
         case .storm(let how):

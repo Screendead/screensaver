@@ -61,6 +61,10 @@ package struct Siege: Codable {
     /// When the first storm began, and all of them; and, once he has been thrown back, when he is heard, and what he will say if his council is done.
     package var began: Float?, storms: [Try] = []
     var due: Float?, verdict: Verdict?
+    /// Since when he is going: he has said that he gives it up, and his men are on their way.
+    package var leaving: Float?
+    /// How long they are seen to go before the place is its garrison's.
+    static let going: Float = 10
     /// Whether they are in, whether he has been thrown back and nobody is on his way yet, and which of his divisions has its turn.
     package var lodged: Bool { storms.last?.end == .lodged }
     var thrown: Bool { storms.last?.over != nil && !lodged }
@@ -79,20 +83,23 @@ package struct Siege: Codable {
 
     /// Ticks in a second of whoever looks on: the days go by fast, the storm at the pace of men, and a sally by night near enough to it to be followed.
     package func pace(_ t: Float) -> Float {
-        if out != nil, began == nil { return 18 }
+        if out != nil, began == nil || leaving != nil { return 18 }
         // Once they are in, what is left is the way to the keep.
         if lodged, let over = storms.last?.over { return 8 + 4 * swell(over + 2, over + 6, t) }
         if let last = storms.last, storms.count > 1 || thrown, thrown || t < last.from - 1 { return 18 }
         return 8 + 52 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t))
     }
-    /// How high the sun stands: three days and their nights, then the day of the storm, which ends with it.
+    /// How high the sun stands: a day of digging in and the night of the sally, a day of battering and the night before the storm, then the day of the storm, which ends with it.
     package func sun(_ t: Float) -> Float {
         if t >= Siege.dawn - 2 { let x = (t - Siege.dawn + 2) / (Siege.last + 2); return 0.06 + 0.94 * sin(.pi * min(x, 1)) - (x > 1 ? (x - 1) * 4 : 0) }
-        let x = (t / Siege.day).truncatingRemainder(dividingBy: 1)
-        return x < 0.78 ? 0.08 + 0.92 * sin(.pi * x / 0.78) : -0.5 * sin(.pi * (x - 0.78) / 0.22)
+        // From when to when it is day.
+        for (from, to) in [(Float(0), Float(26)), (50, Siege.dusk)] where t < to { return t >= from ? 0.06 + 0.94 * sin(.pi * (t - from) / (to - from)) : -0.5 * sin(.pi * (t - 26) / 24) }
+        return -0.5 * sin(.pi * (t - Siege.dusk) / (Siege.dawn - 2 - Siege.dusk))
     }
     /// Seconds from the dawn of the storm to nightfall, when whoever still holds the keep has held it.
     package static let last: Float = 80
+    /// When the last night falls.
+    static let dusk: Float = 77
     /// And how long after that a siege goes on at the most: whoever is in by nightfall sees it through.
     package static let through: Float = 26
 }
@@ -134,7 +141,8 @@ extension Siege {
         // The first is the strongest: he means to need no other.
         for (division, part) in [Float(0.27), 0.19, 0.14].enumerated() { raise(.foot, max(Int(without * part / 500), 1), 500, .storm, side: 0) { _ in division }; close() }
         raise(.rifles, max(Int(without * 0.2 / 240), 2), 240, .shot, side: 0); close()
-        raise(.horse, max(Int(without * 0.04 / 180), 1), 180, .horse, side: 0); close(horse: true)
+        // A siege has little for horse to do, and less for chariots, of which each is many men.
+        raise(.horse, 2, era == .bronze ? 12 : 110, .horse, side: 0); close(horse: true)
         raise(.foot, max(Int(without * 0.03 / 70), 6), 70, .ladder, side: 0)
         if era != .powder { raise(.foot, 1, 130, .ram, side: 0) }
         if era == .antiquity || era == .medieval { raise(.foot, 2, 200, .belfry, side: 0) }
@@ -154,7 +162,7 @@ extension Siege {
         // No unit has more than 1023 men, for a rank has ten bits, nor more than 255 chariots, for a body has eight (Ranks.metal, Rigs.metal): beyond them the GPU's threads
         // would say who stands where.
         raise(.foot, 1, min(within * 0.14, 1000), .keep, side: 1); raise(.rifles, hold.inner.count, min(within * 0.06 / Float(hold.inner.count), 60), .keep, side: 1) { $0 + 1 }; close()
-        raise(.horse, 1, min(max(within * 0.04, 40), 200), .sally, side: 1); close(horse: true)
+        raise(era == .bronze ? .foot : .horse, 1, era == .bronze ? 120 : 100, .sally, side: 1); close(horse: true)
         out.append((units, parts))
         (siege.walls, siege.bears) = (odds(era).walls, odds(era).bears)
         return (siege, out)
@@ -168,7 +176,7 @@ extension Command {
     private func before(_ far: Float, _ round: Float) -> SIMD2<Float> { simd_clamp(hold.at + turned(hold.out, round) * far, SIMD2(12, 12), SIMD2<Float>(field.size) - 12) }
     /// How far round a place lies.
     private func round(_ p: SIMD2<Float>) -> Float { let o = p - hold.at; return atan2(simd_dot(o, SIMD2(-hold.out.y, hold.out.x)), simd_dot(o, hold.out)) }
-    private func firmly(_ p: SIMD2<Float>) -> Bool { p.x > 10 && p.y > 10 && p.x < Float(field.size.x) - 10 && p.y < Float(field.size.y) - 10 && field.going[field.index(p)] > 0 }
+    func firmly(_ p: SIMD2<Float>) -> Bool { p.x > 10 && p.y > 10 && p.x < Float(field.size.x) - 10 && p.y < Float(field.size.y) - 10 && field.going[field.index(p)] > 0 }
     /// Puts a unit where it is to begin.
     private func put(_ i: Int, _ p: SIMD2<Float>, _ face: SIMD2<Float>, _ shape: Shape = .line) {
         (units[i].shape, units[i].face, units[i].look, units[i].front, units[i].facing) = (shape, face, face, face, face)
@@ -199,7 +207,7 @@ extension Command {
             case .wall: let s = hold.stretches[t.site]; put(i, walk(s) - s.out * units[i].extent.x / 2, s.out)
             case .keep:
                 if t.site == 0 { put(i, hold.keep, simd_normalize(hold.at - hold.ward + SIMD2(1e-3, 0)), .block) } else { let s = hold.inner[t.site - 1]; put(i, walk(s) - s.out * units[i].extent.x / 2, s.out) }
-            case .sally: put(i, hold.at - hold.out * 0.45 * reach + side * 30, hold.out, .block)
+            case .sally: put(i, foot(hold.stretches.filter { $0.gate != nil }.max { simd_dot($0.out, hold.out) < simd_dot($1.out, hold.out) }!.gate!, -40), hold.out, .block)
             default: put(i, hold.at + hold.out * (0.12 + 0.24 * Float(spare / 3)) * reach + side * (Float(spare % 3) - 1) * 48, hold.out, .block); spare += 1
             }
         }
@@ -232,9 +240,13 @@ extension Command {
     func emplace() {
         guard var siege = besieging else { return }
         let reach = hold.reach, s = hold.stretches[siege.storm.site], about = round(s.mid), n = siege.engines.count
+        // Side by side, each on ground of its own: where one cannot stand, it goes to the end of the row.
+        var spots = (0..<(3 * n)).map { about + Float($0 % 2 == 0 ? -$0 : $0 + 1) / 2 * 0.085 }
         for e in siege.engines.indices {
-            let a = about + (Float(e) - Float(n - 1) / 2) * 0.085, light = siege.engines[e].craft == .ballista || siege.engines[e].craft == .mortar
-            var p = before((reach + front(siege.storm.site)) / 2 + (light ? 118 : 196) + Float(e % 2) * 16, a)
+            let light = siege.engines[e].craft == .ballista || siege.engines[e].craft == .mortar, far = (reach + front(siege.storm.site)) / 2 + (light ? 118 : 196) + Float(e % 2) * 16
+            func clear(_ a: Float) -> Bool { let p = before(far, a); return firmly(p) && !siege.engines[..<e].contains { simd_distance($0.at, p) < 27 } }
+            let k = spots.indices.first { clear(spots[$0]) } ?? 0
+            var p = before(far, spots.remove(at: k))
             if !firmly(p) { p = field.ways.stand[field.ways.footing(p)] }
             (siege.engines[e].at, siege.engines[e].head) = (p, simd_normalize(s.mid - p))
             put(siege.engines[e].crew, p - siege.engines[e].head * 7, siege.engines[e].head, .block)
@@ -242,6 +254,18 @@ extension Command {
         besieging = siege
     }
 
+    /// Where a party with a ladder, a belfry or the ram waits until it is wanted: beside the row of engines, one behind the other to either end of it.
+    func berth(_ k: Int) -> SIMD2<Float> {
+        let siege = besieging!, first = siege.storms.first?.storm.site ?? siege.storm.site, all = siege.engines.map { round($0.at) }, ends = (all.min() ?? round(hold.stretches[first].mid), all.max() ?? round(hold.stretches[first].mid))
+        var left = k
+        for n in 0..<40 {
+            let far = 0.12 + 0.07 * Float(n / 2), p = before(front(first) + 205, n % 2 == 0 ? ends.1 + far : ends.0 - far)
+            guard firmly(p), !siege.engines.contains(where: { simd_distance($0.at, p) < 30 }) else { continue }
+            if left == 0 { return p }
+            left -= 1
+        }
+        return before(front(first) + 205, ends.1)
+    }
     /// What the plan asks to be dug, once there is one: the first parallel, saps towards the place where he means to get in, the second parallel before it, pits
     /// for the engines, a mine under the corner, and fascines over the ditch.
     func entrench() {
@@ -273,7 +297,7 @@ extension Command {
         }
         // Each party that brings a ladder or a belfry has its piece of wall: where the show is made, beside the breach, or all round. Over a moat they keep to
         // the stretch the plan names, where fascines are laid for them in the last night.
-        let n = hold.stretches.count, flanks = plan.way == .escalade ? sites.filter { hold.stretches[$0].gate == nil } : [(plan.site + 1) % n, (plan.site + n - 1) % n]
+        let n = hold.stretches.count, flanks = plan.way == .escalade ? [plan.site, (plan.site + 1) % n, (plan.site + n - 1) % n].filter { $0 == plan.site || sites.contains($0) && hold.stretches[$0].gate == nil } : [(plan.site + 1) % n, (plan.site + n - 1) % n]
         // The widest of them lies before where the wall is to come down.
         let corner = hold.towers[plan.site] != nil ? plan.site : (plan.site + 1) % n
         let gap = plan.way == .mine && (hold.towers[plan.site] ?? hold.towers[(plan.site + 1) % n]) != nil ? hold.stretches[corner].works.lowerBound : middle(s)
