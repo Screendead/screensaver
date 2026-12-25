@@ -94,7 +94,7 @@ extension Command {
         if !u.way.isEmpty, close > 0.45 * near, turn { return }
         guard turn || u.target == nil else { units[i].way = []; return }
         let pouring = pours(k), far = UnsafePointer(s.far[c]), now = far[lie.square(here)], bold = along > 1.3 * against
-        units[i].way = pick([50, 110]) { p in
+        units[i].way = pick([50, 110, 190]) { p in
             let q = self.lie.square(p), gap = simd_distance(p, enemy) / near, ahead = p + to * 26
             var v = -4 * max(gap - 0.72, 0) - 7 * max((bold ? 0.42 : 0.52) - gap, 0)
             if self.field.clear(p, enemy) { v += 0.7 }
@@ -210,14 +210,19 @@ extension Command {
         s.corps[c].way = []
     }
 
-    /// The nearest ground to a place that does not burn, with room for `half` either side; upwind of the fire rather than where it is going.
-    func refuge(_ here: SIMD2<Float>, half: Float) -> SIMD2<Float>? {
+    /// The nearest ground to a place that does not burn, with room for `half` either side; upwind of the fire rather than where it is going. For unit `i`: and where
+    /// none of its own stands or is going. `far`: how far every square is from there by the ways men can go.
+    func refuge(_ here: SIMD2<Float>, half: Float, for i: Int? = nil, by far: UnsafePointer<Float>? = nil) -> SIMD2<Float>? {
+        let taken = i.map { i in units.indices.filter { $0 != i && units[$0].side == units[i].side && units[$0].report.men >= 1 && simd_distance_squared(units[$0].at, here) < 400 * 400 }.map { (at: units[$0].way.last ?? units[$0].at, room: units[$0].extent.y + half + 12) } } ?? []
         let reach = min(Int(half / Float(Field.square)) + 1, 3), wide = lie.squares.x, tall = lie.squares.y, at = SIMD2<Int>(here / Float(Field.square))
         var best = Float.infinity, chosen: SIMD2<Float>?
         for y in max(at.y - 14, 1)...min(at.y + 14, tall - 2) { for x in max(at.x - 14, 1)...min(at.x + 14, wide - 2) {
             let q = y * wide + x, p = field.ways.stand[q]
             guard burning[q] == 0, p.x >= 0, lie.going[q] > 0.3 else { continue }
-            let d = p - here, cost = simd_length(d) + 0.35 * simd_dot(d, field.wind)
+            let d = p - here
+            var cost = (far?[q] ?? simd_length(d)) + 0.35 * simd_dot(d, field.wind)
+            guard cost < best else { continue }
+            for t in taken { let far = simd_distance(t.at, p); if far < t.room { cost += 110 * (1 - far / t.room) } }
             guard cost < best else { continue }
             var clear = true
             for v in max(y - reach, 0)...min(y + reach, tall - 1) { for u in max(x - reach, 0)...min(x + reach, wide - 1) where burning[v * wide + u] > 0 { clear = false } }
@@ -225,6 +230,8 @@ extension Command {
         } }
         return chosen
     }
+    /// For the workbench: how a unit means to get out of a fire.
+    package func plight(_ i: Int) -> String { let u = units[i]; return u.flees ? " on its way out" : burns(u.at) ? " standing in it" : " not all out" }
     /// Whoever stands in a wood that burns leaves it at once, and draws up again outside. Says whether he does.
     func escape(_ i: Int) -> Bool {
         guard !burning.isEmpty else { if units[i].flees { (units[i].flees, units[i].gait) = (false, 0) }; return false }
@@ -233,10 +240,18 @@ extension Command {
         // Once under way he does not stop at the first cool spot.
         guard afire > 0 || u.flees && u.way.first != nil && u.way.last.map({ !burns($0) }) ?? false else { if u.flees { (units[i].flees, units[i].gait) = (false, 0) }; return false }
         if u.flees, let last = u.way.last, !burns(last) { return true }
-        guard let out = refuge(u.report.at, half: max(e.y, e.x / 2)) else { return false }
+        let n = field.ways.stand.count
+        let way = withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { far -> Route? in
+            router.distances(to: u.at, into: far.baseAddress!)
+            guard let out = refuge(u.at, half: max(e.y, e.x / 2), for: i, by: far.baseAddress!) else { return nil }
+            if open(u.at, out) { return [out] }
+            router.distances(to: out, into: far.baseAddress!)
+            return router.way(from: u.at, down: far.baseAddress!, reach: 200)
+        }
+        guard let way else { return false }
         (units[i].flees, units[i].charges, units[i].quarry) = (true, false, nil)
         units[i].gait = max(u.drill.rush, u.drill.pace)
-        units[i].way = [out]
+        units[i].way = way
         units[i].shape = u.arm == .guns ? .line : u.drill.knows(.loose) ? .loose : u.shape == .ring ? .line : u.shape
         return true
     }

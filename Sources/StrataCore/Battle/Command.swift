@@ -424,8 +424,8 @@ package final class Command {
         let u = units.baseAddress! + i
         // By night nobody waits for his men, who have only to fall in behind him.
         var lag = time < 0 ? 0 : simd_distance(u.pointee.report.at, u.pointee.middle)
-        // The middle of a long file is somewhere along the way it has come.
-        if u.pointee.drill.chariot, u.pointee.shape == .column, time >= 0 { lag = simd_distance(u.pointee.report.at, trails[i * Command.trail + min(Int(u.pointee.extent.x / 2 / Command.apart), Command.trail - 1)]) }
+        // The middle of a long file is somewhere along the way it has come; and as its men stop short of their places, it goes on without waiting for them to be in them.
+        if u.pointee.drill.chariot, u.pointee.shape == .column, time >= 0 { lag = simd_distance(u.pointee.report.at, trails[i * Command.trail + min(Int(u.pointee.extent.x / 2 / Command.apart), Command.trail - 1)]) - 40 }
         func turn(_ to: SIMD2<Float>, _ rate: Float) {
             let t = simd_mix(u.pointee.face, to, SIMD2(repeating: min(dt * rate, 1)))
             u.pointee.face = simd_length(t) > 0.05 ? simd_normalize(t) : to

@@ -121,7 +121,7 @@ static inline float2 headingOf(uint wait) { const float a = float((wait >> 9) & 
 // How hot it burns where a man stands or means to go.
 static inline float heatAt(texture2d<float> blaze, float2 at) { return blaze.read(uint2(clamp(at / HEARTH, float2(0), float2(blaze.get_width(), blaze.get_height()) - 1))).r; }
 // Which way he goes who has fire before him or about him: out of it by the shortest way, sooner against the wind than with it, and otherwise round it.
-static inline float2 shun(texture2d<float> blaze, float2 at, float2 want, float2 wind, float ahead, float rush, uint who) {
+static inline float2 shun(texture2d<float> blaze, texture2d<float> shore, constant Rules& r, float2 at, float2 want, float2 wind, float ahead, float rush, uint who) {
     const float go = length(want);
     if (heatAt(blaze, at) > AFIRE) {
         float best = 1e9;
@@ -130,6 +130,7 @@ static inline float2 shun(texture2d<float> blaze, float2 at, float2 want, float2
             const float a = k * M_PI_F / 8;
             const float2 way = float2(cos(a), sin(a));
             for (int far = 1; far <= 12; far++) {
+                if (!r.open && room(shore, at + way * far * HEARTH, r) < 1) break;
                 if (heatAt(blaze, at + way * far * HEARTH) > AFIRE) continue;
                 const float cost = far * (1 + 0.25 * dot(way, wind)) - (go > 1 ? 1.5 * dot(way, want / go) : 0);
                 if (cost < best) { best = cost; out = way; }
@@ -321,7 +322,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         }
         if (p.flags & VICTOR && !rides) want += 7 * gauss2(uint3(a.unit << 8 | self, r.n / 7, 6));
     }
-    if (FIRE && !(p.flags & ABOARD)) want = shun(blaze, a.at, want, wind, rides ? d.long_ + 14 : 11, d.rush, a.unit);
+    if (FIRE && !(p.flags & ABOARD)) want = shun(blaze, rides ? lanes : shore, r, a.at, want, wind, rides ? d.long_ + 14 : 11, d.rush, a.unit);
     want *= ease;
     if (rides) {
         Rig q = rigs[own];

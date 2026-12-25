@@ -233,7 +233,7 @@ extension Command {
         func size(_ i: Int) -> SIMD2<Float> {
             var u = units[i]
             if u.shape == .column || u.shape == .ring || u.shape == .wedge { u.shape = u.arm == .rangers ? .loose : .line }
-            return u.extent * SIMD2(1, 2) + Command.space
+            return u.extent * SIMD2(1, 2) + (afield && u.drill.tank ? 24 : Command.space)
         }
         let foot = of(.foot), abreast = foot.first.map { max(1, Int(most / size($0).y)) } ?? 0
         var rows: [[Int]] = [], wide: Float = .infinity
