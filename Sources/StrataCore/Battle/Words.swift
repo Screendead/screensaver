@@ -130,7 +130,7 @@ enum Word {
             case .escalade: return "Ladders on every wall at once."
             case .ram: return "A ram to the \(wall) gate."
             }
-        case .defence(let s): return s.sally == 1 ? "By night we go out and burn their engines." : s.sally == 2 ? "When they come, we strike from behind." : s.yield > 0.4 ? "Hold the wall. Then hold the keep." : "Hold the wall to the last man."
+        case .defence(let s): return s.sally == 1 ? "By night we go out and burn their engines." : s.sally == 2 ? "When they come, we strike from behind." : s.yield > 0.25 ? "Hold the wall. Then hold the keep." : "Hold the wall to the last man."
         case .dawn: return "It is light. Go in."
         case .walls: return "They are coming. Everyone to the walls."
         case .dud: return "The mine has failed. Bring ladders."

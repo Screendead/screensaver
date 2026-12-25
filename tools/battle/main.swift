@@ -129,7 +129,6 @@ struct Arguments {
 
 let a = Arguments(CommandLine.arguments)
 setvbuf(stdout, nil, _IOLBF, 0)
-Siege.tune = a.set
 
 /// What whoever looks on has been told, once each, by his own seconds.
 nonisolated(unsafe) var read = Set<String>()

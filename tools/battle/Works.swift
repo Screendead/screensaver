@@ -71,15 +71,18 @@ func worksReckoned() {
 }
 
 /// Sieges one after another, from --seed on, with both councils sitting: who won, how each try at getting in went, and what it cost. On the staff's table, or with --marks 1
-/// by the soldiers themselves.
+/// by the soldiers themselves. One after another, on no more threads than a council takes: run one age at a time.
 func sieges() {
     var won = [0, 0], first = 0, seen = Float(0)
     for seed in a.seed..<(a.seed + UInt32(a.count)) { autoreleasepool {
         let c: Command, long: Float
         if a.marks {
             guard let device, let gpu = GPU(device: device, library: "Battle"), let t = Theatre(gpu: gpu, seed: seed, aspect: Double(a.size.x) / Double(a.size.y), wish: Wish(era: a.era ?? .medieval, action: .siege), league: a.league, overrides: a.set) else { print("no GPU"); exit(1) }
-            t.run(to: 300)
-            (c, long) = (t.battle.command, t.battle.seconds)
+            // Ticked here and not by the theatre, which would begin on the next siege, councils and all, as soon as one is won.
+            let b = t.battle
+            b.patient = true
+            while b.victor == nil, b.n < b.longest { autoreleasepool { let cb = t.queue.makeCommandBuffer()!; b.tick(cb); cb.commit() } }
+            (c, long) = (b.command, b.seconds)
         } else {
             let e = Engagement(Wish(era: a.era ?? .medieval, action: .siege), seed: seed), old = e.era.rawValue != "powder"
             let field = Field(seed: seed, size: SIMD2(1728, 1120), landform: old && Landform(drawnBy: seed) == .fortress ? .mesas : nil, sides: 2, for: e)

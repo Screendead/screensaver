@@ -70,9 +70,8 @@ package struct Siege: Codable {
     /// What a mine has undermined, and the tick each piece of it goes in.
     var doomed: [SIMD2<Int>] = []
     /// How much of a division must be left for it to go on, and of those who were fresh when the wall was won for them to go on against the keep.
-    static var bears: Float { tune["bears"] ?? 0.61 }
-    static var spent: Float { tune["spent"] ?? 0.5 }
-    nonisolated(unsafe) package static var tune: [String: Float] = [:]
+    var bears: Float = 0.61
+    static let spent: Float = 0.5
     /// How hard the towers hit whoever comes up between them: 1 is two shots a second into each ladder's foot from either hand, each as often as not.
     package var walls: Float = 1
     /// The barricade the besieged have thrown up behind where he batters.
@@ -112,9 +111,9 @@ extension Siege {
     /// How many hold a place for each of those who come for it. A wall is worth more in one age than in another, and more where there is less to bring it down with: these are so
     /// that the place is taken about as often as it is held (`sieges` in the workbench counts it, at the table and with the soldiers).
     /// `walls`: how hard the walls hit back (Siege.walls): oil and stones do little to a legion under its shields, and much to spearmen without armour.
-    private static func odds(_ era: Era) -> (within: Float, walls: Float) {
-        let o: (Float, Float) = switch era { case .bronze: (0.28, 0.5); case .antiquity: (0.42, 1.6); case .medieval: (0.37, 0.8); default: (0.27, 0.9) }
-        return (tune["within"] ?? o.0, tune["walls"] ?? o.1)
+    /// `bears`: how much of a division must be left for it to go on (Siege.bears): knights are not spent as freely as others.
+    private static func odds(_ era: Era) -> (within: Float, walls: Float, bears: Float) {
+        switch era { case .bronze: (0.3, 0.6, 0.61); case .antiquity: (0.45, 1.6, 0.61); case .medieval: (0.38, 2.2, 0.69); default: (0.31, 1, 0.61) }
     }
     /// Both armies, unit by unit, each with what it is for: fifteen to thirty thousand without, three to eight within, by the seed. `men`: what a side would
     /// bring to a battle in the field, by which a trial can make it a small one.
@@ -156,7 +155,7 @@ extension Siege {
         raise(.foot, 1, within * 0.14, .keep, side: 1); raise(.rifles, hold.inner.count, min(within * 0.06 / Float(hold.inner.count), 60), .keep, side: 1) { $0 + 1 }; close()
         raise(.horse, 1, max(within * 0.04, 40), .sally, side: 1); close(horse: true)
         out.append((units, parts))
-        siege.walls = odds(era).walls
+        (siege.walls, siege.bears) = (odds(era).walls, odds(era).bears)
         // An engine's crew is counted among all units.
         _ = base
         return (siege, out)

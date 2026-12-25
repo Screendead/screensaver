@@ -246,7 +246,7 @@ extension Command {
             var into: Float = 0, at = SIMD2<Float>()
             for (i, u) in units.enumerated() where siege.tasks[i].role == .storm && u.fights && inside(u.report.at) { into += u.strength; at += u.report.at * u.strength }
             let holds = into * 500 > 0.6 * fit(siege, k) && since > 6 && into > 2 * strength(1, near: at / max(into, 0.01), 120)
-            if siege.yielded != nil || holds { end = .lodged } else if fit(siege, k) < Siege.bears * now.men { end = .broken }
+            if siege.yielded != nil || holds { end = .lodged } else if fit(siege, k) < siege.bears * now.men { end = .broken }
             else if since > 22, since > 30 || hold.stretches.allSatisfy({ way(through: $0) == nil }) {
                 let some = units.enumerated().contains { i, u in u.side == 0 && siege.tasks[i].role == .storm && u.fights && inside(u.report.at) }
                 if !some { end = .shut }
@@ -416,6 +416,7 @@ extension Command {
                 }
                 t.step = max(t.step, 2)
                 if let foe, inside(here) || simd_distance(here, foot(entry, 0)) < 60 { fall(on: i, foe) }
+                else if entry == foremost, way(through: site) == nil { if simd_distance(here, foot(entry, 40)) < 34 || simd_distance(here, foot(entry, 12)) < 34 { units[i].way = [foot(entry, 12)] } else { march(s, c, i, to: foot(entry, 40), straight: true) } }
                 else if !inside(here) { march(s, c, i, to: foot(entry, -30)); (units[i].shape, units[i].charges) = (.block, true) }
                 else if inner != nil || within(here, hold.inner) { march(s, c, i, to: hold.keep) }
                 else { march(s, c, i, to: foot(middle(hold.inner.first { $0.gate != nil }!), 14)) }
@@ -584,8 +585,5 @@ extension Command {
                       siege.ladders.count, siege.ladders.filter { works[$0.x].carries }.count, siege.down.count, storm.filter { siege.tasks[$0].step < 2 }.count, storm.filter { siege.tasks[$0].step == 2 && !inside(units[$0].report.at) }.count,
                       storm.filter { inside(units[$0].report.at) }.count, units.indices.filter { siege.tasks[$0].role == .storm && siege.tasks[$0].step == 9 }.count,
                       hold.inner.compactMap(\.gate).first.map { works[$0].stands } ?? 0, siege.yielded != nil ? ", outer wall given up" : "", siege.out != nil ? ", sally out" : "")
-            + (Siege.tune["dbg"] == nil ? "" : units.indices.filter { i in units[i].side == 1 && (Siege.tune["dbg"] == 1 && siege.tasks[i].role == .reserve || siege.tasks[i].role == .sally) || units[i].side == 0 && siege.tasks[i].role == .storm && siege.tasks[i].step == 2 && Siege.tune["dbg"] == 1 }.map { i -> String in
-                let u = units[i], to = u.way.last.map { "\(Int($0.x)),\(Int($0.y))" } ?? "-"
-                return "\n   \(siege.tasks[i].role) \(i) step \(siege.tasks[i].step) men \(Int(u.report.men)) at \(Int(u.report.at.x)),\(Int(u.report.at.y)) post \(Int(u.at.x)),\(Int(u.at.y)) to \(to) engaged \(u.report.engaged) nerve \(u.report.nerve)" }.joined())
     }
 }

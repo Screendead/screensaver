@@ -27,7 +27,7 @@ extension Command {
     func stands() -> [Siege.Stand] {
         let behind = Array(Set([open.first ?? 0, gated ?? 0])).sorted()
         let engines = besieging?.engines.contains { $0.weight > 1.5 } ?? false
-        return behind.enumerated().flatMap { n, k in [Siege.Stand(behind: k, sally: n % 2 == 0 ? 0 : 2, yield: 0.3), Siege.Stand(behind: k, sally: engines ? 1 : 0, yield: 0.5)] }
+        return behind.enumerated().flatMap { n, k in [Siege.Stand(behind: k, sally: n % 2 == 0 ? 0 : 2, yield: 0.15), Siege.Stand(behind: k, sally: engines ? 1 : 0, yield: 0.35)] }
     }
 
     /// The siege from now to its end by these two plans, on the table: what each side has made of it, 1 for the place and a little for every man saved.
@@ -163,6 +163,6 @@ extension Command {
         return s
     }
     func words(_ p: Siege.Stand) -> String {
-        "the reserve behind the \(compass(p.behind)) wall, " + ["no sally", "a sally by night", "a sally into the storm"][p.sally] + (p.yield > 0.4 ? ", the outer wall given up early" : ", the outer wall held to the last")
+        "the reserve behind the \(compass(p.behind)) wall, " + ["no sally", "a sally by night", "a sally into the storm"][p.sally] + (p.yield > 0.25 ? ", the outer wall given up early" : ", the outer wall held to the last")
     }
 }
