@@ -18,7 +18,8 @@ let usage = """
         --scene name                a scene played from a script, for fights nobody fights yet (tools/battle/Scenes.swift); no name lists them (no GPU)
   map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
-                                   --marks 1: and how many men are astray, or tremble, stand where it burns, or sit in vehicles hull against hull
+                                   --marks 1: and how many men are astray, or tremble, stand where it burns, or sit in vehicles hull against hull,
+                                   and at the end for how many seconds formed units of one side lay across each other, why, and where it was worst
         --corps 1                  and what each corps has been told and how far it has come; in trenches and in a city, how the attack goes (2: and every unit, for tools/perf/pace.py)
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
@@ -33,6 +34,7 @@ let usage = """
                                    and whether it holds (no GPU)
   council --seed 3                 what each side's council of war makes of its options, tried on the staff's table (no GPU)
   wits full --against rash --set battles=60,whole=1   what it is worth to have a general who thinks: full, quick, rash or none (no GPU)
+        --marks 1                  and for how long formed units lay across each other
   sky --era jets --count 12         what the war in the air is worth to who alone has it, beside what a corps is worth (no GPU)
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
@@ -179,7 +181,10 @@ case "clip":
 case "play":
     var t = theatre(), s = 0.0
     let start = CACurrentMediaTime()
+    var crossed = Crossings()
     while s < a.secs {
+        // Twice a second somebody looks whether anybody walks through anybody.
+        if a.marks { for k in stride(from: s - a.every + 0.5, to: s, by: 0.5) where k > 0 { guard t.run(to: k) else { break }; if let c = (t.fight as? Battle)?.command { crossed.look(c) } } }
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
         if a.corps > 0, let c = (t.fight as? Battle)?.command, case let cut = c.dispatches.filter({ $0.lost != nil }), !cut.isEmpty { print("        \(cut.count) messages lost on the way just now, \(cut.filter { $0.manner == .wire }.count) by wire") }
@@ -192,6 +197,7 @@ case "play":
     }
     if let b = t.fight as? Battle { annals(b.command) }
     tell(t.fight, digest: true)
+    if a.marks { print("over \(Int((t.fight as? Battle)?.command.time ?? 0)) s, " + crossed.words); for l in crossed.worst(a.corps > 0 ? 40 : 8) { print("      " + l) } }
     print(String(format: "%.1f s of the fight in %.1f s", Double(t.fight.n) / Double(Battle.rate), CACurrentMediaTime() - start))
 case "war":
     var t = theatre(), s = 0.0, slow = 0.0, fought = t.seed
