@@ -25,11 +25,13 @@ static inline float3 frontSun(constant Look& v) { const float s = heightOf(v); r
 // The light on what lies flat at a place on the screen, where the sun may not come.
 static inline float3 frontLight(constant Look& v, texture2d<float> umbra, float2 at) { return v.optic == SATELLITE ? skylight(v) + sunlight(v) * flatOf(v) * (1 - umbra.read(uint2(at)).r) : float3(1); }
 
+// What years of wheels, rain and mending leave on whatever is paved, for the camera.
+static inline float frontStain(float2 at) { return 0.42 + 0.50 * frontGrain(at * 0.021, 91) + 0.34 * frontGrain(at * 0.15, 92) + 0.28 * frontGrain(at * 1.1, 93); }
 // The paving of a city, over all of the field but its water.
 fragment float4 cityFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& size [[buffer(1)]], texture2d<float> wet [[texture(0)]], texture2d<float> umbra [[texture(6)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float dry = saturate(0.5 - smoothAt(wet, at, size).x * pixelsPerUnit(v)), grain = frontGrain(at * 0.09, 3) * 0.5 + frontGrain(at * 0.8, 4) * 0.3 + frontGrain(at * 0.013, 5) * 0.2;
-    return float4(seen(v, 0, float3(0.135, 0.132, 0.128) * mix(0.72, 1.2, grain) * frontLight(v, umbra, in.at.xy), 0.12 + 0.13 * saturate(v.sun) + 0.05 * grain), 1) * dry;
+    return float4(seen(v, 0, float3(0.135, 0.132, 0.128) * mix(0.72, 1.2, grain) * (v.optic == SATELLITE ? frontStain(at) : 1.0) * frontLight(v, umbra, in.at.xy), 0.12 + 0.13 * saturate(v.sun) + 0.05 * grain), 1) * dry;
 }
 struct PlotOut { float4 at [[position]]; float2 on; uint kind [[flat]]; float tone [[flat]]; };
 vertex PlotOut plotVertex(const device FrontPlot* plots [[buffer(0)]], constant Look& v [[buffer(1)]], uint i [[vertex_id]]) {
@@ -44,6 +46,7 @@ fragment float4 plotFragment(PlotOut in [[stage_in]], constant Look& v [[buffer(
     if (in.kind == 2) { const float2 q = abs(fract(in.on / 3.2) - 0.5); c = float3(0.27, 0.255, 0.225) * mix(0.93, 1.06, fine) * (max(q.x, q.y) > 0.46 ? 0.86 : 1.0); }
     if (in.kind == 3) c = float3(0.13, 0.115, 0.10) * mix(0.6, 1.35, fine);
     if (in.kind == 4) c = mix(float3(0.10, 0.10, 0.06), float3(0.155, 0.145, 0.12), smoothstep(0.3, 0.6, broad + 0.3 * in.tone)) * mix(0.8, 1.15, fine);
+    if (v.optic == SATELLITE) c *= frontStain(in.on + 300);
     return float4(seen(v, 0, c * frontLight(v, umbra, in.at.xy), (in.kind == 1 || in.kind == 4 ? 0.09 : 0.17) + 0.12 * saturate(v.sun) + 0.04 * fine), 1);
 }
 

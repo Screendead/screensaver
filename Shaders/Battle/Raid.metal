@@ -108,7 +108,7 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
     float t = map && l.found >= 0 && l.kind <= R_DOOR ? saturate((r.survey - l.found) / 0.03) : 1;
     switch (l.kind) {
         case R_WALL: ink = float3(0.30, 0.62, 1.0) * 1.15; aside = (twin ? 0.11 : -0.11) * px; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.26 * px, 1.0); skin = float3(0.36, 0.35, 0.33) * sun; warmth = 0.34; } break;
-        case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.9; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } break;
+        case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.9; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } if (v.optic == SATELLITE) skin *= 0.4; break;
         case R_FENCE: ink = float3(0.12, 0.3, 0.5); dash = float2(6, 3) * v.line; if (twin) t = 0; skin = float3(0.2) * sun; warmth = 0.24; wide = v.line * 0.6; break;
         case R_LOW: ink = float3(0.14, 0.32, 0.55); if (twin) t = 0; if (!map) { wide = max(0.3 * px, 1.0); skin = float3(0.26, 0.25, 0.22) * sun; } break;
         case R_KERB: ink = float3(0.05, 0.10, 0.18); if (twin || !map) t = 0; wide = v.line * 0.6; break;

@@ -185,7 +185,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
             case W_HOUSE: {
                 // A ridged roof: one slope to the sun, the other away from it.
                 float3 roof = u.y < 0.4 ? float3(0.42, 0.21, 0.13) : u.y < 0.75 ? float3(0.40, 0.34, 0.21) : float3(0.22, 0.24, 0.27);
-                if (v.optic == SATELLITE) roof = mix(float3(dot(roof, float3(0.3, 0.6, 0.1))), roof, 0.5) * (0.26 + 0.55 * lattice(in.p / 2.7, in.seed) + 0.25 * lattice(in.p / 0.8, in.seed + 1));
+                if (v.optic == SATELLITE) roof = mix(float3(dot(roof, float3(0.3, 0.6, 0.1))), roof, 0.32) * (0.26 + 0.55 * lattice(in.p / 2.7, in.seed) + 0.25 * lattice(in.p / 0.8, in.seed + 1));
                 skin = roof * (0.9 + 0.2 * u.z) * daylight(v, saturate(v.sun + 0.35 * sign(y) * dot(left, -SUNWARD)));
                 a = body; warmth = mix(0.3, 0.46, sunny); break;
             }

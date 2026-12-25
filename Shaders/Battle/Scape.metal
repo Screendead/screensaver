@@ -459,7 +459,7 @@ fragment Plate crownFragment(Crown in [[stage_in]], constant Look& v [[buffer(0)
     if (c.aloft > 0) {
         // No wood is of one green: some are grey, some yellow, some nearly brown, here and there one is dead; and what the camera sees of all of them is mostly the dark between the leaves.
         const float3 u = rand3(uint3(uint(in.own.x * 65536), uint(in.own.y * 65536), 12));
-        const float3 kin = u.x < 0.30 ? float3(1.45, 1.10, 0.95) : u.x < 0.55 ? float3(1.15, 0.98, 1.35) : u.x < 0.62 ? float3(2.3, 1.25, 1.1) : float3(0.85, 0.90, 0.95);
+        const float3 kin = u.x < 0.30 ? float3(1.45, 1.10, 0.95) : u.x < 0.55 ? float3(1.15, 0.98, 1.35) : u.x < 0.62 ? float3(1.75, 1.05, 1.0) : float3(0.85, 0.90, 0.95);
         skin *= kin * (0.55 + 0.75 * u.y) * mix(0.55, 1.35, smoothstep(0.30, 0.62, grainTurned(grain, at, 13).b + 0.3 * leaves));
     }
     Plate p;
