@@ -15,7 +15,7 @@ final class Fronts: Layer {
     /// Which of the works are dug, which are wire and which are houses.
     private let dug: [Int], wire: [Int], houses: [Int]
     /// The three lines of each side, piece by piece, as the map has them: how bright each is, and whose; and the ways between them.
-    private var rooms: [Span] = [], shades: [(Int, Float)] = [], decided = 0, fronts: [Span] = [], drawn: MTLBuffer?, ways: (MTLBuffer?, Int) = (nil, 0)
+    private var rooms: [Span] = [], shades: [(Int, Float)] = [], decided = 0, fronts: [Span] = [], painted: Float = -1, drawn: MTLBuffer?, ways: (MTLBuffer?, Int) = (nil, 0)
     private var spans: [Span], strung: [Span], roofs: [House], made: (dug: MTLBuffer?, wire: MTLBuffer?, roofs: MTLBuffer?)
 
     init?(_ lab: Lab, _ field: Field, wet: MTLTexture) {
@@ -74,15 +74,17 @@ final class Fronts: Layer {
         ways = (filled(short), short.count)
     }
     /// The building that is fought for is lit, and a street for a moment when it changes hands; of all else there is only the outline.
-    private func glow(_ c: Command, _ now: Float, _ pace: Float) {
+    private func glow(_ c: Command, _ now: Float, _ gone: Float, _ part: Float) {
         for h in roofs.indices {
             let aim = roofs[h].stands < 0.1 ? 0 : now - roofs[h].since < 1.5 && now > 2 ? 0.6 : c.lit(h)
-            roofs[h].light += (aim - roofs[h].light) * min((aim > roofs[h].light ? 4 : 1.2) / pace, 1)
+            roofs[h].light += (aim - roofs[h].light) * min((aim > roofs[h].light ? 4 : 1.2) * gone, 1)
         }
         made.roofs = roofs.withUnsafeBytes { gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
         // Its rooms, and what there is to be known about it, each only while it matters: what it looks down on, first and last; the ring round it, as far as it is closed; the hole in its wall.
         rooms = []
-        guard let o = c.objective else { drawn = nil; return }
+        guard var o = c.objective else { drawn = nil; return }
+        let late = (part - 1) / (Float(Battle.rate) * Campaign.second)
+        (o.seconds, o.over) = (o.seconds + late, o.over.map { $0 + late })
         let w = o.way, n = o.front, him = UInt32(o.side), had = UInt32(1 - o.side)
         func ink(_ s: UInt32) -> UInt32 { s | s << 8 }
         func fades(_ from: Float, _ to: Float, _ x: Float) -> Float { simd_smoothstep(from, from + 0.5, x) * (1 - simd_smoothstep(to - 0.6, to, x)) }
@@ -100,7 +102,7 @@ final class Fronts: Layer {
         }
         // What the small drone has seen: somebody in there.
         for r in o.seen { let p = o.rooms[r].at, x = w * (o.room.x - 2.4), y = n * (o.room.y - 2.4); for (a, b) in [(p - x - y, p + x - y), (p + x - y, p + x + y), (p + x + y, p - x + y), (p - x + y, p - x - y)] { line(a, b, 1.6, had) } }
-        if let q = c.above(after: 0), q.lift < 20, let r = o.rooms.min(by: { simd_distance($0.at, q.at) < simd_distance($1.at, q.at) }) { for e: Float in [-1, 1] { line(q.at, r.at + w * e * o.room.x * 0.8, 0.8, him) } }
+        if let q = c.above(after: part / Float(Battle.rate)), q.lift < 20, let r = o.rooms.min(by: { simd_distance($0.at, q.at) < simd_distance($1.at, q.at) }) { for e: Float in [-1, 1] { line(q.at, r.at + w * e * o.room.x * 0.8, 0.8, him) } }
         if o.ropes { for e: Float in [-1, 1] { for f: Float in [-1, 1] { line(o.at + w * e * 5 + n * f * 3, o.at + w * e * 10 + n * f * 7, 1.6, him) } } }
         // The ring: before it, at either end, behind it to the right and to the left.
         if o.over == nil || o.over! < 1 {
@@ -113,7 +115,7 @@ final class Fronts: Layer {
         drawn = rooms.withUnsafeBytes { gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
     }
     /// Follows the war: the trench an attack starts from and the one it is after stand out, the other foremost ones less, what lies behind them hardly.
-    private func trace(_ c: Campaign, _ now: Float, _ pace: Float) {
+    private func trace(_ c: Campaign, _ now: Float, _ gone: Float) {
         let a = c.attack.flatMap { $0.over == nil ? $0 : nil }, each = fronts.count / 6
         guard each > 0 else { return }
         // How it ended is told by the trench: all of it lights up for a moment in the colour of whoever has it now.
@@ -124,7 +126,7 @@ final class Fronts: Layer {
             // While it is fought for it is the front, whoever is in it.
             let foremost = a?.plan.sector == sector && a?.plan.how != .counter ? k == 0 : owner != s || !(0..<Campaign.sectors).contains { $0 == sector && c.has(owner, $0) } && (k == 0 || c.held[s][k - 1][part] != s)
             let light: Float = !foremost ? 0.10 : a?.plan.sector == sector ? 2.4 : 0.6
-            fronts[i].stands += (light - fronts[i].stands) * min((fronts[i].stands > light ? 0.9 : 4) / pace, 1)
+            fronts[i].stands += (light - fronts[i].stands) * min((fronts[i].stands > light ? 0.9 : 4) * gone, 1)
             if let t = told, t.sector == sector, k == 0, s == (t.how == .counter ? t.side : 1 - t.side) { fronts[i].stands = 6 }
             fronts[i].width = 0
             if fronts[i].side & 255 != UInt32(owner) { (fronts[i].side, fronts[i].since) = (UInt32(owner) | (fronts[i].side & 255) << 8, now); fronts[i].stands = 4 }
@@ -136,7 +138,6 @@ final class Fronts: Layer {
     /// Takes over what has changed of the works.
     func tick(_ p: Pass, _ battle: Battle) {
         let works = battle.command.works, now = battle.seconds
-        if let c = battle.command.campaign { if city { glow(battle.command, now, battle.pace) } else { trace(c, now, battle.pace) } }
         func follow<T>(_ list: [Int], _ to: inout [T], _ buffer: inout MTLBuffer?, _ stands: WritableKeyPath<T, Float>, _ side: WritableKeyPath<T, UInt32>, _ since: WritableKeyPath<T, Float>) {
             var changed = false
             for (k, i) in list.enumerated() where i < works.count {
@@ -237,6 +238,12 @@ final class Fronts: Layer {
     func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink), shadow: true) }
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
         let inks = battle.command.houses.map(\.ink)
+        // What comes up and fades does so from picture to picture, not from tick to tick.
+        if look.optic == 0, let c = battle.command.campaign, look.time != painted {
+            let gone = min(max(look.time - painted, 0), 0.25)
+            painted = look.time
+            if city { glow(battle.command, look.time, gone, look.part) } else { trace(c, look.time, gone) }
+        }
         // On the map the ground lays the floor, under its trees; in a photograph there is only this.
         if look.optic != 0 { floor(e, look, inks) }
         // A camera over a city sees roofs and crowns, and nobody under them: those it lays once the men are drawn (cover).

@@ -211,7 +211,8 @@ extension Command {
     func shifts(_ u: UnsafePointer<Unit>) -> Bool { u.pointee.shape != .column && !u.pointee.charges && u.pointee.way.last.map { simd_distance($0, u.pointee.at) < 130 } ?? true }
 
     /// The step a unit takes, no further than the others leave it room for; and whoever has got onto another's ground makes his way off it.
-    func keep(_ i: Int, _ from: SIMD2<Float>, _ was: SIMD2<Float>, _ dt: Float) {
+    /// `wish`: how far it would have gone.
+    func keep(_ i: Int, _ from: SIMD2<Float>, _ was: SIMD2<Float>, _ wish: Float, _ dt: Float) {
         let u = units.baseAddress! + i
         guard plots[i].kept, !u.pointee.flees else { return }
         let meant = u.pointee.at - from
@@ -229,20 +230,21 @@ extension Command {
         }
         var step = meant, own = tread(i)
         own.at += from - u.pointee.at
-        let ease = 0.5 * u.pointee.drill.pace * dt
+        // It slows as it comes up to them, and then goes as they go: nobody stops and starts behind another.
+        let ease = 0.5 * u.pointee.drill.pace * dt, soft = 1 - exp(-6 * dt)
         for pass in 0..<2 { for k in 0..<8 where u.pointee.beside[k] >= 0 {
             let j = Int(u.pointee.beside[k])
             guard plots[j].kept, simd_distance_squared(plots[j].at, own.at) < (own.reach + plots[j].reach + 40) * (own.reach + plots[j].reach + 40), !relieves(i, j) else { continue }
-            let (gap, way) = own.off(plots[j]), into = -simd_dot(step, way), room = max(gap + 1, 0)
+            let (gap, way) = own.off(plots[j]), into = -simd_dot(step, way), room = max((gap + 1) * soft - simd_dot(units[j].moved, way) * dt, 0)
             if into > room { if pass == 0 { step += way * (into - room) } else if into > room + 0.5 { step = .zero } }
-            if pass == 0, gap < -1, u.pointee.report.engaged <= 0.04, gives(i, to: j) { step += way * min(-gap, ease) }
+            if pass == 0, gap < -1, u.pointee.report.engaged <= 0.04, gives(i, to: j) { step += way * min((-1 - gap) * soft, ease) }
         } }
         if step != meant {
             let to = simd_clamp(from + step, SIMD2(4, 4), SIMD2<Float>(field.size) - 4)
             u.pointee.at = field.going[field.index(to)] > 0 ? to : from
         }
         let far = simd_length(meant)
-        u.pointee.held = far > 0.01 && simd_dot(u.pointee.at - from, meant) < 0.3 * far * far || u.pointee.waits ? min(u.pointee.held + dt, 20) : max(u.pointee.held - dt, 0)
+        u.pointee.held = wish > 0.01 && simd_dot(u.pointee.at - from, meant) < 0.3 * wish * far || u.pointee.waits ? min(u.pointee.held + dt, 20) : max(u.pointee.held - dt, 0)
     }
 }
 

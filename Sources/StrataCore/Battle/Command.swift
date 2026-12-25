@@ -469,6 +469,13 @@ package final class Command {
         // Where fronts have met a unit pushes no further than its men can; it may still draw back. Horse rides on through.
         if u.pointee.report.engaged > 0.04, u.pointee.arm != .horse, let next = u.pointee.way.first, simd_dot(next - u.pointee.at, u.pointee.face) > 0 || simd_distance(next, u.pointee.at) < 12 { left = 0 }
         if steers, u.pointee.waits { left = 0 }
+        // A body of men gathers way and loses it.
+        let wish = left, own = pace(u.pointee), calm = ordered && !u.pointee.flees
+        if calm {
+            u.pointee.speed += min(max((u.pointee.way.first == nil ? 0 : left / dt) - u.pointee.speed, -6 * own * dt), 3 * own * dt)
+            left = u.pointee.speed * dt
+            if !u.pointee.charges, let end = u.pointee.way.last, end == u.pointee.way.first { left = min(left, max(simd_distance(end, u.pointee.at) * (1 - exp(-7 * dt)), 0.1)) }
+        }
         while left > 0, let next = u.pointee.way.first {
             var go = next - u.pointee.at, far = simd_length(go)
             // Round somebody, and not to the next place on the way.
@@ -478,7 +485,8 @@ package final class Command {
             if far > 0.01 { if shifts { left *= 0.75 + 0.25 * simd_dot(go / far, u.pointee.face) } else { turn(go / far, nimble) } }
             if far <= left { u.pointee.at = next; u.pointee.way.removeFirst(); left -= far } else { u.pointee.at += go / far * left; left = 0 }
         }
-        if steers { keep(i, from, faced, dt); plots[i] = plot(i) } else if orderly { elbow(i, from, dt) }
+        if steers { keep(i, from, faced, wish, dt); plots[i] = plot(i) } else if orderly { elbow(i, from, dt, gently: calm) }
+        if calm { u.pointee.speed = min(u.pointee.speed, simd_distance(u.pointee.at, from) / dt + 3 * own * dt) }
         u.pointee.moved = simd_distance_squared(u.pointee.at, from) > 4 * dt * dt ? (u.pointee.at - from) / dt : .zero
         let at = u.pointee.at, first = i * Command.trail
         trails.withUnsafeMutableBufferPointer { t in
@@ -491,7 +499,8 @@ package final class Command {
     }
     /// Where nobody marches in order (Command+Order.swift), and for those in open order: on the march no unit walks into one of its own, nor stands on it: it waits behind it, or goes along it. Those in open order, and the guns, let the others
     /// through; and whoever has further to go passes those who have come where they were to be.
-    private func elbow(_ i: Int, _ from: SIMD2<Float>, _ dt: Float) {
+    /// `gently`: he slows as he comes up to it, and does not stop and go behind it.
+    private func elbow(_ i: Int, _ from: SIMD2<Float>, _ dt: Float, gently: Bool) {
         let u = units.baseAddress! + i, e = u.pointee.extent, face = u.pointee.face, right = SIMD2(-face.y, face.x)
         var step = u.pointee.at - from
         let middle = from - face * e.x / 2, most = 0.4 * u.pointee.drill.pace * dt, keep = afield
@@ -502,10 +511,11 @@ package final class Command {
             let ahead = v.pointee.face, aside = SIMD2(-ahead.y, ahead.x), o = v.pointee.extent, d = middle - (v.pointee.at - ahead * o.x / 2), across = simd_dot(d, aside), along = simd_dot(d, ahead)
             let x = o.y + abs(simd_dot(face, aside)) * e.x / 2 + abs(simd_dot(right, aside)) * e.y + 5 - abs(across)
             let y = o.x / 2 + abs(simd_dot(face, ahead)) * e.x / 2 + abs(simd_dot(right, ahead)) * e.y + 7 - abs(along)
-            guard x > 0, y > 0 else { continue }
+            let deep = min(x, y), soft = 1 - exp(-6 * dt)
+            guard deep > (gently ? -12 : 0) else { continue }
             let away = x < y ? aside * (across < 0 || across == 0 && i < j ? -1 : 1) : ahead * (along < 0 || along == 0 && i < j ? -1 : 1)
-            step -= away * min(simd_dot(step, away), 0)
-            if min(x, y) > 3 { step += away * most }
+            step -= away * min(simd_dot(step, away) + (gently ? max(-deep * soft - simd_dot(v.pointee.moved, away) * dt, 0) : 0), 0)
+            if deep > 3 { step += away * (gently ? min((deep - 3) * soft, most) : most) }
         }
         let to = simd_clamp(from + step, SIMD2(4, 4), SIMD2<Float>(field.size) - 4)
         if field.going[field.index(to)] > 0 { u.pointee.at = to }

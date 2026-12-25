@@ -151,16 +151,37 @@ final class Score {
     /// -18 LUFS. A fight of blades has no guns to fill it, and twenty men in a house are few; each is turned up by what it lacks. Measured, not
     /// reckoned: tools/sound/loud.py over a minute of each.
     private func loud(_ s: Venue) -> (single: Float, bed: Float) {
-        let blades = s.era == .bronze || s.era == .antiquity || s.era == .medieval, level = trims["level"] ?? 1
+        let level = trims["level"] ?? 1
         var (single, bed): (Float, Float)
         switch s.action {
         case .raid, .rescue: (single, bed) = (1.8, 1)
-        // Bronze's ships lie side by side, and ten times as many come to blows.
-        case .sea: (single, bed) = s.era == .bronze ? (0.4, 0.36) : blades ? (0.9, 1.4) : s.era == .powder ? (0.35, 0.5) : (0.5, 0.6)
-        case .siege: (single, bed) = blades ? (0.55, 0.85) : s.era == .powder ? (0.45, 0.6) : (0.4, 0.5)
+        case .sea:
+            switch s.era {
+            // Bronze's ships lie side by side, and ten times as many come to blows.
+            case .bronze: (single, bed) = (0.58, 0.52)
+            case .antiquity: (single, bed) = (0.95, 1.5)
+            case .medieval: (single, bed) = (0.62, 1.7)
+            case .powder: (single, bed) = (0.6, 0.85)
+            case .drones: (single, bed) = (0.8, 1)
+            default: (single, bed) = (0.75, 0.9)
+            }
+        case .siege:
+            switch s.era {
+            case .bronze: (single, bed) = (0.88, 1.35)
+            case .antiquity: (single, bed) = (0.58, 0.9)
+            case .powder: (single, bed) = (0.6, 0.8)
+            default: (single, bed) = (0.7, 1.1)
+            }
         case .trenches: (single, bed) = (0.58, 0.6)
-        case .streets: (single, bed) = s.era == .drones ? (0.87, 0.85) : (0.8, 1)
-        default: (single, bed) = blades ? (0.28, 0.46) : s.era == .powder ? (0.36, 0.15) : s.era == .drones ? (0.62, 0.6) : (0.4, 0.5)
+        case .streets: (single, bed) = s.era == .drones ? (1.25, 1.25) : s.era == .jets ? (0.95, 1.2) : (1.15, 1.45)
+        default:
+            switch s.era {
+            case .bronze: (single, bed) = (0.28, 0.46)
+            case .antiquity, .medieval: (single, bed) = (0.2, 0.32)
+            case .powder: (single, bed) = (0.46, 0.19)
+            case .drones: (single, bed) = (0.62, 0.6)
+            default: (single, bed) = (0.42, 0.52)
+            }
         }
         return (single * level, bed * level)
     }

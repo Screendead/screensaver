@@ -40,8 +40,9 @@ package struct Unit: Codable {
     package var colours: Int
     /// The nearest of its own, whom it keeps clear of until it is near the enemy; -1 for none. And how near he is, as far as its captain knows.
     var beside = SIMD8<Int32>(repeating: -1), foe = Float.greatestFiniteMagnitude
-    /// How it goes round others of its own (Command+Order.swift): turned so far from its way, or waiting; the seconds until it looks again; for how long it has been held up; and how fast it goes.
-    var veer: Float = 0, waits = false, eyes: Float = 0, held: Float = 0, moved = SIMD2<Float>()
+    /// How it goes round others of its own (Command+Order.swift): turned so far from its way, or waiting; the seconds until it looks again; for how long it has been held up; how it went last; and how fast it goes, which
+    /// changes by and by.
+    var veer: Float = 0, waits = false, eyes: Float = 0, held: Float = 0, moved = SIMD2<Float>(), speed: Float = 0
     /// Until when its ranks are open for others to go through, 0 if they are not; and until when it stands in a block, because others left it no room for a line.
     var opens: Float = 0, narrow: Float = 0
     /// Whether it still keeps its distance from the others of its side.

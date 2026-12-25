@@ -61,6 +61,7 @@ let usage = """
   seams [<worst.png>] --count 40   whether the picture runs on from tick to tick: how far it jumps as one ends and the next begins, in every fight at its busiest or --at so many
                                    seconds; --whole 1: through every optic; a file: the worst of them, before, after, and four times what differs
   tally --secs 400                 whether the legend's numbers agree with the fight, tick by tick to its end, in every fight of every age or of --era and --action
+  twitch --from 30 --secs 5        whether units turn or step back and forth from tick to tick, or stop and go, as nobody would
   gaze  [--count 3]                how well the thermal sight chooses where to look, over whole fights: every one, or --era and --action, for so many seeds; --marks 1: every moment
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
@@ -299,6 +300,7 @@ case "tour": tour()
 case "seams": seams()
 case "tally": tallies()
 case "gaze": gaze()
+case "twitch": twitch()
 default:
     print(usage)
     exit(a.verb == "help" ? 0 : 2)

@@ -41,7 +41,8 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
 
     if (broken) { light = 0.42; pale = 0.35; bar *= 0.86; }
     else light *= mix(0.30, 1.0, smoothstep(0.0, 0.55, a.nerve));
-    if (pace > 3 && (broken || arm == HORSE)) along = a.step * 30 / pace;
+    // A horse looks where it goes, once it goes anywhere.
+    if (pace > 3 && (broken || arm == HORSE)) along = normalize(mix(along, a.step * 30 / pace, broken ? 1.0 : smoothstep(5, 14, pace)) + 1e-3);
     else if ((arm == GUNS || arm == RIFLES) && p.aim.x >= 0) along = normalize(p.aim - a.at + 1e-3);
     // One under false colours shows his own for a moment, now and then, as it runs down the ranks.
     if (p.colours != p.side && fract(v.time / 7 + hue - a.rank * 0.0002) < 0.022) { ink = inkOf(p.side, inks); light = 2.6; }

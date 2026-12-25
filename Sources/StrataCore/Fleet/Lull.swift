@@ -26,9 +26,17 @@ extension Armada {
             case .climbs, .attacks: return false
             case .forms, .returns, .circles: break
             case .goes:
-                guard r.kind != .spy, r.kind != .helicopter else { break }
-                let to = r.target >= 0 && r.kind.rawValue < Runner.Kind.fighter.rawValue ? ships[Int(r.target)].at : r.to
-                if simd_distance(r.at, to) - (r.kind == .jet ? 235 : r.kind.rawValue >= Runner.Kind.fighter.rawValue ? 135 : 0) < secs * max(r.speed, 20) { return false }
+                // How far short of his goal he strikes. An interceptor goes for something that is in the air already.
+                let short: Float
+                switch r.kind {
+                case .spy, .helicopter: continue
+                case .interceptor: return false
+                case .jet: short = 235
+                case .fighter, .bomber, .torpedoBomber: short = 135
+                default: short = 0
+                }
+                let to = short == 0 && ships.indices.contains(Int(r.target)) ? ships[Int(r.target)].at : r.to
+                if simd_distance(r.at, to) - short < secs * max(r.speed, 20) { return false }
             }
         }
         guard !ships.contains(where: { $0.state == .sinks }) else { return false }
