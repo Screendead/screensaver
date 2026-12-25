@@ -15,7 +15,7 @@ struct Fortune: Codable {
     }
     /// Why a corps gave way: nobody was left of it; it had lost too many; its nerve went; it was taken in the flank or cut off; whoever stood beside it had gone; or it left as it was told.
     enum Why: Int, Codable { case gone, losses, nerve, turned, beside, left }
-    var gave: [Float?], why: [Why?], spent: Float? = nil, retreat: Float? = nil, rearguard: Int? = nil, pursues: Float? = nil
+    var gave: [Float?], why: [Why?], spent: Float? = nil, retreat: Float? = nil, rearguard: Int? = nil, pursues: Float? = nil, quarry: Int? = nil
     init(corps: Int) { (gave, why) = (Array(repeating: nil, count: corps), Array(repeating: nil, count: corps)) }
     var failed: [Idea] = [], told: [Told] = []
 }
@@ -77,6 +77,8 @@ extension Command {
         for s in staffs where !beaten[s.side] {
             let side = s.side, lost = 1 - parts[side], best = (0..<sides).filter { $0 != side && !beaten[$0] }.map { parts[$0] }.max() ?? 0
             var f = fortunes[side]
+            // Whoever he went after is off the field: if others are left, he turns to them.
+            if let q = f.quarry, beaten[q] { (f.pursues, f.quarry) = (nil, nil); if !imagined { s.ponders = time } }
             func stands() -> [Int] { s.corps.indices.filter { f.gave[$0] == nil && !s.corps[$0].phantom } }
             for c in s.corps.indices where f.gave[c] == nil {
                 let k = s.corps[c], leaving = f.retreat != nil
@@ -118,7 +120,7 @@ extension Command {
                 herald(side, .lost, .retreat, at: s.at, weight: 9)
                 // Whoever stays goes after them: horse to ride them down, the rest to stand in their camp.
                 for o in staffs where o.side != side && !beaten[o.side] && fortunes[o.side].retreat == nil && fortunes[o.side].pursues == nil && o.idea?.foe ?? side == side {
-                    fortunes[o.side].pursues = time
+                    (fortunes[o.side].pursues, fortunes[o.side].quarry) = (time, side)
                     (o.thought, o.ponders) = (nil, .infinity)
                     for c in o.corps.indices where fortunes[o.side].gave[c] == nil && !o.corps[c].units.isEmpty && !o.corps[c].phantom && o.corps[c].strength > 0.05 { bid(o, c, legs: [Leg(spot: Int32(side), kind: .strike)]) }
                     // He says so when the other has had his say.
