@@ -40,8 +40,8 @@ enum Word {
     // nobody holds; what lies between them; that they are awake. And why he does not take the best plan there is; or that this is the one.
     case open(Spot), ends, thin(Spot), strong(Spot), more(Arm), outnumbered, few, free(Spot), between(String), awake, expected, unlike, agreed
     // What he hears by day: how it goes somewhere; that nobody guards their camp; that they are behind him; that his men are spent, or too few; that a plan does not come off; that a
-    // house is beaten; that he has had no word from his men.
-    case losing(Spot), giving(Spot), bare, behind, spent(Spot), weak, costly(Spot), solid(Spot), stuck(Spot), finished(String), silence(Spot)
+    // house is beaten, or that one alone is left; that he has had no word from his men. `after`: how many of his corps gave way before these.
+    case losing(Spot), giving(Spot), bare, behind, spent(Spot, after: Int), weak, costly(Spot), solid(Spot), stuck(Spot), finished(String), only(String), silence(Spot)
     // What he answers.
     case go(Party, Spot), after(Party, Spot), round(Party, Spot), seize(Party), back(Party), home(Spot), stand, again
     // How a day ends: no further; away, behind a rearguard; that they are going, and after them; and to whoever went round and found them waiting.
@@ -90,7 +90,7 @@ enum Word {
             case .storm: return foe.map { "All of us, at \($0)." } ?? say("All of us, forward.", "The whole line, forward.", "Over the top, all of us.", "Everybody goes at once.")
             }
         // It is what he believes: both may.
-        case .odds(let n): return n <= 0 ? "We never win that." : "We win that \(n) times in 10."
+        case .odds(let n): return n <= 0 ? "We never win that." : n == 1 ? "We win that once in 10." : "We win that \(n) times in 10."
         case .chance: return "It is our best chance."
         case .open(let p): return say("They do not guard \(p.name).", "They are not watching \(p.name).", "They are not watching \(p.name).", "They're not watching \(p.name).")
         case .ends: return say("They guard neither end of their line.", "They are watching neither end.", "They are watching neither flank.", "They're watching neither flank.")
@@ -110,12 +110,18 @@ enum Word {
         case .giving(let p): return say("They are giving way \(p.at).", "They are giving way \(p.at).", "They are falling back \(p.at).", "They're falling back \(p.at).")
         case .bare: return say("Nobody guards their camp.", "Their camp is not guarded.", "Their headquarters is not guarded.", "Their command post is wide open.")
         case .behind: return say("They are behind us.", "They are behind us.", "They have got behind us.", "They're behind us.")
-        case .spent(let p): return say("We can stand no longer \(p.at).", "We cannot hold on \(p.at).", "We are done for \(p.at).", "We've had it \(p.at).")
+        case .spent(let p, let after):
+            switch after {
+            case ..<1: return say("We can stand no longer \(p.at).", "We cannot hold on \(p.at).", "We are done for \(p.at).", "We've had it \(p.at).")
+            case 1: return say("Our men run \(p.at) too.", "We have given way \(p.at) too.", "We have given way \(p.at) too.", "They've broken us \(p.at) too.")
+            default: return "And now \(p.at)."
+            }
         case .weak: return say("We are too few now.", "There are too few of us left.", "There are not enough of us left.", "There aren't enough of us left.")
         case .costly(let p): return say("Too many of us are dying \(p.at).", "\(p.start) is costing us too many.", "\(p.start) is costing us too many.", "We're losing too many \(p.at).")
         case .solid(let p): return say("They are too strong \(p.at).", "They are too strong \(p.at).", "They are too strong \(p.at).", "They're too strong \(p.at).")
         case .stuck(let p): return say("They will not break \(p.at).", "They will not break \(p.at).", "We are not getting through \(p.at).", "We're not getting through \(p.at).")
         case .finished(let house): return "\(house) is beaten."
+        case .only(let house): return "Only \(house) is left."
         case .silence(let p): return say("No word from the men \(p.at).", "No answer from \(p.name).", "The line to \(p.name) is dead.", "\(p.start) doesn't answer.")
 
         case .go(let who, let p): return "\(whom(who)), to \(p.name)."

@@ -59,9 +59,12 @@ extension Command {
         case .home:
             let near = about(spot, 0.75 * simd_distance(s.at, spot), s.side)
             return near.foes > 1.5 ? (.behind, near.foesAt, part(near.foesAt)) : nil
-        case .rest: let k = s.corps[Int(new.spot)]; return (.spent(whereabouts(k.at)), k.at, whereabouts(k.at))
+        case .rest: let k = s.corps[Int(new.spot)]; return (.spent(whereabouts(k.at), after: 0), k.at, whereabouts(k.at))
         case .stand: return s.strength < 0.75 * s.whole ? (.weak, s.at, part(s.at)) : nil
-        case .next: return s.idea.map { (.finished(houses[$0.foe].name), seats[$0.foe].at, part(seats[$0.foe].at)) }
+        case .next:
+            // That one is beaten has been told (triumph): now it is about who is left.
+            let left = (0..<sides).filter { !beaten[$0] && $0 != s.side }
+            return s.idea.map { (left.count == 1 ? .only(houses[left[0]].name) : .finished(houses[$0.foe].name), seats[$0.foe].at, part(seats[$0.foe].at)) }
         case .turn:
             // Where most of his men are fighting for the old plan.
             guard let main = s.corps.filter({ !$0.phantom && $0.engaged > 0.03 }).max(by: { $0.strength < $1.strength }) else { return nil }
@@ -130,7 +133,7 @@ extension Command {
     // MARK: News
 
     /// Whether this may be said again: not within `every` seconds of battle since it last was.
-    private func fresh(_ side: Int, _ thing: Int, every: Float) -> Bool {
+    func fresh(_ side: Int, _ thing: Int, every: Float) -> Bool {
         let key = side * 64 + thing
         guard heard.said[key].map({ time - $0 }) ?? .infinity >= every else { return false }
         heard.said[key] = time

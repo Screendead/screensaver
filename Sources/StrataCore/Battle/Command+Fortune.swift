@@ -100,7 +100,7 @@ extension Command {
                 let home = leaving && (c == f.rearguard ? stands().count <= 1 && since >= 5 : since >= 3 && sounded >= 4 && (last && (field.camps[side].off(k.at) < 30 || out(c) < 220 * 220) || sounded > 24))
                 guard breaks != nil || home else { continue }
                 (f.gave[c], f.why[c]) = (time, breaks ?? .left)
-                if !leaving, !mute { herald(side, .spent(whereabouts(k.at)), nil, at: k.at, weight: 7) }
+                if !leaving, !mute { herald(side, .spent(whereabouts(k.at), after: f.gave.compactMap { $0 }.count - 1), nil, at: k.at, weight: 7) }
             }
             let standing = stands().filter { s.corps[$0].strength > 0.05 }, whole = s.corps.reduce(Float(0)) { $0 + ($1.phantom ? 0 : $1.whole) }
             let given = s.corps.indices.reduce(Float(0)) { $0 + (f.gave[$1] != nil && !s.corps[$1].phantom ? s.corps[$1].whole : 0) }
@@ -155,7 +155,8 @@ extension Command {
         if let idea = s.idea { fortunes[s.side].failed.append(idea) }
         // In a general's head nobody thinks again.
         if !imagined { (s.turned, s.ponders) = (time - 100, min(s.ponders, time)) }
-        if !mute { herald(s.side, .solid(whereabouts(at / foes)), .screen, at: at / foes, weight: 8) }
+        // Said once: a general who goes another way every few seconds has none.
+        if !mute, fresh(s.side, 16, every: 1000) { herald(s.side, .solid(whereabouts(at / foes)), .screen, at: at / foes, weight: 8) }
         return true
     }
 }
