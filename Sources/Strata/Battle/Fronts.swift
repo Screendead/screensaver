@@ -76,7 +76,7 @@ final class Fronts: Layer {
         // Its rooms, and what there is to be known about it, each only while it matters: what it looks down on, first and last; the ring round it, as far as it is closed; the hole in its wall.
         rooms = []
         guard let o = c.objective else { drawn = nil; return }
-        let w = o.way, n = o.front, him = UInt32(o.side), had = UInt32(1 - o.side), whose = o.over == nil ? had : o.taken ? him : had
+        let w = o.way, n = o.front, him = UInt32(o.side), had = UInt32(1 - o.side)
         func ink(_ s: UInt32) -> UInt32 { s | s << 8 }
         func fades(_ from: Float, _ to: Float, _ x: Float) -> Float { simd_smoothstep(from, from + 0.5, x) * (1 - simd_smoothstep(to - 0.6, to, x)) }
         func line(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ light: Float, _ s: UInt32, dashed: Bool = false, wide: Float = 0) { if light > 0.02 { rooms.append(Span(a: a, b: b, width: wide, from: 0, stands: light, kind: dashed ? 12 : 11, side: ink(s))) } }
@@ -95,13 +95,6 @@ final class Fronts: Layer {
         for r in o.seen { let p = o.rooms[r].at, x = w * (o.room.x - 2.4), y = n * (o.room.y - 2.4); for (a, b) in [(p - x - y, p + x - y), (p + x - y, p + x + y), (p + x + y, p - x + y), (p - x + y, p - x - y)] { line(a, b, 1.6, had) } }
         if let q = c.above(after: 0), q.lift < 20, let r = o.rooms.min(by: { simd_distance($0.at, q.at) < simd_distance($1.at, q.at) }) { for e: Float in [-1, 1] { line(q.at, r.at + w * e * o.room.x * 0.8, 0.8, him) } }
         if o.ropes { for e: Float in [-1, 1] { for f: Float in [-1, 1] { line(o.at + w * e * 5 + n * f * 3, o.at + w * e * 10 + n * f * 7, 1.6, him) } } }
-        // What it is for.
-        let sees = max(fades(-2.6, 4.2, o.seconds) * (o.over == nil ? 1 : 0), o.over.map { fades(0.4, 3.4, $0) } ?? 0), d = o.commands - o.at, far = simd_length(d), to = d / max(far, 1), across = SIMD2(-to.y, to.x)
-        if sees > 0.02 {
-            let reach: Float = 30
-            for e: Float in [-1, 1] { line(o.at + n * o.half.y + w * (e * o.half.x * 0.55), o.commands + across * (e * reach * (simd_dot(across, w) < 0 ? -1 : 1)), 0.55 * sees, whose) }
-            for k in 0..<32 { func p(_ k: Int) -> SIMD2<Float> { let a = Float(k) / 32 * 2 * .pi; return o.commands + SIMD2(cos(a), sin(a)) * reach }; line(p(k), p(k + 1), 1.5 * sees, whose) }
-        }
         // The ring: before it, at either end, behind it to the right and to the left.
         if o.over == nil || o.over! < 1 {
             let spans: [(Float, Float)] = [(42, 138), (-28, 38), (142, 208), (272, 328), (212, 268)], hold = o.over.map { 1 - $0 } ?? 1

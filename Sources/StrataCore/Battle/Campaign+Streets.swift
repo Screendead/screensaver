@@ -425,7 +425,7 @@ extension Command {
 
     /// The building it is about, as it stands.
     package struct Objective {
-        package var house: Int, at: SIMD2<Float>, way: SIMD2<Float>, front: SIMD2<Float>, half: SIMD2<Float>, commands: SIMD2<Float>, room: SIMD2<Float>
+        package var house: Int, at: SIMD2<Float>, way: SIMD2<Float>, front: SIMD2<Float>, half: SIMD2<Float>, room: SIMD2<Float>
         /// The middle of each room and whose it is; who wants it, and who had it; seconds of the onlooker's since it began, and since it was over.
         package var rooms: [(at: SIMD2<Float>, side: Int)], side: Int, seconds: Float, over: Float?, taken: Bool
         /// Which parts of the ring round it are closed: before it, at its two ends, and behind it either way.
@@ -441,7 +441,7 @@ extension Command {
         func there(_ part: Campaign.Part, _ n: Int) -> Bool { units.indices.contains { units[$0].fights && campaign!.tasks[$0].part == part && units[$0].side == a.plan.side && Int(campaign!.tasks[$0].x) == n && simd_distance(units[$0].report.at, part == .gun ? ap.gun : part == .ring ? ap.ring[n] : ap.start) < 20 } }
         let s = (time - a.opens) / second, blast = (a.lifts - a.opens) / second
         let own = (a.lifts <= time) || there(.first, 0), other = a.plan.ring > 2 && there(.ring, 2)
-        return Objective(house: k.house, at: k.at, way: k.way, front: k.front, half: k.half, commands: k.commands, room: k.room, rooms: a.rooms.indices.map { (k.room($0), a.rooms[$0]) }, side: a.plan.side, seconds: s,
+        return Objective(house: k.house, at: k.at, way: k.way, front: k.front, half: k.half, room: k.room, rooms: a.rooms.indices.map { (k.room($0), a.rooms[$0]) }, side: a.plan.side, seconds: s,
                          over: a.over.map { (time - $0) / second }, taken: a.taken, closed: [there(.gun, 0), ap.end == 0 ? other : ap.end > 0 ? own : other, ap.end == 0 ? other : ap.end < 0 ? own : other, there(.ring, 0), there(.ring, 1)], breach: time >= a.lifts && ![.roof, .fell].contains(a.plan.how) ? ap.breach : nil, ropes: a.plan.how == .roof && s > blast + 0.4 && s < blast + 8.6, seen: looked(a, ap, s)?.seen ?? [])
     }
     /// The small drone looks in at one window after another, all the way round: where it is, which way it looks, and in which rooms it has seen somebody. `s`: seconds since it began.
