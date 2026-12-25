@@ -390,9 +390,9 @@ struct Master {
     private var at = 0, squeeze: Float = 1, least: Float = 1, held = 0
     /// For the workbench: the samples it held down by more than a decibel, and the most it ever held down by.
     private(set) var held1 = 0, deepest: Float = 1
-    /// The loudest a sample may be: 1 dB under full scale, as the loudest of a recording. The mix is made to stay under it by itself, a bomb by ducking
+    /// The loudest a sample may be: a little over 1 dB under full scale, so that between the samples it stays under 1. The mix is made to stay under it by itself, a bomb by ducking
     /// the rest; this is for what does not.
-    static let ceiling: Float = 0.89
+    static let ceiling: Float = 0.87
 
     mutating func duck(to: Float, for seconds: Float) { (duckTo, duckFor) = (min(duckTo, to), max(duckFor, Int(seconds * Synth.rate))) }
 

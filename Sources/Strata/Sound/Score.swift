@@ -130,7 +130,7 @@ final class Score {
         case .drone: return 0.03
         case .hooves: return 0.35
         // The place itself.
-        case .crickets: return 0.012
+        case .crickets: return 0.034
         case .wind: return 0.2
         case .timber: return 0.1
         case .sea: return 0.12
@@ -150,9 +150,9 @@ final class Score {
         switch s.action {
         case .raid, .rescue: (single, bed) = (1.8, 1)
         case .sea: (single, bed) = blades ? (0.9, 1.4) : s.era == .powder ? (0.35, 0.5) : (0.5, 0.6)
-        case .siege: (single, bed) = blades ? (0.6, 0.95) : s.era == .powder ? (0.45, 0.6) : (0.4, 0.5)
+        case .siege: (single, bed) = blades ? (0.55, 0.85) : s.era == .powder ? (0.45, 0.6) : (0.4, 0.5)
         case .trenches: (single, bed) = (0.58, 0.6)
-        default: (single, bed) = blades ? (0.3, 0.5) : s.era == .powder ? (0.36, 0.15) : s.era == .drones ? (0.62, 0.6) : (0.4, 0.5)
+        default: (single, bed) = blades ? (0.28, 0.46) : s.era == .powder ? (0.36, 0.15) : s.era == .drones ? (0.62, 0.6) : (0.4, 0.5)
         }
         return (single * level, bed * level)
     }
