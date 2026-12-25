@@ -111,6 +111,7 @@ extension Maker {
             return area(x) > area(y) ? x : y
         }.filter { $0.corners.count > 2 && $0.along.x.isFinite }
         setting!.plots.append(Setting.Plot(corners: square.corners, kind: .square))
+        for i in square.corners.indices { setting!.lines.append(Setting.Line(a: square.corners[i], b: square.corners[(i + 1) % 4], width: 1, kind: .kerb)) }
 
         // What each block is: the armies' seats and a few others are parks; there is a church by the square, a factory by the river, a station by the railway.
         let seen = blocks.indices.filter { let m = blocks[$0].middle; return m.x > -60 && m.y > -60 && m.x < extent.x + 60 && m.y < extent.y + 60 }
@@ -119,16 +120,23 @@ extension Maker {
         for (s, b) in seats.enumerated() { let m = blocks[b].middle; plan.camps[s].seat = SIMD2(min(max(m.x, 84 * u), extent.x - 84 * u), m.y); plan.camps[s + 2].seat = plan.camps[s].seat }
         let church = nearest(centre + across(avenue) * (flip * 130 * u) + avenue * 120 * u, but: seats), mill = nearest(extent / 2 + SIMD2(dice.uniform(0.2, 0.34) * extent.x * (dice.uniform() < 0.5 ? 1 : -1), 0) + (low - extent / 2) * 0.62, but: seats + [church])
         let gate = top + rail * simd_dot(centre - top, rail) + across(rail) * (simd_dot(extent / 2 - top, across(rail)) > 0 ? 62 * u : -62 * u)
+        // The buildings that matter: by the bridges, on the square, before the station and at the two great crossings.
+        let ends = [simd_dot(centre - low, river), dice.uniform(-0.62, -0.5) * far, dice.uniform(0.5, 0.62) * far], bank = across(river) * (simd_dot(centre - low, across(river)) > 0 ? deep + 20 * u : -deep - 20 * u)
+        let spots: [(SIMD2<Float>, Setting.Keep.Kind)] = ends.map { (low + river * $0 + bank, .bridge) } + [(centre + avenue * half.x * 0.6, .square), (centre - avenue * half.x * 0.6, .square), (gate, .station), (centre + avenue * 270 * u, .crossroads), (centre - avenue * 270 * u, .crossroads)]
+        var strong: [Int: (SIMD2<Float>, Setting.Keep.Kind)] = [:]
+        for (p, kind) in spots {
+            let free = seen.filter { b in !seats.contains(b) && b != church && b != mill && strong[b] == nil && blocks[b].middle.x > 60 && blocks[b].middle.x < extent.x - 60 && simd_dot(blocks[b].middle - low, bank) > 0 && simd_dot(blocks[b].middle - top, extent / 2 - top) > 0 }
+            if let b = free.min(by: { simd_distance(blocks[$0].middle, p) < simd_distance(blocks[$1].middle, p) }), simd_distance(blocks[b].middle, p) < 210 * u { strong[b] = (p, kind) }
+        }
         setting!.first = 0
         hall(gate + rail * dice.uniform(-40, 40) * u, rail, u)
         for b in seen {
             let lot = blocks[b], m = lot.middle, open = seats.contains(b), park = open || b != church && b != mill && dice.uniform() < 0.05
             setting!.plots.append(Setting.Plot(corners: lot.corners, kind: park ? .park : .yard))
-            let from = setting!.buildings.count
-            defer { if setting!.buildings.count > from { setting!.blocks.append(Setting.Block(middle: m, corners: lot.corners, houses: from..<setting!.buildings.count)) } }
             for i in lot.corners.indices { setting!.lines.append(Setting.Line(a: lot.corners[i], b: lot.corners[(i + 1) % lot.corners.count], width: 1, kind: .kerb)) }
             if park { each(lot) { c in self.cover[c] = open ? 0.12 : 0.5 }; continue }
             each(lot) { c in self.cover[c] = max(self.cover[c], 0.10) }
+            if let (p, kind) = strong[b], keep(lot, p, kind, u, high: era != .worldWar) { continue }
             if b == mill { factory(lot.inside(6 * u), u); continue }
             if b == church {
                 raise(m, lot.along, SIMD2(27, 10) * u, height: 46, .church, side: -1)
@@ -165,7 +173,7 @@ extension Maker {
         for k in 0..<5 { let o = across(rail) * ((Float(k) - 2) * 13 * u); setting!.lines.append(Setting.Line(a: top + o - rail * far * 1.1, b: top + o + rail * far * 1.1, width: 3.6, kind: .rail)) }
 
         // The bridges: where the great cross street comes to the river, and one towards either end.
-        for (k, x) in [simd_dot(centre - low, river), dice.uniform(-0.62, -0.5) * far, dice.uniform(0.5, 0.62) * far].enumerated() {
+        for (k, x) in ends.enumerated() {
             let at = low + river * x, wide = (k == 0 ? 36 : 26) * u, reach = across(river) * (deep + 13 * u), z = max(height(at + reach), height(at - reach))
             along(at - reach, at + reach, wide / 2) { c, _, _ in self.works[c] = Work.deck; self.shore[c] = min(self.shore[c], -1); self.h[c] = z }
             strokes.append(Field.Stroke(a: at - reach, b: at + reach, width: wide, kind: .bridge))
@@ -185,6 +193,31 @@ extension Maker {
         let low = simd_max(lot.corners.reduce(SIMD2(repeating: .infinity), simd_min), .zero), up = simd_min(lot.corners.reduce(SIMD2(repeating: -.infinity), simd_max), extent - 1)
         guard low.x < up.x, low.y < up.y else { return }
         for y in Int(low.y / 2)...Int(up.y / 2) { for x in Int(low.x / 2)...Int(up.x / 2) where lot.holds(SIMD2(Float(x) + 0.5, Float(y) + 0.5) * 2) { f(y * grid.x + x) } }
+    }
+
+    /// A great building at the edge of its block that looks at what it commands, a house against one end of it, and others behind its yard. False if there is no room for it.
+    private func keep(_ lot: Lot, _ p: SIMD2<Float>, _ kind: Setting.Keep.Kind, _ u: Float, high: Bool) -> Bool {
+        let m = lot.middle, sides = lot.corners.indices.filter { lot.side($0) > 78 * u }
+        guard let i = sides.min(by: { simd_distance((lot.corners[$0] + lot.corners[($0 + 1) % lot.corners.count]) / 2, p) < simd_distance((lot.corners[$1] + lot.corners[($1 + 1) % lot.corners.count]) / 2, p) }) else { return false }
+        let a = lot.corners[i], b = lot.corners[(i + 1) % lot.corners.count], way = simd_normalize(b - a), n = SIMD2(-way.y, way.x), into = simd_dot(m - a, n) > 0 ? n : -n, long = simd_distance(a, b)
+        let half = SIMD2(min(46 * u, (long - 26 * u) / 2 - 3 * u), 19 * u), end: Float = dice.uniform() < 0.5 ? 1 : -1, at = a + way * (long / 2 - end * 12 * u) + into * (half.y + 3 * u), had = setting!.buildings.count
+        raise(at, way, half, height: high ? 46 : 38, .flat, side: -1)
+        guard setting!.buildings.count > had else { return false }
+        // Next door.
+        raise(at + way * end * (half.x + 11.6 * u) + into * -3 * u, way, SIMD2(11, 15) * u, height: 30, .gable, side: -1)
+        setting!.keeps.append(Setting.Keep(house: had, at: at, way: way, front: -into, half: half, commands: p, kind: kind, rooms: max(Int((half.x / (9.2 * u)).rounded()), 3), beside: setting!.buildings.count > had + 1 ? had + 1 : nil, end: end))
+        // The other sides of the yard.
+        for j in lot.corners.indices where j != i && lot.side(j) > 40 * u {
+            let c = lot.corners[j], d = lot.corners[(j + 1) % lot.corners.count], w = simd_normalize(d - c), q = SIMD2(-w.y, w.x), inward = simd_dot(m - c, q) > 0 ? q : -q
+            var x = 16 * u
+            while x < simd_distance(c, d) - 16 * u {
+                let h = SIMD2(dice.uniform(11, 15), 12) * u, g = c + w * (x + h.x) + inward * (h.y + 3 * u)
+                if abs(simd_dot(g - at, way)) > half.x + 42 * u || abs(simd_dot(g - at, into)) > half.y + 30 * u, lot.holds(g), !setting!.buildings.dropFirst(had).contains(where: { simd_distance($0.at, g) < 25 * u }) { raise(g, w, h, height: 27, .gable, side: -1) }
+                x += 2 * h.x + 0.5 * u
+            }
+        }
+        each(lot) { cell in if self.works[cell] == Work.none { self.cover[cell] = 0.3 } }
+        return true
     }
 
     /// Houses wall to wall along the street, round a yard with sheds and trees in it.

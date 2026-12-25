@@ -14,9 +14,13 @@ package struct Setting {
     }
     /// The ground between streets, with its corners in order: a yard, a park, a square paved over, or a railway's.
     package struct Plot { package enum Kind: UInt32 { case yard, park, square, rails }; package var corners: [SIMD2<Float>], kind: Kind }
-    /// What lies between streets and has houses on it: which of the buildings are its own.
-    package struct Block { package var middle: SIMD2<Float>, corners: [SIMD2<Float>], houses: Range<Int> }
-    package var blocks: [Block] = []
+    /// A building that is worth having, for what it looks down on: which of the buildings it is, its middle, the way it lies and the way it looks, how many rooms it has in each of its two
+    /// rows, and the house next door, if there is one, and at which end.
+    package struct Keep {
+        package enum Kind { case bridge, square, station, crossroads }
+        package var house: Int, at: SIMD2<Float>, way: SIMD2<Float>, front: SIMD2<Float>, half: SIMD2<Float>, commands: SIMD2<Float>, kind: Kind, rooms: Int, beside: Int?, end: Float
+    }
+    package var keeps: [Keep] = []
     package var buildings: [Building] = [], first = 0, lines: [Line] = [], plots: [Plot] = [], cars: [Piece] = []
     /// Shell holes that were there before the battle: where, and how wide either side.
     package var craters: [SIMD3<Float>] = []

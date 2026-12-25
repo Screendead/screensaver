@@ -9,7 +9,7 @@ extension Command {
     var streets: Bool { field.setting?.trace.isEmpty == true }
 
     /// Ticks a second whoever looks on should see just now; nil where a battle has no say in it. In trenches a man crosses in twenty seconds what took him two minutes.
-    package var cadence: Float? { field.setting == nil ? nil : Campaign.cadence }
+    package var cadence: Float? { field.setting == nil ? nil : streets ? Campaign.life : Campaign.cadence }
     /// How high the sun stands over trenches, or a city: 1 at noon, 0 on the horizon. The last attacks upon trenches are made by night.
     package var light: Float? {
         guard field.setting != nil else { return nil }
@@ -19,16 +19,18 @@ extension Command {
 
 /// Gas let out of cylinders: it goes with the wind, spreads and thins. It asks nobody whose he is.
 package struct Cloud: Codable { package var at: SIMD2<Float>, wide: Float, born: Float
+    /// Smoke, not gas: it hides whoever is behind it, and does him no harm.
+    package var smoke = false
     /// How thick it still is, 0 to 1.
-    package func thick(at time: Float) -> Float { let x = (time - born) / Cloud.lasts; return max(min((time - born) / 1.5, 1) * (1 - x), 0) }
+    package func thick(at time: Float) -> Float { let x = (time - born) / (smoke ? Cloud.lasts * 0.4 : Cloud.lasts); return max(min((time - born) / (smoke ? 0.5 : 1.5), 1) * (1 - x), 0) }
     static let lasts: Float = 22
 }
 extension Command {
     /// How fast the wind carries it, in units a second: somewhat ahead of the men.
     package static let gale: Float = 46
     func drift(_ dt: Float) {
-        for i in clouds.indices { clouds[i].at += field.wind * Command.gale * dt; clouds[i].wide += 1.5 * dt }
-        clouds.removeAll { time - $0.born > Cloud.lasts }
+        for i in clouds.indices { clouds[i].at += field.wind * (clouds[i].smoke ? 1.5 : Command.gale) * dt; clouds[i].wide += 1.5 * dt }
+        clouds.removeAll { time - $0.born > Cloud.lasts * ($0.smoke ? 0.4 : 1) }
     }
 }
 

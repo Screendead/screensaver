@@ -138,7 +138,7 @@ final class Atlas {
 
     private static func breadth(_ b: Scheme.Body) -> Float {
         let strong = max(b.weight, 0.5).squareRoot()
-        return b.great ? min(max(4 * strong, 13), 24) : min(max(2 * strong, 4.5), 8)
+        return b.slim ? 6.5 : b.great ? min(max(4 * strong, 13), 24) : min(max(2 * strong, 4.5), 8)
     }
     static func long(_ line: [SIMD2<Float>]) -> Float { zip(line, line.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } }
 
