@@ -145,7 +145,7 @@ package final class Reckoning {
                         }
                     }
 
-                    for c in command.clouds { let thick = c.thick(at: command.time); for i in 0..<n where r[i].men >= 1 && simd_distance_squared(r[i].at, c.at) < c.wide * c.wide { lost[i] += 0.010 * thick * r[i].men * dt; fright[i] += 0.05 * thick * dt } }
+                    for c in command.clouds where !c.smoke { let thick = c.thick(at: command.time); for i in 0..<n where r[i].men >= 1 && simd_distance_squared(r[i].at, c.at) < c.wide * c.wide { lost[i] += 0.010 * thick * r[i].men * dt; fright[i] += 0.05 * thick * dt } }
 
                     // Losses, nerve, and who runs.
                     for i in 0..<n {

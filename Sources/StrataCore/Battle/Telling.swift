@@ -33,8 +33,8 @@ package struct Telling: Codable {
     /// where that is: then it is told with the answer.
     struct Open: Codable { var side: Int, until: Float, place: Spot, late: String?, at: SIMD2<Float> }
     var open: Open?
-    /// News that has to wait until there is room for it, and for how long it is worth telling. `says`: what the general answers, if he does. `ringed`: whether the place is marked.
-    struct News: Codable { var side: Int, words: String, says: String? = nil, at: SIMD2<Float>, weight: Int, after: Float = 0, stale: Float, ringed = true }
+    /// News that has to wait until there is room for it, and for how long it is worth telling. `says`: what the general answers, if he does, and how many seconds later. `ringed`: whether the place is marked.
+    struct News: Codable { var side: Int, words: String, says: String? = nil, later: Float = 1.6, at: SIMD2<Float>, weight: Int, after: Float = 0, stale: Float, ringed = true }
     var news: [News] = []
 
     /// Whether something that matters so much may be told now. One thing at a time, and then silence for a while: only what ends a battle, or turns one, does not wait.
@@ -56,9 +56,9 @@ package struct Telling: Codable {
         let comes = now + (simd_distance(n.at, tent) < 30 || !n.ringed ? 0 : 1), until = comes + Telling.stands(n.words + (n.says ?? ""))
         if comes > now { passages.append(Passage(side: n.side, way: [n.at, tent], sent: now, comes: comes, gone: comes + 1.5)) }
         if n.ringed { mark(n.side, at: n.at, reach: 46, born: now, gone: comes + 3) }
-        write(n.side, n.says == nil ? .news : .hears, n.words, row: 0, from: comes, until: until)
-        if let says = n.says { write(n.side, .says, says, row: 1, from: comes + 1.6, until: until) }
-        over = until
+        write(n.side, n.says == nil ? .news : .hears, n.words, row: 0, from: comes, until: until + (n.says == nil ? 0 : n.later - 1.6))
+        if let says = n.says { write(n.side, .says, says, row: 1, from: comes + n.later, until: until + n.later - 1.6) }
+        over = until + (n.says == nil ? 0 : n.later - 1.6)
     }
     /// Every tick: what has been read is forgotten, and news that had to wait is told once there is room.
     mutating func tend(to tent: (Int) -> SIMD2<Float>, now: Float) {

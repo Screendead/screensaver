@@ -103,7 +103,7 @@ final class Atlas {
         for (i, u) in c.units.enumerated() {
             if c.campaign != nil { stir[i] += (SIMD2(c.stirs(i), 1) - stir[i]) * 0.12; continue }
             // A siege says for itself who is in its story (Siege+Orders.swift).
-            let busy: Float = c.called(i) ?? (c.time < 0 && minded.contains(i) ? 1 : u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : c.over(i) ? 0.7 : 0)
+            let busy: Float = c.called(i) ?? (c.time < 0 && minded.contains(i) ? 1 : u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : 0)
             stir[i].x += (busy - stir[i].x) * (busy > stir[i].x ? 0.15 : 0.04)
             stir[i].y += ((minded.contains(i) ? 1 : c.time < 0 ? 0.8 : 0.6) - stir[i].y) * min(2.5 / pace, 1)
         }
@@ -139,7 +139,7 @@ final class Atlas {
 
     private static func breadth(_ b: Scheme.Body) -> Float {
         let strong = max(b.weight, 0.5).squareRoot()
-        return b.great ? min(max(4 * strong, 13), 24) : min(max(2 * strong, 4.5), 8)
+        return b.slim ? 6.5 : b.great ? min(max(4 * strong, 13), 24) : min(max(2 * strong, 4.5), 8)
     }
     static func long(_ line: [SIMD2<Float>]) -> Float { zip(line, line.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } }
 

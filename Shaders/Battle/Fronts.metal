@@ -3,7 +3,7 @@
 // Something long and thin that lies on the ground, or is dug into it. `side`: whose it is, 4 for nobody's, and from bit 8 whose it was until `since`.
 struct FrontSpan { float2 a, b; float width, from, stands, since; uint kind, side; };
 // A house, by its roof. `side` likewise.
-struct FrontHouse { float2 at, way, half_; float height, tone, stands, since; uint roof, side; };
+struct FrontHouse { float2 at, way, half_; float height, tone, stands, since; uint roof, side; float light, spare; };
 struct FrontPlot { float2 at; uint kind; float tone; };
 constant uint F_STREET = 0, F_KERB = 1, F_RAIL = 2, F_TRAM = 3, F_TRENCH = 6, F_PIT = 7, F_WIRE = 8;
 constant uint R_GABLE = 0, R_HIP = 1, R_FLAT = 2, R_SAW = 3, R_TOWER = 4, R_CHURCH = 5, R_CELLAR = 6;
@@ -55,7 +55,7 @@ struct SpanOut { float4 at [[position]]; float2 on; float half_ [[flat]]; float 
 struct FrontCoat { float units, points; uint layer, spare; };
 vertex SpanOut spanVertex(const device FrontSpan* spans [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant FrontCoat& coat [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FrontSpan s = spans[i];
-    const float px = pixelsPerUnit(v), far = max(distance(s.a, s.b), 0.01), half_ = max(s.width * 0.5 * (s.kind < 4 ? 1 : mix(0.35, 1.0, min(s.stands, 1.0))) + coat.units + coat.points * v.line / px, 0.0), reach = half_ + 1.5 / px;
+    const float px = pixelsPerUnit(v), far = max(distance(s.a, s.b), 0.01), half_ = max(s.width * 0.5 * (s.kind < 4 ? 1 : (s.kind >= 10 ? 1.0 : mix(0.35, 1.0, min(s.stands, 1.0)))) + coat.units + coat.points * v.line / px, 0.0), reach = half_ + 1.5 / px;
     const float2 way = (s.b - s.a) / far, on = float2(corner & 2 ? far + reach : -reach, corner & 1 ? reach : -reach);
     return { float4(onScreen(s.a + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on, half_, far, px, s.from, s.stands, s.kind, way, frontInk(s.side, s.since, inks, v) };
 }
@@ -69,10 +69,10 @@ fragment float4 spanFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(
         const float a = inked(y * in.px, max(0.3 * in.px, v.line * 0.12)) * step(fract(x / 9), 0.45) * ends * (v.optic == STRATEGIC ? 1 : 0.6);
         return float4(seen(v, float3(0.045, 0.05, 0.065), float3(0.42) * day, 0), 1) * a;
     }
-    if (in.kind == F_KERB) return float4(seen(v, float3(0.050, 0.054, 0.072), float3(0.17, 0.165, 0.155) * day, 0.24), 1) * inked(y * in.px, v.optic == STRATEGIC ? v.line * 0.16 : max(0.3 * in.px, 0.5));
+    if (in.kind == F_KERB) return float4(seen(v, float3(0.058, 0.062, 0.080), float3(0.17, 0.165, 0.155) * day, 0.24), 1) * inked(y * in.px, v.optic == STRATEGIC ? v.line * 0.16 : max(0.3 * in.px, 0.5));
     if (in.kind == F_RAIL || in.kind == F_TRAM) {
-        const float gauge = in.kind == F_RAIL ? 1.8 : 0.8, rail = inked((abs(y) - gauge) * in.px, max(0.18 * in.px, v.line * 0.13)), sleeper = in.kind == F_TRAM && v.optic == STRATEGIC ? 0 : smoothstep(0.38, 0.30, abs(fract(x / 1.7) - 0.5)) * step(abs(y), gauge * 1.7) * saturate(in.px - 0.7);
-        const float3 iron = seen(v, float3(0.10, 0.10, 0.125), float3(0.30, 0.27, 0.24) * day, 0.32), wood = seen(v, float3(0.03, 0.03, 0.04), float3(0.075, 0.06, 0.05) * day, 0.2);
+        const float gauge = in.kind == F_RAIL ? 1.8 : 0.8, rail = inked((abs(y) - gauge) * in.px, max(0.18 * in.px, v.line * 0.13)), sleeper = v.optic == STRATEGIC ? 0 : smoothstep(0.38, 0.30, abs(fract(x / 1.7) - 0.5)) * step(abs(y), gauge * 1.7) * saturate(in.px - 0.7);
+        const float3 iron = seen(v, float3(0.045, 0.045, 0.058), float3(0.30, 0.27, 0.24) * day, 0.32), wood = seen(v, float3(0.03, 0.03, 0.04), float3(0.075, 0.06, 0.05) * day, 0.2);
         return float4(mix(wood * sleeper, iron, rail), max(sleeper, rail)) * ends;
     }
     return 0;
@@ -139,7 +139,7 @@ fragment float4 holeFragment(HoleOut in [[stage_in]], constant Look& v [[buffer(
 
 // How high its walls stand, for a camera.
 static inline float houseUp(FrontHouse h) { return h.roof == R_CHURCH || h.roof == R_CELLAR ? 0 : h.height * mix(0.25, 1.0, h.stands); }
-struct HouseOut { float4 at [[position]]; float2 on; float2 half_ [[flat]]; float2 way [[flat]]; float2 cast [[flat]]; float px [[flat]]; float tone [[flat]]; float stands [[flat]]; float seed [[flat]]; uint roof [[flat]]; float4 ink [[flat]]; };
+struct HouseOut { float4 at [[position]]; float2 on; float2 half_ [[flat]]; float2 way [[flat]]; float2 cast [[flat]]; float px [[flat]]; float tone [[flat]]; float stands [[flat]]; float seed [[flat]]; uint roof [[flat]]; float4 ink [[flat]]; float light [[flat]]; };
 vertex HouseOut houseVertex(const device FrontHouse* houses [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant uint& shadow [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FrontHouse h = houses[i];
     const float2 side = float2(-h.way.y, h.way.x), fall = shadowOf(v) * h.height * mix(0.25, 1.0, h.stands), cast = float2(dot(fall, h.way), dot(fall, side));
@@ -148,7 +148,7 @@ vertex HouseOut houseVertex(const device FrontHouse* houses [[buffer(0)]], const
     if (shadow) on = float2(corner & 2 ? h.half_.x + over + max(cast.x, 0.0) : -h.half_.x - over + min(cast.x, 0.0), corner & 1 ? h.half_.y + over + max(cast.y, 0.0) : -h.half_.y - over + min(cast.y, 0.0));
     float2 at = h.at + h.way * on.x + side * on.y;
     if (FED && !shadow) at += leanOf(v, h.at, houseUp(h));
-    return { float4(onScreen(at, v), 0, 1), on, h.half_, h.way, cast, px, h.tone, h.stands, h.tone * 977 + i, h.roof, frontInk(h.side, h.since, inks, v) };
+    return { float4(onScreen(at, v), 0, 1), on, h.half_, h.way, cast, px, h.tone, h.stands, h.tone * 977 + i, h.roof, frontInk(h.side, h.since, inks, v), h.light };
 }
 // The walls under it, as the camera sees them (roofFlankVertex in Scape.metal).
 vertex Flank houseFlankVertex(const device FrontHouse* houses [[buffer(0)]], constant Look& v [[buffer(1)]], uint k [[vertex_id]], uint i [[instance_id]]) {
@@ -217,12 +217,12 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
         ridge = min(abs(max(box.x, box.y)), abs(edge - 1.6));
     }
     if (v.optic == STRATEGIC) {
-        const float3 stone = float3(0.165, 0.150, 0.165) * (0.85 + 0.3 * in.tone), own = in.ink.rgb, line = mix(stone, own * 0.72, in.ink.a);
+        const float3 stone = float3(0.165, 0.150, 0.165) * (0.85 + 0.3 * in.tone), own = in.ink.rgb, line = mix(stone * 0.9, own * 0.72, in.ink.a) * (0.36 + 0.8 * min(in.light, 2.0));
         const float inner = inked(ridge * px, v.line * 0.13) * (1 - open) * 0.45 * smoothstep(1.5, 3.0, min(h.x, h.y) * px / v.line);
         // Rubble: specks where the floor was.
         const float2 cell = floor(on / 2.1), jit = rand3(uint3(uint2(int2(cell) + 512), uint(in.seed))).xy - 0.5;
         const float speck = open * saturate(v.line * 0.32 + 0.5 - length((fract(on / 2.1) - 0.5 - 0.6 * jit) * 2.1) * px) * step(0.45, frontGrain(cell, 44));
-        float3 c = own * 0.038 * in.ink.a * (1 - open);
+        float3 c = own * 0.11 * in.light * in.ink.a * (1 - 0.7 * open);
         c = max(c, line * max(inner, speck * 0.5));
         c = mix(c, line, rim * (1 - broken * (roof == R_CELLAR ? 0.9 : 1)));
         return float4(c, 1) * inside;
@@ -299,6 +299,17 @@ fragment float4 flareStar(FlareOut in [[stage_in]], constant Look& v [[buffer(0)
 // On the map a front is a line: whoever's trench it is, brighter where it is manned for what comes now, and for a moment where it has changed hands.
 fragment float4 trenchFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0)]]) { return float4(in.ink.rgb * in.stands, 1) * in.ink.a * saturate((in.half_ - spanOff(in)) * in.px + 0.5); }
 
+// A room of the building that is fought for, in the colour of whoever has it; and the marks round it, whole or broken.
+fragment float4 roomFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    if (in.kind == 10) {
+        const float2 e = float2(in.far * 0.5 - abs(in.on.x - in.far * 0.5), in.half_ - 0.55 * v.line / in.px - abs(in.on.y)) * in.px;
+        const float inside = saturate(min(e.x, e.y) + 0.5), wall = inside * saturate(v.line * 0.5 + 0.5 - min(e.x, e.y));
+        return float4(in.ink.rgb * mix(in.from * 0.55, 0.35 + 1.4 * in.from, wall), 1) * inside * saturate(in.from * 8);
+    }
+    const float on = in.kind == 12 ? step(fract(in.on.x / max(in.far, 0.1) * 1.0), 0.62) : 1;
+    return float4(in.ink.rgb * in.stands, 1) * in.ink.a * on * saturate((in.half_ - spanOff(in)) * in.px + 0.5) * saturate(in.stands * 2);
+}
+
 // Gas (Cloud, in StrataCore), as the men in it feel it: it burns, and it takes the heart out of them sooner than it kills.
 struct FrontCloud { float2 at; float wide, thick; };
 kernel void choke(device Soldier* men [[buffer(0)]], const device uint* start [[buffer(1)]], constant Drill* drills [[buffer(2)]], constant FrontCloud* clouds [[buffer(3)]], constant uint& count [[buffer(4)]],
@@ -319,10 +330,16 @@ vertex GasOut gasVertex(const device FrontCloud* clouds [[buffer(0)]], constant 
     const float2 on = float2(corner & 2 ? 1 : -1, corner & 1 ? 1 : -1) * c.wide * 1.25;
     return { float4(onScreen(c.at + on, v), 0, 1), on, c.at + on, c.wide, c.thick, pixelsPerUnit(v) };
 }
+// Smoke comes with its thickness below nothing.
 fragment float4 gasFragment(GasOut in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& wind [[buffer(1)]]) {
     const float2 p = in.p - wind * 4.5 * v.time;
-    const float d = length(in.on) / in.wide, body = saturate(1.15 - d) * in.thick, curl = frontGrain(p * 0.045 + 7, 71) * 0.6 + frontGrain(p * 0.13, 72) * 0.4;
-    if (v.optic != STRATEGIC) { const float a = saturate((body * 1.5 - 0.55 * curl) * 1.3) * 0.42; return float4(seen(v, 0, float3(0.24, 0.255, 0.10) * daylight(v, flatOf(v)), 0.21), 1) * a; }
+    const float d = length(in.on) / in.wide, body = saturate(1.15 - d) * abs(in.thick), curl = frontGrain(p * 0.045 + 7, 71) * 0.6 + frontGrain(p * 0.13, 72) * 0.4;
+    if (v.optic != STRATEGIC) { const float a = saturate((body * 1.5 - 0.55 * curl) * 1.3) * 0.42; return float4(seen(v, 0, (in.thick < 0 ? float3(0.36) : float3(0.24, 0.255, 0.10)) * daylight(v, flatOf(v)), 0.21), 1) * a; }
+    if (in.thick < 0) {
+        // On the map: grey, in flat patches that hide what is under them.
+        const float puff = 0.6 * frontGrain(p * 0.16 + 3, 74) + 0.4 * frontGrain(p * 0.42, 75), x = body * 1.5 - 1.05 * puff;
+        return float4(float3(0.080, 0.083, 0.090) * (0.65 + 0.5 * step(0.42, x) + 0.55 * step(0.66, x)), 1) * smoothstep(0.16, 0.20, x) * 0.88;
+    }
     // On the map: a drift of dots, thickest in its middle.
     const float2 cell = floor(p / 3.4), u = rand3(uint3(uint2(int2(cell) + 8192), 73)).xy;
     const float a = saturate(v.line * 0.34 + 0.5 - length((fract(p / 3.4) - 0.25 - 0.5 * u) * 3.4) * in.px) * step(curl * 0.75 + 0.12 * u.x, body);

@@ -51,6 +51,8 @@ package final class Command {
     /// The war of the trenches, where there is one (Campaign.swift): then every unit has its orders from there. And the council that sits over the next attack.
     package internal(set) var campaign: Campaign?
     var muse: Moot?
+    /// The ways for whatever drives in a city.
+    lazy var drives = Router(Ways(size: field.size, grid: field.grid, going: zip(field.driven, field.bare.isEmpty ? field.going : field.bare).map { $0 ? $1 : 0 }))
     /// Gas on the wind.
     package internal(set) var clouds: [Cloud] = []
     /// Of each square of the staff's map, how much is on fire; nothing if nothing is, and in the age of powder, where nobody asks.
@@ -106,7 +108,7 @@ package final class Command {
         self.router = router
         self.seed = seed
         sides = minds.count
-        let entrenched = given == nil && field.setting?.trace.isEmpty == false ? Campaign.muster(field, minds.count, seed: seed) : nil
+        let entrenched = given == nil && field.setting != nil && minds.count == 2 ? Campaign.muster(field, minds.count, seed: seed) : nil
         let encircled = given == nil ? field.stronghold.map { Siege.muster($0, field.engagement.era, seed: seed, men: men) } : nil, mustered = entrenched?.1 ?? encircled?.1
         (campaign, besieging) = (entrenched?.0, encircled?.0)
         self.atlas = orders == nil && wits.allSatisfy { $0 == .none } || given != nil || entrenched != nil ? nil : atlas ?? Atlas(field, sides: minds.count, router: router)
@@ -162,7 +164,7 @@ package final class Command {
         // In a siege nobody draws up in the open: every unit has its place from the siege. Nor in trenches.
         if besieging != nil { invest() } else if campaign != nil { for s in staffs { gather(s); s.whole = s.strength } } else {
             if let orders { obey(orders) } else if night > 0 { encamp(wits, men: men) } else { plan(wits, men: men) }
-            if night == 0 { for s in staffs { deploy(s); if streets { billet(s) }; if field.setting == nil { dispose(s) } } }
+            if night == 0 { for s in staffs { deploy(s); dispose(s) } }
         }
         skies?.embark(self)
         // In a general's head the works of both sides are laid on the ground at one go: nobody draws them, and there are a hundred such battles to a council.
@@ -249,6 +251,7 @@ package final class Command {
         }
         // What a general imagines he imagines on the ground as it is; a battle taken up again lays its works on the ground its seed made.
         if imagined { laid = works.map(\.told) } else { relay() }
+        if streets, !imagined, let a = campaign?.attack { steer(a.plan) }
         if campaign == nil { for (s, was) in zip(staffs, k.staffs) { for c in s.corps.indices where was.ways[c].isEmpty { router.distances(to: s.corps[c].objective, into: s.far[c]) } } }
         for i in units.indices { post(i) }
         if besieging == nil { sway.count(units); sway.shift(1) }
@@ -306,7 +309,6 @@ package final class Command {
         // In a general's head a bank of earth stands as it stood when he began to think: only what bars the way, or carries men over, is worth laying again.
         if !imagined || field.setting != nil || works.contains(where: { $0.bars || $0.carries }) { relay() }
         guard !imagined else { return }
-        if streets { occupy() }
         // In a siege the walls say whose the ground is.
         if due(0.5, 5), besieging == nil { sway.count(units) }
         sway.shift(min(dt * 1.2, 1))
@@ -329,9 +331,9 @@ package final class Command {
         }
         var left = Array(repeating: Float(0), count: sides)
         for u in units where !u.phantom { left[u.side] += u.report.men * u.drill.worth }
-        // In trenches it is ground that counts, and who has it when the day is done (Campaign.swift).
-        if let c = campaign { for s in 0..<sides { will[s] = max(1 - 0.4 * Float((0..<Campaign.sectors).filter { c.has(1 - s, $0) }.count) - 0.4 * (1 - left[s] / max(began[s], 1)), 0.05) }; return }
-        let held = (0..<sides).map { beaten[$0] ? 0 : holds($0) }, most = held.max() ?? 0, late = field.setting == nil ? 0.00002 * max(time - 150, 0) : 0.00008 * max(time - 110, 0)
+        // In trenches and in a city it is ground that counts, and who has it when the day is done (Campaign.swift).
+        if let c = campaign { for s in 0..<sides { will[s] = max(1 - c.lost(s) - 0.4 * (1 - left[s] / max(began[s], 1)), 0.05) }; return }
+        let held = (0..<sides).map { beaten[$0] ? 0 : holds($0) }, most = held.max() ?? 0, late = 0.00002 * max(time - 150, 0)
         // Where armies break as armies do, no side fights on past two fifths of it: then its retreat is sounded, and it is beaten when it has left the field.
         if mortal {
             for s in 0..<sides where !beaten[s] {
@@ -345,10 +347,10 @@ package final class Command {
         }
         for s in 0..<sides where !beaten[s] {
             let part = left[s] / max(began[s], 1)
-            if staffed { bled[s] += dt * ((streets ? 0.0036 : 0.0012) * (most - held[s]) + late) }
+            if staffed { bled[s] += dt * (0.0012 * (most - held[s]) + late) }
             // They fight for all they have: to the last tenth of them, or until their seat is taken. In streets half of those who are left hold nothing any more,
             // and whose the square, the station and the bridges are weighs more.
-            will[s] = max(1 - (field.setting == nil ? 1.08 : era == .worldWar ? 2.05 : 1.35) * (1 - part) - bled[s], 0)
+            will[s] = max(1 - 1.08 * (1 - part) - bled[s], 0)
             if will[s] <= 0 { rout(s) }
         }
         let standing = (0..<sides).filter { !beaten[$0] }
