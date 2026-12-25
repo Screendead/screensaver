@@ -25,6 +25,9 @@ package final class Battle: Fight {
     /// `hour`: where a trial has the sun stand, if it is not -9. A siege has days and nights of its own.
     package var sun: Float { hour > -9 ? hour : command.besieging?.sun(command.time) ?? command.light ?? command.sun }
     private let hour: Float
+    /// Where it stood as the last tick ended and as the one before did, and between the two: daylight does not come by steps.
+    private var suns: (was: Float, now: Float)?
+    func sun(_ part: Float) -> Float { suns.map { $0.was + ($0.now - $0.was) * part } ?? sun }
     /// Ticks before command hears what a tick did: long enough that it never waits for the GPU, and always the same, so that a battle is
     /// always the same battle.
     static let late = 3
@@ -253,6 +256,7 @@ package final class Battle: Fight {
         // In the light the pace changes within about half a second of the onlooker's, never at once.
         else if pace == Battle.rush { pace = wanted } else { pace += (wanted - pace) * min(2 / pace, 1) }
         seconds += 1 / pace
+        suns = (suns?.now ?? sun, sun)
         dim = (dark, min(max(dark + (idle ? 1 : -1) / (pace * 0.8), 0), 1))
         (rules.n, rules.pace) = (UInt32(n), pace)
         if won == nil, victor != nil { won = n }
