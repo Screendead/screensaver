@@ -11,7 +11,7 @@ final class Fronts: Layer {
 
     let depth = Depth.ground
     private let field: Field, setting: Setting, gpu: GPU, city: Bool, wet: MTLTexture
-    private let plots: MTLBuffer?, lines: MTLBuffer?, holes: MTLBuffer?, cars: MTLBuffer?, trees: MTLBuffer?, snags: MTLBuffer?, churn: MTLTexture?, plotCount: Int, lineCount: Int, runs: [Pieces.Run]
+    private let plots: MTLBuffer?, lines: MTLBuffer?, holes: MTLBuffer?, cars: MTLBuffer?, wrecks: MTLBuffer?, trees: MTLBuffer?, snags: MTLBuffer?, churn: MTLTexture?, plotCount: Int, lineCount: Int, runs: [Pieces.Run]
     /// Which of the works are dug, which are wire and which are houses.
     private let dug: [Int], wire: [Int], houses: [Int]
     /// The three lines of each side, piece by piece, as the map has them: how bright each is, and whose; and the ways between them.
@@ -43,6 +43,13 @@ final class Fronts: Layer {
         holes = filled(setting.craters.flatMap { [$0.x, $0.y, $0.z] })
         let parked = setting.cars.enumerated().map { i, c in var c = c; (c.side, c.flags) = (9, UInt32(i * 37 % 255 + 1)); return c }.sorted { $0.craft < $1.craft }
         cars = filled(parked)
+        // For the camera, days of fighting have been over them: the nearer the houses that are fought for, the more of them are burnt out, and a bus stands as it was left.
+        wrecks = filled(parked.enumerated().map { i, c in
+            var c = c, dice = StrataCore.Dice(field.seed, UInt32(7100 + i))
+            let u = dice.uniform(), w = dice.uniform(), near = exp(-(setting.keeps.map { simd_distance($0.at, c.at) }.min() ?? 900) / 170), bus = c.craft == Craft.bus.rawValue
+            if u < (bus ? 0.5 : 0.12) + 0.6 * near { c.harm = 0.62 + 0.38 * w; if bus { let a = (w - 0.5) * 0.7; c.head = SIMD2(c.head.x * cos(a) - c.head.y * sin(a), c.head.x * sin(a) + c.head.y * cos(a)) } }
+            return c
+        })
         trees = filled(field.trees)
         snags = filled(setting.snags)
         if setting.churn.isEmpty { churn = nil } else {
@@ -197,6 +204,7 @@ final class Fronts: Layer {
             coat("spanVertex", "spanFragment", lines, lineCount - from, Coat(units: 0, points: 0, layer: 0), from: from * MemoryLayout<Span>.stride)
         }
         if bare { return coat("spanVertex", "digFragment", ways.0, ways.1, Coat(units: -1.4, points: 0, layer: 3)) }
+        if city, look.optic == Optic.satellite.number { coat("cityRubbleVertex", "cityRubbleFragment", made.roofs, roofs.count, Coat(units: 0, points: 0, layer: 0)) }
         coat("spanVertex", "wireFragment", made.wire, strung.count, Coat(units: 0, points: 0, layer: 0))
         coat("spanVertex", "digFragment", made.dug, spans.count, look.optic == 0 ? Coat(units: 0, points: 0.55, layer: 1) : Coat(units: 5, points: 0, layer: 0))
         coat("spanVertex", "digFragment", made.dug, spans.count, Coat(units: 0, points: 0, layer: 2))
@@ -211,10 +219,10 @@ final class Fronts: Layer {
             e.setVertexBytes(&shades, length: 4, index: 3)
             strips(e, n)
         }
-        if low, let cars, look.optic != 0 || city { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { 
+        if low, let cars, look.optic != 0 || city { if shadow { Pieces.shade(e, gpu, wrecks ?? cars, runs, look) } else {
             // On the map a car is there to say that this is a street, and no more.
             let dim = look.optic == 0 ? inks + Array(repeating: SIMD4<Float>(0.055, 0.060, 0.076, 1), count: max(10 - inks.count, 0)) : inks
-            Pieces.draw(e, gpu.through(look), cars, runs, look, dim, shadows: false)
+            Pieces.draw(e, gpu.through(look), look.optic == Optic.satellite.number ? wrecks ?? cars : cars, runs, look, dim, shadows: false)
         } }
         if high, city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
         guard high else { return }

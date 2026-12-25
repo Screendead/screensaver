@@ -136,6 +136,8 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
     if (stuff.coat > 1) {
         const float3 paints[7] = { float3(0.46, 0.46, 0.45), float3(0.030, 0.032, 0.036), float3(0.20, 0.21, 0.22), float3(0.23, 0.032, 0.026), float3(0.045, 0.085, 0.17), float3(0.33, 0.31, 0.26), float3(0.60, 0.60, 0.58) };
         skin = paints[uint(7 * unit(pcg3(uint3(who, 11, 5)).x))];
+        // Paint that has stood in the street through all of it: dust on it, and the colour half gone.
+        if (FED) skin = mix(mix(float3(dot(skin, float3(0.33))), skin, 0.62), float3(0.20, 0.19, 0.17), 0.30) * (0.62 + 0.3 * unit(pcg3(uint3(who, 12, 5)).x));
     } else if (stuff.coat > 0) {
         const float3 coats[5] = { float3(0.125, 0.058, 0.028), float3(0.21, 0.095, 0.035), float3(0.055, 0.032, 0.022), float3(0.40, 0.375, 0.34), float3(0.026, 0.022, 0.021) };
         skin = coats[uint(5 * unit(pcg3(uint3(who, uint(int(round(part.anchor.y * 1.6)) + 40), 5)).x))];

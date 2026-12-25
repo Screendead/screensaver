@@ -92,7 +92,7 @@ struct SpanOut { float4 at [[position]]; float2 on; float half_ [[flat]]; float 
 struct FrontCoat { float units, points; uint layer, spare; };
 vertex SpanOut spanVertex(const device FrontSpan* spans [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant FrontCoat& coat [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FrontSpan s = spans[i];
-    const float px = pixelsPerUnit(v), far = max(distance(s.a, s.b), 0.01), half_ = max(s.width * 0.5 * (s.kind < 4 ? 1 : (s.kind >= 10 ? 1.0 : mix(0.35, 1.0, min(s.stands, 1.0)))) + coat.units + coat.points * v.line / px, 0.0), reach = half_ + 1.5 / px + (FED && s.kind == F_KERB ? 9 * length(shadowOf(v)) + 1.5 : 0);
+    const float px = pixelsPerUnit(v), far = max(distance(s.a, s.b), 0.01), half_ = max(s.width * 0.5 * (s.kind < 4 ? 1 : (s.kind >= 10 ? 1.0 : mix(0.35, 1.0, min(s.stands, 1.0)))) + coat.units + coat.points * v.line / px, 0.0), reach = half_ + 1.5 / px + (FED && s.kind == F_KERB ? 9 * length(shadowOf(v)) + 1.5 : FED && s.kind == F_TRAM ? 15 * length(shadowOf(v)) + 4 : 0);
     const float2 way = (s.b - s.a) / far, on = float2(corner & 2 ? far + reach : -reach, corner & 1 ? reach : -reach);
     return { float4(onScreen(s.a + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on, half_, far, px, s.from, s.stands, s.kind, way, frontInk(s.side, s.since, inks, v) };
 }
@@ -115,6 +115,13 @@ fragment float4 spanFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(
         return float4((post > 0.5 ? float3(0.045) : kerb > max(gutter, cast) ? float3(0.215, 0.205, 0.19) : float3(0.03)) * day, 1) * a;
     }
     if (in.kind == F_KERB) return float4(seen(v, float3(0.058, 0.062, 0.080), float3(0.17, 0.165, 0.155) * day, 0.24), 1) * inked(y * in.px, v.optic == STRATEGIC ? v.line * 0.16 : max(0.3 * in.px, 0.5));
+    if (FED && in.kind == F_TRAM && (abs(y) > in.half_ + 0.4 || in.on.x < 0 || in.on.x > in.far)) {
+        // Over a tram's rails its wire, of which a camera sees the thin line of its shadow; and the posts it hangs from, each with its own.
+        const float2 fall = float2(dot(shadowOf(v), in.way), dot(shadowOf(v), float2(-in.way.y, in.way.x))) * 14, q = float2((fract(x / 62 + 0.5) - 0.5) * 62, y - 3.6);
+        const float wire = 0.5 * saturate((0.10 - abs(y - fall.y)) * in.px + 0.5) * ends, post = saturate((0.38 - length(q)) * in.px + 0.5), cast = 0.7 * saturate((0.2 - offLine(q, 0, fall * 0.75)) * in.px + 0.5);
+        const float a = max(max(wire, cast) * (1 - umbra.read(uint2(in.at.xy)).r), post);
+        return float4((post > 0.5 ? float3(0.05) : float3(0.03)) * day, 1) * a;
+    }
     if (in.kind == F_RAIL || in.kind == F_TRAM) {
         const float gauge = in.kind == F_RAIL ? 1.8 : 0.8, rail = inked((abs(y) - gauge) * in.px, max(0.18 * in.px, v.line * 0.13)), sleeper = v.optic == STRATEGIC ? 0 : smoothstep(0.38, 0.30, abs(fract(x / 1.7) - 0.5)) * step(abs(y), gauge * 1.7) * saturate(in.px - 0.7);
         const float3 iron = seen(v, float3(0.045, 0.045, 0.058), float3(0.30, 0.27, 0.24) * day, 0.32), wood = seen(v, float3(0.03, 0.03, 0.04), float3(0.075, 0.06, 0.05) * day, 0.2);
@@ -216,6 +223,27 @@ fragment float4 houseShade(HouseOut in [[stage_in]]) {
     const float2 d = select(in.cast, float2(1e-4), abs(in.cast) < 1e-4), a = (in.on - in.half_) / d, b = (in.on + in.half_) / d, low = min(a, b), high = max(a, b);
     const float from = max(max(low.x, low.y), 0.0), to = min(min(high.x, high.y), 1.0);
     return saturate((to - from) * length(in.cast) * in.px * 0.7 + 0.3) * step(from, to);
+}
+// What has come down from a house that was hit lies at its foot, for a camera: brick and plaster thickest by the wall, beams among it, and dust further out.
+vertex HouseOut cityRubbleVertex(const device FrontHouse* houses [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const FrontHouse h = houses[i];
+    if (h.stands > 0.985 || h.roof == R_CELLAR) return { float4(0, 0, -9, 1) };
+    const float2 side = float2(-h.way.y, h.way.x), on = float2(corner & 2 ? 1 : -1, corner & 1 ? 1 : -1) * (h.half_ + 16);
+    return { float4(onScreen(h.at + h.way * on.x + side * on.y, v), 0, 1), on, h.half_, h.way, 0, pixelsPerUnit(v), h.tone, h.stands, h.tone * 977 + i, h.roof, 0, 0 };
+}
+fragment float4 cityRubbleFragment(HouseOut in [[stage_in]], constant Look& v [[buffer(0)]], texture2d<float> umbra [[texture(6)]]) {
+    const float2 d = abs(in.on) - in.half_, p = in.on + in.seed;
+    const float far = length(max(d, 0.0)), much = 1 - in.stands, mid = frontGrain(p * 0.16, 141), fine = frontGrain(p * 1.9, 142);
+    // Not all round it: where the wall went.
+    const float where_ = smoothstep(0.42, 0.62, frontGrain(p * 0.045, 143) + 0.5 * much), reach = (3 + 11 * much) * (0.35 + 1.1 * mid) * where_;
+    const float heap = smoothstep(reach, reach * 0.3, far) * where_, lump = heap * step(0.52 - 0.3 * heap, fine), dust = 0.5 * smoothstep(reach * 2.2 + 2, 0.0, far) * where_;
+    // A beam: a dark stroke, each as it fell.
+    const float2 cell = floor(p / 3.1), u = rand3(uint3(uint2(int2(cell) + 8192), 144)).xy, o = p - (cell + 0.3 + 0.4 * u) * 3.1, way = turned(6.2831853 * u.x);
+    const float beam = heap * step(u.y, 0.3) * saturate((0.14 - offLine(o, -way * 1.2, way * 1.2)) * in.px + 0.5);
+    const float3 day = skylight(v) * 1.2 + sunlight(v) * flatOf(v) * (1 - umbra.read(uint2(in.at.xy)).r);
+    float3 c = mix(float3(0.20, 0.185, 0.165), mix(float3(0.23, 0.21, 0.185), float3(0.15, 0.085, 0.06), step(0.6, frontGrain(p * 2.7, 145))) * (0.55 + 0.9 * fine), saturate(lump * 2));
+    c = mix(c, float3(0.035, 0.028, 0.022), beam);
+    return float4(c * day, 1) * max(max(lump * 0.95, dust * 0.55), beam) * step(0.0, max(d.x, d.y));
 }
 // The crowns of a city's trees, and their shadows.
 struct CityCrown { float4 at [[position]]; float2 on; float r [[flat]]; float px [[flat]]; float tone [[flat]]; };
