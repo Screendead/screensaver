@@ -19,8 +19,6 @@ static SiegeLie siegeLie(float2 p, constant float2* e) {
     if (inside) l.off = -l.off;
     return l;
 }
-// How far a place is from a line.
-static inline float offLine(float2 p, float2 a, float2 b) { const float2 ab = b - a; return distance(p, a + ab * saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-6))); }
 // What stands in a plot of a grid, if anything does: where a place is from its middle, and three numbers of its own.
 struct SiegeLot { float2 o; float3 u; };
 static inline SiegeLot siegeLot(float2 q, float2 apart, float stray, uint seed) {

@@ -29,6 +29,8 @@ static inline float4 smoothAt(texture2d<float> t, float2 at, float2 size) {
     return (t.sample(ground, float2(a.x, a.y)) * one.x + t.sample(ground, float2(b.x, a.y)) * two.x) * one.y
          + (t.sample(ground, float2(a.x, b.y)) * one.x + t.sample(ground, float2(b.x, b.y)) * two.x) * two.y;
 }
+// How far a place is from a line.
+static inline float offLine(float2 p, float2 a, float2 b) { const float2 ab = b - a; return distance(p, a + ab * saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-6))); }
 // A line `half_` pixels to either side of where `far`, in pixels, is nothing.
 static inline float inked(float far, float half_) { return saturate(half_ + 0.5 - abs(far)); }
 

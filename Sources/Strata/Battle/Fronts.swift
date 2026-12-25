@@ -177,7 +177,12 @@ final class Fronts: Layer {
         }
         // On the map of a front there is one thing to look at, and it is not the ground.
         let bare = look.optic == 0 && !city
-        if !bare { bind(e, "holeVertex", "holeFragment", holes, look, inks); strips(e, setting.craters.count) }
+        if !bare {
+            var paved: UInt32 = city ? 1 : 0
+            bind(e, "holeVertex", "holeFragment", holes, look, inks)
+            e.setFragmentBytes(&paved, length: 4, index: 1)
+            strips(e, setting.craters.count)
+        }
         func coat(_ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ n: Int, _ c: Coat, from: Int = 0) {
             var c = c
             bind(e, vertex, fragment, b, look, inks)
@@ -197,7 +202,8 @@ final class Fronts: Layer {
         coat("spanVertex", "digFragment", made.dug, spans.count, Coat(units: 0, points: 0, layer: 2))
     }
     /// The houses, or their shadows, and in a photograph a city's trees.
-    func rise(_ e: MTLRenderCommandEncoder, _ look: Look, _ inks: [SIMD4<Float>], shadow: Bool = false) {
+    /// `low`, `high`: what men stand beside, and what they stand under.
+    func rise(_ e: MTLRenderCommandEncoder, _ look: Look, _ inks: [SIMD4<Float>], shadow: Bool = false, low: Bool = true, high: Bool = true) {
         let inks = paints(inks)
         var shades: UInt32 = shadow ? 1 : 0
         func draw(_ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ n: Int) {
@@ -205,12 +211,13 @@ final class Fronts: Layer {
             e.setVertexBytes(&shades, length: 4, index: 3)
             strips(e, n)
         }
-        if let cars, look.optic != 0 || city { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { 
+        if low, let cars, look.optic != 0 || city { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { 
             // On the map a car is there to say that this is a street, and no more.
             let dim = look.optic == 0 ? inks + Array(repeating: SIMD4<Float>(0.055, 0.060, 0.076, 1), count: max(10 - inks.count, 0)) : inks
             Pieces.draw(e, gpu.through(look), cars, runs, look, dim, shadows: false)
         } }
-        if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
+        if high, city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
+        guard high else { return }
         if let snags, look.optic != 0 { draw("snagVertex", shadow ? "snagShade" : "snagFragment", snags, setting.snags.count) }
         if look.optic == Optic.satellite.number, !shadow, roofs.count > 0 {
             bind(e, "houseFlankVertex", "houseFlankFragment", made.roofs, look, inks)
@@ -218,12 +225,14 @@ final class Fronts: Layer {
         }
         if look.optic != 0 || city { draw("houseVertex", shadow ? "houseShade" : "houseFragment", made.roofs, roofs.count) }
     }
+    func cover(_ e: MTLRenderCommandEncoder, _ look: Look, _ battle: Battle) { if city { rise(e, look, battle.command.houses.map(\.ink), low: false) } }
     func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink), shadow: true) }
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
         let inks = battle.command.houses.map(\.ink)
         // On the map the ground lays the floor, under its trees; in a photograph there is only this.
         if look.optic != 0 { floor(e, look, inks) }
-        rise(e, look, inks)
+        // A camera over a city sees roofs and crowns, and nobody under them: those it lays once the men are drawn (cover).
+        rise(e, look, inks, high: !(city && look.optic == Optic.satellite.number))
         guard look.optic == 0, let drawn else { return }
         var coat = Coat(units: 0, points: city ? 0.55 : 0.8, layer: 0)
         bind(e, "spanVertex", city ? "roomFragment" : "trenchFragment", drawn, look, paints(inks))
