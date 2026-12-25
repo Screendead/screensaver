@@ -359,9 +359,8 @@ package final class Command {
         for s in 0..<sides where !beaten[s] {
             let part = left[s] / max(began[s], 1)
             if staffed { bled[s] += dt * (0.0012 * (most - held[s]) + late) }
-            // They fight for all they have: to the last tenth of them, or until their seat is taken. In streets half of those who are left hold nothing any more,
-            // and whose the square, the station and the bridges are weighs more.
-            will[s] = max(1 - 1.08 * (1 - part) - bled[s], 0)
+            // They fight for all they have: until three in four of them are gone, or their seat is taken.
+            will[s] = max(1 - 1.33 * (1 - part) - bled[s], 0)
             if will[s] <= 0 { rout(s) }
         }
         let standing = (0..<sides).filter { !beaten[$0] }

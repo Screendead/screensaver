@@ -13,11 +13,12 @@ final class FleetTests: XCTestCase {
     func testNoShipIsMovedButByHerOwnWayOrABlow() {
         let sea = Sea(seed: 3, size: SIMD2(1728, 1120), era: .drones), dt: Float = 0.1
         var fleet = Armada(sea, era: .drones, seed: 3, houses: ["A", "B"]), worst: Float = 0, blows = 0
-        // At one another at once, in seconds of the fight's own.
-        fleet.haste = 1
+        // At one another at once.
         for q in fleet.squads.indices { fleet.squads[q].order = Order(act: .charge) }
         for _ in 0..<420 {
             let was = fleet.ships
+            // In seconds of the fight's own.
+            fleet.haste = 1
             fleet.step(sea, dt)
             for (i, s) in fleet.ships.enumerated() where fleet.afloat(i) && was[i].state == s.state {
                 if s.crashed == fleet.clock { blows += 1 }
