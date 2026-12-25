@@ -62,10 +62,3 @@ extension Command {
         if !imagined, let old = atlas { atlas = Atlas(old, over: field.ways, router: router); council = atlas.map(Council.init) }
     }
 }
-
-// TEMPORARY
-import QuartzCore
-package func TIMED(_ name: String, _ at: Float, _ body: () -> Void) {
-    let t = CACurrentMediaTime(); body(); let took = (CACurrentMediaTime() - t) * 1000
-    if took > 4, Thread.isMainThread { FileHandle.standardError.write(String(format: "SLOW %@ %.1f ms at %.2f s\n", name, took, at).data(using: .utf8)!) }
-}

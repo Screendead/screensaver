@@ -113,13 +113,14 @@ extension Ways {
             for i in 0..<(wide * tall) { far[i] = .infinity }
             far[cell(a)] = 0
             func going(_ x: Int, _ y: Int) -> Float { x < 0 || y < 0 || x >= wide || y >= tall ? 0 : ground[(y + low.y) * grid.x + x + low.x] }
+            let steps = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)]
             for _ in 0..<12 {
                 var better = false
                 func look(_ x: Int, _ y: Int) {
                     let here = going(x, y)
                     guard here > 0 else { return }
                     var best = far[y * wide + x]
-                    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)] {
+                    for (dx, dy) in steps {
                         let there = going(x + dx, y + dy)
                         // No one squeezes between two corners.
                         guard there > 0, dx == 0 || dy == 0 || going(x + dx, y) > 0 && going(x, y + dy) > 0 else { continue }

@@ -229,24 +229,25 @@ vertex BreachStrip breachVertex(const device Fallen* falls [[buffer(0)]], consta
     const Fallen f = falls[i];
     float2 outwards = float2(-f.way.y, f.way.x);
     if (dot(outwards, f.at - place) < 0) outwards = -outwards;
-    const float t = since(uint(f.born), v), reach = (f.mine > 0 ? 210 : 130) + f.half_;
+    const float t = since(uint(f.born), v), reach = (f.mine == 1 ? 260 : 130) + f.half_;
     const float2 q = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
     BreachStrip o = { float4(onScreen(f.at + f.way * q.x + outwards * q.y, v), 0, 1), q, f.half_, t, f.mine, pixelsPerUnit(v), v.line, uint(f.seed) + 77 };
     if (t < 0) o.at = float4(0, 0, -9, 1);
     return o;
 }
 fragment float4 breachFragment(BreachStrip in [[stage_in]], constant Look& v [[buffer(0)]]) {
-    const float t = in.t, big = in.mine > 0 ? 1.6 : 1.0, round_ = in.mine > 0 ? 6.28 : 2.8;
+    const bool mine = in.mine == 1;
+    const float t = in.t, big = mine ? 1.6 : 1.0, round_ = mine ? 6.28 : 2.8;
     const float2 q = in.q;
     // The stones, each a block that tumbles as it flies and lies still where it lands; after a while they are the rubble the work itself shows.
     float stone = 0;
     if (t < 5) {
-        for (uint k = 0; k < 26; k++) {
+        for (uint k = 0; k < 36; k++) {
             const float3 u = rand3(uint3(k, in.seed, 5)), w = rand3(uint3(k, in.seed, 6));
             const float turn = (u.y - 0.5) * round_, flown = 1 - exp(-t * (1.5 + 1.5 * w.y)), spin = (1 - flown) * 9 * (w.y - 0.5) + u.z * 6;
             const float2 at = float2((u.x * 2 - 1) * in.half_, 0) + float2(sin(turn), cos(turn)) * (14 + 84 * w.x * w.x) * big * flown;
             const float2 d = float2x2(cos(spin), -sin(spin), sin(spin), cos(spin)) * (q - at);
-            stone = max(stone, saturate(0.5 + ((1.3 + 2.8 * w.z) * big - max(abs(d.x), abs(d.y))) * in.px));
+            stone = max(stone, saturate(0.5 + ((0.8 + 1.7 * w.z * w.z) * big - max(abs(d.x), abs(d.y))) * in.px));
         }
         stone *= 1 - smoothstep(3.5, 5.0, t);
     }
@@ -261,10 +262,10 @@ fragment float4 breachFragment(BreachStrip in [[stage_in]], constant Look& v [[b
     }
     cloud = saturate(cloud * 0.75) * hangs;
     // A mine is fire for a moment.
-    const float fire = in.mine > 0 ? smoothstep(34 * big * saturate(t / 0.2 + 0.2), 0.0, length(q)) * saturate(1 - t / 0.7) : 0;
+    const float flame = 30 * big * saturate(t / 0.15 + 0.2), fire = mine && t < 0.5 ? (v.optic == STRATEGIC ? saturate(0.5 + (flame * (1 - t / 0.5) - length(q)) * in.px) : smoothstep(flame, 0.0, length(q)) * saturate(1 - t / 0.5)) : 0;
     if (v.optic == STRATEGIC) {
         // One ring goes out from it, and is gone within a second.
-        const float wide = (12 + 150 * (1 - exp(-t * 2.6))) * big, ring = saturate(1 - abs(length(q) - wide) * in.px / (1.2 * in.line)) * saturate(1 - t / 1.1);
+        const float wide = (12 + 150 * (1 - exp(-t * 2.6))) * big, ring = in.mine == 2 ? 0 : saturate(1 - abs(length(q) - wide) * in.px / (1.2 * in.line)) * saturate(1 - t / 1.1);
         const float speck = saturate(0.5 + (max(0.55, 1.1 / in.px) - offSpeck(q + 400, 2.4, cloud * 0.6, in.seed)) * in.px);
         const float3 pale = float3(0.62, 0.6, 0.56);
         const float a = max(max(stone, speck * 0.9), max(ring, fire));

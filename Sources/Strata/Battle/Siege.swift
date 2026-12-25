@@ -35,13 +35,13 @@ final class Leaguer: Layer {
 /// A wall coming down, or a mine going up: stone thrown out, dust rolling over the ditch, for as long as it hangs there.
 final class Breaches: Layer {
     let depth = Depth.air
-    /// As Works.metal has it: where, which way the wall ran, half its length, the tick, and whether it was a mine.
+    /// As Works.metal has it: where, which way the wall ran, half its length, the tick, and whether it was a mine (1) or part of one (2).
     struct Fallen { var at: SIMD2<Float>, way: SIMD2<Float>, half: Float, born: Float, mine: Float, seed: Float }
 
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
         guard let siege = battle.command.besieging else { return }
         // Its dust is gone after a quarter of a minute of battle.
-        let falls = siege.falls.filter { battle.n - $0.tick < 450 }.enumerated().map { Fallen(at: $1.at, way: $1.way, half: $1.half, born: Float($1.tick), mine: $1.mine ? 1 : 0, seed: Float($0)) }
+        let falls = siege.falls.filter { battle.n - $0.tick < 450 }.enumerated().map { Fallen(at: $1.at, way: $1.way, half: $1.half, born: Float($1.tick), mine: $1.mine ? 1 : $1.quiet ? 2 : 0, seed: Float($0)) }
         guard !falls.isEmpty else { return }
         var look = look, out = SIMD2<Float>(battle.command.field.stronghold!.at)
         e.setRenderPipelineState(gpu.shape("breachVertex", "breachFragment", Board.light))

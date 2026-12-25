@@ -37,12 +37,17 @@ package struct Siege: Codable {
     /// The pieces of wall that are down, as they fell.
     var down: [Int] = []
     /// Where a piece of wall came down, or a mine went up, and in which tick: for whoever looks on, and listens.
-    package struct Fall: Codable { package var at: SIMD2<Float>, way: SIMD2<Float>, half: Float, tick: Int, mine: Bool }
+    /// `quiet`: it is part of something greater, a mine, that is seen and heard for it.
+    package struct Fall: Codable { package var at: SIMD2<Float>, way: SIMD2<Float>, half: Float, tick: Int, mine: Bool, quiet: Bool }
     package var falls: [Fall] = []
     /// When the storm began, how often he has come on, and when he was last thrown back.
     package var began: Float?, tries = 0, thrown: Float?
     /// The mine: the work that shows it, and the tower it is under.
     var gallery: Int?, sprung = false
+    /// What a mine has undermined, and the tick each piece of it goes in.
+    var doomed: [SIMD2<Int>] = []
+    /// The barricade the besieged have thrown up behind where he batters.
+    var barred: Int?
 
     /// Ticks in a second of whoever looks on: the days go by fast, the storm at the pace of men, and a sally by night near enough to it to be followed.
     package func pace(_ t: Float) -> Float { out != nil ? 12 : 8 + 37 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t)) }

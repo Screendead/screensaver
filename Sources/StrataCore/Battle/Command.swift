@@ -248,12 +248,12 @@ package final class Command {
         func due(_ every: Float, _ phase: Int) -> Bool { let p = Float(phase) * 0.618; return ((time / every + p).rounded(.down)) != ((was / every + p).rounded(.down)) }
         if was < 0 { vigil(was) } else { count(dt) }
         if victor == nil, was >= 0 {
-            TIMED("leaguer", time) { leaguer(dt) }
+            leaguer(dt)
             for s in staffs where !beaten[s.side] {
                 if due(0.5 * slow, s.side) { look(s); gather(s); chart(s) }
                 lead(s, dt)
                 deliver(s)
-                if besieging != nil { TIMED("besiege\(s.side)", time) { besiege(s, dt) }; continue }
+                if besieging != nil { besiege(s, dt); continue }
                 // The corps move off one after another.
                 for c in s.corps.indices where !s.corps[c].units.isEmpty && time > 0.5 + 0.3 * Float((c * 5 + s.side * 3) % 8) {
                     bear(s, c, dt, look: due(0.7, c + 3 * s.side))
@@ -277,7 +277,7 @@ package final class Command {
         }
         if !clouds.isEmpty { drift(dt) }
         // In a general's head a bank of earth stands as it stood when he began to think: only what bars the way, or carries men over, is worth laying again.
-        if !imagined || field.setting != nil || works.contains(where: { $0.bars || $0.carries }) { TIMED("relay", time) { relay() } }
+        if !imagined || field.setting != nil || works.contains(where: { $0.bars || $0.carries }) { relay() }
         guard !imagined else { return }
         if field.setting != nil { occupy() }
         // In a siege the walls say whose the ground is.

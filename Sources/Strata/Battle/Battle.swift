@@ -215,7 +215,7 @@ package final class Battle: Fight {
         let slot = n % posts.count
         tell(slot)
         if n % Battle.rate == 0 { clock.append(seconds + 1 / pace) }
-        TIMED("works.lay", command.time) { if let roads = works.lay(cb, self) { (paths, rules.squares, rules.goals, rules.open) = (roads, roads.squares, roads.goals, roads.open ? 1 : 0) } }
+        if let roads = works.lay(cb, self) { (paths, rules.squares, rules.goals, rules.open) = (roads, roads.squares, roads.goals, roads.open ? 1 : 0) }
         rules.works = command.field.built.isEmpty ? 0 : command.besieging != nil ? 3 : engagement.action == .streets ? 2 : 1
         n += 1
         // The pace changes within about half a second of the onlooker's, never at once.
