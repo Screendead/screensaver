@@ -131,7 +131,7 @@ final class Score {
         case .hooves: return 0.35
         // The place itself.
         case .crickets: return 0.034
-        case .wind: return 0.2
+        case .wind: return 0.028
         case .timber: return 0.1
         case .sea: return 0.12
         case .siren: return 0.03
@@ -152,6 +152,7 @@ final class Score {
         case .sea: (single, bed) = blades ? (0.9, 1.4) : s.era == .powder ? (0.35, 0.5) : (0.5, 0.6)
         case .siege: (single, bed) = blades ? (0.55, 0.85) : s.era == .powder ? (0.45, 0.6) : (0.4, 0.5)
         case .trenches: (single, bed) = (0.58, 0.6)
+        case .streets: (single, bed) = s.era == .drones ? (0.87, 0.85) : (0.8, 1)
         default: (single, bed) = blades ? (0.28, 0.46) : s.era == .powder ? (0.36, 0.15) : s.era == .drones ? (0.62, 0.6) : (0.4, 0.5)
         }
         return (single * level, bed * level)
@@ -205,7 +206,7 @@ final class Score {
         case .crowd: return 0.0068
         case .cheer: return 0.008
         case .rout: return 0.0018
-        case .wind: return 0.22
+        case .wind: return 0.03
         case .sea: return 0.3
         case .water: return 0.2
         case .rain: return 0.3
