@@ -26,7 +26,7 @@ extension Command {
     /// Whoever is to go round marches by night and lies hidden half way; the guns go up to the best height near their line, all of them before the sector that is to be
     /// broken through, and are dug in; whoever is to hold raises works before his first line. By night these are only begun: the men raise them when they have come.
     func dispose(_ s: Staff) {
-        let done = time >= 0, digs = era.digs, massed = s.idea.flatMap { i -> SIMD2<Float>? in
+        let done = time >= 0, digs = era.digs, massed = arrayed ? nil : s.idea.flatMap { i -> SIMD2<Float>? in
             guard i.kind == .through, let atlas, case let ways = atlas.approaches(of: s.side, to: i.foe), !ways.isEmpty else { return nil }
             return atlas.spots[ways[min(i.main, ways.count - 1)].near]
         }
@@ -37,12 +37,15 @@ extension Command {
         var batteries: [SIMD2<Float>] = []
         for c in s.corps.indices where !s.corps[c].units.isEmpty && !s.corps[c].phantom {
             let k = s.corps[c]
-            if k.legs.first?.kind == .flank { lurk(s, c); continue }
+            // Where the day's battle was passed as it is, whoever goes round lies up half way. Elsewhere he begins behind his own line, and goes when the others are busy.
+            if k.legs.first?.kind == .flank { if era.passed { lurk(s, c) }; continue }
+            // Bowmen who stand before the line plant their stakes, whatever the army is to do; and bombards stay beside them.
+            if era == .medieval, afield { for i in k.units where units[i].arm == .rifles && !k.deep { dig(.stakes, i, at: units[i].station + units[i].front * 9, half: units[i].extent.y + 2, width: 4) } }
             for i in k.units where units[i].arm == .guns {
                 // The highest ground about, not far before the line, on which no other battery stands.
                 let u = units[i], from = massed.map { $0 - u.front * 30 } ?? u.station, reach: Float = massed == nil ? 90 : 190, wide = 2 * u.extent.y + 10
                 var best = -Float.infinity, spot = u.station
-                for ring in 0..<5 { for turn in 0..<(ring == 0 ? 1 : 12) {
+                for ring in 0..<(arrayed ? 1 : 5) { for turn in 0..<(ring == 0 ? 1 : 12) {
                     let a = Float(turn) / 12 * 2 * .pi + Float(ring), p = from + SIMD2(cos(a), sin(a)) * reach * Float(ring) / 4
                     guard all(p .> 20), all(p .< SIMD2<Float>(field.size) - 20), field.going[field.index(p)] > 0.4, simd_dot(p - u.station, u.front) < 40 || massed != nil else { continue }
                     let v = field.height(at: p) - 0.12 * simd_distance(p, u.station) - batteries.reduce(Float(0)) { $0 + (simd_distance($1, p) < wide ? 100 : 0) }

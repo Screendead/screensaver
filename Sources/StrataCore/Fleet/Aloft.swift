@@ -110,19 +110,19 @@ extension Armada {
                 return
             }
         } else if simd_distance(to, r.at) < 90 {
-            // Nobody there: it looks about for somebody else.
-            if let e = nearest(Int(r.from), 9999), simd_distance(ships[e].at, r.at) < 130, r.armed { runners[j].target = Int16(e) } else if simd_distance(to, r.at) < 14 { runners[j].to = r.at + heading(r.head) * 200 }
+            // Nobody there any more: on it goes, and falls.
+            (runners[j].target, runners[j].to, runners[j].left) = (-1, r.at + heading(r.head) * 400, min(r.left, 2.4))
         }
         if r.left <= 0 { bang(.splash, r.at, 8); runners[j].kind = .none; return }
         on(j, r.phase == .climbs ? nil : bearing(to - r.at) + 0.10 * sin(clock * 1.1 + Float(r.seed % 7)), dt, r.phase == .climbs ? 0.5 : 1)
-        if !dream { smoke(.steam, runners[j].at - heading(r.head) * 3, 1.7, life: 4.5) }
+        if !dream { smoke(.steam, runners[j].at - heading(r.head) * 3, 1.7, life: 4.5, drift: heading(r.head) * runners[j].speed * dt / Armada.reach) }
     }
     private mutating func chases(_ j: Int, _ sea: Sea, _ dt: Float) {
         let r = runners[j], t = Int(r.target)
         guard r.left > 0, t >= 0, t < runners.count, runners[t].kind != .none, runners[t].side != r.side else { runners[j].kind = .none; bang(.flak, r.at, 3); return }
         let e = runners[t], d = e.at + heading(e.head) * e.speed * simd_distance(e.at, r.at) / 190 - r.at
         on(j, bearing(d), dt)
-        if !dream { smoke(.steam, runners[j].at, 1.2, life: 2.6) }
+        if !dream { smoke(.steam, runners[j].at, 1.2, life: 2.6, drift: heading(r.head) * runners[j].speed * dt / Armada.reach) }
         if simd_distance(runners[j].at, e.at) < 9 {
             runners[j].kind = .none
             if dice.uniform() < 0.62 { fell(t, sea) } else { bang(.flak, r.at, 6) }
@@ -221,7 +221,7 @@ extension Armada {
     }
     /// The dearest enemy ship within reach of a place, or the next to it.
     private func find(_ j: Int, _ at: SIMD2<Float>, _ reach: Float, _ skip: Int = 0) -> Int? {
-        let rigs = navy.rigs, all = ships.indices.filter { ships[$0].side != runners[j].side && fights($0) && ships[$0].under < 0.5 && simd_distance(ships[$0].at, at) < reach }.sorted { (-rigs[Int(ships[$0].rig)].worth, $0) < (-rigs[Int(ships[$1].rig)].worth, $1) }
+        let rigs = navy.rigs, missiles = runners[j].kind == .jet, all = ships.indices.filter { ships[$0].side != runners[j].side && fights($0) && !(missiles && overdone($0, runners[j].side)) && ships[$0].under < 0.5 && simd_distance(ships[$0].at, at) < reach }.sorted { (-rigs[Int(ships[$0].rig)].worth, $0) < (-rigs[Int(ships[$1].rig)].worth, $1) }
         return all.isEmpty ? nil : all[min(skip, all.count - 1)]
     }
     private func prey(_ j: Int, _ reach: Float) -> Int? {

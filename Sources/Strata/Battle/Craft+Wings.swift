@@ -32,7 +32,8 @@ extension Pen {
                 let faint = g == 0 ? Float(1) : 0.16 * (1 - Float(g) / 7), when: CraftPart.When = g == 0 ? .always : .running
                 fill([[r * 0.06, -w * 0.35], [r * 0.18, -w / 2], [r, -w / 2], [r, w / 2], [r * 0.06, w * 0.35]], .grey, ink: 0, glow: 0, fine: r * 0.5, alpha: faint, for: .real, when: when)
                 line([[r * 0.06, 0], [r, 0]], ink: g == 0 ? 0.95 : 0.5, fine: r * 0.6, for: .map, when: when, alpha: faint)
-                if g == 0 { box(r * 0.965, r, -w / 2, w / 2, tip, ink: 0, fine: w * 2) }
+                // By day a blade's tip is paint that the weather has had, and no lamp.
+                if g == 0 { box(r * 0.965, r, -w / 2, w / 2, tip, ink: 0, fine: w * 2, for: .heat); box(r * 0.965, r, -w / 2, w / 2, .dun, ink: 0, fine: w * 2, for: .day) }
             } }
         } }
         disc(x, y, r * 0.055, .iron, ink: 0.8, glow: 0.8, dome: 1.2, fine: r * 0.4)

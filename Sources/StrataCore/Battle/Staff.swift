@@ -33,8 +33,17 @@ struct Corps: Codable {
     var ahead: [Leg] { Array(legs.dropFirst(leg)) }
     /// Whether it marches by a way found to keep it out of sight.
     var wary = false
+    /// Whether its way was last found with something burning.
+    var skirts = false
+    /// Whether it stands in close order, block by block, and goes on as it stands; whether it has met the enemy; and the corps it has gone in for.
+    var drawn = false, met = false, relieves: Int?
     /// Its units taken together, as they last reported.
     var at = SIMD2<Float>(), strength: Float = 0, whole: Float = 1, nerve: Float = 1, engaged: Float = 0, spread: Float = 0
+}
+
+extension Staff {
+    /// Whether a unit is of the second echelon.
+    func deeps(_ i: Int, _ units: UnsafeMutableBufferPointer<Unit>) -> Int { units[i].corps < corps.count && corps[units[i].corps].deep ? 1 : 0 }
 }
 
 struct Raid: Codable {

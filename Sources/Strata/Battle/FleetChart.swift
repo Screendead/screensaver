@@ -14,6 +14,8 @@ final class FleetChart: Easel {
     private unowned let fleet: Fleet
     private let feed = Feed()
     private var gaze = Gaze()
+    /// Where fleets fight from beyond each other's sight, the fleet the camera hangs over: whose, where it lay when the camera came, and since when.
+    private var watched: (side: Int, at: SIMD2<Float>, since: Float)?
     private var picture: MTLTexture!, haze: MTLTexture!, folds: [MTLTexture] = [], still: MTLTexture
 
     init(_ fleet: Fleet) {
@@ -42,7 +44,23 @@ final class FleetChart: Easel {
         if fixed == nil, optic == .satellite {
             let shape = Double(out.width) / Double(out.height), size = fleet.sea.size, fight = a.ships.filter { $0.state == .fights }.map { (at: $0.at, much: Float(1)) }
             let middles = (0..<2).map { s in a.ships.filter { Int($0.first) == s }.reduce(SIMD2<Float>()) { $0 + $1.at } / Float(max(a.ships.filter { Int($0.first) == s }.count, 1)) }
+            if [.worldWar, .jets, .drones].contains(a.era) {
+                // Two fleets at the edges of an empty sea are nothing to look at: the camera has the one that is under attack, from near, and cuts to the other when the blow falls there.
+                let across = min(Double(size.x), Double(size.y) * shape) * 0.985 * Double(lab.number("near", 0.30)), reach = Float(across) * 0.55, now = fleet.seconds
+                let threat = (0..<2).map { s in
+                    Float(a.runners.filter { ![.none, .spy, .helicopter, .interceptor].contains($0.kind) && Int($0.side) != s && simd_distance($0.at, middles[s]) < reach }.count)
+                        + 2 * Float(a.bangs.filter { $0.kind != Armada.Bang.Kind.muzzle.rawValue && $0.kind != Armada.Bang.Kind.launch.rawValue && now - $0.born < 3 && simd_distance($0.at, middles[s]) < reach }.count)
+                }
+                func nearest(_ s: Int) -> Float { a.runners.filter { $0.kind != .none && Int($0.side) != s }.map { simd_distance($0.at, middles[s]) }.min() ?? .infinity }
+                if let w = watched {
+                    let other = 1 - w.side
+                    if now - w.since > 6, threat[other] > threat[w.side] * 1.5 + 2 { watched = (other, middles[other], now) }
+                    else if now - w.since > 4, simd_distance(middles[w.side], w.at) > Float(across) * 0.22 { watched = (w.side, middles[w.side], now) }
+                } else { let s = threat[0] != threat[1] ? (threat[0] > threat[1] ? 0 : 1) : nearest(0) <= nearest(1) ? 0 : 1; watched = (s, middles[s], now) }
+                fixed = gaze.cuts(to: watched!.at, across: across, field: size, shape: shape)
+            } else {
             fixed = gaze.rests(on: (middles[0] + middles[1]) / 2, across: min(Double(size.x), Double(size.y) * shape) * 0.985 * Double(lab.number("near", 0.72)), field: size, shape: shape, fight: fight, now: fleet.seconds)
+            }
         }
         let look = Look(fleet, field: fleet.sea.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: navy.metre, fixed: fixed)
         // Whoever is not being told of has less light.
@@ -124,11 +142,18 @@ final class FleetChart: Easel {
         let bangs = a.bangs.filter { $0.born <= now }
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.splash, .boil, .plume].map(\.rawValue).contains($0.kind) })
         for x in optic == .satellite ? [] : fleet.plans.arrows {
-            guard let points = buffer(Atlas.points(x.line, x.last)) else { continue }
+            guard let points = buffer(Atlas.points(x.line, x.line)) else { continue }
             var sweep = x.sweep
             bind(e, "planVertex", "planFragment", [points])
             e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
             e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: x.line.count * 2)
+            guard x.filled > 0, x.sweep.kind != Scheme.Kind.hold.rawValue else { continue }
+            var filled = x.filled
+            bind(e, "planVertex", "fleetFillFragment", [points])
+            e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
+            e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
+            e.setFragmentBytes(&filled, length: 4, index: 2)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: x.line.count * 2)
         }
         // On the chart smoke may not hide a ship.

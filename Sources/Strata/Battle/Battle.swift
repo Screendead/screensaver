@@ -35,6 +35,8 @@ package final class Battle: Fight {
     let count: Int, ground: Ground, havoc: Havoc, reek: Reek, rigs: Rigs
     /// What else there is to see, lowest first.
     private(set) var layers: [any Layer] = []
+    /// Where one looks in a city.
+    var glide: Glide?
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
     private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer
@@ -84,10 +86,10 @@ package final class Battle: Fight {
         rigs = Rigs(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
                       fear: lab.number("fear", 0.035), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.32),
-                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22), cut: lab.number("cut", 0.028),
+                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22) * command.sting, cut: lab.number("cut", 0.028),
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace, kinds: UInt32(command.era.troops.count), rigs: UInt32(rigs.count))
         ground = Ground(lab, field)
-        havoc = Havoc(lab, field)
+        havoc = Havoc(lab, field, minded: command.afield ? Battle.late + 1 : 0)
         lodge = Fronts.lodgings(lab, field)
         lanes = engagement.action == .streets ? Paths.shore(lab, field.grid, field.driven.map { !$0 }) : nil
         reek = Reek(lab, field)
@@ -117,7 +119,7 @@ package final class Battle: Fight {
         lab.write([0, 0, 0, 1, 0, 0] as [UInt32], to: heads)
         let device = lab.gpu.device
         func filled<T>(_ values: [T]) -> MTLBuffer { values.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: max($0.count, 16))! } }
-        drills = filled(command.era.troops.map(\.drill))
+        drills = filled(command.afield ? command.era.age.fielded : command.era.troops.map(\.drill))
         versus = filled(command.era.age.versus)
         flights = filled(paths.flights)
         wall = command.field.stronghold.map { filled($0.corners) }
@@ -165,6 +167,7 @@ package final class Battle: Fight {
         command.trails.withUnsafeBytes { trails[slot].contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         memset(musters[slot].contents(), 0, musters[slot].length)
         works.clear(slot)
+        havoc.clear(slot)
         memset(heard[slot].contents(), 0, heard[slot].length)
     }
     /// Goes on from where another left off.
@@ -195,6 +198,7 @@ package final class Battle: Fight {
             reports[i] = Report(men: in_hand, broken: Float(v[1]), at: p[i].at + middle, spread: spread, nerve: Float(v[5]) / (256 * in_hand), engaged: Float(v[6]) / in_hand)
         }
         works.hear(slot, command)
+        havoc.hear(slot, command)
     }
     /// For whoever listens off the main thread's own time, as the workbench does: waits for the last tick's work, and has `din` say what there was to hear in it.
     package func settle() {
@@ -258,14 +262,15 @@ package final class Battle: Fight {
         if case let gas = Flares.gas(command), !gas.isEmpty, let b = gas.withUnsafeBytes({ lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) {
             p.run("choke", all, buffers: [sorted, start, drills, b], UInt32(gas.count), rules)
         }
-        p.run(rigs.plain ? "move" : "moveRich", all, textures: [ground.land, paths.shore, lodge, lanes ?? paths.shore],
+        p.run(rigs.plain ? "move" : command.afield ? "moveField" : "moveRich", all, textures: [ground.land, paths.shore, lodge, lanes ?? paths.shore, havoc.blaze],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
-                        was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules)
+                        was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules, havoc.wind)
         if let wall { p.run("hem", all, buffers: [men, posts[slot], wall], rules, UInt32(wall.length / 8)) }
         p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot], drills], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
-        havoc.tick(p, self)
+        havoc.tick(p, self, slot)
         for l in layers { l.tick(p, self) }
+        if let c = command.campaign, let to = command.quarter { glide = (glide ?? Glide(field: command.field.size, now: seconds)).toward(to, c.count, now: seconds) }
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         reek.tick(cb, self)

@@ -16,7 +16,9 @@ static inline float3 heatOf(float warmth) { return float3(min(pow(max(warmth, 0.
 static inline float3 seen(constant Look& v, float3 ink, float3 skin, float warmth) { return v.optic == STRATEGIC ? ink : v.optic == SATELLITE ? skin : heatOf(warmth); }
 
 // Which way the light travels over the field, always from the upper left. By night it is the moon's.
-constant float2 SUNWARD = float2(0.6, 0.8);
+constant float2 SUNRISE = float2(0.6, 0.8);
+// For a camera a fight may have it from another side (Look.sunward).
+#define SUNWARD (FED ? v.sunward : SUNRISE)
 static inline float heightOf(constant Look& v) { return v.sun > -0.02 ? clamp(v.sun, 0.1, 0.98) : 0.6; }
 // How far and which way the shadow falls of a thing one unit high.
 static inline float2 shadowOf(constant Look& v) { const float s = heightOf(v); return SUNWARD * min(sqrt(1 - s * s) / s, 5.0); }

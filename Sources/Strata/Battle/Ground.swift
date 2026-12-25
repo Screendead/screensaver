@@ -58,6 +58,8 @@ package final class Ground {
     /// else lies along lines.
     let bedrock: MTLTexture, rise: MTLTexture, grain: MTLTexture, country: Country, roofs: MTLBuffer?, roofCount: Int, lines: MTLBuffer?, lineCount: Int
     private let marks: MTLBuffer?, motes: MTLBuffer?, course: MTLBuffer?, markCount: Int, moteCount: Int
+    /// For a camera: where a place under siege lies, its gates, its walls and its besieger's lines (Shaders/Battle/Environs.metal, which says what each pair of numbers is).
+    let environs: [SIMD2<Float>]
 
     init(_ lab: Lab, _ field: Field) {
         relief = lab.texture(.r32Float, field.grid, drawn: true)
@@ -101,6 +103,15 @@ package final class Ground {
         var country = Country(field.landform, seed: field.seed, wind: field.wind)
         (country.bottom, country.top) = (tint.bottom, tint.top)
         self.country = country
+        var environs = [SIMD2<Float>](repeating: .zero, count: 14 + 64)
+        if let h = field.stronghold, let lines = field.camps.first {
+            let gates = h.stretches.compactMap { s in s.gate.map { ((field.works[$0].a + field.works[$0].b) / 2, s.out) } }, door = h.inner.first { $0.gate != nil }?.mid ?? h.ward
+            environs.replaceSubrange(0..<4, with: [h.at, h.out, SIMD2(h.reach, h.close), h.ward])
+            for (k, g) in gates.prefix(2).enumerated() { (environs[4 + 2 * k], environs[5 + 2 * k]) = g }
+            environs.replaceSubrange(8..<14, with: [door, lines.at, lines.face, SIMD2(lines.width, lines.depth), SIMD2(Float(min(h.stretches.count, 32)), 0), SIMD2(h.moat ? 1 : 0, field.works[h.stretches[0].works.lowerBound].width / 2)])
+            for (k, s) in h.stretches.prefix(32).enumerated() { let half = SIMD2(-s.out.y, s.out.x) * s.long / 2; (environs[14 + 2 * k], environs[15 + 2 * k]) = (s.mid - half, s.mid + half) }
+        }
+        self.environs = environs
         wind = SIMD4(field.wind.x, field.wind.y, Float(field.size.x), Float(field.size.y))
 
         let g = field.grid, n = g.x * g.y, heights = lab.buffer(n * 4, shared: true), kinds = lab.buffer(n * 4, shared: true), shores = lab.buffer(n * 4, shared: true)
