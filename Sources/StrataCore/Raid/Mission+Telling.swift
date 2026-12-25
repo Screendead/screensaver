@@ -31,7 +31,9 @@ extension Mission {
         telling.hush(Float(n) / 30)
         for (k, s) in schemes.enumerated() {
             let from = Float(first + k * each) / 30 + 0.45, until = min(Float(first + (k + 1) * each) / 30 - 0.15, from + 8)
-            telling.write(0, .odds, "\(s.said). \(Int((s.odds * 10).rounded())) in 10.", row: 0, from: from, until: until, struck: k == chosen ? nil : until - 1.3)
+            // And what it would cost, which is why one that comes off as often may still be the poorer.
+            let lost = Int((s.cost * Float(people.reduce(0) { $0 + ($1.side == 0 ? 1 : 0) })).rounded())
+            telling.write(0, .odds, "\(s.said). \(Int((s.odds * 10).rounded())) in 10" + (lost > 0 ? ", \(Mission.number(lost)) \(lost == 1 ? "man" : "men") lost." : "."), row: 0, from: from, until: until, struck: k == chosen ? nil : until - 1.3)
         }
         let from = Float(first + schemes.count * each) / 30 + 0.45, until = Float(Mission.sets) / 30 - 0.4
         telling.write(0, .says, "\(schemes[chosen].said), then.", row: 0, from: from, until: until)
