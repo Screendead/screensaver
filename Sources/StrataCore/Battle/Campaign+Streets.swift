@@ -23,7 +23,7 @@ extension Campaign {
                 units.append(Unit(side: s, corps: corps, troop: troop, men: men, first: 0, at: .zero, face: SIMD2(1, 0), shape: arm == .horse ? .line : .block))
                 c.tasks.append(Task(role: role, sector: keep, of: s, line: -1, x: Float(n), back: 0, part: part))
             }
-            for k in mine { raise(.foot, 4, 0, .front, k, 0, .windows); raise(.foot, 4, 0, .front, k, 1, .windows) }
+            for k in mine { raise(.foot, 5, 0, .front, k, 0, .windows); raise(.foot, 5, 0, .front, k, 1, .windows) }
             for k in edge { for n in 0..<2 { raise(.foot, 5, 0, .support, k, 10 + n) } }
             parts.append((0..<units.count, false, false))
             let first = units.count
@@ -376,7 +376,7 @@ extension Command {
         }
         let won = rooms.filter { $0 == side }.count, inside = units.indices.filter { units[$0].side != side && units[$0].fights && campaign!.tasks[$0].sector == a.plan.sector && [.windows, .inside, .bolts].contains(campaign!.tasks[$0].part) && k.holds(units[$0].report.at, 24) }.reduce(Float(0)) { $0 + units[$1].report.men }, coming = storm.reduce(Float(0)) { $0 + units[$1].report.men }, gone = (time - a.lifts) / second
         // Those who are left look for the way out at the back.
-        if won * 2 > rooms.count, inside < 0.5 * coming { for i in hold where units[i].report.men < 5 { campaign!.tasks[i].part = .bolts } }
+        if won * 2 > rooms.count, inside < 0.5 * coming { for i in hold where units[i].report.men < 6 { campaign!.tasks[i].part = .bolts } }
         // Thrown out: nobody is in it any more, or hardly anybody is left who could go.
         let in_ = storm.filter { k.holds(units[$0].report.at, 3) }.reduce(Float(0)) { $0 + units[$1].report.men }
         if gone > 2, coming < 0.12 * a.men || gone > 24 && in_ < 1 { cityFinish(a, ap, taken: false) } else if won == rooms.count && inside < 1 || won * 5 >= rooms.count * 4 && inside < 1 { cityFinish(a, ap, taken: true) } else if gone > 40 { cityFinish(a, ap, taken: won * 3 > rooms.count * 2) }

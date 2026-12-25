@@ -182,7 +182,7 @@ extension Command {
         let plans = options(side), answers = streets ? Campaign.Stand.allCases : [.windows], tried = campaign!.tried, (field, lie, minds) = (field, lie, staffs.map(\.minds))
         let all = plans.flatMap { p in answers.map { a in var q = p; q.stand = a; return q } }, twice = streets ? 1 : 2, rows = answers.count
         var d = Dice(seed &+ UInt32(side) &* 977, UInt32(max(time, 0) * 10) + 5)
-        let luck = d.bits32(), whim = all.map { _ in streets ? 0.5 * d.uniform() : 0 }, fancy = plans.map { p in 0.25 * d.uniform() - (tried.contains { $0.how == p.how } ? 0.35 : 0) - (tried.last { $0.side == side }?.sector == p.sector ? 0.3 : 0) - (p.how == .counter ? 0.5 : 0) }
+        let luck = d.bits32(), whim = all.map { p in streets ? 0.4 * d.uniform() + (p.stand == .away ? 0.15 : 0) : 0 }, fancy = plans.map { p in 0.25 * d.uniform() - (tried.contains { $0.how == p.how } ? 0.35 : 0) - (tried.last { $0.side == side }?.sector == p.sector ? 0.3 : 0) - (p.how == .counter ? 0.5 : 0) }
         return {
             let worth = UnsafeMutablePointer<Float>.allocate(capacity: all.count * twice)
             defer { worth.deallocate() }
@@ -191,7 +191,7 @@ extension Command {
                 c.dice = Dice(luck &+ UInt32(n), 7)
                 worth[n] = c.promise(all[n / twice])
             } }
-            // Of what the garrison makes of it he can only fear the worst; and it has its own mind.
+            // Of what the garrison makes of it he can only fear the worst; and it has its own mind, and does not like to leave.
             let sum = all.indices.map { n in (0..<twice).reduce(Float(0)) { $0 + worth[twice * n + $1] } }, reply = plans.indices.map { p in (p * rows..<(p + 1) * rows).min { sum[$0] + whim[$0] < sum[$1] + whim[$1] }! }
             return all[reply[plans.indices.max { sum[reply[$0]] + Float(twice) * fancy[$0] < sum[reply[$1]] + Float(twice) * fancy[$1] }!]]
         }
@@ -204,7 +204,7 @@ extension Command {
         else { for i in campaign!.attack!.waves.joined() + campaign!.attack!.tanks { settle(i, units[i].station) } }
         let before = (standing(p.side), standing(1 - p.side)), r = Reckoning(self)
         for _ in 0..<110 where campaign!.attack?.over == nil { r.tick() }
-        return (campaign!.attack!.taken ? p.how == .fell ? 0.4 : 1 : 0) + (streets ? 8 : 4) * ((before.1 - standing(1 - p.side)) - (before.0 - standing(p.side)))
+        return (campaign!.attack!.taken ? p.how == .fell ? 0.7 : 1 : 0) + (streets ? 8 : 4) * ((before.1 - standing(1 - p.side)) - (before.0 - standing(p.side)))
     }
 
     /// Whoever is to go over next files up into the trench they will start from, wave behind wave.
