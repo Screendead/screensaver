@@ -63,11 +63,11 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
         const float3 steps[4] = { float3(0.34, 0.012, 0.03), float3(1.5, 0.12, 0.01), float3(2.9, 0.62, 0.02), float3(4.0, 2.8, 0.8) };
         for (int j = 0; j < 4; j++) c = mix(c, float4(steps[j], 1), saturate((hot - 0.17 * j) * reach * px * 0.8 + 0.5));
     }
-    // The ring, in the colour of whoever fired. It keeps inside the circle that bends the picture, where nothing is pushed.
+    // The ring, faintly, in the colour of whoever fired. It keeps inside the circle that bends the picture, where nothing is pushed.
     const float uneven = lattice(dir * 3.1 + own.xy * 50, in.seed + 5), fine = lattice(dir * 11 + own.yz * 50, in.seed + 6);
     const float line = v.line * mix(1.0, 0.4, in.x) * (in.kind == 3 ? 0.5 : in.kind == 0 ? 0.8 : 1.2) * (0.35 + 1.5 * fine);
     const float on = saturate(line * 0.5 + 0.5 - abs(far - in.ring * (0.87 + 0.10 * uneven + 0.03 * fine)) * px) * step(in.x * 1.5 - 0.12, 0.6 * uneven + 0.4 * fine);
-    c = mix(c, float4(mix(in.ink.rgb * 3.4, in.ink.rgb * 0.8, in.x), 1), on * step(in.x, 0.8) * step(flash, in.age));
+    c = mix(c, float4(mix(in.ink.rgb * 1.3, in.ink.rgb * 0.3, in.x), 1), on * step(in.x, 0.8) * step(flash, in.age));
     return c;
 }
 
@@ -95,6 +95,8 @@ fragment float4 craterFragment(Blast in [[stage_in]], constant Look& v [[buffer(
     const float3 fire = mix(float3(0.9, 0.16, 0.02), float3(3.2, 1.7, 0.45), smoothstep(0.1, 0.8, hot)) / exposureOf(v);
     const float burns = smoothstep(0.0, 0.18, hot);
     c = mix(c, float4(seen(v, 0, mix(smoke, fire, burns), mix(0.32, 1.1 + 1.3 * saturate(hot), burns)), 1), dense * (v.optic == THERMAL ? max(burns, 0.45) : 1.0));
+    // For a frame or two it lights the ground about it.
+    if (FED && in.age < 0.16) { const float near = saturate(1 - far / (in.size * 2.15)); c.rgb += float3(1.0, 0.80, 0.52) * 0.9 / exposureOf(v) * near * near * (1 - in.age / 0.16); }
     if (in.age < 0.075) c = mix(c, float4(seen(v, 0, float3(4.0, 3.3, 2.2) / exposureOf(v), 2.6), 1), saturate((in.size * (0.35 + 0.5 * fine) * (0.6 + 0.4 * smoothstep(0.0, 0.03, in.age)) - far) * px * 0.7 + 0.5));
     return c;
 }

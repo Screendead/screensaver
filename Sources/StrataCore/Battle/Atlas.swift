@@ -6,7 +6,7 @@ final class Atlas {
     /// A sector of the ground between two camps, or a way round it: a spot at each side's front, and one half way. `round`: which end it goes round, 0 for a sector.
     struct Avenue { let ends: SIMD2<Int>, mouths: SIMD2<Int>, gate: Int, round: Int }
 
-    let sides: Int, squares: Int, dugIn: Bool
+    let sides: Int, squares: Int
     /// In a city, the ways of whatever has wheels or tracks, which keeps to the streets, and how far every square is from each spot by them.
     private(set) var streets: Ways?, byStreet: [UnsafeMutablePointer<Float>] = []
     /// The seats first, in the order of the sides.
@@ -20,10 +20,12 @@ final class Atlas {
     /// How wide the open ground is about each square, and where men stand in it.
     let room: UnsafeMutablePointer<Float>, stand: UnsafeMutablePointer<SIMD2<Float>>
     private let ways: Ways
+    /// Whether anything flies in its age.
+    let airy: Bool
 
     /// Between two camps their fronts are shared out in sectors, side by side; and at either end there may be a way round.
     init(_ field: Field, sides: Int, router: Router) {
-        (self.sides, ways, squares, dugIn) = (sides, field.ways, field.ways.stand.count, field.setting?.trace.isEmpty == false)
+        (self.sides, ways, squares, airy) = (sides, field.ways, field.ways.stand.count, Skies.over(field.engagement.era))
         stand = .allocate(capacity: squares)
         stand.initialize(from: ways.stand, count: squares)
         room = Atlas.room(ways)
@@ -59,7 +61,7 @@ final class Atlas {
                 avenues.append(Avenue(ends: SIMD2(a, b), mouths: SIMD2(first, first + 2), gate: first + 1, round: Int(side)))
             }
         } }
-        if field.setting != nil, !dugIn { pave(field) }
+        if field.setting != nil { pave(field) }
     }
     private func pave(_ field: Field) {
         let g = Ways(size: field.size, grid: field.grid, going: zip(field.driven, field.bare.isEmpty ? field.going : field.bare).map { $0 ? $1 : 0 }), router = Router(g)
@@ -68,7 +70,7 @@ final class Atlas {
     }
     /// The same spots and avenues, over ways that have changed since.
     init(_ old: Atlas, over ways: Ways, router: Router) {
-        (sides, squares, self.ways, avenues, dugIn) = (old.sides, old.squares, ways, old.avenues, old.dugIn)
+        (sides, squares, self.ways, avenues, airy) = (old.sides, old.squares, ways, old.avenues, old.airy)
         stand = .allocate(capacity: squares)
         stand.initialize(from: ways.stand, count: squares)
         room = Atlas.room(ways)

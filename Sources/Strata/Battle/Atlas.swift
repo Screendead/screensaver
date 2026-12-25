@@ -7,13 +7,14 @@ import StrataCore
 final class Atlas {
     /// `was`: at the last tick but one.
     struct Point { var at: SIMD2<Float>, side: SIMD2<Float>, wasAt: SIMD2<Float>, wasSide: SIMD2<Float>, along: Float, wasAlong: Float }
-    struct Sweep { var kind: UInt32, side: UInt32, great: UInt32, seed: UInt32, long: Float = 0, was: Float = 0, wide: Float, made: Float, sets: Float, ends: Float = 0 }
+    struct Sweep { var kind: UInt32, side: UInt32, great: UInt32, seed: UInt32, long: Float = 0, was: Float = 0, wide: Float, made: Float, sets: Float, ends: Float = 0, bold: Float = 0, rest: Float = 0.2 }
     struct Arrow {
-        let key: Int
+        var key: Int
         var sweep: Sweep, points: MTLBuffer
         let count = Atlas.joints
         /// The road it was last given, the line it is to lie along, where it lies, and where it lay at the tick before.
-        fileprivate var way: [SIMD2<Float>], to: [SIMD2<Float>], line: [SIMD2<Float>], last: [SIMD2<Float>]
+        fileprivate var way: [SIMD2<Float>], to: [SIMD2<Float>]
+        fileprivate(set) var line: [SIMD2<Float>], last: [SIMD2<Float>]
     }
     private static let joints = 96
 
@@ -25,12 +26,10 @@ final class Atlas {
     /// As the soldiers' bursts are, but for the eye alone.
     struct Burst { var at: SIMD2<Float>, size: Float, hurt: Float = 0, born: UInt32, side: UInt32, seed: UInt32, kind: UInt32 }
 
-    /// Where the heads of the great arrows lie, which nothing else is to be laid on.
-    var heads: [SIMD2<Float>] { arrows.filter { $0.sweep.great == 1 && $0.sweep.ends == 0 && $0.sweep.kind != Scheme.Kind.hold.rawValue }.flatMap { [$0.line[Atlas.joints - 1], $0.line[Atlas.joints - 5]] } }
     /// The small marks first, so that the great arrows lie over them.
     private(set) var arrows: [Arrow] = [], citadels: [Citadel], ruins: [Burst] = []
-    /// Of each unit, 0 to 1: how much it has on its hands, at the last tick and the one before.
-    private(set) var stir: [Float], stirred: [Float]
+    /// Of each unit, 0 to 1: how much it has on its hands, or in trenches is to be seen of it (Command.stirs), and how much of its light it has, all of it while the story is about it, at the last tick and the one before.
+    private(set) var stir: [SIMD2<Float>], stirred: [SIMD2<Float>]
     /// Who held each square at the last tick and the one before.
     private(set) var held: [SIMD4<Float>], before: [SIMD4<Float>]
     let squares: SIMD2<Int>
@@ -42,7 +41,7 @@ final class Atlas {
         self.device = device
         (squares, held, before) = (command.sway.size, command.sway.held, command.sway.held)
         citadels = command.seats.enumerated().map { Citadel(at: $1.at, side: UInt32($0)) }
-        stir = Array(repeating: 0, count: command.units.count)
+        stir = Array(repeating: SIMD2(0, 0.55), count: command.units.count)
         stirred = stir
         made = Array(repeating: nil, count: command.sides)
         fell = made
@@ -66,16 +65,25 @@ final class Atlas {
             citadels[s].at = c.seats[s].at
             citadels[s].threat += (c.seats[s].threat - citadels[s].threat) * 0.1
             citadels[s].beat += citadels[s].haste / pace
-            let bodies = over ? [] : c.schemes[s].bodies
+            // By night there is nothing on the map but the plan that is being weighed, or that has been taken; and the general's arrow is the one he drew when he took it.
+            let drawn = c.time < 0 ? c.eve?.sketches.filter { $0.side == s && c.time >= $0.laid && c.time < $0.struck } ?? [] : []
+            var bodies = over ? [] : c.time < 0 ? c.schemes[s].bodies.filter(\.great) : c.schemes[s].bodies
+            for b in bodies where b.great && !arrows.contains(where: { $0.sweep.side == s && $0.key == b.key }) {
+                if let i = arrows.firstIndex(where: { a in a.sweep.side == s && a.sweep.ends == 0 && a.sweep.kind == b.kind.rawValue && a.key >= 5000 && !bodies.contains { $0.key == a.key } }) { arrows[i].key = b.key }
+            }
+            if bodies.isEmpty { bodies = drawn.map(\.body) }
             for i in arrows.indices where arrows[i].sweep.side == s && arrows[i].sweep.ends == 0 && !bodies.contains(where: { $0.key == arrows[i].key }) { arrows[i].sweep.ends = now }
             for (n, b) in bodies.enumerated() {
                 if let i = arrows.firstIndex(where: { $0.sweep.side == s && $0.sweep.ends == 0 && $0.key == b.key }) {
                     arrows[i].sweep.sets = seen(b.sets)
+                    // Whoever has just got his orders shows it.
+                    if !b.great, let p = c.telling.passages.last(where: { $0.side == s && $0.corps == b.key / 8 && now > $0.comes }) { arrows[i].sweep.bold = p.comes + 4 }
                     arrows[i].sweep.wide += (Atlas.breadth(b) - arrows[i].sweep.wide) * 0.1
                     if arrows[i].way != b.way, let to = line(b) { (arrows[i].way, arrows[i].to) = (b.way, to) }
                 } else if let to = line(b), let points = points(to, to, b.kind) {
                     arrows.append(Arrow(key: b.key, sweep: Sweep(kind: b.kind.rawValue, side: UInt32(s), great: b.great ? 1 : 0, seed: UInt32(s * 64 + n), wide: Atlas.breadth(b),
-                                                                 made: max(seen(b.made), 0.5) + 0.12 * Float(n), sets: seen(b.sets)), points: points, way: b.way, to: to, line: to, last: to))
+                                                                 made: max(seen(b.great ? b.made : max(b.made, 0)), 0.5) + 0.12 * Float(n), sets: seen(b.sets),
+                                                                 bold: drawn.first { $0.body.key == b.key }.map { $0.taken ? seen(c.eve!.hours.orders(s) + 3) : .infinity } ?? 0), points: points, way: b.way, to: to, line: to, last: to))
                 }
             }
             made[s] = c.schemes[s].made
@@ -91,10 +99,13 @@ final class Atlas {
             if let p = points(arrows[i].line, arrows[i].last, Scheme.Kind(rawValue: arrows[i].sweep.kind)!) { arrows[i].points = p }
         }
         stirred = stir
+        let minded = c.minded
         for (i, u) in c.units.enumerated() {
+            if c.campaign != nil { stir[i] += (SIMD2(c.stirs(i), 1) - stir[i]) * 0.12; continue }
             // A siege says for itself who is in its story (Siege+Orders.swift).
-            let busy: Float = c.called(i) ?? (u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : c.over(i) ? 0.7 : 0)
-            stir[i] += (busy - stir[i]) * (busy > stir[i] ? 0.15 : 0.04)
+            let busy: Float = c.called(i) ?? (c.time < 0 && minded.contains(i) ? 1 : u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : c.over(i) ? 0.7 : 0)
+            stir[i].x += (busy - stir[i].x) * (busy > stir[i].x ? 0.15 : 0.04)
+            stir[i].y += ((minded.contains(i) ? 1 : c.time < 0 ? 0.8 : 0.6) - stir[i].y) * min(2.5 / pace, 1)
         }
         before = held
         held = c.sway.held
@@ -108,6 +119,22 @@ final class Atlas {
             }
         }
         return fall
+    }
+
+    /// Lays them on the map; `great`: only those that a whole army is about, or only the others.
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, inks: [SIMD4<Float>], great: Bool? = nil) {
+        var look = look
+        e.setRenderPipelineState(gpu.shape("planVertex", "planFragment", Board.light))
+        e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
+        inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
+        e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+        for a in arrows where great == nil || (a.sweep.great == 1) == great! {
+            var sweep = a.sweep
+            e.setVertexBuffer(a.points, offset: 0, index: 0)
+            e.setVertexBytes(&sweep, length: MemoryLayout<Sweep>.stride, index: 3)
+            e.setFragmentBytes(&sweep, length: MemoryLayout<Sweep>.stride, index: 1)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: a.count * 2)
+        }
     }
 
     private static func breadth(_ b: Scheme.Body) -> Float {

@@ -3,8 +3,8 @@ import simd
 import StrataCore
 
 // What a battle in the field says: its men count their own noises (Shaders/Battle/Din.metal), and this makes of the counts what is heard of an army from
-// far above it. Nobody up there hears a man: men are a mass, whose roar swells where the lines have met; small arms are a texture; and only what is big enough
-// to be seen is heard by itself, a gun or a burst, at the moment it is seen.
+// far above it. That is its arms: who fires, where, and every gun and burst at the moment it is seen; where blades meet; what rides and drives. Nobody up
+// there hears a voice or a footfall, and none is said.
 extension Battle {
     /// The parts of the field the noises are counted in, how many numbers each has, and how many single things a tick may tell of beside them.
     static let heardAcross = 12, heardDown = 8, heardCounts = 72, heardEvents = 96, heardWords = heardAcross * heardDown * heardCounts + 1 + heardEvents * 4
@@ -33,20 +33,18 @@ extension Battle {
     func listen(to counts: MTLBuffer) {
         var d = Din()
         let w = counts.contents().bindMemory(to: UInt32.self, capacity: Battle.heardWords), age = engagement.era.number, drills = engagement.era.troops.map(\.drill), size = SIMD2<Float>(command.field.size)
-        // While a night goes by in a minute, what moves is seen to hurry and is hardly heard to; and nobody charges in the dark.
+        // While a night goes by in a minute, what moves is seen to hurry and is hardly heard to.
         let hurried = min(8 / pace, 1) * min(8 / pace, 1), dark = command.time < 0
         for cell in 0..<(Battle.heardAcross * Battle.heardDown) {
             let c = w + cell * Battle.heardCounts
             let at = SIMD2((Float(cell % Battle.heardAcross) + 0.5) / Float(Battle.heardAcross), (Float(cell / Battle.heardAcross) + 0.5) / Float(Battle.heardDown))
-            let h = Battle.heardHand, hand = Float(c[h]), broken = Float(c[h + 1]), grips = Float(c[h + 3])
-            var blows: Float = 0, charging: Float = 0
+            var blows: Float = 0
             for (k, drill) in drills.enumerated() {
                 let fired = Float(c[Battle.heardFired + k]), moving = Float(c[Battle.heardMoving + k]), speed = moving > 0 ? Float(c[Battle.heardSpeed + k]) / moving : 0
                 blows += Float(c[k])
                 // Guns are told of one by one, below.
                 if fired > 0, drill.burst == 0 { let (sound, power) = Battle.report(drill); d.add(sound, at: at, power: power, many: fired) }
                 guard moving * hurried > 0.5 else { continue }
-                let haste = simd_clamp((speed - drill.pace) / max(drill.rush - drill.pace, 1), 0, 1)
                 let works = simd_clamp(speed / drill.rush, 0.2, 1)
                 if drill.long > 0, drill.armour >= 1.5 || age > Era.worldWar.number && drill.pace > 30 {
                     d.add(.engine, at: at, power: works, many: moving * hurried)
@@ -57,18 +55,9 @@ extension Battle {
                     if drill.craft != Craft.elephant.rawValue { d.add(.wheels, at: at, power: 0.5, many: moving * hurried) }
                 } else if drill.arm == .horse || drill.dress == Dress.rider.rawValue {
                     d.add(.hooves, at: at, power: max(works, 0.25), many: moving * hurried)
-                } else {
-                    // Men at grips shuffle; men who march are a tread.
-                    if grips < 0.3 * hand { d.add(.march, at: at, power: 1 - haste, many: moving * hurried) }
-                    if !dark { charging += moving * haste }
                 }
             }
             if blows > 0 { d.add(.clash, at: at, many: blows) }
-            // Those who fight roar, and the more of them are at grips the more; by night those who only lie in camp are a murmur.
-            let hot = min(grips + charging, hand)
-            if hot > 0 { d.add(.crowd, at: at, power: min(0.6 + 0.4 * simd_clamp(grips / max(hand, 1) * 3, 0, 1) + 0.3 * charging / hot, 1), many: hot) }
-            if dark, hand - hot > 40 { d.add(.crowd, at: at, power: 0.12, many: hand - hot) }
-            if broken > 0 { d.add(.rout, at: at, many: broken) }
             if c[Battle.heardBursts + 3] > 0, age > 3 { d.add(.incoming, at: at, many: Float(c[Battle.heardBursts + 3])) }
         }
 
@@ -93,14 +82,12 @@ extension Battle {
             }
         }
 
-        // The night before: the fires where the units lie. The victors, when the field is theirs.
+        // The night before: the fires where the units lie.
         if let eve = command.eve, dark {
             for (i, b) in eve.bivouacs.enumerated() where i < eve.left.count && command.time < eve.left[i] && b.fires > 0 { d.add(.fire, at: b.at / size, power: 0.6, many: Float(b.fires) * 0.03) }
         }
-        for s in command.strikes where s.kind == .rocket { d.add(.launch, at: s.from / size, many: 1) }
-        if let victor = command.victor {
-            for u in command.units where u.side == victor && !u.phantom && u.report.men > 0 { d.add(.cheer, at: u.report.at / size, many: u.report.men) }
-        }
+        for s in command.strikes where s.kind == .rocket && s.from != s.to { d.add(.launch, at: s.from / size, many: 1) }
+        command.skies?.sound(&d, command)
         command.besieged(&d)
         din = d
     }

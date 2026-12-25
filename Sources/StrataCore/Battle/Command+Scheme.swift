@@ -71,7 +71,11 @@ extension Command {
     /// Draws every side's plan again from where its troops are now.
     func sketch() {
         // While a side's orders are still on their way half of it does one thing and half another, and that is nobody's plan.
-        for s in staffs where !beaten[s.side] && !s.corps.contains(where: { $0.mail.contains { $0.legs != nil && !$0.lost && ticks < $0.comes } }) { schemes[s.side].bodies = bodies(s, schemes[s.side]) }
+        for s in staffs where !beaten[s.side] && (time >= 0 || eve?.ordered(s.side) ?? true) && !s.corps.contains(where: { $0.mail.contains { $0.legs != nil && !$0.lost && ticks < $0.comes } }) {
+            let was = schemes[s.side].bodies.filter(\.great).map(\.key), new = bodies(s, schemes[s.side])
+            // While an army draws up it means what it meant when the plan was made, whatever way its corps happen to go.
+            schemes[s.side].bodies = time < 0 && !was.isEmpty ? new.filter { !$0.great || was.contains($0.key) } : new
+        }
         // Arrows that go the same way along the same road lie side by side.
         var laid: [Scheme.Body] = []
         for s in schemes.indices { for b in schemes[s].bodies.indices where schemes[s].bodies[b].great {
@@ -117,7 +121,7 @@ extension Command {
             // Two that push on beside each other are one push.
             if let o = out.first, way.filter({ p in o.way.contains { simd_distance_squared($0, p) < 90 * 90 } }).count * 5 > way.count * 3 { continue }
             let hour = b.corps.map { c in s.corps[c].ahead.first { $0.kind == .strike || $0.kind == .flank }?.wait ?? 0 }.min()!
-            var body = Scheme.Body(kind: b.kind, great: true, key: 0, way: way, weight: b.weight, sets: hour, made: time, spots: spots)
+            var body = Scheme.Body(kind: b.kind, great: true, key: 0, way: way, weight: b.weight, sets: hour, made: time, spots: spots, corps: b.corps)
             if let old = before(b), !out.contains(where: { $0.key == old.key }) { (body.key, body.made) = (old.key, old.made) } else { serial += 1; body.key = 1000 + serial }
             out.append(body)
         }

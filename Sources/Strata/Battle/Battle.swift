@@ -124,9 +124,9 @@ package final class Battle: Fight {
         heard = (0...Battle.late).map { _ in lab.buffer(Battle.heardWords * 4, shared: true) }
         flying = Array(repeating: nil, count: Battle.late + 1)
         reports = command.units.map(\.report)
-        let mail = Mail(self)
-        layers = [works, mail]
-        if command.night > 0 { layers += Night(self, among: mail.couriers).parts }
+        let told = Told(self)
+        layers = [works, told]
+        if command.night > 0 { layers.insert(contentsOf: Night(self, with: told.teller).parts, at: 1) }
 
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         if let f = Flares(field) { layers.append(f) }
@@ -135,6 +135,8 @@ package final class Battle: Fight {
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
         rigs.harness(self)
         if rigs.count > 0 { layers.append(rigs) }
+        for s in 0..<command.sides where Int(lab.number("air", 15)) >> s & 1 == 0 { command.skies?.ground(s) }
+        if command.skies != nil { layers += [ShieldLayer(), SkiesLayer(lab)] as [any Layer] }
     }
 
     /// Command's posts, but that a unit takes up a new shape, or a new number of files, only as it dresses its ranks. It does so every
@@ -210,7 +212,7 @@ package final class Battle: Fight {
     /// A tick of battle. Each needs a command buffer that is committed before the next `late` are asked for.
     package func tick(_ cb: MTLCommandBuffer) {
         hear()
-        command.tempo = pace
+        (command.tempo, command.clock) = (pace, seconds)
         command.advance(by: 1 / Float(Battle.rate), reports)
         let slot = n % posts.count
         tell(slot)
@@ -281,6 +283,7 @@ package final class Battle: Fight {
     }
     /// The onlooker's seconds at a moment of the battle's clock, in seconds: one that is still to come is as far off as the pace of this moment makes it.
     func seen(at time: Float) -> Float {
+        guard time < 1e6 else { return time }
         let x = max(time + command.night, 0), k = Int(x)
         guard k + 1 < clock.count else { return seconds + 1 / pace + (time - command.time) * Float(Battle.rate) / pace }
         return clock[k] + (clock[k + 1] - clock[k]) * (x - Float(k))
@@ -312,7 +315,7 @@ extension Battle {
         let field = Field(seed: lab.seed, size: lab.grid, landform: e.terrain ?? (old && Landform(drawnBy: lab.seed) == .fortress ? .mesas : nil), sides: sides, for: e)
         guard let put else {
             // On a front the night before is part of the battle, and in a city both sides are still feeling their way in.
-            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides) * (e.action == .trenches ? 1.4 : 1))) / sides, seed: lab.seed,
+            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides))) / sides, seed: lab.seed,
                                    wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)], eve: field.setting == nil && lab.number("eve", 1) > 0), e)
             return
         }

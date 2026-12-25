@@ -151,7 +151,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
             // What bursts beside a body does little to it if it is not made for that.
             const float gap = max(besides(rigs[own].at, rigs[own].head, float2(d.long_, d.wide), b.at).far, 0.0) / b.size;
             if (gap > 1.5) continue;
-            hurt += b.hurt * max(1 - gap * gap, 0.0) * through(b.kind >> 8 ? drills[(b.kind >> 8) - 1].pierce : 1.5, d, dot(normalize(o + 1e-3), rigs[own].head)) / d.health;
+            hurt += b.hurt * max(1 - gap * gap, 0.0) * through(b.kind >> 8 ? drills[(b.kind >> 8) - 1].pierce : ABOVE[min(b.kind, 4u)], d, b.kind >> 8 ? dot(normalize(o + 1e-3), rigs[own].head) : 1) / d.health;
             shock += r.shock * 0.12 * max(1 - gap, 0.0);
             continue;
         }
@@ -162,6 +162,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         shock += r.shock * (1 - far / 3);
         fled = o;
     }
+    if (p.flags & ABOARD) { hurt = shock = 0; thrown = fled = 0; }
     if (p.flags & PHANTOM && (hurt > 0 || s.near < 2.8)) hurt = 9;
     a.health -= hurt;
     bool broken = a.mood & BROKEN, back = false;
@@ -232,6 +233,8 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         drift = busy > 0.02 ? 0 : drift * min(1.0, p.pace / max(length(drift), 0.01));
         const float gait = length(drift), haste = saturate(gait / d.rush), loose = arm == GUNS || rides ? 0 : haste * mix(0.22, 1.0, smoothstep(0.7, 0.95, haste)) * (p.shape == RING ? 0.6 : 1);
         if (p.shape != RING && p.shape != LOOSE && arm != GUNS) o.y *= 1 + 0.3 * smoothstep(0.1, 0.5, haste);
+        // Whoever goes over the top keeps his place in the line.
+        if (RICH && p.flags & LEVEL) o += ragged(o, self, a.unit, p.gap, r) * 0.42; else
         if (loose > 0.02) o += ragged(o, self, a.unit, p.gap, r) * loose * (p.shape == COLUMN ? float2(0.6, 1) : 1);
         const Stand stand = standOf(o, p, trails + a.unit * TRAIL);
         const float2 from = stand.from;
@@ -337,7 +340,9 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
     }
     const float2 was = a.at;
     a.at = clamp(next, float2(2.01), r.size - 2.01);
-    a.step = a.at - was;
+    // Who comes by air comes down here or there about his unit's post.
+    if (p.flags & ABOARD) { a.at = clamp(p.at + 13 * clamp(gauss2(uint3(a.rank, a.unit, 5)), -2.0, 2.0), float2(3), r.size - 3); a.speed = 0; }
+    a.step = p.flags & ABOARD ? 0 : a.at - was;
     // A man held up by the press leans on it less.
     const float went = length(a.step) * (1 / DT), meant = length(a.speed);
     if (went < meant && !charging) a.speed *= mix(1.0, went / meant, 0.4);

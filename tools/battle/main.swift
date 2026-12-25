@@ -9,6 +9,7 @@ import simd
 
 let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of the fight, the night before a battle among them (one file per time)
+  contrast <still.png> --at 60     how far each man who stands alone is told from the ground about him in a still of that moment (--span and --center, or --whole 1, as it was made)
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]   from that many seconds of the fight, for so many of the onlooker's, with its sound
   din   <out.wav> --from 30 --secs 20   what the fight sounds like; --marks 1: through the engine the saver plays through (it plays nowhere)
         --sound cannon [--count 6] [--power 1] [--center x,y]   one sound alone, or --sound all: how loud each is
@@ -32,6 +33,7 @@ let usage = """
                                    and whether it holds (no GPU)
   council --seed 3                 what each side's council of war makes of its options, tried on the staff's table (no GPU)
   wits full --against rash --set battles=60,whole=1   what it is worth to have a general who thinks: full, quick, rash or none (no GPU)
+  sky --era jets --count 12         what the war in the air is worth to who alone has it, beside what a corps is worth (no GPU)
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
   reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
@@ -49,7 +51,7 @@ let usage = """
   ground                           GPU ms of the ground alone (run it under tools/vrgpu --time)
   place <out.png> --era jets --action rescue [--set place=0..8]   a raid's place as its seed makes it, drawn plainly (no GPU)
   raids --count 100 [--threads 4]  that many raids from --seed on: who wins how often, how long they take, and how each ended (no GPU)
-  mail --seed 5 --secs 200         every message of a battle on the staff's table, and what became of it (no GPU)
+  mail --seed 5 --secs 200         all that is told of a battle fought on the staff's table (no GPU)
   letters <out.png>                the lettering of every age
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
@@ -58,6 +60,7 @@ let usage = """
         --eve 0                    a battle begins at sunrise, every man in his place, and not in camp the night before
         --curtain 1                as the saver shows it: whatever is fought out of sight is over before the light comes up (live, always)
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
+        --set air=1                only the first side flies (a bit for each); 0 nobody
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
         --set sun=0.1              the hour, for a mass battle and for land and sheet: 1 noon, 0 the horizon, -0.3 night
 """
@@ -65,7 +68,7 @@ let usage = """
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
-    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, curtain = false, corps = false
+    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, whole = false, curtain = false, corps = false
     var era: Era?, action: Action?, optic = Optic.strategic, turn: Double?, sound = "", power: Float = 1, bank = ""
     /// How many armies a field alone is made for.
     var sides: Int { armies ?? 2 }
@@ -109,6 +112,7 @@ struct Arguments {
             case "--threads": threads = Int(next()) ?? 0
             case "--marks": marks = next() != "0"
             case "--corps": corps = next() != "0"
+            case "--whole": whole = next() != "0"
             case "--curtain": curtain = next() != "0"
             case "--eve": set["eve"] = Float(next()) ?? 1
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); if p.count == 2 { set[String(p[0])] = Float(p[1]) } }
@@ -125,6 +129,13 @@ struct Arguments {
 let a = Arguments(CommandLine.arguments)
 setvbuf(stdout, nil, _IOLBF, 0)
 
+/// What whoever looks on has been told, once each, by his own seconds.
+nonisolated(unsafe) var read = Set<String>()
+func words(_ c: Command) {
+    for l in c.telling.lines.sorted(by: { $0.born < $1.born }) where l.born < c.clock && read.insert("\(l.side) \(l.words) \(l.born)").inserted {
+        print(String(format: "  %6.1f - %5.1f  %@  %@%@", l.born, l.gone, c.houses[l.side].name.padding(toLength: 9, withPad: " ", startingAt: 0), l.words, l.struck == nil ? "" : "  (struck out)"))
+    }
+}
 /// What each general means to do, whenever one has changed his mind.
 nonisolated(unsafe) var told: [Float] = []
 func plans(_ c: Command) {
@@ -142,6 +153,7 @@ case "still":
         png(pixels(out), a.size, a.times.count == 1 ? a.file : a.file.replacingOccurrences(of: ".png", with: "_\(Int(s)).png"))
         tell(t.fight)
     }
+case "contrast": contrast()
 case "clip":
     let t = theatre(), out = target(a.size), silent = a.file + ".silent.mp4", film = Film(silent, a.size, fps: a.fps), track = Track(seed: a.seed)
     track.warm(t, until: a.from)
@@ -149,6 +161,7 @@ case "clip":
     (t.ears, track.speed) = (track, a.speed)
     for _ in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         t.picture(after: a.speed / Double(a.fps), into: out, fixed: fixed)
+        if let b = t.fight as? Battle { words(b.command) }
         film.add(pixels(out))
     } }
     film.end()
@@ -161,7 +174,8 @@ case "play":
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
         if a.corps, let c = (t.fight as? Battle)?.command, case let cut = c.dispatches.filter({ $0.lost != nil }), !cut.isEmpty { print("        \(cut.count) messages lost on the way just now, \(cut.filter { $0.manner == .wire }.count) by wire") }
-        if a.corps, let c = (t.fight as? Battle)?.command { for s in 0..<c.sides { for l in c.corps(of: s) { print("        \(c.houses[s].name) " + l) } } }
+        if a.corps, let l = (t.fight as? Battle)?.command.account { print("        " + l) } else if a.corps, let c = (t.fight as? Battle)?.command { for s in 0..<c.sides { for l in c.corps(of: s) { print("        \(c.houses[s].name) " + l) } } }
+        if let sky = (t.fight as? Battle)?.command.skies { print("         " + sky.story, (t.fight as! Battle).command.will.map { String(format: "%.2f", $0) }.joined(separator: ":")) }
         tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) } : nil)
         s += a.every
     }
@@ -242,6 +256,7 @@ case "tricks": tricks()
 case "lesson": lesson()
 case "market": market()
 case "wits": wits()
+case "sky": sky()
 case "council": council()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map": map()
