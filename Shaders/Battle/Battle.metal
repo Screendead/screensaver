@@ -29,6 +29,7 @@ constant bool FED = false;
 #include "Din.metal"
 #include "Blaze.metal"
 #include "Blast.metal"
+#include "Environs.metal"
 #include "Scape.metal"
 #include "Feed.metal"
 #include "Troop.metal"

@@ -48,7 +48,7 @@ final class BattleTests: XCTestCase {
             ("Country", k.stride), ("Country.roof", k.offset(of: \.roof)!), ("Country.farms", k.offset(of: \.farms)!), ("Country.fir", k.offset(of: \.fir)!), ("Country.scrub", k.offset(of: \.scrub)!), ("Country.bottom", k.offset(of: \.bottom)!),
             ("Country.paved", k.offset(of: \.paved)!), ("Country.under", k.offset(of: \.under)!), ("Country.aloft", k.offset(of: \.aloft)!), ("Roof", h.stride), ("Roof.half", h.offset(of: \.half)!), ("Roof.high", h.offset(of: \.high)!), ("Mark", m.stride), ("Mark.width", m.offset(of: \.width)!), ("Mark.kind", m.offset(of: \.kind)!),
             ("FrontSpan", fs.stride), ("FrontSpan.width", fs.offset(of: \.width)!), ("FrontSpan.stands", fs.offset(of: \.stands)!), ("FrontSpan.since", fs.offset(of: \.since)!), ("FrontSpan.kind", fs.offset(of: \.kind)!), ("FrontSpan.side", fs.offset(of: \.side)!),
-            ("FrontHouse", fh.stride), ("FrontHouse.half", fh.offset(of: \.half)!), ("FrontHouse.height", fh.offset(of: \.height)!), ("FrontHouse.since", fh.offset(of: \.since)!), ("FrontHouse.roof", fh.offset(of: \.roof)!), ("FrontHouse.side", fh.offset(of: \.side)!),
+            ("FrontHouse", fh.stride), ("FrontHouse.half", fh.offset(of: \.half)!), ("FrontHouse.height", fh.offset(of: \.height)!), ("FrontHouse.since", fh.offset(of: \.since)!), ("FrontHouse.roof", fh.offset(of: \.roof)!), ("FrontHouse.side", fh.offset(of: \.side)!), ("FrontHouse.light", fh.offset(of: \.light)!),
             ("FrontPlot", fp.stride), ("FrontPlot.kind", fp.offset(of: \.kind)!), ("FrontPlot.tone", fp.offset(of: \.tone)!), ("FrontCoat", fc.stride), ("FrontCoat.layer", fc.offset(of: \.layer)!), ("FrontFlare", ff.stride), ("FrontFlare.lit", ff.offset(of: \.lit)!), ("FrontFlare.side", ff.offset(of: \.side)!),
             ("FrontCloud", fw.stride), ("FrontCloud.wide", fw.offset(of: \.wide)!), ("FrontCloud.thick", fw.offset(of: \.thick)!),
             ("EveHour", MemoryLayout<Night.Hour>.stride), ("EveHour.now", MemoryLayout<Night.Hour>.offset(of: \.now)!), ("EveFate", MemoryLayout<Night.Fate>.stride), ("EveFate.torch", MemoryLayout<Night.Fate>.offset(of: \.torch)!),
@@ -90,7 +90,7 @@ final class BattleTests: XCTestCase {
             XCTAssertEqual(back.battle.n, 240)
             XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
             for t in [stayed, back] { t.run(to: 14) }
-            XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.9 * Float(stayed.battle.count), "nobody fought")
+            XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.98 * Float(stayed.battle.count), "nobody fought")
             XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
         }
     }

@@ -190,7 +190,6 @@ extension Command {
     /// A captain chooses his unit's next step: to stay, a step in any of eight directions, a longer one ahead, on along the way to his place in the
     /// line, or straight at the nearest enemy. Then how it stands, whether it charges, and whether it holds its fire.
     func captain(_ s: Staff, _ c: Int, _ i: Int) {
-        if streets { return prowl(s, c, i) }
         if afield {
             if escape(i) { return }
             if units[i].drill.tank || units[i].drill.rifle { return duel(s, c, i) }

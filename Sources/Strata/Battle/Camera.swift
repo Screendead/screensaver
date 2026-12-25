@@ -12,7 +12,9 @@ final class Camera {
         let lab = battle.lab, gpu = lab.gpu.through(look), size = out.size, havoc = battle.havoc, reek = battle.reek, ground = battle.ground, atlas = havoc.atlas!, part = look.part
         let inks = battle.command.houses.map(\.ink), shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
         // Where men are few they are drawn larger than life for the camera, or nobody would find them.
-        var larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
+        let larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
+        // Men who have lain three days before a place, or held it, do not stand as on parade.
+        var seen = SIMD2(larger, look.optic == Optic.satellite.number && battle.command.besieging != nil ? 2.2 : 1)
         var tale = havoc.tale, wind = havoc.wind, rules = battle.rules, look = look
         if look.optic == Optic.satellite.number, battle.engagement.action == .streets, let b = battle.command.field.setting?.buildings.min(by: { simd_distance($0.at, look.center) < simd_distance($1.at, look.center) }) { look.turn(along: b.way) }
         if picture?.size != size { (umbra, picture) = (lab.texture(.r8Unorm, size, drawn: true), lab.texture(Board.light, size, drawn: true)) }
@@ -52,7 +54,7 @@ final class Camera {
             bind(e, "trooperShadeVertex", "trooperShadeFragment", [battle.men], .most, into: .r8Unorm)
             e.setVertexBuffer(battle.latest, offset: 0, index: 3)
             e.setVertexBuffer(battle.drills, offset: 0, index: 4)
-            e.setVertexBytes(&larger, length: 4, index: 6)
+            e.setVertexBytes(&seen, length: 8, index: 6)
             strips(e, battle.count)
             for l in battle.layers { l.shade(e, gpu, look, battle) }
         }
@@ -78,7 +80,7 @@ final class Camera {
         e.setVertexBuffer(battle.latest, offset: 0, index: 3)
         e.setVertexBuffer(battle.drills, offset: 0, index: 4)
         e.setVertexBytes(&wind, length: 8, index: 5)
-        e.setVertexBytes(&larger, length: 4, index: 6)
+        e.setVertexBytes(&seen, length: 8, index: 6)
         e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
         if battle.command.era.troops.contains(where: { $0.drill.pole > 0 }) {
             bind(e, "poleVertex", "strokeFragment", [battle.men])
@@ -86,6 +88,17 @@ final class Camera {
             zip(atlas.stirred, atlas.stir).map { simd_mix($0, $1, SIMD2(repeating: part)) }.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 5) }
             e.setVertexBuffer(battle.drills, offset: 0, index: 6)
             strips(e, battle.count)
+        }
+        if look.optic == Optic.satellite.number, battle.engagement.action == .streets, let fronts = ground.fronts {
+            // Roofs and crowns over whoever is under them; and of those the fire at their muzzles, which comes out of the windows.
+            fronts.cover(e, look, battle)
+            var fire = SIMD2<Float>(larger, -1)
+            bind(e, "trooperVertex", "trooperFragment", [battle.men], points: true)
+            e.setVertexBuffer(battle.latest, offset: 0, index: 3)
+            e.setVertexBuffer(battle.drills, offset: 0, index: 4)
+            e.setVertexBytes(&wind, length: 8, index: 5)
+            e.setVertexBytes(&fire, length: 8, index: 6)
+            e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
         }
         lay(.men, e)
         var tail = 0.6 * battle.pace / 30, cells = UInt32(havoc.blaze.width), dust = simd_mix(ground.country.soil, ground.country.sand, SIMD4(repeating: 0.6)) * 1.25
@@ -99,6 +112,8 @@ final class Camera {
         e.setVertexBytes(&wind, length: 8, index: 3)
         e.setVertexBytes(&cells, length: 4, index: 4)
         e.drawPrimitives(type: .triangleStrip, indirectBuffer: havoc.lit, indirectBufferOffset: 0)
+        // Before a place that has been trodden for three days it hangs thin and low, and nothing in it burns unless there is powder.
+        if battle.command.besieging != nil { dust.w = battle.engagement.era == .powder ? 0.5 : 0 }
         e.setFragmentBytes(&dust, length: 16, index: 3)
         whole(e, "reekFragment", [reek.before, reek.now, ground.grain])
         bind(e, "blastVertex", "craterFragment", [battle.bursts])
@@ -108,7 +123,7 @@ final class Camera {
         strips(e, Havoc.cinders)
         lay(.air, e)
 
-        defer { feed.take(cb, lab, picture, look, air: battle.engagement.action == .battle ? SIMD2(0.5, 0) : SIMD2(1, battle.engagement.action == .streets ? 0.5 : 1), into: out) }
+        defer { feed.take(cb, lab, picture, look, air: Camera.air(battle.engagement.action), into: out) }
         // The camera sees the field and nothing else.
         guard look.optic != Optic.satellite.number else { e.endEncoding(); return }
         inks.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
@@ -122,12 +137,21 @@ final class Camera {
     }
 }
 
+extension Camera {
+    /// The weather over each sort of fight (Feed.take). Over a siege one bank of cloud at the most, far broader than the place: its edge is all the picture ever has of it.
+    static func air(_ action: Action) -> SIMD4<Float> {
+        switch action { case .battle: SIMD4(0.5, 0, 520, 0.86); case .siege: SIMD4(0.8, 0.5, 3400, 0.93); case .streets: SIMD4(0.6, 0.5, 2600, 0.92); default: SIMD4(1, 1, 520, 0.86) }
+    }
+}
+
 extension Battle {
     /// What the camera looks at: the ground between the armies, or a stronghold and whoever lies before it.
     package func gazed(shape: Double) -> (SIMD2<Double>, Double)? { var g = Gaze(); return gazed(&g, shape: shape, now: 0) }
     func gazed(_ g: inout Gaze, shape: Double, now: Float) -> (SIMD2<Double>, Double)? {
         if command.field.stronghold != nil { return framed(0, shape: shape, steady: true) }
         let field = SIMD2<Float>(command.field.size), camps = command.field.camps.prefix(command.sides), across = min(Double(field.x), Double(field.y) * shape) * 0.985 * Double(lab.number("near", engagement.action == .streets ? 0.30 : 0.58))
+        // In a city it has the building that is fought for, from near enough that a man is a man.
+        if engagement.action == .streets { return g.cuts(to: command.scene, across: across * Double(lab.number("house", 0.74)), field: field, shape: shape) }
         if engagement.action == .trenches, let a = command.campaign?.attack {
             // A front is too long to be seen from near: the camera has the sector of the attack there is, from before its first shell.
             let y = (Float(a.plan.sector) + 0.5) / Float(Campaign.sectors) * field.y, sector = [-0.12, 0, 0.12].map { (at: SIMD2(field.x / 2, y + $0 * field.y), much: Float(1)) }

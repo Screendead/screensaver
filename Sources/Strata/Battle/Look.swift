@@ -21,7 +21,9 @@ extension Look {
         (self.part, self.dawn, self.dusk, self.headroom, self.metre) = (part, dawn, dusk, headroom, metre)
         time = fight.seconds + part / fight.pace
         (encoded, n, rate, self.optic, sun) = (out.pixelFormat == .rgba16Float ? 0 : 1, UInt32(fight.n), fight.pace, optic.number, fight.sun)
-        if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: fight.engagement.action == .streets ? 0.40 : fight.engagement.action == .siege ? 0.28 : 0.34) }
+        if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: fight.engagement.action == .streets ? 0.40 : fight.engagement.action == .siege ? 0.40 : 0.34) }
+        // Between houses of five floors a low sun reaches nothing: over a city the camera's stands high enough to light one side of a street.
+        if optic == .satellite, fight is Battle, fight.engagement.action == .streets, sun > 0 { sun = 0.44 + 0.3 * sun }
     }
     /// In a city the sun looks along the streets, a little askew: one way of them lies in the light, and the houses' shadows fall into the yards.
     mutating func turn(along way: SIMD2<Float>) {
