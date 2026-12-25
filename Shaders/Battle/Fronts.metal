@@ -256,12 +256,34 @@ vertex CityCrown cityCrownVertex(const device Tree* trees [[buffer(0)]], constan
     return { float4(onScreen(at, v), 0, 1), on, r, px, t.shade };
 }
 static inline float cityCrownOf(CityCrown in) { return in.r * (0.62 + 0.45 * frontGrain(in.on * 0.55 + in.tone * 300, 62)) - length(in.on); }
-fragment float4 cityCrownShade(CityCrown in [[stage_in]]) { return saturate(cityCrownOf(in) * in.px + 0.5); }
+// For the camera a crown is boughs, each a mound of leaves of its own, and no two trees have them alike: how far inside the nearest one is, and where on it.
+static inline float3 cityBoughs(CityCrown in) {
+    float3 best = float3(-9, 0, 0);
+    for (int k = 0; k < 6; k++) {
+        const float3 u = rand3(uint3(uint(in.tone * 9973), uint(k), 66));
+        const float2 mid = k == 0 ? float2(0) : turned(6.2831853 * (k / 5.0 + 0.6 * u.x)) * in.r * (0.34 + 0.30 * u.y);
+        const float size = in.r * (k == 0 ? 0.58 : 0.30 + 0.26 * u.z), d = size * (0.86 + 0.3 * frontGrain(in.on * 1.6 + in.tone * 70, 67)) - distance(in.on, mid);
+        if (d > best.x) best = float3(d, (in.on - mid) / size);
+    }
+    return best;
+}
+fragment float4 cityCrownShade(CityCrown in [[stage_in]]) {
+    // Light comes through between the boughs, and through the leaves at its edge.
+    if (FED) { const float3 b = cityBoughs(in); return saturate(b.x * in.px + 0.5) * mix(0.45, 1.0, smoothstep(0.0, 0.9, b.x + 1.2 * (frontGrain(in.on * 1.1 + in.tone * 50, 68) - 0.5))); }
+    return saturate(cityCrownOf(in) * in.px + 0.5);
+}
 fragment float4 cityCrownFragment(CityCrown in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    if (FED) {
+        const float3 b = cityBoughs(in);
+        const float a = saturate(b.x * in.px + 0.5), leaf = frontGrain(in.on * 3.1 + in.tone * 90, 61), clump = frontGrain(in.on * 0.9 + in.tone * 60, 64), kind = fract(in.tone * 37);
+        // Limes, planes, a dark chestnut, one that is half bare: and between two boughs one looks down into the dark.
+        float3 c = mix(mix(float3(0.040, 0.062, 0.022), float3(0.075, 0.088, 0.030), kind), float3(0.022, 0.040, 0.020), step(0.78, kind)) * mix(0.55, 1.35, leaf) * mix(0.75, 1.15, clump);
+        c *= mix(0.30, 1.0, smoothstep(0.0, 0.5, b.x)) * mix(0.75, 1.0, step(0.25, leaf));
+        return float4(mix(float3(dot(c, float3(0.3, 0.6, 0.1))), c, 0.78) * 0.80 * daylight(v, facingOf(v, b.yz * 1.25)), 1) * a;
+    }
     const float a = saturate(cityCrownOf(in) * in.px + 0.5), leaf = frontGrain(in.on * 1.1 + in.tone * 90, 61);
     const float2 q = in.on / in.r;
     float3 c = mix(float3(0.035, 0.060, 0.022), float3(0.070, 0.095, 0.030), in.tone) * mix(0.6, 1.35, leaf);
-    if (FED) c *= mix(float3(0.95, 0.72, 0.95), float3(1.25, 0.86, 0.90), fract(in.tone * 37)) * mix(0.45, 1.15, frontGrain(in.on * 2.3 + in.tone * 60, 64));
     return float4(seen(v, 0, c * daylight(v, facingOf(v, q * 0.9)), 0.17 + 0.06 * saturate(v.sun)), 1) * a;
 }
 static inline float ridgeOf(float2 on, float2 half_, uint roof) {
