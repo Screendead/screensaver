@@ -92,25 +92,19 @@ final class Fleet: Fight {
     var account: [String: Any] { ["sea": "\(sea.lie)", "ships": armada.ships.count, "houses": houses.map(\.name), "plans": armada.admirals.map(\.plan)] }
 }
 
-/// The admirals' plans as lines that sweep over the chart (Shaders/Battle/Plan.metal): each follows its squadron without a jump.
+/// The admirals' plans as arrows on the chart (Shaders/Battle/Plan.metal): each lies where it was laid, an empty shape that fills as those go it stands for.
 final class FleetPlans {
-    struct Arrow { let key: Float, squad: Int; var sweep: Atlas.Sweep, to: [SIMD2<Float>], line: [SIMD2<Float>], last: [SIMD2<Float>] }
+    struct Arrow { let key: Float; var sweep: Atlas.Sweep, filled: Float; let line: [SIMD2<Float>] }
     private(set) var arrows: [Arrow] = []
     private static let joints = 96
 
     func tick(_ a: Armada, at now: Float) {
         arrows.removeAll { x in !a.sketches.contains { $0.made == x.key && $0.side == Int(x.sweep.side) } }
         for s in a.sketches {
-            guard let to = FleetPlans.line(s) else { continue }
-            if let i = arrows.firstIndex(where: { $0.key == s.made && Int($0.sweep.side) == s.side }) { (arrows[i].to, arrows[i].sweep.ends, arrows[i].sweep.sets) = (to, s.ends, s.sets) }
-            else { arrows.append(Arrow(key: s.made, squad: s.squad, sweep: Atlas.Sweep(kind: s.kind.rawValue, side: UInt32(s.side), great: s.great ? 1 : 0, seed: UInt32(s.side * 64 + arrows.count), wide: s.wide, made: max(s.made, 0.05), sets: s.sets, ends: s.ends), to: to, line: to, last: to)) }
+            if let i = arrows.firstIndex(where: { $0.key == s.made && Int($0.sweep.side) == s.side }) { (arrows[i].sweep.ends, arrows[i].filled) = (s.ends, s.filled) }
+            else if let line = FleetPlans.line(s) { arrows.append(Arrow(key: s.made, sweep: Atlas.Sweep(kind: s.kind.rawValue, side: UInt32(s.side), great: s.great ? 1 : 0, seed: UInt32(s.side * 64 + arrows.count), long: Atlas.long(line), was: Atlas.long(line), wide: s.wide, made: max(s.made, 0.05), sets: 1e9, ends: s.ends), filled: s.filled, line: line)) }
         }
         arrows.sort { ($0.sweep.great, $0.key) < ($1.sweep.great, $1.key) }
-        for i in arrows.indices {
-            arrows[i].last = arrows[i].line
-            for k in 0..<FleetPlans.joints { arrows[i].line[k] += (arrows[i].to[k] - arrows[i].line[k]) * 0.045 }
-            (arrows[i].sweep.was, arrows[i].sweep.long) = (Atlas.long(arrows[i].last), Atlas.long(arrows[i].line))
-        }
     }
     private static func line(_ s: Sketch) -> [SIMD2<Float>]? {
         if s.kind == .hold {
@@ -118,12 +112,8 @@ final class FleetPlans {
             let ahead = simd_normalize(s.way[1] - s.way[0] + SIMD2(1e-3, 0)), across = SIMD2(ahead.y, -ahead.x), half: Float = 110
             return (0..<joints).map { let x = 2 * Float($0) / Float(joints - 1) - 1; return s.way[0] + ahead * (46 - x * x * half * 0.2) + across * x * half }
         }
-        // An arrow always has room to be one: at close quarters it goes on through those it is after.
-        var way = s.way
-        let far = Atlas.long(way), last = way[way.count - 1], to = last - way[0]
-        if far < 190, simd_length(to) > 1 { way = [way[0], last, way[0] + simd_normalize(to) * 190] }
-        guard var road = Atlas.smooth(way) else { return nil }
-        // It starts ahead of the ships it stands for and ends short of those they are after.
+        guard var road = Atlas.smooth(s.way) else { return nil }
+        // It starts ahead of the ships it stands for and ends short of those they go for.
         road.removeFirst(min(4, road.count / 5))
         if road.count > 16 { road.removeLast(min(6, road.count / 6)) }
         // It keeps to the right, so that the arrow that comes the other way passes beside it.
