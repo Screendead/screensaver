@@ -54,6 +54,8 @@ package struct Armada: Codable {
         package var under: Float = 0
         /// Where it goes first, if land lies between it and what it is after.
         var via = SIMD2<Float>()
+        /// When, by the fight's clock, it gives up a lost battle.
+        var quits: Float = .infinity
     }
     /// It fights; it runs for home; it has struck its colours, or been taken; it is going down; it is out of the fight for good.
     package enum State: UInt8, Codable { case fights, runs, struck, sinks, gone }
@@ -190,6 +192,8 @@ package struct Armada: Codable {
 
     @inline(__always) package func rig(_ i: Int) -> Rig { Navy.of[age].rigs[Int(ships[i].rig)] }
     @inline(__always) func afloat(_ i: Int) -> Bool { ships[i].state == .fights || ships[i].state == .runs }
+    /// Taken: a few of those who took it bring it home.
+    @inline(__always) func prize(_ i: Int) -> Bool { ships[i].state == .struck && ships[i].side != ships[i].first }
     @inline(__always) func fights(_ i: Int) -> Bool { ships[i].state == .fights }
     /// What a side still has that will fight.
     package func strength(_ s: Int) -> Float {
@@ -206,7 +210,7 @@ package struct Armada: Codable {
         din = Din()
         n += 1
         // Time goes faster while nobody is near anybody.
-        let calm: Float = victor != nil ? 1 : swell(navy.near, navy.near * 1.7, gap)
+        let calm: Float = victor != nil || admirals.contains { $0.broken != nil } ? 1 : swell(navy.near, navy.near * 1.7, gap)
         haste += ((1 + (navy.haste - 1) * calm) - haste) * min(dt * 0.6, 1)
         let dt = dt * haste
         beat = dt
@@ -215,6 +219,7 @@ package struct Armada: Codable {
         for i in ships.indices { ships[i].was = ships[i].at; ships[i].headed = ships[i].head }
         if n % 6 == 1 { look(sea) }
         if !dream { command(sea) }
+        rout(sea, rigs, dt)
         captains(sea, rigs, dt)
         sail(sea, rigs, dt)
         touch(sea, rigs, dt)

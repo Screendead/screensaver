@@ -56,6 +56,6 @@ extension Armada {
     /// Time is up: whoever is behind gives way.
     package mutating func award(to side: Int, _ sea: Sea) {
         if admirals[1 - side].broken == nil { breaks(1 - side, sea) }
-        victor = side
+        conclude(side, sea)
     }
 }

@@ -157,7 +157,11 @@ extension Armada {
                 guard !boats.isEmpty else { return [] }
                 func swarm(_ q: Int, _ hand: Float, _ after: Float) -> (Int, Order) { (q, Order(act: .charge, route: hand == 0 ? [] : way(q, at + axis * far * 0.45 + left * hand * 330, foe.at + left * hand * 210), hour: now + after, pace: 0.8)) }
                 let hold = guns.map { ($0, Order(act: .course, route: way($0, at + left * 200, at - left * 200), pace: 0.5)) }
-                func each(_ hands: [Float], _ hours: [Float]) -> [(Int, Order)] { boats.enumerated().map { swarm($1, hands[$0 % hands.count], hours[$0 % hours.count]) } }
+                // Who lies to one side goes by that side.
+                func each(_ hands: [Float], _ hours: [Float]) -> [(Int, Order)] {
+                    let mine = boats.indices.map { (hands[$0 % hands.count], hours[$0 % hours.count]) }.sorted { $0 < $1 }, lie = boats.sorted { simd_dot(squads[$0].at, left) < simd_dot(squads[$1].at, left) }
+                    return zip(lie, mine).map { swarm($0, $1.0, $1.1) }
+                }
                 let b = boats.first ?? main
                 add("sides", "All swarms at once, from three sides.", kind: .flank, main: b, each([1, 0, -1, 0], [0, 13, 0, 26]) + hold, fires: now + 9)
                 add("waves", "One swarm after another.", main: b, each([0, 0.4, -0.4, 0], [0, 13, 26, 39]) + hold, fires: now + 22)
@@ -173,7 +177,7 @@ extension Armada {
     private func afterwards(_ s: Int, _ foe: SIMD2<Float>, _ decks: [Int], _ first: Int, _ stay: [(Int, Order)], _ group: [Int], _ ships_: (Float, Float) -> [(Int, Order)], _ fly: (Float, Float, Float, Int?) -> [Sortie], _ patrol: (Float) -> [Sortie],
                             _ way: (Int, SIMD2<Float>...) -> [SIMD2<Float>], _ add: (String, String, Scheme.Kind, Int, [(Int, Order)], Float, [Sortie]) -> Void) {
         let now = clock, theirs = ships.indices.filter { Int(ships[$0].side) != s && fights($0) && rig($0).wing > 0 }, hurt = theirs.filter { ships[$0].fire > 0.3 || ships[$0].hull < 0.6 * rig($0).hull }.min { ships[$0].hull < ships[$1].hull }
-        let able = decks.filter { ships[$0].fire < 0.6 && ships[$0].hull > 0.3 * rig($0).hull }, planes = able.reduce(0) { $0 + Int(ships[$1].wing) }, jets = era == .jets, guns = squads.indices.filter { squads[$0].side == s && squads[$0].left > 0 && (squads[$0].duty == .line || squads[$0].duty == .strike) }
+        let able = decks.filter { ships[$0].fire < 0.6 && ships[$0].hull > 0.3 * rig($0).hull }, planes = able.isEmpty ? 0 : able.reduce(0) { $0 + Int(ships[$1].wing) } + runners.filter { Int($0.side) == s && [.fighter, .bomber, .torpedoBomber, .jet].contains($0.kind) }.count, jets = era == .jets, guns = squads.indices.filter { squads[$0].side == s && squads[$0].left > 0 && (squads[$0].duty == .line || squads[$0].duty == .strike) }
         if planes >= 6 {
             if let hurt { add("finish", "That carrier is hit. Finish it.", .strike, first, stay + ships_(1, 0), now, patrol(0.15) + fly(0.85, 0.25, 0, hurt)) }
             if theirs.isEmpty { add("rest", "Their decks are gone. Now the rest of them.", .strike, first, stay + ships_(1, 0), now, patrol(0.1) + fly(0.9, 0.15, 0, nil)) }
@@ -368,9 +372,10 @@ extension Armada {
         hear(navy.radio ? .radio : .horn, from, sea, 0.6)
     }
     mutating func proclaim(_ s: Int, _ sea: Sea) {
-        guard let lead = squads.first(where: { $0.side == s && $0.left > 0 })?.lead else { return }
-        dispatches.append(Dispatch(from: ships[admirals[s].flag ?? lead].at, to: ships[lead].at + SIMD2(1, 1), side: s, rank: 0, sent: n + 10, comes: n + 60, manner: navy.radio ? .radio : .signal))
-        report(1 - s, from: ships[lead].at, "They are running. The sea is ours.", weight: 10, sea)
+        let flag = admirals[s].flag.flatMap { afloat($0) ? $0 : nil } ?? squads.first { $0.side == s && $0.left > 0 }?.lead
+        guard let flag else { return }
+        dispatches.append(Dispatch(from: ships[flag].at, to: ships[flag].at + SIMD2(60, 1), side: s, rank: 0, sent: n + 10, comes: n + 60, manner: navy.radio ? .radio : .signal))
+        telling.tell(Telling.News(side: s, words: "We cannot win this. Save the ships.", at: simd_clamp(ships[flag].at, SIMD2(64, 64), sea.size - 64), weight: 9, stale: time + 4, ringed: false), to: { [self] in flagship($0) }, now: time)
     }
 
     // What is told of it (Telling).

@@ -222,6 +222,7 @@ extension Armada {
         var best: Float = 0, found: Int?
         for j in ships.indices where ships[j].side != a.side && fights(j) && ships[j].heard >= 0 && clock - ships[j].heard < 14 && rigs[Int(ships[j].rig)].bomb == 0 && ships[j].under < 0.5 {
             guard simd_distance(ships[j].known, a.at) < g.range else { continue }
+            guard !overdone(j, a.side) else { continue }
             let score = rigs[Int(ships[j].rig)].worth * (0.6 + 0.8 * dice.uniform())
             if score > best { (best, found) = (score, j) }
         }
@@ -237,6 +238,12 @@ extension Armada {
         hear(.launch, a.at, sea, 0.9, Float(g.shots))
     }
 
+    /// Whether enough is on its way to a ship already: what would sink it, and three more for those that are shot down.
+    func overdone(_ j: Int, _ side: UInt8) -> Bool {
+        var coming = 0
+        for r in runners where r.kind == .missile && r.side == side && Int(r.target) == j { coming += 1 }
+        return coming >= Int((max(ships[j].hull, 0) / 0.3).rounded(.up)) + 3
+    }
     /// What was fired comes down.
     mutating func land(_ sea: Sea, _ rigs: [Rig]) {
         var k = 0
@@ -370,13 +377,57 @@ extension Armada {
         let now = left[0] + left[1]
         if now < bled - 0.02 || met == nil && clock < 170 { (bled, still) = (now, clock) }
         if clock - still > 55, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
-        for s in 0..<2 where victor == nil { if let b = admirals[s].broken, clock - b > 5 || left[s] <= 0 { victor = 1 - s } }
+        // Nor does anybody fight on for ever.
+        if time > 340, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
+        // It is over once they can be seen to run, and not before.
+        for s in 0..<2 where victor == nil { if let b = admirals[s].broken, clock - b > (dream ? 5 : 14) { conclude(1 - s, sea) } }
     }
     mutating func breaks(_ s: Int, _ sea: Sea) {
         admirals[s].broken = clock
-        for i in ships.indices where Int(ships[i].side) == s && ships[i].state == .fights { ships[i].state = .runs; if ships[i].held >= 0 { ships[i].state = .struck; ships[Int(ships[i].held)].held = -1; ships[i].held = -1 } }
-        for q in squads.indices where squads[q].side == s { squads[q].order = Order(act: .run) }
-        if !dream { proclaim(s, sea) }
+        held.removeAll { $0.side == s }
+        let all = ships.indices.filter { Int(ships[$0].side) == s && fights($0) }
+        if dream { for i in all { ships[i].quits = clock } } else {
+            // Those who are free go first, the flagship when she has seen it, and last those who are in the thick of it.
+            let free = all.map { i -> (Int, Float) in (i, nearest(i, 9999).map { simd_distance(ships[$0].at, ships[i].at) } ?? 9999) }.sorted { ($1.1, $0.0) < ($0.1, $1.0) }
+            for (k, x) in free.enumerated() { ships[x.0].quits = clock + 1 + 7 * Float(k) / Float(max(free.count, 1)) + (ships[x.0].held >= 0 ? dice.uniform(1, 5) : 0) }
+            if let f = admirals[s].flag, fights(f) { ships[f].quits = clock + 3.4 }
+            proclaim(s, sea)
+        }
+        // Whoever has the sea goes after them; those who fight from afar follow at their own distance.
+        for q in squads.indices where squads[q].side != s && squads[q].left > 0 && [.line, .wing, .reserve].contains(squads[q].duty) && era != .drones {
+            (squads[q].order, squads[q].next, squads[q].leg, squads[q].loose, squads[q].back, squads[q].idle) = (Order(act: .chase), nil, 0, false, nil, 0)
+        }
+    }
+    /// A beaten fleet comes apart ship by ship.
+    mutating func rout(_ sea: Sea, _ rigs: [Rig], _ dt: Float) {
+        guard admirals.contains(where: { $0.broken != nil }) else { return }
+        for i in ships.indices where afloat(i) && clock >= ships[i].quits {
+            if ships[i].held >= 0 {
+                // Fast to an enemy she cannot get away.
+                let j = Int(ships[i].held)
+                (ships[i].held, ships[j].held, ships[j].back) = (-1, -1, 1)
+                yields(i, to: j, sea)
+            } else { ships[i].state = .runs }
+            ships[i].quits = .infinity
+        }
+        // And whoever is caught up with strikes, where ships are taken; the others are let go.
+        guard !dream, era == .bronze || era == .antiquity || era == .medieval || era == .powder else { return }
+        for i in ships.indices where ships[i].state == .runs {
+            let near = rigs[Int(ships[i].rig)].long * 1.5
+            if let j = ships.indices.first(where: { ships[$0].side != ships[i].side && fights($0) && simd_distance(ships[$0].at, ships[i].at) < near }), dice.uniform() < dt * 0.2 { yields(i, to: j, sea) }
+        }
+    }
+    private mutating func yields(_ i: Int, to j: Int, _ sea: Sea) {
+        ships[i].state = .struck
+        ships[i].side = ships[j].side
+        hear(.bell, ships[i].at, sea, 0.4)
+    }
+    /// The sea is somebody's.
+    mutating func conclude(_ side: Int, _ sea: Sea) {
+        victor = side
+        guard !dream else { return }
+        let run = ships.filter { Int($0.side) != side && ($0.state == .runs || $0.state == .fights) }.map(\.at)
+        report(side, from: run.isEmpty ? sea.gates[1 - side].at : run.reduce(.zero, +) / Float(run.count), "They are running. The sea is ours.", weight: 10, sea)
     }
 
     /// Wakes, funnel smoke and fire, and what all of it sounds like while it lasts.
@@ -404,7 +455,7 @@ extension Armada {
             for q in squads where q.left > 0 && (q.order.act == .dash || q.duty == .strike && admirals[q.side].veils > clock) {
                 for i in q.ships where fights(i) && ships[i].speed > 8 && (n + i) % 6 == 0 {
                     let at = ships[i].at - heading(ships[i].head) * rig(i).long * 0.5
-                    if q.done != nil || admirals[q.side].veils > clock { smoke(.screen, at, dice.uniform(6, 9), life: dice.uniform(24, 34)); if (n + i) % 18 == 0 { screens.append(Screen(at: at, born: clock)) } }
+                    if q.done.map({ clock - $0 < 13 }) ?? false || admirals[q.side].veils > clock { smoke(.screen, at, dice.uniform(6, 9), life: dice.uniform(24, 34)); if (n + i) % 18 == 0 { screens.append(Screen(at: at, born: clock)) } }
                 }
             }
         }
