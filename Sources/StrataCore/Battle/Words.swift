@@ -127,7 +127,7 @@ enum Word {
         case .behind: return say("They are behind us.", "They are behind us.", "They have got behind us.", "They're behind us.")
         case .spent(let p, let after):
             switch after {
-            case ..<1: return say("We can stand no longer \(p.at).", "We cannot hold on \(p.at).", "We are done for \(p.at).", "We've had it \(p.at).")
+            case ..<1: return say("We can stand no longer \(p.at).", "We cannot hold out \(p.at).", "We are done for \(p.at).", "We've had it \(p.at).")
             case 1: return say("Our men run \(p.at).", "We have given way \(p.at).", "We have given way \(p.at).", "They've broken us \(p.at).")
             default: return say("We are broken \(p.at).", "We are broken \(p.at).", "Nobody is left \(p.at).", "We've lost everyone \(p.at).")
             }
