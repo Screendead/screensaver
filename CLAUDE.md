@@ -56,6 +56,7 @@ Run every launch of the binary through the GPU lock, `tools/vrgpu -- <binary> ..
 | `tools/frames/flicker.py <dir or glob> [--skip n] [--crop WxH]` | Frame-to-frame flicker of a PNG sequence (a report's decoded clip, VR_PATH or VR_FRAMES renders): flip and one-frame blink rates in dark and bright regions |
 | `tools/mutants.py [regex]` | One deliberate change per unit test to the code it guards, run against that test and reverted: shows each test bites. Add a mutant with each new test |
 | `tools/lint.sh` (`make lint`) | Unused shader functions and constants: inlines `Saver.metal`'s includes into `build/lint.metal` and runs `xcrun metal -fsyntax-only -Wunused`, since clang warns only in the main file |
+| `tools/perf/pace.py trace.txt [unit,…]` | How much of its pace each arm makes good in a battle and how far each corps comes, from `play --every 1 --corps 2`: tells an army that marches from one that dithers |
 | `tools/perf/soak.sh` | Off-screen soak: frame-by-frame flight on mains and battery plus two cave approaches, with frame-time percentiles |
 | `tools/perf/powersoak [app]` | On the laptop, unplugged: baseline then the live saver until 3% battery, logging watts, battery, heat and memory |
 | `tools/frames/abstack.py <top dir> "<label>" <bottom dir> "<label>" <out dir> [box]` | Two VR_FRAMES sequences stacked and labelled for a before/after clip, with each one's mean frame-to-frame change in a box |
