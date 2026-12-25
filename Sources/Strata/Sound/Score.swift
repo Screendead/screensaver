@@ -154,7 +154,8 @@ final class Score {
         var (single, bed): (Float, Float)
         switch s.action {
         case .raid, .rescue: (single, bed) = (1.8, 1)
-        case .sea: (single, bed) = blades ? (0.9, 1.4) : s.era == .powder ? (0.35, 0.5) : (0.5, 0.6)
+        // Bronze's ships lie side by side, and ten times as many come to blows.
+        case .sea: (single, bed) = s.era == .bronze ? (0.55, 0.5) : blades ? (0.9, 1.4) : s.era == .powder ? (0.35, 0.5) : (0.5, 0.6)
         case .siege: (single, bed) = blades ? (0.55, 0.85) : s.era == .powder ? (0.45, 0.6) : (0.4, 0.5)
         case .trenches: (single, bed) = (0.58, 0.6)
         case .streets: (single, bed) = s.era == .drones ? (0.87, 0.85) : (0.8, 1)
