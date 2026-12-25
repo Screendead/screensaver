@@ -171,7 +171,7 @@ case "play":
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
         if a.corps, let c = (t.fight as? Battle)?.command, case let cut = c.dispatches.filter({ $0.lost != nil }), !cut.isEmpty { print("        \(cut.count) messages lost on the way just now, \(cut.filter { $0.manner == .wire }.count) by wire") }
-        if a.corps, let c = (t.fight as? Battle)?.command { for s in 0..<c.sides { for l in c.corps(of: s) { print("        \(c.houses[s].name) " + l) } } }
+        if a.corps, let l = (t.fight as? Battle)?.command.account { print("        " + l) } else if a.corps, let c = (t.fight as? Battle)?.command { for s in 0..<c.sides { for l in c.corps(of: s) { print("        \(c.houses[s].name) " + l) } } }
         if let sky = (t.fight as? Battle)?.command.skies { print("         " + sky.story, (t.fight as! Battle).command.will.map { String(format: "%.2f", $0) }.joined(separator: ":")) }
         tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) } : nil)
         s += a.every

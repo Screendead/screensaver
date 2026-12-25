@@ -25,7 +25,7 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(CraftPoint), AT(CraftPoint, across), SIZE(CraftPart), AT(CraftPart, ink), AT(CraftPart, low), AT(CraftPart, anchor), AT(CraftPart, seed), SIZE(CraftNode), AT(CraftNode, pivot), AT(CraftNode, shift), AT(CraftNode, hangs), SIZE(CraftStuff),
         SIZE(Country), AT(Country, roof), AT(Country, farms), AT(Country, fir), AT(Country, scrub), AT(Country, bottom), AT(Country, paved), SIZE(Roof), AT(Roof, half_), AT(Roof, high), SIZE(Mark), AT(Mark, width), AT(Mark, kind),
         SIZE(FrontSpan), AT(FrontSpan, width), AT(FrontSpan, stands), AT(FrontSpan, since), AT(FrontSpan, kind), AT(FrontSpan, side), SIZE(FrontHouse), AT(FrontHouse, half_), AT(FrontHouse, height), AT(FrontHouse, since), AT(FrontHouse, roof), AT(FrontHouse, side),
-        SIZE(FrontPlot), AT(FrontPlot, kind), AT(FrontPlot, tone), SIZE(FrontCoat), AT(FrontCoat, layer), SIZE(FrontFlare), AT(FrontFlare, lit), AT(FrontFlare, side), SIZE(FrontGallery), AT(FrontGallery, part), AT(FrontGallery, side), SIZE(FrontCloud), AT(FrontCloud, wide), AT(FrontCloud, thick),
+        SIZE(FrontPlot), AT(FrontPlot, kind), AT(FrontPlot, tone), SIZE(FrontCoat), AT(FrontCoat, layer), SIZE(FrontFlare), AT(FrontFlare, lit), AT(FrontFlare, side), SIZE(FrontCloud), AT(FrontCloud, wide), AT(FrontCloud, thick),
         SIZE(EveHour), AT(EveHour, now), SIZE(EveFate), AT(EveFate, torch), SIZE(EveStroke), AT(EveStroke, ink), int(CAMPFIRE), int(CAMPED),
         SIZE(RaidView), AT(RaidView, survey), AT(RaidView, goal), AT(RaidView, prize),
         SIZE(RaidLine), AT(RaidLine, found), AT(RaidLine, kind), AT(RaidLine, ink),

@@ -37,7 +37,8 @@ final class Board: Easel {
         }
         frame += 1
         let sway = sways[frame % sways.count]
-        zip(atlas.before, atlas.held).map { simd_mix($0, $1, SIMD4(repeating: part)) }.withUnsafeBytes {
+        // Where there are trenches they are the front.
+        zip(atlas.before, atlas.held).map { battle.command.campaign != nil ? .zero : simd_mix($0, $1, SIMD4(repeating: part)) }.withUnsafeBytes {
             sway.replace(region: MTLRegionMake2D(0, 0, sway.width, sway.height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: sway.width * 16)
         }
         // `gone`: thirtieths of the onlooker's seconds since the last picture.
@@ -133,6 +134,8 @@ final class Board: Easel {
         lay(.ground, e)
         atlas.draw(e, gpu, look, inks: inks, great: battle.command.time < 0 ? false : nil)
         bind(e, "graveVertex", "soldierFragment", [battle.graves], points: true)
+        var shown: Float = battle.command.campaign == nil ? 1 : 6
+        e.setVertexBytes(&shown, length: 4, index: 3)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)
         bind(e, "wholeVertex", "trailFragment", [])
         e.setFragmentTexture(trail, index: 0)

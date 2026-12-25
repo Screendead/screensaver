@@ -44,7 +44,7 @@ extension Command {
     /// The ground, and the ways over it, take up what has changed among the works since they were last told.
     func relay() {
         // There are hundreds of them on a front, and something is hit all the time: on the table they are laid anew now and then.
-        if field.setting != nil, imagined, ticks % 450 != 0 { return }
+        if field.setting != nil, imagined, campaign?.attack.map({ time < $0.lifts || time - Reckoning.step >= $0.lifts }) ?? (ticks % 450 != 0) { return }
         guard works.count != laid.count || zip(works, laid).contains(where: { $0.told != $1 }) else { return }
         let changed = works.indices.filter { $0 >= laid.count || laid[$0] != works[$0].told }
         laid = works.map(\.told)
