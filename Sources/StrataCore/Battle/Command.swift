@@ -339,11 +339,15 @@ package final class Command {
         let held = (0..<sides).map { beaten[$0] ? 0 : holds($0) }, most = held.max() ?? 0, late = 0.00002 * max(time - 150, 0)
         // Where armies break as armies do, no side fights on past two fifths of it: then its retreat is sounded, and it is beaten when it has left the field.
         if mortal {
+            // What a general has in hand is what he sees standing as much as what it is worth: an army is not beaten for its chariots while its foot stands.
+            var heads = [Float](repeating: 0, count: sides), all = heads
+            for u in units where !u.phantom { heads[u.side] += u.report.men; all[u.side] += Float(u.men) }
+            let parts = (0..<sides).map { 0.5 * (left[$0] / max(began[$0], 1) + heads[$0] / max(all[$0], 1)) }
             for s in 0..<sides where !beaten[s] {
                 if staffed { bled[s] += dt * (0.0012 * (most - held[s]) + late) }
-                will[s] = max(1 - 2.4 * (1 - left[s] / max(began[s], 1)) - bled[s], 0)
+                will[s] = max(1 - 2.4 * (1 - parts[s]) - bled[s], 0)
             }
-            if staffed, Int(time) != Int(time - dt) { for (s, gone) in fate((0..<sides).map { left[$0] / max(began[$0], 1) }).enumerated() where gone { rout(s) } }
+            if staffed, Int(time) != Int(time - dt) { for (s, gone) in fate(parts).enumerated() where gone { rout(s) } }
             let standing = (0..<sides).filter { !beaten[$0] }
             if standing.count <= 1 { victor = standing.first ?? left.indices.max { left[$0] < left[$1] } }
             return
