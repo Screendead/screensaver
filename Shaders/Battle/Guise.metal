@@ -3,7 +3,8 @@
 // whichever way his last step took him. So each carries this with him, and nothing in the battle reads it.
 struct Guise {
     half2 was, looks;               // which way he looked as the last tick ended, and which way he does as this one ends
-    half2 pace, pike;               // how fast he goes, units a second, evened out, and how far his pike is down, or how warm his gun's barrel is, at the same two moments
+    half2 pace, pike;               // how fast he goes, units a second, evened out, and how far his pike is down, or how warm his gun's barrel is, or how much of him there is to see if he
+                                    // is an illusion, at the same two moments
     float gone, moment;             // how far he has walked; and his moment (momentOf) in the tick in which he last struck or fired, or falls
     uint who;                       // the same number from first to last, and from bit 24 what selfOf says
 };
@@ -24,6 +25,12 @@ static inline float fallsAt(float2 at, uint n, const device Burst* bursts, uint 
     return rand3(uint3(as_type<uint2>(at), n)).x;
 }
 
+// The ranks of an illusion have nobody inside them.
+static inline bool hollow(Soldier a, constant Post& p) {
+    const Row w = rowOf(a.rank, p);
+    const uint file = a.rank - w.start;
+    return w.row > 0 && (p.shape == RING || (file > 0 && file + 1 < w.full && w.start + w.full < p.men * (1 - lostOf(p.orders))));
+}
 // `fresh`: nobody has one yet.
 kernel void guise(const device Soldier* men [[buffer(0)]], const device uint2* order [[buffer(1)]], const device uint* start [[buffer(2)]], constant Post* posts [[buffer(3)]], constant Drill* drills [[buffer(4)]],
                   const device Burst* bursts [[buffer(5)]], const device Guise* before [[buffer(6)]], device Guise* now [[buffer(7)]], device uint* roll [[buffer(8)]], device Bearer* bearers [[buffer(9)]],
@@ -59,6 +66,8 @@ kernel void guise(const device Soldier* men [[buffer(0)]], const device uint2* o
     if (flash == 12 || flash == 4) g.moment = momentOf(a.unit << 10 | a.rank);
     // It cools for as long as it takes to load, and longer.
     if (arm == GUNS) g.pike.y = flash == 12 ? 1.0 : g.pike.x * exp(-0.2 / r.pace);
+    // As their ranks are dressed others of them become the shell: they come and go by and by.
+    if (p.flags & PHANTOM) g.pike.y = mix(fresh ? (hollow(a, p) ? 0.0 : 1.0) : float(g.pike.x), hollow(a, p) ? 0.0 : 1.0, min(1.5 / r.pace, 1.0));
     now[i] = g;
     // In the middle of its front each unit has its colours.
     if (!broken && arm != GUNS && arm != RANGERS && d.long_ <= 0 && p.men > 100 && a.rank == uint(p.files) / 2) bearers[a.unit] = { a.at, a.step, r.n };

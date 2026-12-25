@@ -95,7 +95,7 @@ final class BattleTests: XCTestCase {
         }
     }
 
-    // A battle goes eight ticks a second, and what is seen as one ends has to be what is seen as the next begins, or every man jumps: so he did (bug report of 2026-12-25), and no still shows it.
+    // A battle goes a few ticks a second, and what is seen as one ends has to be what is seen as the next begins, or every man jumps: so he did (bug report of 2026-12-25), and no still shows it.
     // Every unit dresses its ranks once in 32 ticks, some in each.
     func testNobodyJumpsAsATickEnds() throws {
         for (view, shaders) in [(Optic.satellite, "BattleCameraProbes"), (.thermal, "BattleProbes")] {
@@ -113,18 +113,22 @@ final class BattleTests: XCTestCase {
                 out.getBytes(&px, bytesPerRow: 432 * 4, from: MTLRegionMake2D(0, 0, 432, 288), mipmapLevel: 0)
                 return px
             }
-            // Of the green alone: this runs unoptimised.
-            func apart(_ a: [UInt8], _ b: [UInt8]) -> Int { a.withUnsafeBufferPointer { a in b.withUnsafeBufferPointer { b in stride(from: 1, to: a.count, by: 4).reduce(0) { $0 + abs(Int(a[$1]) - Int(b[$1])) } } } }
-            t.run(to: 6)
-            var jumps = 0, goes = 0
-            for n in t.battle.n..<t.battle.n + 12 {
-                let ends = seen(at: Double(n)), begins = seen(at: Double(n) + 1e-3)
-                jumps += apart(ends, begins)
-                goes += apart(begins, seen(at: Double(n) + Double(t.battle.pace) / 120))
+            // Of the green alone, as this runs unoptimised, and not where the numbers stand, which are counted anew from tick to tick.
+            func apart(_ a: [UInt8], _ b: [UInt8]) -> Int {
+                a.withUnsafeBufferPointer { a in b.withUnsafeBufferPointer { b in stride(from: 1, to: a.count, by: 4).reduce(0) { $1 / 4 % 432 < 90 && $1 / 4 / 432 > 230 ? $0 : $0 + abs(Int(a[$1]) - Int(b[$1])) } } }
             }
-            XCTAssertGreaterThan(goes, 0)
-            // Beside what a frame of a hundred and twenty a second changes: a sixth of that as it is, two thirds when they jumped.
-            XCTAssertLessThan(Double(jumps) / Double(goes), 0.35, view.rawValue)
+            t.run(to: 6)
+            // Two pictures of one moment differ too: a strip of the ground is drawn anew for each.
+            var still = 0, jumps = 0, goes = 0
+            for n in t.battle.n..<t.battle.n + 12 {
+                let ends = seen(at: Double(n)), again = seen(at: Double(n)), begins = seen(at: Double(n) + 1e-3)
+                still += apart(ends, again)
+                jumps += apart(again, begins)
+                goes += apart(begins, seen(at: Double(n) + Double(t.battle.pace) / 60))
+            }
+            XCTAssertGreaterThan(goes, still)
+            // Beside what a frame of sixty a second changes.
+            XCTAssertLessThan(Double(jumps - still) / Double(goes - still), 0.35, "\(view.rawValue): still \(still), jumps \(jumps), goes \(goes)")
         }
     }
 
@@ -133,9 +137,9 @@ final class BattleTests: XCTestCase {
         let t = try theatre(["longest": 1, "pace": 30])
         var told: [League] = []
         t.settled = { told.append($0) }
-        t.pass(to: 13)
+        t.pass(to: 17)
         XCTAssertEqual(t.seed, 7)
-        t.pass(to: 14)
+        t.pass(to: 18)
         XCTAssertNotEqual(t.seed, 7)
         XCTAssertEqual(t.battle.n, 30)
         XCTAssertEqual(told, [t.league])

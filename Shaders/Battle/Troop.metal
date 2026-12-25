@@ -36,15 +36,6 @@ static inline float3 gaitOf(Seen s, constant Drill& d, float3 own, float px, con
     const float run = smoothstep(8.0, 14.0, s.pace);
     return float3((0.2 + 0.13 * run) * smoothstep(1.5, 6.0, s.pace) * sin(s.gone * 0.4 * 4.4), 0, run);
 }
-// The shells of an illusion have nobody inside them.
-static inline bool hollow(Soldier a, constant Post& p) {
-    if (p.flags & ABOARD) return true;
-    if (!(p.flags & PHANTOM)) return false;
-    const Row w = rowOf(a.rank, p);
-    const uint file = a.rank - w.start;
-    return w.row > 0 && (p.shape == RING || (file > 0 && file + 1 < w.full && w.start + w.full < p.men * (1 - lostOf(p.orders))));
-}
-
 // `seen_`: how many times his true size a man is drawn, where there are few and the camera would lose them; and how ragged the ranks stand, 1 as drilled men do, less than nothing to
 // draw only the fire at their muzzles.
 vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], const device Guise* guises [[buffer(1)]], const device uint* roll [[buffer(2)]], constant Look& v [[buffer(3)]],
@@ -53,7 +44,9 @@ vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], const devi
     if (!s.there) return noTrooper();
     const Soldier a = s.man;
     constant Post& p = posts[a.unit];
-    if (hollow(a, p)) return noTrooper();
+    // Of an illusion there is only a shell to see.
+    const float shell = p.flags & PHANTOM ? s.pike : 1;
+    if (p.flags & ABOARD || shell < 0.02) return noTrooper();
     constant Drill& drill = drills[kindOf(a.mood)];
     if (drill.long_ > 0) return noTrooper();
     const uint dress = drill.dress, arm = armOf(drill), flash = flashOf(a.mood);
@@ -72,7 +65,7 @@ vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], const devi
     const float lies = drill.low < 1 && !(a.mood & BROKEN) ? 1 - smoothstep(3, 9, s.pace) : 0;
     const float reach = gait.y >= 0 ? 4.4 + (fires ? 1.6 : 0.0) : dress && arm != HORSE ? (px > 1.5 ? 2.9 : 1.5) + (fires ? 2.0 : 0.0) : (arm == HORSE ? 2.7 : arm == GUNS ? 3.6 : px > 3 ? 2.4 : 1.0) + (fires ? 2.0 : 0.0);
     return { float4(onScreen(at, v), 0, 1), 2 * (reach * px + 1), reach + 1 / px, along, coatOf(v, inkOf(p.colours, inks)) * (FED ? 0.55 + 0.9 * own.x : 0.80 + 0.4 * own.x), own,
-             float2(fires ? 1 - ago / 0.075 : 0, arm == GUNS ? s.pike : 0), px, arm, FED && seen_.y < 0 ? 0.0 : p.flags & PHANTOM ? 0.45 : 1.0, dress, lies, gait };
+             float2(fires ? 1 - ago / 0.075 : 0, arm == GUNS ? s.pike : 0), px, arm, FED && seen_.y < 0 ? 0.0 : p.flags & PHANTOM ? 0.45 * shell : 1.0, dress, lies, gait };
 }
 static inline float ovalOf(float2 q, float2 half_, float px) { return saturate((1 - length(q / half_)) * min(half_.x, half_.y) * px + 0.5); }
 static inline float barOf(float2 q, float2 half_, float px) { const float2 d = (half_ - abs(q)) * px + 0.5; return saturate(d.x) * saturate(d.y); }
@@ -189,7 +182,7 @@ vertex Stroke pikeVertex(const device Soldier* men [[buffer(0)]], const device G
                          constant float4* inks [[buffer(4)]], constant Post* posts [[buffer(5)]], constant Drill* drills [[buffer(6)]], constant float2& seen_ [[buffer(7)]], constant float2* stir [[buffer(8)]],
                          uint corner [[vertex_id]], uint k [[instance_id]]) {
     const Seen s = seenMan(k, men, guises, roll, posts, v);
-    if (!s.there || s.pike <= 0.02) return noStroke();
+    if (!s.there || s.pike <= 0.02 || posts[s.man.unit].flags & PHANTOM) return noStroke();
     const Soldier a = s.man;
     constant Drill& kind = drills[kindOf(a.mood)];
     if (kind.pole <= 0) return noStroke();
