@@ -92,17 +92,22 @@ extension Armada {
             let lines = all(.line), foes = theirs.filter { squads[$0].duty == .line }, side: Float = simd_dot(at - foe.at, leftOf(foe.face)) > 0 ? 1 : -1, fire = all(.fire)
             func t(_ k: Int) -> Int { foes.isEmpty ? -1 : foes[min(k, foes.count - 1)] }
             let burn = fire.map { ($0, Order(act: .charge, target: t(1), hour: now + 42)) }, frigates = scouts.map { ($0, Order(act: .scout)) }
-            let across = leftOf(simd_normalize(sea.wind)) * (simd_dot(leftOf(sea.wind), axis) > 0 ? 1 : -1)
+            // Across the way they come: with no more wind ahead than a sail will bear, and to where there is sea.
+            let across = [left, -left].max { a, b in
+                func room(_ d: SIMD2<Float>) -> Float { let p = at + axis * 60 + d * 420; return (sea.inside(p, 90) && sea.clear(at, p) ? 1 : 0) + simd_dot(d, simd_normalize(sea.wind)) * 0.6 }
+                return room(a) < room(b)
+            }!
             func line(_ lead: Order, _ from: Int = 0) -> [(Int, Order)] { lines.dropFirst(from).enumerated().map { k, q in (q, k == 0 ? lead : Order(act: .follow, target: lines[from + k - 1])) } }
             let rest = burn + frigates
             let windward = simd_dot(-sea.wind, d) < 0
             add("gauge", windward ? "We have the wind. Line against line." : "Line against line. Fire at their masts.", line(Order(act: .abeam, target: t(0), range: 88)) + rest)
             if lines.count > 1 {
                 add("break", "Cut their line in two places.", [(lines[0], Order(act: .pierce, target: t(1)))] + line(Order(act: .pierce, target: t(2)), 1) + rest)
-                add("double", "Take their first ships from both sides.", kind: .flank, [(lines[0], Order(act: .abeam, target: t(0), range: 84, hand: -side))] + line(Order(act: .abeam, target: t(0), range: 84, hand: side), 1) + rest)
+                // Only as long as the head of their line can still be rounded.
+                if let f = foes.first, simd_dot(ships[squads[lines[0]].lead].at - ships[squads[f].lead].at, heading(squads[f].face)) > 120 { add("double", "Take their first ships from both sides.", kind: .flank, [(lines[0], Order(act: .abeam, target: t(0), range: 84, hand: -side))] + line(Order(act: .abeam, target: t(0), range: 84, hand: side), 1) + rest) }
             }
             // Whoever has the wind must come down; whoever has not may wait for him.
-            if waits { add("receive", "Form a line. Let them come to us.", kind: .hold, line(Order(act: .course, route: way(main, at + axis * 60 + across * 160, at + axis * 60 + across * 620), pace: 0.55)) + rest) }
+            if waits { add("receive", "Form a line. Let them come to us.", kind: .hold, line(Order(act: .course, route: way(main, at + axis * 90 + across * 130, at + axis * 110 + across * 420), pace: 0.5)) + rest) }
             if !opening { add("chase", "After them, every ship for herself.", lines.enumerated().map { ($1, Order(act: .charge, target: t($0))) } + burn + frigates) }
         case .greatWar:
             let fast = all(.wing), boats = all(.strike), line = theirs.first { squads[$0].duty == .line } ?? -1, wing = theirs.first { squads[$0].duty == .wing } ?? line
@@ -283,7 +288,7 @@ extension Armada {
             let far = there.map { a.gone(to: $0) }.max()!
             if far > a.filled { sketches[k].filled = far }
             if far > a.filled + 0.0005 { sketches[k].stirs = time }
-            if a.flies == 0, far > 0.95 || q.done != nil || time - sketches[k].stirs > 6 { sketches[k].ends = time }
+            if a.flies == 0, far > 0.95 || q.done != nil || time - sketches[k].stirs > 10 { sketches[k].ends = time }
         }
     }
 
@@ -328,6 +333,7 @@ extension Armada {
             way += [p, p + simd_normalize(p - from + SIMD2(1e-3, 0)) * 80]
         case .abeam where t.hand != 0 && lines:
             // Round the head of their line and down its far side.
+            guard simd_dot(from - van, bow) > 90 else { return [] }
             let far = leftOf(bow) * t.hand, p = meets(van + bow * 120, from).0
             way += [p, p - bow * 60 + far * t.range, p - bow * 240 + far * t.range]
         case .cross:
