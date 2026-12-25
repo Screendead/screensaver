@@ -12,6 +12,8 @@ final class Havoc {
 
     /// Of each cell of 8 units: how hot it burns, 0 to 1, in red; what is left to burn; ash.
     var blaze: MTLTexture { fires[0] }
+    /// The same at the tick before.
+    var blazed: MTLTexture { fires[1] }
     private var fires: [MTLTexture]
     let cinders: MTLBuffer
     /// The cells that burn, and the draw of their flames.

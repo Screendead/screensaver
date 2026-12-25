@@ -59,7 +59,8 @@ vertex Stroke flameVertex(const device Hearth* hearths [[buffer(0)]], constant L
     const float turn = v.time / (0.22 + 0.3 * own.x) + own.y, x = fract(turn);
     const float3 u = rand3(uint3(h.cell, i % TONGUES, uint(turn) + 40)), w = rand3(uint3(h.cell, i % TONGUES, uint(turn) + 9000));
     if (w.x > 0.25 + h.heat || x >= lingers(v)) return noStroke();
-    const float tall = (0.7 + 3.2 * u.z * u.z * u.z + 0.6 * h.heat) * (0.4 + 1.6 * x) * (1 - x * x);
+    // Near enough to be seen one by one, tongues come and go with the heat and do not wink with the tick.
+    const float tall = (0.7 + 3.2 * u.z * u.z * u.z + 0.6 * h.heat) * (0.4 + 1.6 * x) * (1 - x * x) * (v.optic == STRATEGIC ? 1.0 : smoothstep(0.0, 0.15, 0.25 + h.heat - w.x));
     const float2 foot = (float2(h.cell % across, h.cell / across) + 0.5 + (u.xy - 0.5) * 1.6) * HEARTH + wind * 0.05 * x, lean = normalize(wind * 0.7 + float2(9 * (w.y - 0.5), -15)) * tall;
     const float hot = u.z * 0.7 + (1 - x) * 0.45;
     const float3 ink = hot > 0.88 ? float3(4.0, 2.2, 0.25) : hot > 0.42 ? float3(3.2, 0.52, 0.015) : float3(1.5, 0.05, 0.03);

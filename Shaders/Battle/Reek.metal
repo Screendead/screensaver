@@ -115,12 +115,13 @@ fragment float4 reekFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
 }
 
 // Woods on fire, as a camera sees them: sheets of flame between the crowns, white in the middle, that tear and close as they are blown along.
-fragment float4 pyreFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant float2& wind [[buffer(2)]], texture2d<float> blaze [[texture(0)]], texture2d<float> grain [[texture(1)]]) {
+fragment float4 pyreFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant float2& wind [[buffer(2)]], texture2d<float> blaze [[texture(0)]], texture2d<float> grain [[texture(1)]], texture2d<float> was [[texture(2)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
-    if (blaze.sample(ground, at / r.size).r < 0.02) discard_fragment();
+    if (max(blaze.sample(ground, at / r.size).r, was.sample(ground, at / r.size).r) < 0.02) discard_fragment();
     const float2 way = wind / max(length(wind), 1e-3), side = float2(-way.y, way.x);
     const float4 n1 = grainAt(grain, at - way * v.time * 6, 47), n2 = grainTurned(grain, at - way * v.time * 10 + side * v.time * 3, 24);
-    const float burns = smoothAt(blaze, at + 7 * (n1.rg - 0.5) + 5 * (n2.gr - 0.5), r.size).r;
+    const float2 licks = at + 7 * (n1.rg - 0.5) + 5 * (n2.gr - 0.5);
+    const float burns = mix(smoothAt(was, licks, r.size).r, smoothAt(blaze, licks, r.size).r, v.part);
     const float hot = 0.72 * burns + 1.0 * (n1.r - 0.5) + 0.9 * (n2.g - 0.5) + 0.8 * (n2.b - 0.45) - 0.52, a = smoothstep(0.0, 0.05, hot) * smoothstep(0.02, 0.10, burns);
     const float3 fire = mix(float3(0.95, 0.20, 0.02), mix(float3(2.0, 0.85, 0.14), float3(3.2, 2.3, 0.95), smoothstep(0.26, 0.55, hot)), smoothstep(0.02, 0.24, hot));
     // What has burnt out cools: by its warmth a wood that burnt a minute ago is embers, warm and no more, and only what still burns is white.

@@ -119,7 +119,7 @@ final class Camera {
         e.setVertexBytes(&tail, length: 4, index: 3)
         e.setVertexBytes(&cools, length: 4, index: 4)
         strips(e, shots)
-        whole(e, "pyreFragment", [havoc.blaze, ground.grain])
+        whole(e, "pyreFragment", [havoc.blaze, ground.grain, havoc.blazed])
         bind(e, "flameVertex", "strokeFragment", [havoc.hearths])
         e.setVertexBytes(&wind, length: 8, index: 3)
         e.setVertexBytes(&cells, length: 4, index: 4)
