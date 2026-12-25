@@ -128,11 +128,12 @@ final class Camera {
 }
 
 extension Battle {
-    /// What the camera looks at for as long as the fight lasts: the ground between the armies, from nearer than the map (`near`: so much of its width). It hangs still.
-    package func gazed(shape: Double) -> (SIMD2<Double>, Double)? {
+    /// What the camera looks at: the ground between the armies, or a stronghold and whoever lies before it.
+    package func gazed(shape: Double) -> (SIMD2<Double>, Double)? { var g = Gaze(); return gazed(&g, shape: shape, now: 0) }
+    func gazed(_ g: inout Gaze, shape: Double, now: Float) -> (SIMD2<Double>, Double)? {
         if command.field.stronghold != nil { return framed(0, shape: shape, steady: true) }
-        let field = SIMD2<Double>(command.field.size), across = min(field.x, field.y * shape) * 0.985 * Double(lab.number("near", 0.58)), half = SIMD2(across, across / shape) / 2, camps = command.field.camps.prefix(command.sides)
-        let middle = camps.reduce(SIMD2<Float>()) { $0 + $1.at + $1.face * $1.depth / 2 } / Float(camps.count)
-        return (simd_clamp(SIMD2<Double>(middle), simd_min(half, field / 2), simd_max(field - half, field / 2)), across)
+        let field = SIMD2<Float>(command.field.size), camps = command.field.camps.prefix(command.sides), across = min(Double(field.x), Double(field.y) * shape) * 0.985 * Double(lab.number("near", 0.58))
+        let fight = command.units.filter { !$0.phantom && $0.report.engaged > 0.02 }.map { (at: $0.report.at, much: $0.report.men * $0.report.engaged) }
+        return g.rests(on: camps.reduce(SIMD2<Float>()) { $0 + $1.at + $1.face * $1.depth / 2 } / Float(camps.count), across: across, field: field, shape: shape, fight: fight, now: now)
     }
 }

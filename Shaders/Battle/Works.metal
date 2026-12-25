@@ -119,7 +119,8 @@ vertex WorkStrip workVertex(const device Laid* works [[buffer(0)]], constant Loo
     // A shadow reaches from the work to where its top is thrown: the box round both.
     const float2 low = min(min(w.a, w.b), min(w.a, w.b) + cast) - reach, top = max(max(w.a, w.b), max(w.a, w.b) + cast) + reach;
     out.p = shadow || flank ? float2(corner & 2 ? top.x : low.x, corner & 1 ? top.y : low.y) : w.a + way * (corner & 2 ? far + reach : -reach) + left * (corner & 1 ? reach : -reach);
-    out.at = float4(onScreen(out.p + (shadow || flank ? float2(0) : leans), v), 0, 1);
+    out.at = float4(onScreen(out.p, v), 0, 1);
+    if (v.optic == SATELLITE && !shadow && !flank) out.at = float4(onScreen(out.p + leans, v), 0, 1);
     return out;
 }
 // How far a place is from a line.
@@ -227,7 +228,13 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
         }
     }
     // What was thrown up lies thick here and thin there.
-    if (dug) { skin *= 0.26 + 0.52 * clods; a *= 0.9 * smoothstep(0.16, 0.42, lattice(in.p / 13, in.seed + 9) + 0.35 * clods); }
+    if (dug) {
+        // Rain and grass have been at it: what is left is a low swell of the ground's own colour, dark on the side away from the sun, and open wherever men have gone through.
+        const float eaten = 0.55 * lattice(in.p / 14, in.seed + 9) + 0.30 * lattice(in.p / 5, in.seed + 10) + 0.15 * clods, side = dot(left * sign(y), SUNWARD);
+        skin = mix(float3(0.150, 0.122, 0.084), float3(0.082, 0.088, 0.046), smoothstep(0.45, 0.62, lattice(in.p / 7, in.seed + 11))) * (0.55 + 0.7 * clods) * daylight(v, saturate(v.sun * (1 - 0.55 * side * saturate(abs(y) / max(half_, 0.5)))));
+        if (kind != W_PARAPET) skin *= mix(1.0, 0.45, saturate((half_ * 0.5 - far) / 1.5 + 0.5));
+        a *= 0.8 * smoothstep(0.36, 0.56, eaten);
+    }
     // Stone is pale; earth and timber wear their side's colour, dimly, so that the men stand out against them.
     const float3 ink = (kind >= W_WALL && kind != W_HOUSE ? mix(in.ink, float3(0.62, 0.6, 0.56), 0.6) * 1.1 : in.ink * 0.62) * glow;
     return float4(seen(v, ink, skin, warmth) * a, a);

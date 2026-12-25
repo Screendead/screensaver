@@ -33,6 +33,14 @@ final class RaidEasel: Easel {
     func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
         let m = raid.mission, site = raid.site, gpu = raid.lab.gpu, size = out.size, inks = raid.inks
         if picture?.size != size { picture = raid.lab.texture(Board.light, size, drawn: true) }
+        var fixed = fixed
+        if fixed == nil, optic == .satellite {
+            // The buildings, and as much round them as whoever comes at them needs.
+            let shape = Double(out.width) / Double(out.height), whole = min(Double(site.size.x), Double(site.size.y) * shape) * 0.985, boxes = site.rooms.map(\.box)
+            let low = SIMD2<Double>(Double(boxes.map(\.x0).min()!), Double(boxes.map(\.y0).min()!)) - 11, high = SIMD2<Double>(Double(boxes.map(\.x1).max()!), Double(boxes.map(\.y1).max()!)) + 11
+            let across = min(max(high.x - low.x, (high.y - low.y) * shape, whole * 0.6), whole), half = SIMD2(across, across / shape) / 2, all = SIMD2<Double>(site.size)
+            fixed = (simd_clamp((low + high) / 2, simd_min(half, all / 2), simd_max(all - half, all / 2)), across)
+        }
         let look = Look(raid, field: site.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: 1, fixed: fixed)
         let now = Float(m.n - 1) + part, map = optic == .strategic, far = simd_length(site.size)
         var view = View(size: site.size, survey: min(now / Float(Mission.survey), 1.2), power: m.power ? 1 : 0, goal: UInt32(site.goal + 1), prize: m.prize)

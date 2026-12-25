@@ -49,8 +49,11 @@ static inline bool hollow(Soldier a, constant Post& p) {
     return w.row > 0 && (p.shape == RING || (file > 0 && file + 1 < w.full && w.start + w.full < p.men * (1 - lostOf(p.orders))));
 }
 
-// How far from his place in the rank he may be seen to stand.
-static inline float strayOf(constant Look& v, float larger) { return v.optic == SATELLITE ? 1.15 * larger : 0.5; }
+// Where a man is seen to stand, from his place in the rank: a pace this way or that, and with those beside him where the ground bends the rank.
+static inline float2 strayOf(float2 at, float2 own, constant Look& v, float larger) {
+    if (v.optic != SATELLITE) return (own - 0.5) * 0.5;
+    return (own - 0.5) * 1.3 * larger + 4.0 * (float2(lattice(at / 11, 201), lattice(at / 11, 202)) - 0.5) + 1.6 * (float2(lattice(at / 3.7, 203), lattice(at / 3.7, 204)) - 0.5);
+}
 vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
                              constant Drill* drills [[buffer(4)]], constant float2& wind [[buffer(5)]], constant float& larger [[buffer(6)]], uint i [[vertex_id]]) {
     const Soldier a = men[i];
@@ -66,7 +69,7 @@ vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], constant L
     const float px = pixelsPerUnit(v) * larger, ago = flash ? ((flash > 8 ? 12.0 : 4.0) - flash + v.part - own.z) / v.rate : -1;
     float2 at = b.at, along = b.along;
     // No rank is as straight as a map has it, and nobody stands quite still.
-    if (arm != GUNS) { at += (own.xy - 0.5) * strayOf(v, larger); along = normalize(along + 0.35 * (own.yz - 0.5)); }
+    if (arm != GUNS) { at += strayOf(a.at, own.xy, v, larger); along = normalize(along + 0.35 * (own.yz - 0.5)); }
     if (ago >= 0 && ago < 0.16 && flash <= 8) at += normalize(a.speed + p.face) * 1.1 * sin(M_PI_F * ago / 0.16);
     const bool fires = ago >= 0 && ago < 0.075 && flash > 8 && !quiet(drill);
     // How warm his barrel still is: a gun's cools for as long as it takes to load, and longer.
@@ -165,7 +168,7 @@ vertex Shade trooperShadeVertex(const device Soldier* men [[buffer(0)]], constan
     const float2 falls = shadowOf(v) * larger * TROOPS[arm].high * (drill.low < 1 && length_squared(a.speed) < 36 ? 0.3 : 1.0), along = SUNWARD, side = float2(-along.y, along.x);
     const float long_ = length(falls), reach = wide + 0.6 / px;
     const float2 on = float2(corner & 2 ? long_ + reach : -reach, corner & 1 ? reach : -reach), own = arm == GUNS ? float2(0.5) : rand3(uint3(a.unit, a.rank, 3)).xy;
-    return { float4(onScreen(a.at - a.step * (1 - v.part) + (own - 0.5) * strayOf(v, larger) + along * on.x + side * on.y, v), 0, 1), on, float2(long_, wide), px };
+    return { float4(onScreen(a.at - a.step * (1 - v.part) + strayOf(a.at, own, v, larger) + along * on.x + side * on.y, v), 0, 1), on, float2(long_, wide), px };
 }
 fragment float4 trooperShadeFragment(Shade in [[stage_in]]) {
     const float x = saturate(in.on.x / in.size.x), wide = in.size.y * mix(1.0, 0.62, smoothstep(0.75, 0.95, x));

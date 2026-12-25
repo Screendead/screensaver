@@ -4,7 +4,6 @@ import StrataCore
 
 /// The last step of any fight's picture that is not a map (Shaders/Battle/Feed.metal and `expose` in Scape.metal): by daylight an aircraft's camera, by warmth what its thermal sight shows.
 final class Feed {
-    private struct Sensor { var step: Float, colour: Float }
     private var signal: MTLTexture?
 
     func take(_ cb: MTLCommandBuffer, _ lab: Lab, _ picture: MTLTexture, _ look: Look, into out: MTLTexture) {
@@ -25,11 +24,11 @@ final class Feed {
             (d.usage, d.storageMode, d.mipmapLevelCount) = ([.shaderRead, .shaderWrite], .private, 5)
             signal = gpu.device.makeTexture(descriptor: d)
         }
-        var sensor = Sensor(step: Float(step), colour: lab.number("colour", 1))
+        var across = Float(step)
         e.setComputePipelineState(gpu.pipeline("sense")!)
         e.setTextures([picture, signal], range: 0..<2)
         e.setBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
-        e.setBytes(&sensor, length: MemoryLayout<Sensor>.stride, index: 1)
+        e.setBytes(&across, length: 4, index: 1)
         e.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: group)
         e.endEncoding()
         let b = cb.makeBlitCommandEncoder()!
@@ -39,8 +38,28 @@ final class Feed {
         last.setComputePipelineState(gpu.pipeline("feed")!)
         last.setTextures([signal, out], range: 0..<2)
         last.setBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
-        last.setBytes(&sensor, length: MemoryLayout<Sensor>.stride, index: 1)
+        last.setBytes(&across, length: 4, index: 1)
         last.dispatchThreads(MTLSize(width: out.width, height: out.height, depth: 1), threadsPerThreadgroup: group)
         last.endEncoding()
+    }
+}
+
+/// Where the camera looks: at the ground that is to be fought over, from nearer than the map shows it. It hangs still. Only if the fight has gone elsewhere for good does the picture
+/// cut, once, to where it is now.
+struct Gaze {
+    private var at: SIMD2<Double>?, gone: Float?
+    private static let patience: Float = 7
+
+    /// `first`: the middle of that ground. `across`: how much of it is seen, in units. `fight`: where there is fighting just now, and how much; `now`: the onlooker's seconds.
+    mutating func rests(on first: SIMD2<Float>, across: Double, field: SIMD2<Float>, shape: Double, fight: [(at: SIMD2<Float>, much: Float)], now: Float) -> (SIMD2<Double>, Double) {
+        let half = SIMD2(across, across / shape) / 2, whole = SIMD2<Double>(field)
+        func within(_ p: SIMD2<Float>) -> SIMD2<Double> { simd_clamp(SIMD2<Double>(p), simd_min(half, whole / 2), simd_max(whole - half, whole / 2)) }
+        let here = at ?? within(first)
+        at = here
+        let much = fight.reduce(0) { $0 + $1.much }, seen = fight.reduce(0) { $0 + (all(abs(SIMD2<Double>($1.at) - here) .< half) ? $1.much : 0) }
+        guard much > 0, seen < 0.35 * much else { gone = nil; return (here, across) }
+        gone = min(gone ?? now, now)
+        if now - gone! > Gaze.patience { (at, gone) = (within(fight.reduce(SIMD2<Float>()) { $0 + $1.at * $1.much } / much), nil) }
+        return (at!, across)
     }
 }

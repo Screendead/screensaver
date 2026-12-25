@@ -137,7 +137,9 @@ vertex HouseOut houseVertex(const device FrontHouse* houses [[buffer(0)]], const
     const float px = pixelsPerUnit(v), over = 1 / px;
     float2 on = float2(corner & 2 ? 1 : -1, corner & 1 ? 1 : -1) * (h.half_ + over);
     if (shadow) on = float2(corner & 2 ? h.half_.x + over + max(cast.x, 0.0) : -h.half_.x - over + min(cast.x, 0.0), corner & 1 ? h.half_.y + over + max(cast.y, 0.0) : -h.half_.y - over + min(cast.y, 0.0));
-    return { float4(onScreen(h.at + (shadow ? float2(0) : leanOf(v, h.at, houseUp(h))) + h.way * on.x + side * on.y, v), 0, 1), on, h.half_, h.way, cast, px, h.tone, h.stands, h.tone * 977 + i, h.roof, frontInk(h.side, h.since, inks, v) };
+    float2 at = h.at + h.way * on.x + side * on.y;
+    if (v.optic == SATELLITE && !shadow) at += leanOf(v, h.at, houseUp(h));
+    return { float4(onScreen(at, v), 0, 1), on, h.half_, h.way, cast, px, h.tone, h.stands, h.tone * 977 + i, h.roof, frontInk(h.side, h.since, inks, v) };
 }
 // The walls under it, as the camera sees them (roofFlankVertex in Scape.metal).
 vertex Flank houseFlankVertex(const device FrontHouse* houses [[buffer(0)]], constant Look& v [[buffer(1)]], uint k [[vertex_id]], uint i [[instance_id]]) {
@@ -160,14 +162,17 @@ vertex CityCrown cityCrownVertex(const device Tree* trees [[buffer(0)]], constan
     const Tree t = trees[i];
     const float px = pixelsPerUnit(v), r = 2.6 + 2.4 * t.size, reach = r + 1 / px;
     const float2 on = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
-    return { float4(onScreen(t.at + on + (shadow ? shadowOf(v) * r * 1.6 : leanOf(v, t.at, r * 2.6)), v), 0, 1), on, r, px, t.shade };
+    float2 at = t.at + on + (shadow ? shadowOf(v) * r * 1.6 : 0);
+    if (v.optic == SATELLITE && !shadow) at += leanOf(v, t.at, r * 2.6);
+    return { float4(onScreen(at, v), 0, 1), on, r, px, t.shade };
 }
 static inline float cityCrownOf(CityCrown in) { return in.r * (0.62 + 0.45 * frontGrain(in.on * 0.55 + in.tone * 300, 62)) - length(in.on); }
 fragment float4 cityCrownShade(CityCrown in [[stage_in]]) { return saturate(cityCrownOf(in) * in.px + 0.5); }
 fragment float4 cityCrownFragment(CityCrown in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float a = saturate(cityCrownOf(in) * in.px + 0.5), leaf = frontGrain(in.on * 1.1 + in.tone * 90, 61);
     const float2 q = in.on / in.r;
-    const float3 c = mix(float3(0.035, 0.060, 0.022), float3(0.070, 0.095, 0.030), in.tone) * mix(0.6, 1.35, leaf);
+    float3 c = mix(float3(0.035, 0.060, 0.022), float3(0.070, 0.095, 0.030), in.tone) * mix(0.6, 1.35, leaf);
+    if (v.optic == SATELLITE) c *= mix(float3(0.95, 0.72, 0.95), float3(1.25, 0.86, 0.90), fract(in.tone * 37)) * mix(0.45, 1.15, frontGrain(in.on * 2.3 + in.tone * 60, 64));
     return float4(seen(v, 0, c * daylight(v, facingOf(v, q * 0.9)), 0.17 + 0.06 * saturate(v.sun)), 1) * a;
 }
 static inline float ridgeOf(float2 on, float2 half_, uint roof) {
