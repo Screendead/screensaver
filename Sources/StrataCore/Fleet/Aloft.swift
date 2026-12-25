@@ -115,14 +115,14 @@ extension Armada {
         }
         if r.left <= 0 { bang(.splash, r.at, 8); runners[j].kind = .none; return }
         on(j, r.phase == .climbs ? nil : bearing(to - r.at) + 0.10 * sin(clock * 1.1 + Float(r.seed % 7)), dt, r.phase == .climbs ? 0.5 : 1)
-        if !dream { smoke(.steam, runners[j].at - heading(r.head) * 3, 1.7, life: 4.5) }
+        if !dream { smoke(.steam, runners[j].at - heading(r.head) * 3, 1.7, life: 4.5, drift: heading(r.head) * runners[j].speed * dt / Armada.reach) }
     }
     private mutating func chases(_ j: Int, _ sea: Sea, _ dt: Float) {
         let r = runners[j], t = Int(r.target)
         guard r.left > 0, t >= 0, t < runners.count, runners[t].kind != .none, runners[t].side != r.side else { runners[j].kind = .none; bang(.flak, r.at, 3); return }
         let e = runners[t], d = e.at + heading(e.head) * e.speed * simd_distance(e.at, r.at) / 190 - r.at
         on(j, bearing(d), dt)
-        if !dream { smoke(.steam, runners[j].at, 1.2, life: 2.6) }
+        if !dream { smoke(.steam, runners[j].at, 1.2, life: 2.6, drift: heading(r.head) * runners[j].speed * dt / Armada.reach) }
         if simd_distance(runners[j].at, e.at) < 9 {
             runners[j].kind = .none
             if dice.uniform() < 0.62 { fell(t, sea) } else { bang(.flak, r.at, 6) }

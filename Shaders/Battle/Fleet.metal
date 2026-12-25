@@ -96,17 +96,21 @@ static inline float2 fleetDrift(FleetPuff p, float age, constant FleetWater& w) 
 // The colour of each kind, and how much it hides.
 constant float4 FLEET_SMOKE[7] = { float4(0.56, 0.555, 0.54, 0.80), float4(0.075, 0.068, 0.062, 0.36), float4(0.035, 0.032, 0.032, 0.85), float4(0.62, 0.63, 0.65, 0.75), float4(0.42, 0.43, 0.44, 0.72), float4(0.27, 0.22, 0.155, 0.72), float4(0.20, 0.19, 0.18, 0.35) };
 
-struct FleetHaze { float4 at [[position]]; float2 p; float x [[flat]]; float age [[flat]]; float2 seed [[flat]]; uint kind [[flat]]; };
+constant float FLEET_REACH = 50;    // Armada.reach
+struct FleetHaze { float4 at [[position]]; float2 p; float x [[flat]]; float age [[flat]]; float2 seed [[flat]]; uint kind [[flat]]; float2 way [[flat]]; float half_ [[flat]]; };
 vertex FleetHaze fleetPuffVertex(const device FleetPuff* puffs [[buffer(0)]], constant Look& v [[buffer(1)]], constant FleetWater& w [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FleetPuff p = puffs[i];
     const float age = v.time - p.born, x = age / p.life, r = p.size * (0.45 + 0.75 * sqrt(age + 0.02) * (p.kind == PUFF_STEAM ? 0.6 : 1.0));
-    if (age < 0 || x >= 1) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0 };
-    const float2 q = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1);
+    if (age < 0 || x >= 1) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0 };
     const float3 u = rand3(uint3(as_type<uint>(p.at.x), as_type<uint>(p.at.y), 7));
-    return { float4(onScreen(fleetDrift(p, age, w) + q * r * 1.15, v), 0, 1), q * 1.15, x, age, u.xy * 90, p.kind };
+    // Of a trail each puff goes back to the one before.
+    const float back = p.kind == PUFF_STEAM ? length(p.drift) * FLEET_REACH : 0;
+    const float2 way = back > 0 ? normalize(p.drift) : float2(1, 0), q = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * float2(1.15 + 0.5 * back / r, 1.15);
+    return { float4(onScreen(fleetDrift(p, age, w) - way * back * 0.5 + (way * q.x + float2(-way.y, way.x) * q.y) * r, v), 0, 1), q, x, age, u.xy * 90, p.kind, way, 0.5 * back / r };
 }
 fragment float4 fleetPuffFragment(FleetHaze in [[stage_in]], constant Look& v [[buffer(0)]]) {
-    const float far = length(in.p);
+    const float2 off = float2(sign(in.p.x) * max(abs(in.p.x) - in.half_, 0.0), in.p.y);
+    const float far = length(off);
     if (far > 1.12) return 0;
     const float n = 0.62 * lattice(in.p * 1.7 + in.seed, 421) + 0.38 * lattice(in.p * 4.1 + in.seed.yx + in.age * 0.12, 422);
     const float a = smoothstep(0.0, 0.55, 1.0 - far * far + (n - 0.55) * 1.25 - 0.9 * in.x * in.x) * (1 - smoothstep(0.55, 1.0, in.x));
@@ -117,7 +121,7 @@ fragment float4 fleetPuffFragment(FleetHaze in [[stage_in]], constant Look& v [[
         const float b = a * saturate(0.08 + hot) * 0.75;
         return float4(heatOf(0.12 + hot) * b, b);
     }
-    const float light = 0.66 + 0.55 * dot(in.p, -SUNWARD) + 0.75 * (n - 0.5);
+    const float light = 0.66 + 0.55 * dot(in.way * off.x + float2(-in.way.y, in.way.x) * off.y, -SUNWARD) + 0.75 * (n - 0.5);
     // Funnel smoke thickens as it leaves the ship, which it would hide.
     const float b = a * stuff.a * (in.kind == PUFF_COAL || in.kind == PUFF_EXHAUST ? 0.25 + 0.75 * smoothstep(0.3, 1.8, in.age) : 1.0);
     // Fire lights its own smoke from below while it is young.
