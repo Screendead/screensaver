@@ -11,32 +11,54 @@ final class Track: Ears {
     let orchestra: Orchestra
     /// How much faster than life the ticks go by that a theatre tells it of.
     var speed = 1.0
+    /// For a film: how many frames a second it has. Each of its frames is drawn after the picture has gone on by a frame's time, so the film shows
+    /// everything a frame before its sound: the sound is moved back by as much, and begins on the frame a thing is first seen in.
+    var fps = 0.0
     private(set) var samples: [Float] = [], spent = 0.0
     private var owed = 0.0
+    /// The synth's clock at the first sample that was kept.
+    private var origin: Int?
     /// What listening to the fight's ticks cost the thread that draws it: in all, and the worst of them.
     private var heard = 0.0, slowest = 0.0
     /// How much of each sound the fight said, over the ticks that were kept.
     private var said = [Float](repeating: 0, count: Din.Sound.allCases.count), ticks = 0
+    /// Every gun and burst that was drawn in the ticks that were kept, and how large: a burst's size is in points of a picture 1728 wide.
+    private var drawn: [(Din.Sound, Float)] = []
+    /// How many of them a second, and how the bursts' sizes lie.
+    func census(over seconds: Double) -> String {
+        let bursts = drawn.filter { $0.1 > 0 }.map(\.1).sorted(), guns = drawn.count - bursts.count
+        func part(_ p: Double) -> Float { bursts.isEmpty ? 0 : bursts[min(Int(p * Double(bursts.count)), bursts.count - 1)] }
+        func between(_ a: Float, _ b: Float) -> Double { Double(bursts.filter { $0 >= a && $0 < b }.count) / seconds }
+        let kinds = Dictionary(grouping: drawn, by: { $0.0 }).map { "\($0.key) \(String(format: "%.1f", Double($0.value.count) / seconds))" }.sorted().joined(separator: ", ")
+        return String(format: "drawn a second: %.1f bursts, %.1f guns firing (%@); bursts' sizes in points: least %.0f, a tenth under %.0f, half under %.0f, nine tenths under %.0f, largest %.0f; a second: %.1f under 4, %.1f of 4 to 8, %.1f of 8 to 16, %.1f of 16 to 32, %.1f over",
+                      Double(bursts.count) / seconds, Double(guns) / seconds, kinds, part(0), part(0.1), part(0.5), part(0.9), part(1), between(0, 4), between(4, 8), between(8, 16), between(16, 32), between(32, 1e9))
+    }
     var cost: String { String(format: "making cues of a tick took %.3f ms on average, %.3f at most", 1000 * heard / Double(max(ticks, 1)), 1000 * slowest) }
     var account: String { Din.Sound.allCases.filter { said[$0.rawValue] > 0 }.map { String(format: "\($0) %.1f", said[$0.rawValue] / Float(max(ticks, 1))) }.joined(separator: ", ") }
 
     init(seed: UInt32, rehearsed: Bool = false) {
-        orchestra = Orchestra(rehearsed: rehearsed)
+        // Recorded takes from `--bank <folder>`, from build/sounds, or from where the saver looks; `--set bank=0`: the synthesizer alone.
+        let bank = a.set["bank"] == 0 ? nil : Bank.found(first: ([a.bank, "build/sounds"] as [String]).filter { !$0.isEmpty }.map { URL(fileURLWithPath: $0) })
+        if let bank { print("with recorded takes: \(bank.summary)") }
+        orchestra = Orchestra(rehearsed: rehearsed, bank: bank, patient: true)
         if rehearsed, !orchestra.sounds { print("no engine is to be had here: this comes straight from the synth") }
         orchestra.begin(seed: seed, trims: a.set)
         orchestra.fade(to: 1 / a.headroom)
         orchestra.audit = true
+        orchestra.journal = []
     }
     /// As much sound as a tick at `pace` lasts, kept or thrown away.
     func play(_ pace: Double, keep: Bool = true) {
         owed += 48000 / pace
-        let frames = Int(owed), start = CACurrentMediaTime()
+        let frames = Int(owed), start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
         owed -= Double(frames)
+        if keep, origin == nil { origin = orchestra.clock }
         let s = orchestra.render(frames)
-        spent += CACurrentMediaTime() - start
+        spent += Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
         if keep { samples += s }
     }
     func hear(_ fight: any Fight, light: Float) {
+        if origin == nil, fps > 0 { orchestra.film(fps: fps) }
         orchestra.hear(fight, light: light)
         play(Double(fight.pace) * speed)
     }
@@ -45,10 +67,12 @@ final class Track: Ears {
         // As the theatre itself goes on: the tick a moment is seen in has been made by then.
         while Double(t.age) < seconds * Double(Battle.rate) {
             t.pass(to: Double(t.age + 1) / Double(Battle.rate))
-            let start = CACurrentMediaTime()
+            // By the thread's own time: on a busy Mac the clock on the wall counts whoever else was let run meanwhile.
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             orchestra.hear(t.fight, light: 1)
-            (heard, slowest) = (heard + CACurrentMediaTime() - start, max(slowest, CACurrentMediaTime() - start))
-            if keep { for n in t.fight.din.noises { said[n.sound.rawValue] += n.many }; ticks += 1 }
+            let took = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
+            (heard, slowest) = (heard + took, max(slowest, took))
+            if keep { for n in t.fight.din.noises { said[n.sound.rawValue] += n.many; if n.moment >= 0 { drawn.append((n.sound, n.size)) } }; ticks += 1 }
             play(Double(t.fight.pace), keep: keep)
         }
     }
@@ -60,7 +84,9 @@ final class Track: Ears {
 
     /// Written as 24-bit PCM, coming up over the first `rise` seconds and gone by the last sample.
     func write(_ path: String, rise: Double = 0.25, fall: Double = 1.0) {
-        let frames = samples.count / 2, up = Int(rise * 48000), down = Int(fall * 48000)
+        if let journal = orchestra.journal, let origin, !journal.isEmpty { try? heard(journal, origin).write(toFile: path + ".heard.txt", atomically: true, encoding: .utf8) }
+        // What is heard comes `latency` after its moment: the sound begins that much later than the picture does, and is moved back by it.
+        let late = Orchestra.latency + ahead, frames = samples.count / 2 - late, up = Int(rise * 48000), down = Int(fall * 48000)
         var data = Data(capacity: 44 + frames * 6)
         func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
         data.append(contentsOf: Array("RIFF".utf8)); put(UInt32(36 + frames * 6)); data.append(contentsOf: Array("WAVEfmt ".utf8))
@@ -69,7 +95,7 @@ final class Track: Ears {
         for i in 0..<frames {
             let fade = Float(min(1, Double(i) / Double(max(up, 1)), Double(frames - 1 - i) / Double(max(down, 1))))
             for c in 0..<2 {
-                let v = Int32((samples[i * 2 + c] * fade * 8_388_607).rounded())
+                let v = Int32((samples[(i + late) * 2 + c] * fade * 8_388_607).rounded())
                 data.append(UInt8(truncatingIfNeeded: v)); data.append(UInt8(truncatingIfNeeded: v >> 8)); data.append(UInt8(truncatingIfNeeded: v >> 16))
             }
         }
@@ -96,8 +122,20 @@ final class Track: Ears {
         print(String(format: "%@: %.1f s, peak %.1f dB, loudest half second %.1f dB; rendered in %.2f s, %.1f%% of one core; %d sounding at most, %d cues lost%@",
                      what, secs, l.peak, l.loudest, spent, 100 * spent / max(secs, 0.01), load.most, load.dropped, load.faults > 0 ? ", \(load.faults) voices dropped for bad arithmetic, the last of kind \(load.faulty)" : ""))
     }
+    /// Each line: the second it is heard at, where on the field, what, where its take begins in the bank, how large it is drawn in points, and how
+    /// many dB under full scale its loudest sample is.
+    private func heard(_ journal: [(when: Int, voice: String, at: SIMD2<Float>, take: Int, size: Float, level: Float)], _ origin: Int) -> String {
+        journal.map { String(format: "%.4f %.4f %.4f %@ %d %.1f %.1f", Double($0.when - origin - Orchestra.latency - ahead) / 48000, $0.at.x, $0.at.y, $0.voice, $0.take, $0.size, 20 * log10(max($0.level, 1e-6))) }.joined(separator: "\n") + "\n"
+    }
+    private var ahead: Int { fps > 0 ? Int(48000 / fps) : 0 }
     /// Puts it into a film that was written without sound.
     func join(_ film: String, into file: String) {
+        // Beside the film, when each gun and burst in it is heard and where on the field it is, for tools/sound/sync.py to hold against the frames.
+        if let journal = orchestra.journal, let origin {
+            try? heard(journal, origin).write(toFile: file + ".heard.txt", atomically: true, encoding: .utf8)
+        }
+        let held = orchestra.limited(over: Double(samples.count) / 96000)
+        print(String(format: "the limiter held its sound down by more than 1 dB for %.1f%% of the time, by %.1f dB at most", 100 * held.share, held.most))
         let wav = file + ".wav"
         write(wav, rise: 0.4)
         let ff = Process()
@@ -148,6 +186,7 @@ func din() {
         track.write(a.file)
         track.report("\(t.fight.engagement.era.rawValue) \(t.fight.engagement.action.rawValue), seed \(a.seed), from \(a.from) s")
         print("a tick said, on average: " + track.account)
+        print(track.census(over: a.secs))
         print(track.cost)
         tell(t.fight)
     }
@@ -162,7 +201,8 @@ func alone(_ sound: Din.Sound, on track: Track, many: Float? = nil, power: Float
     let s = venue(), at = a.center.map { SIMD2<Float>($0) } ?? [0.5, 0.6], ticks = Int((seconds ?? a.secs) * 30), goes = sound.lasts || sound == .automatic || many != nil || a.count != 200
     for k in 0..<ticks {
         var d = Din()
-        if goes ? k >= 6 && k < 126 : k == 6 { d.add(sound, at: at, power: power ?? a.power, many: many ?? Float(a.count == 200 ? 1 : a.count), whose: Int(a.seed) % 8) }
+        // A single one a second in, when the engine has come up.
+        if goes ? k >= 6 && k < 126 : k == 30 { d.add(sound, at: at, power: power ?? a.power, many: many ?? Float(a.count == 200 ? 1 : a.count), whose: Int(a.seed) % 8) }
         track.orchestra.hear(d, on: s, air: false)
         track.play(30)
     }

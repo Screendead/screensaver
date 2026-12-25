@@ -8,15 +8,22 @@ import simd
 // Trials: units scripted here, on ground made for them, with no one in command. Scenes to look at, and the table the staff's own reckoning
 // of a battle is made from.
 
+extension Arm {
+    /// What fills it in the age asked for.
+    var troop: Troop { let era = a.era ?? .powder; return era.troop(self) ?? era.troop(.foot)! }
+    var drill: Drill { troop.drill }
+}
+
 /// What a trial is made of. `script` runs before every tick, with the seconds since it began.
 struct Stage {
     var field: Field, units: [StrataCore.Unit], also: [Int: UInt32] = [:]
     var script: (Command, Float) -> Void = { _, _ in }
 
-    init(_ size: SIMD2<Int>) { (field, units) = (Field(flat: size), []) }
+    init(_ size: SIMD2<Int>) { (field, units) = (Field(flat: size, a.era ?? .powder), []) }
     /// Its middle stands at `at`.
-    @discardableResult mutating func add(_ side: Int, _ arm: Arm, _ shape: Shape, _ at: SIMD2<Float>, _ face: SIMD2<Float>, men: Int? = nil) -> Int {
-        var u = StrataCore.Unit(side: side, corps: 0, arm: arm, men: men ?? Int(arm.drill.men), first: units.last.map { $0.first + $0.men } ?? 0, at: at, face: face)
+    @discardableResult mutating func add(_ side: Int, _ arm: Arm, _ shape: Shape, _ at: SIMD2<Float>, _ face: SIMD2<Float>, men: Int? = nil) -> Int { add(side, arm.troop, shape, at, face, men: men) }
+    @discardableResult mutating func add(_ side: Int, _ troop: Troop, _ shape: Shape, _ at: SIMD2<Float>, _ face: SIMD2<Float>, men: Int? = nil) -> Int {
+        var u = StrataCore.Unit(side: side, corps: 0, troop: troop, men: men ?? Int(troop.drill.men), first: units.last.map { $0.first + $0.men } ?? 0, at: at, face: face)
         u.shape = shape
         u.at = at + face * u.extent.x / 2
         u.report.at = at
@@ -416,6 +423,13 @@ func still(_ b: Battle) -> Int {
     return same
 }
 
+/// How many men stand on a square of the staff's map that burns, and how many vehicles have another within a man's length of their hull, wrecks apart.
+func jostling(_ b: Battle) -> String {
+    let c = b.command, all = b.people.filter { !$0.broken && !c.units[$0.unit].phantom }, driven = all.filter { c.units[$0.unit].drill.long > 0 }
+    let close = driven.indices.filter { i in driven.indices.contains { $0 != i && simd_distance(driven[$0].at, driven[i].at) < c.units[driven[i].unit].drill.wide + c.units[driven[$0].unit].drill.wide + 3 } }.count
+    let hot = Dictionary(grouping: all.filter { c.burns($0.at) }, by: \.unit).mapValues(\.count).sorted { ($1.value, $0.key) < ($0.value, $1.key) }
+    return "\(hot.reduce(0) { $0 + $1.value }) in the fire" + (hot.isEmpty ? "" : ", " + hot.prefix(4).map { "\($0.value) of unit \($0.key), \(c.era.troops[c.units[$0.key].troop.slot].name)" + c.plight($0.key) }.joined(separator: ", ")) + "; \(close) of \(driven.count) vehicles hull to hull"
+}
 /// Men in hand who stand about far from their unit: how many, and where most of them are.
 func lost(_ b: Battle) -> [Battle.Man] {
     b.people.filter { m in

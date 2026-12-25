@@ -25,12 +25,10 @@ package struct Dispatch: Codable {
     /// The ticks at which it sets out and comes.
     package var sent: Int, comes: Int
     package var manner: Manner
-    /// What it says, in few words, as its age would put it; empty if there is nothing to read.
+    /// What it says, in a raid; what is told of other fights is Telling's.
     package var words = ""
     /// The places it passes, both ends with them; empty if it goes straight. And where `to` was when it was found: he may have moved since.
     package var way: [SIMD2<Float>] = []
-    /// How much it matters that it is read, when there is no room for all: 1 is routine, 10 the end of it.
-    package var weight = 1
     /// The tick at which whoever carried it was taken, or the wire shot through. It never comes.
     package var lost: Int?
     /// Which of command's officers it goes to, if it is one: he may move while it is on its way.
@@ -38,8 +36,8 @@ package struct Dispatch: Codable {
     /// The how manyth of its fight; whoever keeps them numbers them.
     package var id = 0
 
-    package init(from: SIMD2<Float>, to: SIMD2<Float>, side: Int, rank: Int, up: Bool = false, sent: Int, comes: Int, manner: Manner, words: String = "", weight: Int = 1, way: [SIMD2<Float>] = []) {
-        (self.from, self.to, self.side, self.rank, self.up, self.sent, self.comes, self.manner, self.words, self.weight, self.way) = (from, to, side, rank, up, sent, comes, manner, words, weight, way)
+    package init(from: SIMD2<Float>, to: SIMD2<Float>, side: Int, rank: Int, up: Bool = false, sent: Int, comes: Int, manner: Manner, words: String = "", way: [SIMD2<Float>] = []) {
+        (self.from, self.to, self.side, self.rank, self.up, self.sent, self.comes, self.manner, self.words, self.way) = (from, to, side, rank, up, sent, comes, manner, words, way)
     }
     /// How far it has come at a moment, counted in ticks: 0 to 1.
     package func gone(_ tick: Float) -> Float { min(max((min(tick, Float(lost ?? .max)) - Float(sent)) / Float(max(comes - sent, 1)), 0), 1) }
@@ -62,6 +60,6 @@ struct Errand: Codable {
     var id: Int, comes: Int, legs: [Leg]?, plan: SIMD8<Float>?
     /// Its rider was taken.
     var lost = false
-    /// What it says, for the next rider.
-    var words = "", weight = 1, tries = 1
+    /// How many riders have been sent with it.
+    var tries = 1
 }

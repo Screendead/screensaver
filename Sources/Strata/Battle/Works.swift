@@ -17,6 +17,8 @@ final class Works: Layer {
     let worn: [MTLBuffer]
     private let laid: MTLBuffer, lab: Lab
     private var count = 0
+    /// So many of the first are drawn by somebody else (Fronts).
+    var others = 0
     /// The roads being made, and whoever waits for them.
     private var making: (done: DispatchGroup, made: Made)?
     private final class Made { var paths: Paths? }
@@ -42,7 +44,7 @@ final class Works: Layer {
         command.works.isEmpty ? Paths(lab, command.field, homes: command.homes) : Paths(lab, Command.ground(command.field, command.works, roads: command.surveys.known), homes: command.homes)
     }
     private func make(_ c: Command, _ roads: [Int]) {
-        let made = Made(), done = DispatchGroup(), (lab, field, works, homes) = (lab, c.field, c.works, c.homes)
+        let made = Made(), done = DispatchGroup(), (lab, field, works, homes) = (lab, c.field.cleared, c.works, c.homes)
         making = (done, made)
         DispatchQueue.global(qos: .userInitiated).async(group: done) { made.paths = Paths(lab, Command.ground(field, works, roads: roads), homes: homes) }
     }
@@ -78,7 +80,7 @@ final class Works: Layer {
         let w = laid.contents().bindMemory(to: Laid.self, capacity: Works.most)
         for i in 0..<count {
             let k = c.works[i]
-            w[i] = Laid(a: k.a, b: k.b, half: max(k.width / 2, 1.5), stands: k.stands, kind: k.kind.rawValue | (k.open ? 256 : 0) | (k.fallen ? 512 : 0) | (k.carries ? 1024 : 0), side: UInt32(truncatingIfNeeded: k.side))
+            w[i] = Laid(a: k.a, b: k.b, half: max(k.width / 2, 1.5), stands: k.stands, kind: k.kind.rawValue | (k.open ? 256 : 0) | (k.fallen ? 512 : 0) | (k.carries ? 1024 : 0) | (i < others ? 2048 : 0), side: UInt32(truncatingIfNeeded: k.side))
         }
         var new: Paths?
         if let next = c.surveys.next, battle.n >= c.surveys.due, let m = making {
@@ -114,6 +116,19 @@ final class Works: Layer {
         e.setVertexBytes(&all, length: MemoryLayout<All>.stride, index: 3)
         e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         e.setFragmentBytes(&all, length: MemoryLayout<All>.stride, index: 1)
-        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 2 * count)
+        // The camera's shadows are laid in its shadow pass: here only the side each work shows, and the work.
+        if look.optic == Optic.satellite.number { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 2 * count, baseInstance: count) }
+        else { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 2 * count) }
+    }
+    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
+        guard count > 0 else { return }
+        var look = look, all = All(count: UInt32(count), era: 0)
+        e.setRenderPipelineState(gpu.shape("workVertex", "workShadeFragment", .r8Unorm, .most))
+        e.setVertexBuffer(laid, offset: 0, index: 0)
+        e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
+        battle.command.houses.map(\.ink).withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
+        e.setVertexBytes(&all, length: MemoryLayout<All>.stride, index: 3)
+        e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
     }
 }

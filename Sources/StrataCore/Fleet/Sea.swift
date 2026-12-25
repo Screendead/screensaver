@@ -189,5 +189,12 @@ package final class Sea {
         }
         return out
     }
+    /// From where to where, up and down through a place, the water is deep enough for ships side by side.
+    func shores(_ p: SIMD2<Float>) -> (Float, Float) {
+        var from = p.y, to = p.y
+        while from > 34, depth(at: SIMD2(p.x, from - 8)) > draught * 1.8 { from -= 8 }
+        while to < size.y - 34, depth(at: SIMD2(p.x, to + 8)) > draught * 1.8 { to += 8 }
+        return (from, to)
+    }
     package func inside(_ p: SIMD2<Float>, _ margin: Float = 0) -> Bool { p.x > margin && p.y > margin && p.x < size.x - margin && p.y < size.y - margin }
 }

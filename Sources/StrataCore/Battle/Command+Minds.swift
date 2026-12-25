@@ -115,7 +115,7 @@ extension Command {
         for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers && units[i].report.engaged < 0.05 { lag += min(simd_distance(units[i].at, units[i].station), 200); count += 1 }
         lag /= max(count, 1)
         if look || k.way.isEmpty { s.corps[c].way = router.way(from: k.standard, down: s.far[c], reach: 120) }
-        var at = k.standard, heading = k.heading, left = 0.92 * (k.horse ? Arm.horse : .foot).drill.pace * max(field.going[field.index(at)], 0.4) * min(max(1.7 - lag / 45, 0.12), 1) * dt
+        var at = k.standard, heading = k.heading, left = 0.92 * (era.troop(k.horse ? .horse : .foot) ?? units[k.units.lowerBound].troop).drill.pace * max(field.going[field.index(at)], 0.4) * min(max(1.7 - lag / 45, 0.12), 1) * dt
         while left > 0, let next = s.corps[c].way.first {
             let go = next - at, far = simd_length(go)
             if far > 0.01 { let t = heading + (go / far - heading) * min(dt * 0.9, 1); heading = simd_length(t) > 0.05 ? simd_normalize(t) : go / far }
@@ -149,7 +149,8 @@ extension Command {
             return
         }
         var lag: Float = 0, come: Float = 0, all: Float = 0
-        for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers {
+        // Blocks do not wait for bowmen who have stopped to shoot: they go past them.
+        for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers && !(k.drawn && units[i].arm == .rifles) {
             let w = max(units[i].strength, 0.02)
             all += w
             if simd_distance(units[i].at, units[i].post) < 70 { come += w }
@@ -162,7 +163,7 @@ extension Command {
             return
         }
         if look || k.way.isEmpty { s.corps[c].way = router.way(from: k.standard, down: s.far[c], reach: 120) }
-        var at = k.standard, left = 0.95 * (k.horse ? Arm.horse : .foot).drill.pace * max(field.going[field.index(at)], 0.4) * min(max(1.6 - lag / all / 70, 0.25), 1) * dt
+        var at = k.standard, left = 0.95 * (era.troop(k.horse ? .horse : .foot) ?? units[k.units.lowerBound].troop).drill.pace * max(field.going[field.index(at)], 0.4) * min(max(1.6 - lag / all / 70, 0.25), 1) * dt * (!k.drawn || k.horse ? 1 : k.met ? 0.35 : Command.quick * 0.9)
         while left > 0, let next = s.corps[c].way.first {
             let go = next - at, far = simd_length(go)
             if far <= left { at = next; left -= far; s.corps[c].way.removeFirst() } else { at += go / far * left; left = 0 }
@@ -171,7 +172,7 @@ extension Command {
         s.corps[c].standard = at
         guard look else { return }
         // Where the way is narrow the wave draws in, and is the deeper for it.
-        let right = SIMD2(-k.face.y, k.face.x), squeeze = min(max(atlas!.room[field.ways.footing(at)] / max(k.wide, 1), 0.3), 1)
+        let right = SIMD2(-k.face.y, k.face.x), squeeze = k.drawn ? 1 : min(max(atlas!.room[field.ways.footing(at)] / max(k.wide, 1), 0.3), 1)
         for i in k.units where units[i].report.men >= 1 {
             units[i].station = firm(at + right * (units[i].berth.x * squeeze) - k.face * (units[i].berth.y / squeeze))
             units[i].front = k.face
@@ -182,12 +183,21 @@ extension Command {
         let d = b - a, n = max(Int(simd_length(d) / 9), 1)
         guard all(b .> 8), all(b .< SIMD2<Float>(field.size) - 8) else { return false }
         for k in 1...n where field.going[field.index(a + d * (Float(k) / Float(n)))] <= 0 { return false }
+        if !burning.isEmpty, !burns(a) { for k in 1...n where burns(a + d * (Float(k) / Float(n))) { return false } }
         return true
     }
 
     /// A captain chooses his unit's next step: to stay, a step in any of eight directions, a longer one ahead, on along the way to his place in the
     /// line, or straight at the nearest enemy. Then how it stands, whether it charges, and whether it holds its fire.
     func captain(_ s: Staff, _ c: Int, _ i: Int) {
+        if afield {
+            if escape(i) { return }
+            if units[i].drill.tank || units[i].drill.rifle { return duel(s, c, i) }
+            if units[i].drill.chariot { return sweep(s, c, i) }
+            if units[i].drill.elephant { return trample(s, c, i) }
+            if arrayed, units[i].arm == .foot { return block(s, c, i) }
+            if arrayed, units[i].arm == .rifles || units[i].drill.craft == Craft.bombard.rawValue { return volley(s, c, i) }
+        }
         let u = units[i], k = s.corps[c], w = UnsafePointer(s.minds.w), net = Minds.step, here = u.at, d = u.drill
         var foe = -1, close = Float.infinity, about: Float = 0.01, turned: Float = 0
         for g in s.known where time - g.time < 25 {
@@ -198,6 +208,8 @@ extension Command {
         let enemy = foe >= 0 ? s.sightings[foe] : Sighting(), foeArm = foe >= 0 ? units[foe].arm : .foot
         let m = s.chart.read(here), sq = lie.square(here), orders = k.orders
         let arms = (u.arm == .foot ? Float(1) : 0, u.arm == .rifles ? Float(1) : 0, u.arm == .horse ? Float(1) : 0, u.arm == .guns ? Float(1) : 0, u.arm == .rangers ? Float(1) : 0)
+        // Chariots and elephants shoot as they go, but they are there to go through.
+        let rams = u.arm == .horse && d.armour < 1.9 && d.missile <= Missile.arrow.rawValue
         let strength = u.report.men / Float(u.men), size = max(u.strength, 0.05)
         var base = net.begin(w)
         do {
@@ -240,7 +252,7 @@ extension Command {
             default:
                 guard foe >= 0, close < 260 else { continue }
                 // Those who shoot go as near as they need to; horse goes on through and out on the far side.
-                p = d.range > 0 ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : u.arm == .horse ? enemy.at + (enemy.at - here) * (80 / max(close, 40)) : enemy.at
+                p = d.range > 0 && !rams ? enemy.at + (here - enemy.at) * min(0.75 * d.range / max(close, 1), 1) : u.arm == .horse ? enemy.at + (enemy.at - here) * (80 / max(close, 40)) : enemy.at
                 if u.arm == .horse, !open(enemy.at, p) { p = enemy.at }
             }
             guard n == 0 || n == 14 || (strays || pours || simd_distance(p, u.station) < max(leash, away)) && open(here, p) else { continue }
@@ -257,8 +269,8 @@ extension Command {
             // What he was told weighs with what he sees. Out of place he only goes where he belongs, and keeps clear of the others as he does; and in an
             // assault he pushes on wherever there is a gap.
             let score = strays ? 3 * x.0 - 1.6 * x.16 : pours ? 1.4 * x.0 + 1.4 * simd_dot(p - here, axis) / 110 - 1.5 * x.16 + 0.35 * net.finish(w, sum)[0] : net.finish(w, sum)[0] + zeal * x.0
-            // Where something is built he likes to have it between him and them.
-            let liked = field.built.isEmpty || foe < 0 ? score : score + (pours ? 0.15 : 0.6) * field.sheltered(p, from: enemy.at)
+            // Where something is built he likes to have it between him and them; and who has been struck from above keeps under the trees where he can.
+            let safe = field.built.isEmpty || foe < 0 ? score : score + (pours ? 0.15 : 0.6) * field.sheltered(p, from: enemy.at), liked = u.wary > 0 && !assault && close > 150 ? safe + 1.5 * u.wary * lie.cover[q] : safe
             if liked > best { best = liked; chosen = n; place = p }
         }
         // Foot and horse sent to break through each go for an enemy of their own, so that they lap round his flanks and nobody waits his turn.
@@ -275,6 +287,8 @@ extension Command {
         case 14: units[i].way = ahead
         default: units[i].way = [place]
         } }
+        // An engine that has something to shoot at stays where it is set up.
+        if u.arm == .guns, d.long > 0, u.target != nil, u.shape == .line { units[i].way = [] }
         if units[i].quarry == nil { units[i].look = foe >= 0 && close < 320 ? simd_normalize(enemy.at - here + 0.01) : u.front }
 
         let stance = Minds.stance
@@ -289,12 +303,14 @@ extension Command {
         // stands in a ring but against horse, or when he is all but surrounded, and foot forms a wedge only to charge.
         func fit(_ shape: Shape) -> Bool {
             switch shape {
+            // Before there were muskets to fire out of it nobody stood in a hollow square, unless they were all round him.
+            case .ring where afield: return u.beset > 1.5 && turned > 0.5 * about && close < 120
             case .ring: return foeArm == .horse && close < 170 || turned > 0.5 * about && close < 120
             case .wedge: return u.arm == .horse || close < 120
             default: return true
             }
         }
-        for n in 0..<5 where u.arm.knows(Shape(rawValue: UInt32(n) + 1)!) && fit(Shape(rawValue: UInt32(n) + 1)!) { let to = Shape(rawValue: UInt32(n) + 1)!, v = y[n] + (to == u.shape ? 0.3 : 0); if v > top { top = v; shape = to } }
+        for n in 0..<5 where d.knows(Shape(rawValue: UInt32(n) + 1)!) && fit(Shape(rawValue: UInt32(n) + 1)!) { let to = Shape(rawValue: UInt32(n) + 1)!, v = y[n] + (to == u.shape ? 0.3 : 0); if v > top { top = v; shape = to } }
         // Nobody marches any distance in line.
         units[i].shape = close > 280 && away > 130 && chosen == 14 ? .column : u.arm == .guns ? .line : shape
         // Whoever is sent to break through goes in; the others charge when their captain sees fit.
@@ -307,6 +323,7 @@ extension Command {
         guard !k.legs.isEmpty else { return .infinity }
         switch k.legs[k.leg].kind {
         case .strike: return time < k.legs[k.leg].wait || k.leg + 1 < k.legs.count && time < k.legs[k.leg + 1].wait && k.there ? 70 : 280
+        case _ where k.relieves != nil: return 280
         case .hold: return 110
         case .lure, .feint: return 80
         case .flank, .reserve: return 45
@@ -314,7 +331,7 @@ extension Command {
     }
 
     /// Whom a unit goes for: someone near whom not too many others have picked already; horse likes guns, rifles and backs, and nobody rides at pikes.
-    private func quarry(_ s: Staff, _ i: Int) -> Int? {
+    func quarry(_ s: Staff, _ i: Int) -> Int? {
         let u = units[i], here = u.at
         var best: Float = 330, chosen: Int?
         for g in s.known where time - g.time < 5 {
@@ -334,7 +351,7 @@ extension Command {
     }
 
     /// Whether a corps is in the midst of its assault, or on a secret march: then it keeps no line, and every unit pushes on for itself.
-    func pours(_ k: Corps) -> Bool { !k.legs.isEmpty && (k.legs[k.leg].kind == .strike || k.legs[k.leg].kind == .flank) && time >= k.legs[k.leg].wait }
+    func pours(_ k: Corps) -> Bool { !k.legs.isEmpty && !(k.drawn && !k.horse) && (k.legs[k.leg].kind == .strike || k.legs[k.leg].kind == .flank) && time >= k.legs[k.leg].wait }
 
     /// How much it weighs with a captain to get where his corps is going.
     private func zeal(_ k: Corps) -> Float {
@@ -352,7 +369,7 @@ extension Command {
         var best: Float = 0, target: Int?
         for g in s.known where time - g.time < (guns ? 12 : 2) {
             let far = simd_distance(g.at, here)
-            guard far < range, !guns || far > 60 else { continue }
+            guard far < range, !guns || far > 60, guns || !units[g.unit].screened else { continue }
             var worth = (g.strength + 0.1) * (1.25 - far / range) * (g.unit == u.target ? 1.3 : 1)
             if guns { worth *= (units[g.unit].shape == .loose ? 0.5 : 1) / (1 + 6 * units[g.unit].report.engaged) }
             if worth > best, guns || field.clear(here, g.at) { best = worth; target = g.unit }
@@ -375,7 +392,7 @@ extension Command {
             let to = want - officers[o].at, far = simd_length(to)
             if time < 1 { officers[o].at += to } else if far > 1 { officers[o].at += to / far * min(far, 32 * dt) }
             var foe = false, friend = false
-            for u in units where u.report.men >= 8 && !u.phantom {
+            for u in units where u.heads >= 8 && !u.phantom {
                 let near = simd_distance(u.report.at, officers[o].at)
                 if u.side == s.side { friend = friend || near < 45 } else if near < 20 { foe = true }
             }

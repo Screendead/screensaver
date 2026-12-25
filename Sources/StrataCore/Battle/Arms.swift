@@ -1,11 +1,28 @@
 import simd
 
-/// What a unit is and how it fights. The raw value is its number in Shaders/Battle/Common.metal, and so for Shape and Post.
+/// What a unit is for. Command, its networks and the staff know these six; what fills each of them is for the age to say (Troop). The raw value is its number in
+/// Shaders/Battle/Common.metal, and so for Shape and Post.
 package enum Arm: UInt32, CaseIterable, Codable {
     /// Line infantry; riflemen; cavalry; artillery, a man for each gun; light troops who see far and hide well; saboteurs.
     case foot, rifles, horse, guns, rangers, raiders
+}
 
-    package var drill: Drill { Drill.table[Int(rawValue)] }
+/// A sort of troops of one age: a row of Drill.table, sixteen to an age. Its place among them is its number for the soldiers.
+package struct Troop: Hashable, Codable {
+    package let row: UInt8
+    package init(_ era: Era, _ slot: Int) { row = UInt8(era.number * 16 + slot) }
+    package var slot: Int { Int(row & 15) }
+    package var drill: Drill { Drill.table[Int(row)] }
+    package var arm: Arm { drill.arm }
+    /// In the words of its age.
+    package var name: String { Age.of[Int(row) / 16].troops[slot].name }
+}
+extension Era {
+    package var number: Int { Era.allCases.firstIndex(of: self)! }
+    package var age: Age { Age.of[number] }
+    package var troops: [Troop] { age.troops.indices.map { Troop(self, $0) } }
+    /// What mostly fills an arm; nil if this age has none of it.
+    package func troop(_ arm: Arm) -> Troop? { troops.first { $0.arm == arm } }
 }
 
 /// How a unit stands: a marching column that follows its own trail, a line, a block, a wedge with its point at the post,
@@ -14,7 +31,8 @@ package enum Shape: UInt32, CaseIterable, Codable {
     case column, line, block, wedge, ring, loose
 }
 
-/// What each arm can do. Distances are units (a point of a 1728-point screen), times ticks (thirtieths of a second).
+/// What each sort of troops can do (Drill in Shaders/Battle/Common.metal). Distances are units (a point of a 1728-point screen, 0.4 m), times ticks (thirtieths of
+/// a second). A second of battle is 3.75 of whoever looks on, so that a metre a second of his is 9.4 units a second here.
 package struct Drill {
     /// Units a second on open ground, marching and charging.
     package var pace: Float, rush: Float
@@ -22,30 +40,56 @@ package struct Drill {
     package var reach: Float, blow: Float, beat: Float
     /// Shots: how far (0: none), what one that hits takes on average, ticks to load, units a second in flight, how far off its mark it falls for each unit
     /// flown, and how far its burst reaches (0: it strikes one man).
-    package var range: Float, shot: Float, load: Float, flight: Float, stray: Float, burst: Float
-    package var health: Float, weight: Float
+    package var range: Float = 0, shot: Float = 0, load: Float = 0, flight: Float = 0, stray: Float = 0, burst: Float = 0
+    package var health: Float = 1, weight: Float = 1
     /// Between men in close order, and how many men a unit has.
     package var gap: Float, men: Float
     /// How far it sees, and how close an enemy must come to see it when it hides.
-    package var sight: Float, hides: Float
+    package var sight: Float = 190, hides: Float = 55
+    /// How much room a man takes up, either side, and how quickly he changes his pace, in units a second each second.
+    package var wide: Float = 0.95, limber: Float = 110
+    /// How a man of it is drawn on the strategist's map: half as long and half as wide, in points of `line`, either way of two bars that cross; and how round.
+    package var bars: (Float, Float, Float, Float), round: Float = 0
+    /// Men in a file when it stands in line.
+    package var deep: Float = 5
+    /// What one man of it is worth, in men of foot of the age of powder: what an army pays for him, and how a staff counts him; and for how many he counts where
+    /// heads are counted. An age that fought with fewer men has them count for more, so that its battalions weigh with command what any battalion does.
+    package var worth: Float = 1, heads: Float = 1
+    /// If it has a body longer than a man (a chariot, an engine, a tank; `wide` is half its breadth): half its length, how fast it turns, in radians a second, on the
+    /// spot from 1.2 on, and how fast its turret does; 0 if it has none.
+    package var long: Float = 0, turn: Float = 0, swing: Float = 0
+    /// What its armour keeps out and what its shots go through: each step that armour is ahead lets a third of the harm in, and nothing gets through more than a step and a half.
+    package var armour: Float = 0, pierce: Float = 0
+    /// How much of what is fired at a man finds him while he keeps still: men who lie down show little of themselves.
+    package var low: Float = 1
+    /// Shots one after another each time it fires, and how long its spears are.
+    package var rounds: Float = 1, pole: Float = 0
+    /// The shader reads a whole word here, and an enumeration is one byte of it.
+    package var arm: Arm = .foot
+    private var rest: (UInt8, UInt8, UInt8) = (0, 0, 0)
+    /// The shapes it is drilled to stand in, a bit for each.
+    package var knows: UInt32 = 0
+    /// What it is drawn as, if it has a body, and what it shoots.
+    package var craft: UInt32 = .max, missile: UInt32 = 0
+    /// What its men wear and carry, as a camera sees them (Dress); 0 as in the age of powder.
+    package var dress: UInt32 = 0
 
-    /// `of`, where a staff can look things up in it by the million.
-    static let table: UnsafePointer<Drill> = { let p = UnsafeMutablePointer<Drill>.allocate(capacity: of.count); p.initialize(from: of, count: of.count); return UnsafePointer(p) }()
-    package static let of: [Drill] = [
-        Drill(pace: 22, rush: 34, reach: 2.6, blow: 0.018, beat: 20, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
-              health: 1.0, weight: 1, gap: 2.1, men: 500, sight: 190, hides: 55),
-        Drill(pace: 22, rush: 30, reach: 2.2, blow: 0.0132, beat: 20, range: 130, shot: 0.25, load: 130, flight: 1575, stray: 0.07, burst: 0,
-              health: 0.8, weight: 1, gap: 2.3, men: 400, sight: 200, hides: 55),
-        Drill(pace: 48, rush: 80, reach: 3.0, blow: 0.041, beat: 16, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
-              health: 1.6, weight: 3, gap: 3.4, men: 180, sight: 240, hides: 90),
-        Drill(pace: 14, rush: 14, reach: 2.0, blow: 0.024, beat: 12, range: 620, shot: 1.12, load: 130, flight: 975, stray: 0.042, burst: 4,
-              health: 1.5, weight: 8, gap: 9.0, men: 14, sight: 200, hides: 60),
-        Drill(pace: 32, rush: 42, reach: 2.2, blow: 0.018, beat: 20, range: 100, shot: 0.25, load: 75, flight: 1575, stray: 0.035, burst: 0,
-              health: 0.8, weight: 1, gap: 5.0, men: 90, sight: 330, hides: 32),
-        Drill(pace: 30, rush: 40, reach: 2.4, blow: 0.144, beat: 11, range: 0, shot: 0, load: 0, flight: 0, stray: 0, burst: 0,
-              health: 2.4, weight: 1, gap: 3.0, men: 24, sight: 200, hides: 16),
-    ]
+    /// Every age's, where a staff can look things up by the million.
+    static let table: UnsafePointer<Drill> = {
+        let p = UnsafeMutablePointer<Drill>.allocate(capacity: 16 * Age.of.count)
+        for (e, a) in Age.of.enumerated() { for i in 0..<16 { (p + 16 * e + i).initialize(to: a.troops[min(i, a.troops.count - 1)].drill) } }
+        return UnsafePointer(p)
+    }()
 }
+/// What a shot is and how it flies (Shaders/Battle/Rigs.metal): a musket's or a cannon's, as the age of powder had them; what is drawn or thrown by arm, which falls
+/// among them; what an engine shoots flat, and what it hurls; rifles and machine guns; guns that shoot flat, and those that shoot over; rockets; missiles that
+/// follow their mark, and the slow ones that do it on four rotors.
+package enum Missile: UInt32 { case ball, arrow, stone, bolt, boulder, bullet, gun, shell, rocket, steered, copter }
+
+/// Shaders/Battle/Troop.metal has them, in this order.
+package enum Dress: UInt32 { case powder, tower, axe, bow, legion, phalanx, sling, plate, pike, crossbow, rifle, machineGun, squad, tube, rider, knight }
+
+package func shapes(_ s: Shape...) -> UInt32 { s.reduce(0) { $0 | 1 << $1.rawValue } }
 
 /// What a unit's soldiers are told, every tick.
 package struct Post {
@@ -55,8 +99,8 @@ package struct Post {
     package var aim = SIMD2<Float>(-1, -1), around: Float = 0
     /// Men in a rank, units between men, units a second.
     package var files: Float = 20, gap: Float = 2, pace: Float = 14
-    package var side: UInt32 = 0, arm: UInt32 = 0, shape: UInt32 = Shape.block.rawValue, flags: UInt32 = 0
-    /// Men it began with; the index of the first among all soldiers; the side whose colours it wears: if not its own, that side does not
+    package var side: UInt32 = 0, kind: UInt32 = 0, shape: UInt32 = Shape.block.rawValue, flags: UInt32 = 0
+    /// `kind`: its troop's slot, and what else Unit.kind says of it. Men it began with; the index of the first among all soldiers; the side whose colours it wears: if not its own, that side does not
     /// take it for an enemy until it charges.
     package var men: UInt32 = 0, first: UInt32 = 0, colours: UInt32 = 0
     /// Battle's own word to the soldiers (Shaders/Battle/Common.metal). Command leaves it alone.
@@ -69,7 +113,11 @@ package struct Post {
     package static let beaten: UInt32 = 16      // its side has lost: every man runs
     package static let victor: UInt32 = 32      // its side has won
     package static let beset: UInt32 = 128      // the enemy is on two sides of it, or behind it: it breaks in seconds
+    package static let aboard: UInt32 = 512     // it is still in the air: nobody sees it or touches it
     package static let camped: UInt32 = 256     // its men lie in camp, round their fires or by their horses and guns; `files` and `gap` are the camp's (Shaders/Battle/EveCamp.metal)
+    package static let smoke: UInt32 = 2048    // it backs off behind smoke
+    package static let level: UInt32 = 1024    // it goes over the top: at a run, and still in line
+    package static let hemmed: UInt32 = 4096   // it has a wall to keep, and none of its men follows an enemy out over it
     package static let cut: UInt32 = 64         // the enemy stands between it and its seat: its nerve wears away, and it is short of powder
 }
 

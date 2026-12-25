@@ -96,17 +96,21 @@ static inline float2 fleetDrift(FleetPuff p, float age, constant FleetWater& w) 
 // The colour of each kind, and how much it hides.
 constant float4 FLEET_SMOKE[7] = { float4(0.56, 0.555, 0.54, 0.80), float4(0.075, 0.068, 0.062, 0.36), float4(0.035, 0.032, 0.032, 0.85), float4(0.62, 0.63, 0.65, 0.75), float4(0.42, 0.43, 0.44, 0.72), float4(0.27, 0.22, 0.155, 0.72), float4(0.20, 0.19, 0.18, 0.35) };
 
-struct FleetHaze { float4 at [[position]]; float2 p; float x [[flat]]; float age [[flat]]; float2 seed [[flat]]; uint kind [[flat]]; };
+constant float FLEET_REACH = 50;    // Armada.reach
+struct FleetHaze { float4 at [[position]]; float2 p; float x [[flat]]; float age [[flat]]; float2 seed [[flat]]; uint kind [[flat]]; float2 way [[flat]]; float half_ [[flat]]; };
 vertex FleetHaze fleetPuffVertex(const device FleetPuff* puffs [[buffer(0)]], constant Look& v [[buffer(1)]], constant FleetWater& w [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FleetPuff p = puffs[i];
     const float age = v.time - p.born, x = age / p.life, r = p.size * (0.45 + 0.75 * sqrt(age + 0.02) * (p.kind == PUFF_STEAM ? 0.6 : 1.0));
-    if (age < 0 || x >= 1) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0 };
-    const float2 q = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1);
+    if (age < 0 || x >= 1) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0 };
     const float3 u = rand3(uint3(as_type<uint>(p.at.x), as_type<uint>(p.at.y), 7));
-    return { float4(onScreen(fleetDrift(p, age, w) + q * r * 1.15, v), 0, 1), q * 1.15, x, age, u.xy * 90, p.kind };
+    // Of a trail each puff goes back to the one before.
+    const float back = p.kind == PUFF_STEAM ? length(p.drift) * FLEET_REACH : 0;
+    const float2 way = back > 0 ? normalize(p.drift) : float2(1, 0), q = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * float2(1.15 + 0.5 * back / r, 1.15);
+    return { float4(onScreen(fleetDrift(p, age, w) - way * back * 0.5 + (way * q.x + float2(-way.y, way.x) * q.y) * r, v), 0, 1), q, x, age, u.xy * 90, p.kind, way, 0.5 * back / r };
 }
 fragment float4 fleetPuffFragment(FleetHaze in [[stage_in]], constant Look& v [[buffer(0)]]) {
-    const float far = length(in.p);
+    const float2 off = float2(sign(in.p.x) * max(abs(in.p.x) - in.half_, 0.0), in.p.y);
+    const float far = length(off);
     if (far > 1.12) return 0;
     const float n = 0.62 * lattice(in.p * 1.7 + in.seed, 421) + 0.38 * lattice(in.p * 4.1 + in.seed.yx + in.age * 0.12, 422);
     const float a = smoothstep(0.0, 0.55, 1.0 - far * far + (n - 0.55) * 1.25 - 0.9 * in.x * in.x) * (1 - smoothstep(0.55, 1.0, in.x));
@@ -117,7 +121,7 @@ fragment float4 fleetPuffFragment(FleetHaze in [[stage_in]], constant Look& v [[
         const float b = a * saturate(0.08 + hot) * 0.75;
         return float4(heatOf(0.12 + hot) * b, b);
     }
-    const float light = 0.66 + 0.55 * dot(in.p, -SUNWARD) + 0.75 * (n - 0.5);
+    const float light = 0.66 + 0.55 * dot(in.way * off.x + float2(-in.way.y, in.way.x) * off.y, -SUNWARD) + 0.75 * (n - 0.5);
     // Funnel smoke thickens as it leaves the ship, which it would hide.
     const float b = a * stuff.a * (in.kind == PUFF_COAL || in.kind == PUFF_EXHAUST ? 0.25 + 0.75 * smoothstep(0.3, 1.8, in.age) : 1.0);
     // Fire lights its own smoke from below while it is young.
@@ -236,41 +240,13 @@ fragment float4 fleetWreckFragment(FleetSign in [[stage_in]], constant Look& v [
     return float4(in.ink * 0.42 * a, a);
 }
 
-// Word on its way (FleetChart.Call): flags and lamps go as a line of dots that runs from yard to yard, wireless as rings that spread from the mast and one that closes on whoever hears.
-struct FleetCall { float2 from, to; float sent, comes; uint side, manner; };
-struct FleetWord { float4 at [[position]]; float2 p; float3 ink [[flat]]; float far [[flat]]; float t [[flat]]; float age [[flat]]; uint radio [[flat]]; uint end [[flat]]; };
-vertex FleetWord fleetCallVertex(const device FleetCall* calls [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
-    const FleetCall c = calls[i / 2];
-    const float age = v.time - c.sent, t = age / max(c.comes - c.sent, 0.1), far = distance(c.from, c.to);
-    const bool radio = c.manner == 4;
-    if (age < 0 || t > 1.8 || far < 3 || v.dusk > 0.3) return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0 };
-    const float2 c_ = float2(corner & 1, corner >> 1);
-    const float3 ink = inkOf(c.side, inks);
-    if (i & 1) {
-        // The line between them.
-        const float2 way = (c.to - c.from) / far, q = float2(c_.x * far, (c_.y - 0.5) * 5 * v.line / pixelsPerUnit(v));
-        return { float4(onScreen(c.from + way * q.x + float2(-way.y, way.x) * q.y, v), 0, 1), q, ink, far, t, age, radio, 1 };
-    }
-    const float2 q = (c_ - 0.5) * 2 * 40;
-    return { float4(onScreen((t < 1 ? c.from : c.to) + q, v), 0, 1), q, ink, far, t, age, radio, 0 };
-}
-fragment float4 fleetCallFragment(FleetWord in [[stage_in]], constant Look& v [[buffer(0)]]) {
-    const float px = pixelsPerUnit(v);
-    float a = 0, light = 2;
-    if (in.end) {
-        const float head = min(in.t, 1.0) * in.far, tail = max(in.t - 0.8, 0.0) * in.far;
-        if (in.p.x > head || in.p.x < tail) return 0;
-        a = in.radio ? inked(in.p.y * px, 0.14 * v.line) * 0.5 : dotted(in.p.x, in.p.y, 7, 0.45 * v.line / px, px);
-        light = 0.7 + 3 * exp(-(head - in.p.x) * 0.06);
-    } else {
-        const float far = length(in.p), x = in.t < 1 ? in.t : (in.t - 1) / 0.8;
-        for (int k = 0; k < 3; k++) {
-            const float y = x * 1.5 - 0.22 * k;
-            if (y <= 0 || y >= 1) continue;
-            const float r = in.t < 1 ? 6 + 30 * y : 22 * (1 - y) + 5;
-            a = max(a, inked((far - r) * px, 0.22 * v.line) * (in.t < 1 ? 1 - y : y));
-        }
-        if (!in.radio) a *= 0.55;
-    }
-    return float4(marked(v, min(in.ink * light, BRIGHTEST)) * a, a);
+// What is done of a plan: its arrow (planFragment draws the empty shape) fills behind those who carry it out. filled: how much of the way they have gone, 0 to 1.
+fragment float4 fleetFillFragment(Ribbon in [[stage_in]], constant Look& v [[buffer(0)]], constant Sweep& w [[buffer(1)]], constant float& filled [[buffer(2)]]) {
+    const float px = pixelsPerUnit(v), s = in.on.x, y = abs(in.on.y), all = w.long_, front = filled * all, gone = w.ends > 0 ? (v.time - w.ends) / CRUMBLES : 0;
+    if (gone >= 1) return 0;
+    const float H = min(2.5 * w.wide, 0.55 * all), N = all - H, within = (s < N ? mix(w.wide, 0.40 * w.wide, pow(saturate(s / max(N, 1.0)), 0.75)) : (all - s) * 1.18 * w.wide / H) - 2.5;
+    const float inside = saturate((within - y) * px + 0.5) * step(0.8 * (w.wide - y), s) * saturate((front - s) * px + 0.5);
+    const float chevron = (fract((s + 0.8 * y) / 12) - 0.5) * 12 * 0.78, edge = exp(min(s - front, 0.0) / 5);
+    const float a = inside * max(max(0.13, 0.75 * inked(chevron * px, 0.42 * v.line)), 0.8 * edge) * (1 - gone) * step(v.dusk, 0.3) * smoothstep(0.0, 0.3, v.dawn);
+    return float4(marked(v, in.ink * 1.15) * a, a);
 }

@@ -1,6 +1,5 @@
 // Fire in the woods, 8 units a cell: r how hot it burns, 0 to 1; g what is left to burn; b ash, 0 to 1. What it does follows from the seed,
 // the tick and the bursts alone.
-constant float HEARTH = 8;
 struct Hearth { uint cell; float heat; };
 constant uint TONGUES = 22;
 
@@ -23,7 +22,7 @@ kernel void burn(texture2d<float> old [[texture(0)]], texture2d<float, access::w
         for (uint k = 0; k < r.bursts; k++) {
             const Burst b = bursts[(r.n % BURST_TICKS) * r.bursts + k];
             if (b.size <= 0) break;
-            if (distance(b.at, at) < b.size + HEARTH * 0.5 && luck.y < (b.kind == 0 ? 0.3 : 0.6)) caught = true;
+            if (distance(b.at, at) < b.size + HEARTH * 0.5 && luck.y < ((b.kind & 255) == 0 ? 0.3 : 0.6)) caught = true;
         }
         if (caught) c.r = 0.05;
     } else if (c.r > 0) {
@@ -41,6 +40,13 @@ kernel void burn(texture2d<float> old [[texture(0)]], texture2d<float, access::w
     const uint late = uint(w.y * often);
     if (w.z < 0.05 * often) fling(cinders, head, { here + wind * 0.3, wind * (0.7 + 0.9 * u.x) + (w.xy - 0.5) * 3, r.n, 0, 0.4f + 0.35f * w.x, ushort(70 + 90 * w.y), ushort(SMOKE | late << 3) });
     if (w.z > 1 - 0.015 * often) fling(cinders, head, { here, wind * 2.6 + (u.xy - 0.4) * 34, r.n, 0, 0.3f, ushort(18 + 26 * u.x), ushort(SPARK | late << 3) });
+}
+
+// How much of each square of the staff's map is on fire, for command to hear of (Command.smell).
+kernel void alight(texture2d<float> blaze [[texture(0)]], device atomic_uint* squares [[buffer(0)]], constant Rules& r [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
+    if (blaze.read(id).r <= AFIRE) return;
+    const int2 q = min(int2(id) / 2, r.squares - 1);
+    atomic_fetch_add_explicit(&squares[q.y * r.squares.x + q.x], 1, memory_order_relaxed);
 }
 
 // The hearths of a tick, as the arguments of a draw: four corners, and TONGUES of flame to each.

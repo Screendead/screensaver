@@ -66,7 +66,7 @@ func tell(_ f: any Fight, digest: Bool = false, marks: String? = nil) {
     guard let b = f as? Battle else { print(String(format: "%5.1f s  ", Double(f.n) / Double(Battle.rate)) + f.story + (f.victor.map { "  won by side \($0)" } ?? "") + end); return }
     plans(b.command)
     print(String(format: "%6.1f s seen, sun %+.2f, ", f.seconds + 1 / f.pace, f.sun) + measure(b.command) + end)
-    if b.command.time < 0 { print("        " + b.command.setting) } else if b.command.time < 30 { print(String(format: "        %.0f%% of the foot within musket shot", 100 * b.command.met)) }
+    if b.command.besieging != nil { print("         " + b.command.leaguered) } else if b.command.time < 0 { print("        " + b.command.setting) } else if b.command.time < 30 { print(String(format: "        %.0f%% of the foot within musket shot", 100 * b.command.met)) }
 }
 func measure(_ c: Command) -> String {
     let lines = (0..<c.sides).map { s in
@@ -91,4 +91,40 @@ final class Film {
         try! pipe.fileHandleForWriting.close()
         ff.waitUntilExit()
     }
+}
+
+/// Of the men who have nobody within eight pixels: how far the light where a man is differs from the middle of what there is five to eight pixels off, in 255ths as the screen has it.
+func contrast() {
+    let t = theatre()
+    t.run(to: a.times[0])
+    guard let b = t.fight as? Battle, let file = CGImageSourceCreateWithURL(URL(fileURLWithPath: a.file) as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(file, 0, nil) else { print("no such still, or no battle"); exit(1) }
+    let w = image.width, h = image.height, shape = Double(w) / Double(h), field = SIMD2<Double>(b.command.field.size)
+    var light = [UInt8](repeating: 0, count: w * h)
+    light.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)!, bitmapInfo: 0)!.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h)) }
+    let (middle, across) = fixed ?? (a.whole ? nil : b.gazed(shape: shape)) ?? (field / 2, min(field.x, field.y * shape) * 0.985), px = Double(w) / across
+    let half = SIMD2(Double(w), Double(h)) / 2
+    var men: [SIMD2<Int>] = []
+    for m in b.people {
+        let p = (SIMD2<Double>(m.at) - middle) * px + half
+        if p.x > 10, p.y > 10, p.x < Double(w) - 10, p.y < Double(h) - 10 { men.append(SIMD2(Int(p.x), Int(p.y))) }
+    }
+    var near = [Int: [SIMD2<Int>]]()
+    for m in men { near[m.y / 8 * 4096 + m.x / 8, default: []].append(m) }
+    var told: [Double] = []
+    for m in men {
+        var others = -1
+        for y in -1...1 { for x in -1...1 { for o in near[(m.y / 8 + y) * 4096 + m.x / 8 + x] ?? [] {
+            let d = o &- m
+            if d.x * d.x + d.y * d.y < 64 { others += 1 }
+        } } }
+        guard others == 0 else { continue }
+        var about: [Double] = [], here = 0.0
+        for y in -8...8 { for x in -8...8 {
+            let v = Double(light[(m.y + y) * w + m.x + x]), d = x * x + y * y
+            if abs(x) < 2, abs(y) < 2 { here += v / 9 } else if d >= 25, d <= 64 { about.append(v) }
+        } }
+        told.append(abs(here - about.sorted()[about.count / 2]))
+    }
+    told.sort()
+    print(String(format: "\(told.count) men who stand alone of \(men.count) in the picture: mean %.1f, median %.1f, a tenth below %.1f", told.reduce(0, +) / Double(max(told.count, 1)), told.isEmpty ? 0 : told[told.count / 2], told.isEmpty ? 0 : told[told.count / 10]))
 }

@@ -137,13 +137,16 @@ private func marked(_ f: Field) -> Field {
     return f
 }
 
+/// A field made for a sort of fight, if one is asked for.
+var front: Engagement? { a.action.map { Engagement(Wish(era: a.era ?? $0.eras[0], action: $0), seed: a.seed) } }
+
 func lands() {
     guard let device, let gpu = GPU(device: device, library: "Battle") else { print("no GPU, or no Battle.metallib beside me"); exit(1) }
     let all = a.verb == "sheet" ? Landform.allCases : [a.landform ?? Landform(drawnBy: a.seed)], columns = a.verb == "sheet" ? 3 : 1, rows = (all.count + columns - 1) / columns
     let out = target(a.size), sheet = SIMD2(a.size.x * columns, a.size.y * rows)
     var px = [UInt8](repeating: 24, count: sheet.x * sheet.y * 4)
     for (i, l) in all.enumerated() {
-        let shape = Double(a.size.x) / Double(a.size.y), across = Int(a.set["across"] ?? 1728), f = Field(seed: a.seed, size: SIMD2(across, Int((Double(across) / shape / 16).rounded()) * 16), landform: l, sides: a.sides)
+        let shape = Double(a.size.x) / Double(a.size.y), across = Int(a.set["across"] ?? 1728), f = Field(seed: a.seed, size: SIMD2(across, Int((Double(across) / shape / 16).rounded()) * 16), landform: a.action == nil ? l : nil, sides: a.sides, for: front)
         guard Ground.picture(gpu, a.marks ? marked(f) : f, at: a.times[0], into: out, optic: a.optic, sun: a.set["sun"] ?? 1, fixed: fixed) != nil else { print("no picture"); exit(1) }
         let one = pixels(out)
         for y in 0..<(a.size.y - (all.count > 1 ? 4 : 0)) {
@@ -156,7 +159,7 @@ func lands() {
 }
 
 func map() {
-    let across = Int(a.set["across"] ?? 1728), plain = Field(seed: a.seed, size: SIMD2(across, across * 1120 / 1728 / 16 * 16), landform: a.landform, sides: a.sides), field = a.marks ? marked(plain) : plain, g = field.grid
+    let across = Int(a.set["across"] ?? 1728), plain = Field(seed: a.seed, size: SIMD2(across, across * 1120 / 1728 / 16 * 16), landform: a.landform, sides: a.sides, for: front), field = a.marks ? marked(plain) : plain, g = field.grid
     var px = [UInt8](repeating: 0, count: g.x * g.y * 4)
     for i in 0..<(g.x * g.y) {
         let line = i % g.x + 1 < g.x && Int(field.height[i] / 5) != Int(field.height[i + 1] / 5) || i + g.x < field.height.count && Int(field.height[i] / 5) != Int(field.height[i + g.x] / 5)

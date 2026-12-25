@@ -19,7 +19,7 @@ package struct Route: Codable, ExpressibleByArrayLiteral {
 
 /// A body of men under one captain. Its men are the battle's own; here is where they ought to be.
 package struct Unit: Codable {
-    package let side: Int, corps: Int, arm: Arm
+    package let side: Int, corps: Int, troop: Troop, arm: Arm
     /// Men it began with, and the index of the first of them among all soldiers.
     package let men: Int, first: Int
     /// Where its front rank's middle stands, the way it looks, and how it is drawn up.
@@ -41,21 +41,43 @@ package struct Unit: Codable {
     /// The nearest of its own, whom it keeps clear of until it is near the enemy; -1 for none. And how near he is, as far as its captain knows.
     var beside = SIMD8<Int32>(repeating: -1), foe = Float.greatestFiniteMagnitude
     /// Whether it still keeps its distance from the others of its side.
-    var orderly: Bool { foe > 240 && !charges && report.engaged < 0.04 }
+    var orderly: Bool { (foe > 240 || drill.tank) && !charges && report.engaged < 0.04 }
+    /// Whether nobody else can go through it: it stands shoulder to shoulder, or has a body.
+    var solid: Bool { drill.long > 0 || drill.range == 0 && shape != .loose }
     /// Seconds since the enemy came between it and its seat.
     package var cut: Float = 0
     /// Seconds since it was caught between enemies on two sides.
     package var beset: Float = 0
+    /// Whether it is still to come by air: nobody finds it on the field until then. Seconds for which it lies scattered because something comes at it from
+    /// above, and how much it has learned to keep out of sight from there, 0 to 1.
+    package var aboard = false, scared: Float = 0, wary: Float = 0
     /// Whether it feels it: horse and light troops live off the land for longer.
     package var lost: Bool { cut > (arm == .horse || arm == .rangers ? 18 : 6) }
 
-    package var drill: Drill { arm.drill }
-    package var fights: Bool { report.men >= 1 && !phantom }
+    package var drill: Drill { troop.drill }
+    package var fights: Bool { report.men >= 1 && !phantom && !aboard }
     /// Its strength in battalions of foot.
-    package var strength: Float { report.men * arm.worth / 500 }
+    package var strength: Float { report.men * drill.worth / 500 }
+    /// How fast it is to go, whatever its drill says; 0 for as that has it. And whether it goes over the top, where a line stays a line.
+    package var gait: Float = 0, level = false
+    /// Whether it is on its way out of a fire; and the seconds until it can lay smoke again: for the first few of them nobody sees it to aim at.
+    var flees = false, smoke: Float = 0
+    static let smokes: Float = 30
+    package var screened: Bool { smoke > Unit.smokes - 7 }
+    /// Whether its line is the long thin one of an assault, so many ranks deep and its men so much further apart.
+    package var spread = false
+    /// Whether they keep as close to each other as a room needs.
+    package var tight = false
+    static let spread: (deep: Float, gap: Float) = (2, 1.5)
+    /// Whether its camp is a park or picket lines, not rings of men round their fires.
+    var parks: Bool { drill.long > 0 || arm == .horse || arm == .guns && drill.dress == 0 }
+    /// What its men are told it is (Post.kind).
+    package var kind: UInt32 { UInt32(troop.slot) | arm.rawValue << 8 | (parks ? 4096 : 0) }
+    /// Its men in hand, where heads are counted.
+    var heads: Float { report.men * drill.heads }
 
-    package init(side: Int, corps: Int, arm: Arm, men: Int, first: Int, at: SIMD2<Float>, face: SIMD2<Float>, shape: Shape = .line) {
-        (self.side, self.corps, self.arm, self.men, self.first, self.at, self.face, self.shape, colours) = (side, corps, arm, men, first, at, face, shape, side)
+    package init(side: Int, corps: Int, troop: Troop, men: Int, first: Int, at: SIMD2<Float>, face: SIMD2<Float>, shape: Shape = .line) {
+        (self.side, self.corps, self.troop, arm, self.men, self.first, self.at, self.face, self.shape, colours) = (side, corps, troop, troop.arm, men, first, at, face, shape, side)
         (look, station, front, post, facing) = (face, at, face, at, face)
         report = Report(men: Float(men), at: at)
         report.at = middle
@@ -63,13 +85,13 @@ package struct Unit: Codable {
 
     /// Men in a rank, and units between men.
     package func order(_ n: Float) -> (files: Float, gap: Float) {
-        let gap = drill.gap
+        let gap = scared > 0 && arm != .guns ? drill.gap * 1.5 : drill.gap
         func files(_ deep: Float) -> Float { max((n / deep).rounded(.up), 1) }
         switch shape {
-        case .column: return (max(min(arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
-        case .line: return (files(arm == .foot ? 10 : arm == .guns ? 1 : 5), gap)
-        case .block: return (max((n * 1.8).squareRoot().rounded(.up), 1), gap)
-        case .loose: return (files(4), gap * 1.7)
+        case .column: return (max(min(drill.chariot ? files(drill.deep) : drill.long > 0 ? 1 : drill.men < 40 && drill.heads > 1 ? 2 : arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
+        case .line: return spread ? (files(Unit.spread.deep), gap * Unit.spread.gap) : (files(drill.deep), gap)
+        case .block: return (max((n * 1.8).squareRoot().rounded(.up), 1), tight ? 3.4 : gap)
+        case .loose: return (files(drill.men < 40 && drill.missile > 0 ? drill.deep : 4), gap * 1.7)
         case .wedge, .ring: return (max(n.squareRoot().rounded(.up), 1), gap)
         }
     }
@@ -86,28 +108,9 @@ package struct Unit: Codable {
     package var middle: SIMD2<Float> { at - face * extent.x / 2 }
 }
 
-extension Arm {
+extension Drill {
     /// Whether it is drilled to stand so. Heavy troops have no open order, and light ones nothing else to speak of.
-    func knows(_ shape: Shape) -> Bool {
-        switch self {
-        case .foot: return shape != .loose
-        case .rifles: return shape == .line || shape == .loose
-        case .horse: return shape == .line || shape == .wedge || shape == .block
-        case .guns: return shape == .line
-        case .rangers, .raiders: return shape == .loose
-        }
-    }
-    /// What one man of it is worth, in men of foot: what an army pays for him, and how a staff counts him.
-    package var worth: Float {
-        switch self {
-        case .foot: return 1
-        case .rifles: return 1.3
-        case .horse: return 2.6
-        case .guns: return 30
-        case .rangers: return 1.5
-        case .raiders: return 3
-        }
-    }
+    func knows(_ shape: Shape) -> Bool { knows >> shape.rawValue & 1 == 1 }
 }
 
 /// Someone in command, where he stands. A captain is with his men (Unit.report.at) and is not listed.
@@ -120,7 +123,11 @@ package struct Officer: Codable {
 
 /// Something set off by command rather than by a gun: a mine, a magazine, a barrage of rockets.
 package struct Strike {
-    package enum Kind: UInt32 { case shell, mine, magazine, rocket }
+    package enum Kind: UInt32 {
+        case shell, mine, magazine, rocket
+        /// What armour it goes through (ABOVE in Shaders/Battle/Rigs.metal).
+        var pierce: Float { [1.5, 3.2, 2.4, 3.2][Int(rawValue)] }
+    }
     /// It flies from one place to the other in `delay` seconds, and bursts there `size` units wide either side.
     package var from: SIMD2<Float>, to: SIMD2<Float>, delay: Float, size: Float, side: Int, kind: Kind
 }
