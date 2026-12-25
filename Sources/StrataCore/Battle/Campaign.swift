@@ -104,7 +104,7 @@ extension Campaign {
 
 extension Command {
     /// Seconds of battle in one of whoever looks on. A trench is crossed in a twentieth of the time it takes; in a city all goes at the pace of life.
-    var second: Float { streets ? Campaign.life / 30 : Campaign.second }
+    package var second: Float { streets ? Campaign.life / 30 : Campaign.second }
     /// A place in the lines: so far along the front from the middle of a sector, on a side's trench or behind it.
     func place(_ t: Campaign.Task) -> SIMD2<Float> { streets ? lodging(t) : place(t.of, t.line, middle(t.sector) + t.x) - field.camps[t.of].face * t.back }
     func place(_ side: Int, _ line: Int, _ y: Float) -> SIMD2<Float> {
