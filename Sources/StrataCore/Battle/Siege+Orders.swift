@@ -86,7 +86,9 @@ extension Command {
             g.next = time + g.every * (0.8 + 0.4 * dice.uniform())
             guard crew.report.men >= 0.3 * Float(crew.men), time > 0.6 * Siege.day, sun(siege) > 0 else { siege.engines[e] = g; continue }
             var to: SIMD2<Float>?
-            if g.weight > 1.5, siege.storm.way == .breach || siege.storm.way == .ram {
+            // With the outer wall won, the heavy ones are turned on the gate of the inner ward.
+            if g.weight > 1.5, siege.yielded, let inner = hold.inner.compactMap(\.gate).first(where: { works[$0].bars }) { (g.aim, to) = (inner, foot(inner, 0)) }
+            else if g.weight > 1.5, siege.storm.way == .breach || siege.storm.way == .ram {
                 let pieces = gate.map { [$0] } ?? [middle(site), middle(site) + 1, middle(site) - 1].filter(site.works.contains)
                 // What is in the air counts as landed, or the wall would be down before the morning.
                 let coming = { (k: Int) in siege.engines.reduce(Float(0)) { $0 + ($1.lands >= 0 && $1.aim == k ? $1.weight : 0) } / self.works[k].worth.tough }

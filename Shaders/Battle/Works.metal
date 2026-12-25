@@ -229,7 +229,7 @@ vertex BreachStrip breachVertex(const device Fallen* falls [[buffer(0)]], consta
     const Fallen f = falls[i];
     float2 outwards = float2(-f.way.y, f.way.x);
     if (dot(outwards, f.at - place) < 0) outwards = -outwards;
-    const float t = since(uint(f.born), v), reach = (f.mine == 1 ? 260 : 130) + f.half_;
+    const float t = since(uint(f.born), v), reach = (f.mine == 1 ? 330 : 240) + f.half_;
     const float2 q = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
     BreachStrip o = { float4(onScreen(f.at + f.way * q.x + outwards * q.y, v), 0, 1), q, f.half_, t, f.mine, pixelsPerUnit(v), v.line, uint(f.seed) + 77 };
     if (t < 0) o.at = float4(0, 0, -9, 1);
@@ -237,7 +237,7 @@ vertex BreachStrip breachVertex(const device Fallen* falls [[buffer(0)]], consta
 }
 fragment float4 breachFragment(BreachStrip in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const bool mine = in.mine == 1;
-    const float t = in.t, big = mine ? 1.6 : 1.0, round_ = mine ? 6.28 : 2.8;
+    const float t = in.t, big = mine ? 2.0 : 1.4, round_ = mine ? 6.28 : 2.8;
     const float2 q = in.q;
     // The stones, each a block that tumbles as it flies and lies still where it lands; after a while they are the rubble the work itself shows.
     float stone = 0;
@@ -264,8 +264,8 @@ fragment float4 breachFragment(BreachStrip in [[stage_in]], constant Look& v [[b
     // A mine is fire for a moment.
     const float flame = 30 * big * saturate(t / 0.15 + 0.2), fire = mine && t < 0.5 ? (v.optic == STRATEGIC ? saturate(0.5 + (flame * (1 - t / 0.5) - length(q)) * in.px) : smoothstep(flame, 0.0, length(q)) * saturate(1 - t / 0.5)) : 0;
     if (v.optic == STRATEGIC) {
-        // One ring goes out from it, and is gone within a second.
-        const float wide = (12 + 150 * (1 - exp(-t * 2.6))) * big, ring = in.mine == 2 ? 0 : saturate(1 - abs(length(q) - wide) * in.px / (1.2 * in.line)) * saturate(1 - t / 1.1);
+        // One ring goes out from it, and is gone within two seconds.
+        const float wide = (12 + 150 * (1 - exp(-t * 1.8))) * big, ring = in.mine == 2 ? 0 : saturate(1 - abs(length(q) - wide) * in.px / (2.2 * in.line)) * saturate(1 - t / 2.0);
         const float speck = saturate(0.5 + (max(0.55, 1.1 / in.px) - offSpeck(q + 400, 2.4, cloud * 0.6, in.seed)) * in.px);
         const float3 pale = float3(0.62, 0.6, 0.56);
         const float a = max(max(stone, speck * 0.9), max(ring, fire));
