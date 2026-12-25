@@ -188,7 +188,6 @@ extension Command {
     /// A captain chooses his unit's next step: to stay, a step in any of eight directions, a longer one ahead, on along the way to his place in the
     /// line, or straight at the nearest enemy. Then how it stands, whether it charges, and whether it holds its fire.
     func captain(_ s: Staff, _ c: Int, _ i: Int) {
-        if streets { return prowl(s, c, i) }
         let u = units[i], k = s.corps[c], w = UnsafePointer(s.minds.w), net = Minds.step, here = u.at, d = u.drill
         var foe = -1, close = Float.infinity, about: Float = 0.01, turned: Float = 0
         for g in s.known where time - g.time < 25 {

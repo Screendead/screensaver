@@ -37,13 +37,14 @@ final class Havoc {
         hearths = lab.buffer(g.x * g.y * 8)
         lit = lab.buffer(16)
         lab.clear(lit)
-        // Woods burn as they are thick, and unevenly.
+        // Woods burn as they are thick, and unevenly. Houses do not: whoever fights for one wants it, and goes in.
+        let least: Float = field.setting?.keeps.isEmpty == false ? .infinity : 0.12
         let fuel = lab.buffer(g.x * g.y * 8, shared: true), f = fuel.contents().bindMemory(to: SIMD4<Float16>.self, capacity: g.x * g.y)
         for i in 0..<(g.x * g.y) {
             var sum: Float = 0
             for y in 0..<cells { for x in 0..<cells { sum += field.cover[(i / g.x * cells + y) * field.grid.x + i % g.x * cells + x] } }
             let thick = sum / Float(cells * cells)
-            f[i] = SIMD4(0, thick < 0.12 ? 0 : Float16(min(thick * dice.uniform(0.55, 1.2), 1)), 0, 0)
+            f[i] = SIMD4(0, thick < least ? 0 : Float16(min(thick * dice.uniform(0.55, 1.2), 1)), 0, 0)
         }
         let cb = lab.queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
         for t in fires {

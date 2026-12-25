@@ -60,6 +60,8 @@ package struct Unit: Codable {
     package var gait: Float = 0, level = false
     /// Whether its line is the long thin one of an assault, so many ranks deep and its men so much further apart.
     package var spread = false
+    /// Whether they keep as close to each other as a room needs.
+    package var tight = false
     static let spread: (deep: Float, gap: Float) = (2, 1.5)
     /// Whether its camp is a park or picket lines, not rings of men round their fires.
     var parks: Bool { drill.long > 0 || arm == .horse || arm == .guns && drill.dress == 0 }
@@ -82,7 +84,7 @@ package struct Unit: Codable {
         switch shape {
         case .column: return (max(min(drill.long > 0 ? 1 : drill.men < 40 && drill.heads > 1 ? 2 : arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
         case .line: return spread ? (files(Unit.spread.deep), gap * Unit.spread.gap) : (files(drill.deep), gap)
-        case .block: return (max((n * 1.8).squareRoot().rounded(.up), 1), gap)
+        case .block: return (max((n * 1.8).squareRoot().rounded(.up), 1), tight ? 3.4 : gap)
         case .loose: return (files(drill.men < 40 && drill.missile > 0 ? drill.deep : 4), gap * 1.7)
         case .wedge, .ring: return (max(n.squareRoot().rounded(.up), 1), gap)
         }

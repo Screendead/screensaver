@@ -7,8 +7,6 @@ final class Atlas {
     struct Avenue { let ends: SIMD2<Int>, mouths: SIMD2<Int>, gate: Int, round: Int }
 
     let sides: Int, squares: Int
-    /// In a city, the ways of whatever has wheels or tracks, which keeps to the streets, and how far every square is from each spot by them.
-    private(set) var streets: Ways?, byStreet: [UnsafeMutablePointer<Float>] = []
     /// The seats first, in the order of the sides.
     private(set) var spots: [SIMD2<Float>] = [], avenues: [Avenue] = []
     /// The places they were asked for at.
@@ -61,12 +59,6 @@ final class Atlas {
                 avenues.append(Avenue(ends: SIMD2(a, b), mouths: SIMD2(first, first + 2), gate: first + 1, round: Int(side)))
             }
         } }
-        if field.setting != nil { pave(field) }
-    }
-    private func pave(_ field: Field) {
-        let g = Ways(size: field.size, grid: field.grid, going: zip(field.driven, field.bare.isEmpty ? field.going : field.bare).map { $0 ? $1 : 0 }), router = Router(g)
-        streets = g
-        for p in spots { let f = UnsafeMutablePointer<Float>.allocate(capacity: squares); router.distances(to: p, into: f); byStreet.append(f) }
     }
     /// The same spots and avenues, over ways that have changed since.
     init(_ old: Atlas, over ways: Ways, router: Router) {
@@ -75,10 +67,8 @@ final class Atlas {
         stand.initialize(from: ways.stand, count: squares)
         room = Atlas.room(ways)
         for (p, wide) in zip(old.asked, old.breadth) { spot(p, router, breadth: wide) }
-        streets = old.streets
-        for f in old.byStreet { let g = UnsafeMutablePointer<Float>.allocate(capacity: squares); g.update(from: f, count: squares); byStreet.append(g) }
     }
-    deinit { for f in far + byStreet { f.deallocate() }; for n in next { n.deallocate() }; room.deallocate(); stand.deallocate() }
+    deinit { for f in far { f.deallocate() }; for n in next { n.deallocate() }; room.deallocate(); stand.deallocate() }
 
     private func straight(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Float { simd_distance(a, b) }
     private func spot(_ p: SIMD2<Float>, _ router: Router, breadth wide: Float) {
