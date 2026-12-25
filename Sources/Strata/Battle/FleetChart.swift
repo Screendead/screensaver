@@ -142,11 +142,18 @@ final class FleetChart: Easel {
         let bangs = a.bangs.filter { $0.born <= now }
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.splash, .boil, .plume].map(\.rawValue).contains($0.kind) })
         for x in optic == .satellite ? [] : fleet.plans.arrows {
-            guard let points = buffer(Atlas.points(x.line, x.last)) else { continue }
+            guard let points = buffer(Atlas.points(x.line, x.line)) else { continue }
             var sweep = x.sweep
             bind(e, "planVertex", "planFragment", [points])
             e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
             e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
+            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: x.line.count * 2)
+            guard x.filled > 0, x.sweep.kind != Scheme.Kind.hold.rawValue else { continue }
+            var filled = x.filled
+            bind(e, "planVertex", "fleetFillFragment", [points])
+            e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
+            e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
+            e.setFragmentBytes(&filled, length: 4, index: 2)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: x.line.count * 2)
         }
         // On the chart smoke may not hide a ship.

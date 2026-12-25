@@ -65,7 +65,7 @@ func fleets() {
                 if met < 0, f.met != nil { met = Double(f.time) }
                 if f.victor != nil { over = Double(f.time) }
                 sense.look(f, sea, tells: a.marks)
-                if a.marks, f.n % 300 == 0 { print(String(format: "    %4.0f s  haste %.2f gap %5.0f  %.2f %.2f  %@ | %@", f.time, f.haste, f.gap, f.strength(0) / f.admirals[0].began, f.strength(1) / f.admirals[1].began, f.admirals[0].plan, f.admirals[1].plan)) }
+                if a.marks, f.n % 300 == 0 { print(String(format: "    %4.0f s  haste %.2f gap %5.0f  %.2f %.2f  %@ | %@", f.time, f.haste, f.gap, f.strength(0) / f.admirals[0].began, f.strength(1) / f.admirals[1].began, f.admirals[0].plan, f.admirals[1].plan)); if a.marks, era == .powder || era == .greatWar { print("          " + f.squads.filter { $0.left > 0 }.map { q in String(format: "%d %@ %@ %.1f", q.side, String(q.name.prefix(6)), "\(q.order.act)", q.ships.filter { f.ships[$0].state == .fights }.reduce(Float(0)) { $0 + f.ships[$1].speed } / Float(q.left)) }.joined(separator: ", ")) } }
             }
             if a.marks { for s in f.squads { print("      \(s.side) \(s.name): " + s.ships.map { String(format: "%.2f/%.2f%@", f.ships[$0].hull, f.ships[$0].crew, String("\(f.ships[$0].state)".prefix(2))) }.joined(separator: " ")) } }
             func lost(_ s: Int) -> String { let all = f.ships.filter { Int($0.first) == s }; return "\(all.count) ships: \(all.filter { $0.state == .sinks || $0.state == .gone }.count) gone \(all.filter { $0.state == .struck }.count) struck" }
