@@ -185,6 +185,7 @@ extension Command {
         }
         let ahead = field.places.filter { let on = simd_dot($0.at - camp.at, camp.face); return on > camp.depth * 0.6 && on < camp.depth * 0.6 + 420 }
         s.mines = ahead.sorted { hope($0) > hope($1) }.prefix(3).map { Mine(at: $0.at) }
+        if arrayed { array(s) }
         gather(s)
         s.whole = s.strength
         for c in s.corps.indices { s.corps[c].whole = max(s.corps[c].strength, 0.1) }
@@ -228,6 +229,7 @@ extension Command {
     /// guns behind the first of it; horse in lines of its own. How far back that reaches.
     /// If it would reach further than `room`, its lines close up on each other.
     @discardableResult func arrange(_ s: Staff, _ c: Int, on f: Front, middle: Float = 0, wide width: Float? = nil, back: Float = 0, room: Float = .infinity, now: Bool = false) -> Float {
+        if arrayed, !now, s.corps[c].drawn { return wheel(s, c, on: f) }
         let mine = s.corps[c].units.filter { units[$0].report.men >= 1 && !(now && units[$0].arm == .rangers) }, most = width ?? f.width
         func of(_ arm: Arm) -> [Int] { mine.filter { units[$0].arm == arm } }
         func size(_ i: Int) -> SIMD2<Float> {

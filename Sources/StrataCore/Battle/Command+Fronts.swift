@@ -168,7 +168,7 @@ extension Command {
             let k = s.corps[c], mine = k.units.filter { units[$0].report.men >= 1 }, on = mine.map { simd_dot(units[$0].report.at - camp.at, camp.face) }.sorted()
             let told = k.legs.enumerated().map { ($0.0 == k.leg ? ">" : "") + "\($0.1.kind)@\($0.1.spot)" + ($0.1.wait > 0 ? "+\(Int($0.1.wait))" : "") }.joined(separator: " ")
             let shapes = Dictionary(grouping: mine, by: { "\(units[$0].arm)" }).mapValues(\.count).sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
-            return "\(c)\(k.horse ? "h" : "")\(k.deep ? "d" : "") \(told)  strength \((k.strength * 10).rounded() / 10) of \((k.whole * 10).rounded() / 10)  from \(Int(on.first ?? 0)) by \(Int(on.isEmpty ? 0 : on[on.count / 2])) to \(Int(on.last ?? 0))  charging \(mine.filter { units[$0].charges }.count)  still \(mine.filter { units[$0].way.isEmpty }.count)  \(shapes)"
+            return "\(c)\(k.horse ? "h" : "")\(k.deep ? "d" : "") \(told)\(k.relieves.map { " gone in for \($0)" } ?? "")  strength \((k.strength * 10).rounded() / 10) of \((k.whole * 10).rounded() / 10)  from \(Int(on.first ?? 0)) by \(Int(on.isEmpty ? 0 : on[on.count / 2])) to \(Int(on.last ?? 0))  charging \(mine.filter { units[$0].charges }.count)  still \(mine.filter { units[$0].way.isEmpty }.count)  \(shapes)"
         }
     }
 }

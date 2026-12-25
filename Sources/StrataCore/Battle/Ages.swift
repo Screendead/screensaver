@@ -52,7 +52,7 @@ extension Age {
         // How many units of each sort.
         var n = [Int](repeating: 0, count: troops.count), over: Float = 0
         for (usual, lean) in zip(usual, lean) {
-            let mine = troops.indices.filter { troops[$0].drill.arm == usual.arm && (troops[$0].whose < 0 || troops[$0].whose == side % 2) }
+            let mine = troops.indices.filter { troops[$0].drill.arm == usual.arm && (troops[$0].whose < 0 || troops[$0].whose == side % 2) && troops[$0].part > 0 }
             for (k, i) in mine.enumerated() {
                 let share = budget * usual.share * lean / dear, unit = troops[i].drill.worth * troops[i].drill.men
                 n[i] = max(k == 0 ? 1 : 0, Int((share * troops[i].part / unit).rounded()))

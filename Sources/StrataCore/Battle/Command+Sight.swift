@@ -75,6 +75,7 @@ extension Command {
             if strength > 0 { s.corps[c].at = sum / w }
             for i in s.corps[c].units { spread += simd_distance(units[i].report.at, s.corps[c].at) * units[i].strength }
             (s.corps[c].strength, s.corps[c].nerve, s.corps[c].engaged, s.corps[c].spread) = (strength, nerve / w, engaged / w, spread / w)
+            s.corps[c].met = s.corps[c].engaged > 0.03 || s.corps[c].met && s.corps[c].engaged > 0.004
             if !s.corps[c].phantom { at += sum; all += strength }
         }
         if all > 0 { s.at = at / all }

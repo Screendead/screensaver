@@ -52,7 +52,7 @@ extension Age {
        usual: [(.foot, 0.52, 0.96), (.rifles, 0.15, 0.74), (.horse, 0.2, 0.61), (.guns, 0.08, 1.9), (.rangers, 0.05, 1.72)])
 
     /// Pikes stop knights, longbows shoot down pikes, knights ride down whoever has neither pike nor ditch; men in plate walk through arrows, and crossbows go
-    /// through plate.
+    /// through plate. Trebuchets are for walls: no army brings one to a field (Siege.swift has them).
     static let medieval = Age(.medieval, [
         Sort("Men-at-Arms", Drill(pace: 19, rush: 30, reach: 2.7, blow: 0.031, beat: 19, gap: 2.6, men: 240, bars: (0.48, 0.48, 0, 0), round: 0.4, deep: 6, worth: 2.2, heads: 2.1,
                                   armour: 1.4, arm: .foot, knows: ranks, dress: Dress.plate.rawValue), part: 0.5),
@@ -66,12 +66,12 @@ extension Age {
                               bars: (1.15, 0.44, 0, 0), round: 0.3, worth: 5.4, heads: 4, armour: 1.5, pole: 9, arm: .horse, knows: riders, dress: Dress.knight.rawValue)),
         Sort("Trebuchets", Drill(pace: 8, rush: 8, reach: 2.4, blow: 0.03, beat: 12, range: 820, shot: 2.4, load: 300, flight: 300, stray: 0.035, burst: 8, health: 60, weight: 60, gap: 34, men: 3,
                                  sight: 300, hides: 90, wide: 8.4, limber: 12, bars: (3, 2, 0, 0), deep: 1, worth: 165, heads: 14, long: 18, turn: 1.2, armour: 0.8, pierce: 2,
-                                 arm: .guns, knows: row, craft: Craft.trebuchet.rawValue, missile: Missile.boulder.rawValue), part: 0.6),
+                                 arm: .guns, knows: row, craft: Craft.trebuchet.rawValue, missile: Missile.boulder.rawValue), part: 0),
         Sort("Bombards", Drill(pace: 12, rush: 12, reach: 2.4, blow: 0.03, beat: 12, range: 560, shot: 1.8, load: 240, flight: 1300, stray: 0.05, burst: 5, health: 25, weight: 30, gap: 17, men: 5,
                                sight: 260, hides: 60, wide: 2.2, limber: 22, bars: (2, 1, 0, 0), deep: 1, worth: 88, heads: 8, long: 6.2, turn: 1.2, armour: 0.6, pierce: 2,
-                               arm: .guns, knows: row, craft: Craft.bombard.rawValue, missile: Missile.shell.rawValue), part: 0.4),
+                               arm: .guns, knows: row, craft: Craft.bombard.rawValue, missile: Missile.shell.rawValue), part: 1),
         Sort("Light Horse", Drill(pace: 54, rush: 78, reach: 2.6, blow: 0.03, beat: 18, range: 95, shot: 0.3, load: 60, flight: 470, stray: 0.04, health: 1.4, weight: 2.4, gap: 6, men: 56,
                                   sight: 380, hides: 70, wide: 1.4, limber: 95, bars: (0.92, 0.34, 0, 0), round: 0.3, worth: 2.8, heads: 3, arm: .rangers, knows: open, missile: Missile.arrow.rawValue, dress: Dress.rider.rawValue)),
     ], beats: [(1, 4, 2.8), (0, 4, 1.2), (4, 0, 1.0), (4, 1, 0.6), (4, 2, 2), (4, 3, 1.8), (4, 7, 1.5), (4, 5, 2), (4, 6, 2), (0, 1, 1.3), (0, 2, 1.6), (0, 3, 1.4), (1, 2, 1.3), (1, 3, 1.2), (0, 7, 1.2), (1, 7, 1.6), (7, 2, 1.3), (7, 5, 1.6), (7, 6, 1.6)],
-       usual: [(.foot, 0.47, 0.97), (.rifles, 0.21, 0.79), (.horse, 0.21, 0.6), (.guns, 0.07, 2.15), (.rangers, 0.04, 1.6)], phantoms: 4)
+       usual: [(.foot, 0.47, 0.97), (.rifles, 0.26, 0.79), (.horse, 0.2, 0.6), (.guns, 0.03, 2.15), (.rangers, 0.04, 1.6)], phantoms: 4)
 }

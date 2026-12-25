@@ -149,7 +149,8 @@ extension Command {
             return
         }
         var lag: Float = 0, come: Float = 0, all: Float = 0
-        for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers {
+        // Blocks do not wait for bowmen who have stopped to shoot: they go past them.
+        for i in k.units where units[i].report.men >= 1 && units[i].arm != .guns && units[i].arm != .rangers && !(k.drawn && units[i].arm == .rifles) {
             let w = max(units[i].strength, 0.02)
             all += w
             if simd_distance(units[i].at, units[i].post) < 70 { come += w }
@@ -162,7 +163,7 @@ extension Command {
             return
         }
         if look || k.way.isEmpty { s.corps[c].way = router.way(from: k.standard, down: s.far[c], reach: 120) }
-        var at = k.standard, left = 0.95 * (era.troop(k.horse ? .horse : .foot) ?? units[k.units.lowerBound].troop).drill.pace * max(field.going[field.index(at)], 0.4) * min(max(1.6 - lag / all / 70, 0.25), 1) * dt
+        var at = k.standard, left = 0.95 * (era.troop(k.horse ? .horse : .foot) ?? units[k.units.lowerBound].troop).drill.pace * max(field.going[field.index(at)], 0.4) * min(max(1.6 - lag / all / 70, 0.25), 1) * dt * (!k.drawn || k.horse ? 1 : k.met ? 0.35 : Command.quick * 0.9)
         while left > 0, let next = s.corps[c].way.first {
             let go = next - at, far = simd_length(go)
             if far <= left { at = next; left -= far; s.corps[c].way.removeFirst() } else { at += go / far * left; left = 0 }
@@ -171,7 +172,7 @@ extension Command {
         s.corps[c].standard = at
         guard look else { return }
         // Where the way is narrow the wave draws in, and is the deeper for it.
-        let right = SIMD2(-k.face.y, k.face.x), squeeze = min(max(atlas!.room[field.ways.footing(at)] / max(k.wide, 1), 0.3), 1)
+        let right = SIMD2(-k.face.y, k.face.x), squeeze = k.drawn ? 1 : min(max(atlas!.room[field.ways.footing(at)] / max(k.wide, 1), 0.3), 1)
         for i in k.units where units[i].report.men >= 1 {
             units[i].station = firm(at + right * (units[i].berth.x * squeeze) - k.face * (units[i].berth.y / squeeze))
             units[i].front = k.face
@@ -194,6 +195,9 @@ extension Command {
             if escape(i) { return }
             if units[i].drill.tank { return duel(s, c, i) }
             if units[i].drill.chariot { return sweep(s, c, i) }
+            if units[i].drill.elephant { return trample(s, c, i) }
+            if arrayed, units[i].arm == .foot { return block(s, c, i) }
+            if arrayed, units[i].arm == .rifles || units[i].drill.craft == Craft.bombard.rawValue { return volley(s, c, i) }
         }
         let u = units[i], k = s.corps[c], w = UnsafePointer(s.minds.w), net = Minds.step, here = u.at, d = u.drill
         var foe = -1, close = Float.infinity, about: Float = 0.01, turned: Float = 0
@@ -320,6 +324,7 @@ extension Command {
         guard !k.legs.isEmpty else { return .infinity }
         switch k.legs[k.leg].kind {
         case .strike: return time < k.legs[k.leg].wait || k.leg + 1 < k.legs.count && time < k.legs[k.leg + 1].wait && k.there ? 70 : 280
+        case _ where k.relieves != nil: return 280
         case .hold: return 110
         case .lure, .feint: return 80
         case .flank, .reserve: return 45
@@ -327,7 +332,7 @@ extension Command {
     }
 
     /// Whom a unit goes for: someone near whom not too many others have picked already; horse likes guns, rifles and backs, and nobody rides at pikes.
-    private func quarry(_ s: Staff, _ i: Int) -> Int? {
+    func quarry(_ s: Staff, _ i: Int) -> Int? {
         let u = units[i], here = u.at
         var best: Float = 330, chosen: Int?
         for g in s.known where time - g.time < 5 {
@@ -347,7 +352,7 @@ extension Command {
     }
 
     /// Whether a corps is in the midst of its assault, or on a secret march: then it keeps no line, and every unit pushes on for itself.
-    func pours(_ k: Corps) -> Bool { !k.legs.isEmpty && (k.legs[k.leg].kind == .strike || k.legs[k.leg].kind == .flank) && time >= k.legs[k.leg].wait }
+    func pours(_ k: Corps) -> Bool { !k.legs.isEmpty && !(k.drawn && !k.horse) && (k.legs[k.leg].kind == .strike || k.legs[k.leg].kind == .flank) && time >= k.legs[k.leg].wait }
 
     /// How much it weighs with a captain to get where his corps is going.
     private func zeal(_ k: Corps) -> Float {

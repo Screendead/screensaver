@@ -14,7 +14,7 @@ extension Command {
     package var afield: Bool { era != .powder && field.setting == nil && field.stronghold == nil && campaign == nil && besieging == nil }
 
     /// The nearest of its own, whom a unit keeps clear of.
-    private func mates(_ s: Staff, _ i: Int) {
+    func mates(_ s: Staff, _ i: Int) {
         var beside = SIMD8<Int32>(repeating: -1), gaps = SIMD8<Float>(repeating: 170 * 170)
         for f in s.own where f.unit != i {
             let gap = simd_distance_squared(f.at, units[i].at)
