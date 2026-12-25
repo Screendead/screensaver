@@ -81,7 +81,7 @@ struct Rounds {
         let c = b.command, all = c.garrison, side = 1
         guard b.victor == nil else { return }
         // Where the wall is lost everybody's goal has fallen.
-        if c.besieging!.yielded != nil, !given { given = true; told = [:]; for g in all { to[g.unit] = nil } }
+        if c.besieging!.yielded != nil, !given { given = true; told = [:]; for g in all { to[g.unit] = nil }; for (i, at) in last { got += simd_distance(from[i]!, at); from[i] = at } }
         companies = all.filter(\.company).count
         most = all.filter(\.company).map { c.units[$0.unit].men }.max() ?? 1
         if c.time > 108 {
