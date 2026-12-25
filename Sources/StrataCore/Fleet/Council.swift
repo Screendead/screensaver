@@ -144,14 +144,14 @@ extension Armada {
             }
         case .drones:
             if let convoy = all(.carriers).first {
-                // Across, always: a new plan only says by which side of the strait.
+                // Across, always: a new plan only says by which side of the strait, and once they are upon it there is no time for that either.
                 let over = sea.gates[1 - s].at - sea.gates[1 - s].face * 140, p = squads[convoy].at, on = simd_normalize(over - p), off = leftOf(on), togo = simd_distance(over, p), guns = all(.line), ring = all(.screen).map { ($0, Order(act: .screen)) }
-                for (hand, name) in [(Float(0), "straight"), (1, "left"), (-1, "right")] where hand == 0 || togo > 700 {
+                for (hand, name) in [(Float(0), "straight"), (1, "left"), (-1, "right")] where hand == 0 || togo > 700 && gap > 420 {
                     let words = hand == 0 ? (opening ? "Straight across, close together." : "Straight on, whatever comes.") : "Keep to \(edge(off * hand)) shore."
                     let route = (hand == 0 ? [] : way(convoy, p + on * 220 + off * hand * 220, p + on * togo * 0.6 + off * hand * 260)) + way(convoy, over) + [over]
                     add(name, words, kind: hand == 0 ? .strike : .flank, main: convoy, [(convoy, Order(act: .land, route: route, pace: 0.8))] + ring + guns.map { ($0, Order(act: .screen)) }, fires: now + 4)
                 }
-                if !guns.isEmpty { add("ahead", "Destroyers ahead. Clear the way.", main: guns.first ?? convoy, [(convoy, Order(act: .land, route: way(convoy, over) + [over], pace: 0.6))] + ring + guns.map { ($0, Order(act: .course, route: way($0, (squads[convoy].at + over) / 2, over))) }, fires: now) }
+                if !guns.isEmpty, gap > 420 { add("ahead", "Destroyers ahead. Clear the way.", main: guns.first ?? convoy, [(convoy, Order(act: .land, route: way(convoy, over) + [over], pace: 0.6))] + ring + guns.map { ($0, Order(act: .course, route: way($0, (squads[convoy].at + over) / 2, over))) }, fires: now) }
             } else {
                 let boats = (all(.strike) + reserve).filter { !committed($0) }, guns = all(.line)
                 guard !boats.isEmpty else { return [] }
