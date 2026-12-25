@@ -207,11 +207,7 @@ extension Command {
     private func housed() {
         guard let a = campaign?.attack, telling.met, time >= a.opens, let o = objective else { return }
         if heard.house != campaign!.count { (heard.house, heard.told, heard.rooms) = (campaign!.count, 0, 0) }
-        // There are no words yet for a building that is brought down, and it is nobody's then.
-        guard a.plan.how != .fell else { return }
         let side = a.plan.side, keep = field.setting!.keeps[a.plan.sector], ours = a.rooms.filter { $0 == side }.count
-        // Nor for the way in by the roof or by a window.
-        let said = a.plan.how == .wall || a.plan.how == .side || a.plan.how == .door
         let what: String
         switch keep.kind { case .bridge: what = "the bridge"; case .square: what = "the square"; case .station: what = "the station"; case .crossroads: what = "the crossroads" }
         /// Once, as soon as there is room for it, if it is still so by then.
@@ -220,12 +216,18 @@ extension Command {
             heard.told |= bit
             telling.tell(Telling.News(side: side, words: word.said(era), says: says?.said(era), later: 3, at: keep.at, weight: weight, stale: clock + 1, ringed: false), to: tent, now: clock)
         }
+        // One that threw them out before is brought down from afar, and is nobody's then.
+        if a.plan.how == .fell { if a.over != nil { tell(32, .felled, weight: 8) } else if time < a.lifts { tell(1, .hard, .fell) }; return }
         if ours > 0, a.over == nil { heard.told |= 16 }
         if a.over != nil { tell(32, a.taken ? .held(what) : a.men * 0.3 > a.waves.prefix(2).joined().reduce(Float(0)) { $0 + units[$1].report.men } ? .nobody : heard.told & 16 != 0 ? .thrownOut : .keptOut, weight: 8); return }
-        if time < a.lifts { tell(1, .house(what), said ? .storm(a.plan.how) : nil) }
+        if time < a.lifts { tell(1, .house(what), .storm(a.plan.how)) }
         // Whether they really are where they were sent, and not only that it took too long to wait for them.
         if a.closed != nil, time < a.lifts, o.closed[3], o.closed[4] { if a.plan.ring < 3 { tell(2, .gap) } else if o.closed[0] { tell(2, .cutOff) } }
-        if said, time >= a.lifts, ours > 0, ours * 2 <= a.rooms.count { tell(4, .inside(a.plan.how)) }
+        if time >= a.lifts, ours > 0, ours * 2 <= a.rooms.count {
+            // What the garrison meant to do is its secret until they see it.
+            let within = units.contains { $0.side != side && $0.fights && keep.holds($0.report.at) }
+            tell(4, a.plan.stand == .away && !within ? .slipped : a.plan.stand == .ambush && within ? .lurking : .inside(a.plan.how))
+        }
         heard.rooms = max(heard.rooms, ours)
         if ours > 0, ours < heard.rooms { tell(8, .room) }
     }
