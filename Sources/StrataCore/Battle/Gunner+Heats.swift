@@ -9,6 +9,8 @@ extension Command {
     /// and those that it looks ahead.
     package func heats(_ gunner: inout Gunner, dt: Float, ahead: Float) -> [Gunner.Heat] {
         let n = units.count
+        // By night, the fires of whoever has the word.
+        if time < 0, let eve { return units.filter { $0.side == min(eve.spoken, sides - 1) && !$0.phantom }.map { Gunner.Heat($0.report.at, soon: 0.02 * $0.report.men) } }
         if gunner.marks.count != n { gunner.marks = units.map { SIMD2($0.report.men, 0) } }
         var heats: [Gunner.Heat] = [], there: [(i: Int, at: SIMD2<Float>, pace: Float, reach: Float)] = []
         for i in 0..<n {
