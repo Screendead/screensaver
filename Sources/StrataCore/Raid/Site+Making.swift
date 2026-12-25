@@ -65,12 +65,13 @@ extension Site {
         props.append(Prop(kind: kind, a: SIMD2(Float(b.x0), Float(b.y0)), b: SIMD2(Float(b.x1), Float(b.y1))))
         return true
     }
-    private func park(_ craft: Craft, _ at: SIMD2<Float>, _ head: SIMD2<Float>) {
+    /// The garrison's, unless it stands in the street: then it is nobody's.
+    private func park(_ craft: Craft, _ at: SIMD2<Float>, _ head: SIMD2<Float>, side: Int = 1) {
         let half = (abs(head.x) > 0.5 ? craft.size : SIMD2(craft.size.y, craft.size.x)) / 2, b = Box(Int(at.x - half.x), Int(at.y - half.y), Int((at.x + half.x).rounded(.up)), Int((at.y + half.y).rounded(.up)))
         guard b.x0 >= 1, b.y0 >= 1, b.x1 < w - 1, b.y1 < h - 1 else { return }
         for y in b.y0..<b.y1 { for x in b.x0..<b.x1 where block[y * w + x] != 0 || room[y * w + x] >= 0 || ground[y * w + x] == .water { return } }
         for y in b.y0..<b.y1 { for x in b.x0..<b.x1 { block[y * w + x] = 2 } }
-        parked.append(Piece(craft, side: 1, at: at, head: head))
+        parked.append(Piece(craft, side: side, at: at, head: head))
     }
     private func trees(_ n: Int, in b: Box, _ dice: inout Dice) {
         for _ in 0..<n {
@@ -122,7 +123,7 @@ extension Site {
             raise(at(0.14, 0.14, 0.20, 0.23), &dice, as: .plant)
             raise(at(0.76, 0.16, 0.86, 0.34), &dice, as: .barracks)
             road = [point(0.5, 1), gate, point(0.5, 0.64)]
-            for k in 0..<9 { park(car, point(0.08 + 0.1 * Float(k), 0.045), way(1, 0)); if k % 2 == 0 { park(car, point(0.045, 0.14 + 0.09 * Float(k)), way(0, 1)) } }
+            for k in 0..<9 { park(car, point(0.08 + 0.1 * Float(k), 0.045), way(1, 0), side: 9); if k % 2 == 0 { park(car, point(0.045, 0.14 + 0.09 * Float(k)), way(0, 1), side: 9) } }
             park(car, point(0.36, 0.61), way(1, 0)); park(car, point(0.64, 0.61), way(1, 0))
             trees(46, in: park_, &dice)
         case .ship:
@@ -187,7 +188,7 @@ extension Site {
         case .offices:
             fill(all, .tarmac)
             raise(at(0.08, 0.10, 0.92, 0.37), &dice); raise(at(0.08, 0.37, 0.92, 0.63), &dice); raise(at(0.08, 0.63, 0.92, 0.90), &dice)
-            for k in 0..<14 { park(car, point(0.1 + 0.06 * Float(k), 0.05), way(0, 1)); if k % 3 != 1 { park(car, point(0.1 + 0.06 * Float(k), 0.955), way(0, 1)) } }
+            for k in 0..<14 { park(car, point(0.1 + 0.06 * Float(k), 0.05), way(0, 1), side: 9); if k % 3 != 1 { park(car, point(0.1 + 0.06 * Float(k), 0.955), way(0, 1), side: 9) } }
             road = [point(0, 0.5), point(0.05, 0.5)]
         case .island:
             fill(all, .water)

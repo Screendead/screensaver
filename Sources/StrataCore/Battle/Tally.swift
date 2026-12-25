@@ -164,7 +164,7 @@ extension Mission {
         if kit.air { add(.liftHelicopter, 0, 0, of: 1) }
         if zip(site.rims, site.ways).contains(where: { $0 != $1 }) { add(.dinghy, 0, 0, of: 1) }
         if site.road.count > 1 { add(era == .worldWar ? .halftrack : .truck, 1, 0, of: 1) }
-        for p in site.parked { if let craft = Craft(rawValue: p.craft) { add(craft, Int(p.side), 1, of: 1) } }
+        for p in site.parked where p.side < 2 { if let craft = Craft(rawValue: p.craft) { add(craft, Int(p.side), 1, of: 1) } }
         // The aeroplane that took the photographs is there until it has flown over.
         for v in craft { if let craft = Craft(rawValue: v.craft) { add(craft, Int(v.side), v.at.x < site.size.x + 40 && v.at.y < site.size.y + 40 ? 1 : 0, of: 1) } }
         return Tally("Men", c.rows, sides: 2)
