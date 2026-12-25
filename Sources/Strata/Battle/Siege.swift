@@ -20,24 +20,46 @@ final class Leaguer: Layer {
         for (i, u) in c.units.enumerated() where u.side == 0 && u.report.men >= 1 {
             guard let craft = siege.craft(of: i) else { continue }
             let to = simd_normalize(u.face + SIMD2(1e-4, 0))
-            pieces.append(Piece(craft, side: 0, at: u.report.at + to * (craft == .ladder ? 0 : 6), head: to, scale: 1.25, beat: t * 0.7))
+            // What they bring is seen coming from far off.
+            pieces.append(Piece(craft, side: 0, at: u.report.at + to * (craft == .ladder ? 0 : 6), head: to, scale: craft == .ladder ? 2.4 : 2, beat: t * 0.7))
         }
         // A ladder that is up lies on its wall.
         for l in siege.ladders where c.works[l.x].stands > 0 && c.works[l.x].width < 8 {
             let w = c.works[l.x]
-            pieces.append(Piece(.ladder, side: 0, at: (w.a + w.b) / 2, head: simd_normalize(w.b - w.a), scale: 1.25))
+            pieces.append(Piece(.ladder, side: 0, at: (w.a + w.b) / 2, head: simd_normalize(w.b - w.a), scale: 1.8))
         }
         Pieces.draw(e, gpu, pieces, look, c.houses.map(\.ink))
     }
 }
 
+/// A wall coming down, or a mine going up: stone thrown out, dust rolling over the ditch, for as long as it hangs there.
+final class Breaches: Layer {
+    let depth = Depth.air
+    /// As Works.metal has it: where, which way the wall ran, half its length, the tick, and whether it was a mine (1) or part of one (2).
+    struct Fallen { var at: SIMD2<Float>, way: SIMD2<Float>, half: Float, born: Float, mine: Float, seed: Float }
+
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
+        guard let siege = battle.command.besieging else { return }
+        // Its dust is gone after a quarter of a minute of battle.
+        let falls = siege.falls.filter { battle.n - $0.tick < 450 }.enumerated().map { Fallen(at: $1.at, way: $1.way, half: $1.half, born: Float($1.tick), mine: $1.mine ? 1 : $1.quiet ? 2 : 0, seed: Float($0)) }
+        guard !falls.isEmpty else { return }
+        var look = look, out = SIMD2<Float>(battle.command.field.stronghold!.at)
+        e.setRenderPipelineState(gpu.shape("breachVertex", "breachFragment", Board.light))
+        falls.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }
+        e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
+        e.setVertexBytes(&out, length: 8, index: 2)
+        e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: falls.count)
+    }
+}
+
 extension Battle {
-    /// What a display looks at, where that is not the whole field: a siege is seen whole while the lines are dug, and from nearer and nearer as the storm comes on.
-    func framed(_ part: Float, shape: Double) -> (SIMD2<Double>, Double)? {
-        guard let hold = command.field.stronghold else { return gaze?.at(seconds + part / pace, shape) }
+    /// What a display looks at, where that is not the whole field: a siege is seen whole while the lines are dug, and from nearer and nearer as the storm comes on. `steady`: from as near as it comes, all the while.
+    func framed(_ part: Float, shape: Double, steady: Bool = false) -> (SIMD2<Double>, Double)? {
+        guard let hold = command.field.stronghold else { return glide?.at(seconds + part / pace, shape) }
         let field = SIMD2<Double>(command.field.size), whole = min(field.x, field.y * shape) * 0.985, reach = Double(hold.reach)
         let near = min(max(2 * (reach + 110) * shape, 2 * reach + 620), whole), t = Double(command.time) + (Double(part) - 1) / Double(Battle.rate)
-        let x = min(max((t - 0.3 * Double(Siege.day)) / Double(Siege.dawn - 4 - 0.3 * Siege.day), 0), 1), close = x * x * (3 - 2 * x), across = whole + (near - whole) * close
+        let x = min(max((t - 0.3 * Double(Siege.day)) / Double(Siege.dawn - 4 - 0.3 * Siege.day), 0), 1), close = steady ? 1 : x * x * (3 - 2 * x), across = whole + (near - whole) * close
         // The place and whoever lies before it, as far as the field goes.
         // As far towards him as leaves all of the place in the picture.
         let half = SIMD2(across, across / shape) / 2, way = SIMD2<Double>(hold.out), room = (half - reach - 50) / simd_max(simd_abs(way), SIMD2(repeating: 1e-3))

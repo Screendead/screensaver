@@ -44,7 +44,7 @@ final class Works: Layer {
         command.works.isEmpty ? Paths(lab, command.field, homes: command.homes) : Paths(lab, Command.ground(command.field, command.works, roads: command.surveys.known), homes: command.homes)
     }
     private func make(_ c: Command, _ roads: [Int]) {
-        let made = Made(), done = DispatchGroup(), (lab, field, works, homes) = (lab, c.field, c.works, c.homes)
+        let made = Made(), done = DispatchGroup(), (lab, field, works, homes) = (lab, c.field.cleared, c.works, c.homes)
         making = (done, made)
         DispatchQueue.global(qos: .userInitiated).async(group: done) { made.paths = Paths(lab, Command.ground(field, works, roads: roads), homes: homes) }
     }
@@ -116,6 +116,6 @@ final class Works: Layer {
         e.setVertexBytes(&all, length: MemoryLayout<All>.stride, index: 3)
         e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         e.setFragmentBytes(&all, length: MemoryLayout<All>.stride, index: 1)
-        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 2 * count)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: (look.optic == Optic.satellite.number ? 3 : 2) * count)
     }
 }

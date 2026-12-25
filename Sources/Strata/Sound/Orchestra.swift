@@ -140,6 +140,18 @@ package final class Orchestra: Ears {
         for i in 0..<frames { (out[i * 2], out[i * 2 + 1]) = (l[i], r[i]) }
         return out
     }
+    /// The synth's clock, in samples; and, once `journal` has been asked for, every single thing given a sound since: the sample it is heard at, what it
+    /// is, where on the field, where among the bank's samples its take begins, how large it is drawn and how loud its loudest sample is, for the
+    /// workbench to hold against the picture and against the take itself.
+    package var clock: Int { synth.now }
+    /// How many samples after its moment a thing is heard when the fight is heard tick by tick, as the workbench does: what a film's sound is moved by.
+    package static let latency = Score.lead
+    /// For a film of `fps` frames a second whose first frame's time begins now: what is seen is heard from the beginning of the frame that first shows it.
+    package func film(fps: Double) { score.film = (synth.now + Score.lead, Double(Synth.rate) / fps) }
+    package var journal: [(when: Int, voice: String, at: SIMD2<Float>, take: Int, size: Float, level: Float)]? {
+        get { score.journal?.map { ($0.when, "\($0.voice)", $0.at, $0.take >= 0 ? synth.bank?.takes[$0.take].first ?? -1 : -1, $0.size, $0.level) } }
+        set { score.journal = newValue.map { _ in [] } }
+    }
     /// From here on it is as loud as this, whatever is on and however light it is.
     package func fade(to gain: Float, quick: Bool = false) { held = gain; synth.set(gain: gain, quick: quick) }
     private var held: Float?

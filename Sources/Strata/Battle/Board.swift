@@ -17,7 +17,7 @@ final class Board: Easel {
     /// Who holds the ground, for each of the frames that may be on their way.
     private var sways: [MTLTexture] = [], frame = 0
     /// In place of all of these while the battle is seen through a camera.
-    private var camera: Camera?
+    private var camera: Camera?, gaze = Gaze()
 
     init(_ battle: Battle) { self.battle = battle }
 
@@ -44,7 +44,7 @@ final class Board: Easel {
         // `gone`: thirtieths of the onlooker's seconds since the last picture.
         let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4), gone = Float(ticks) * 30 / battle.pace
         drawn = now
-        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed ?? (optic != .strategic && battle.gaze != nil ? nil : battle.framed(part, shape: Double(out.width) / Double(out.height)))), inks = battle.lit(look)
+        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed ?? (optic == .satellite ? battle.gazed(&gaze, shape: Double(out.width) / Double(out.height), now: battle.seconds) : optic != .strategic && battle.glide != nil ? nil : battle.framed(part, shape: Double(out.width) / Double(out.height)))), inks = battle.lit(look)
         guard optic == .strategic else {
             (picture, camera) = (nil, camera ?? Camera())
             camera!.draw(cb, look, battle, sway: sway, into: out)
@@ -81,7 +81,8 @@ final class Board: Easel {
         }
         func strips(_ e: MTLRenderCommandEncoder, _ count: Int) { if count > 0 { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) } }
         func fire(_ e: MTLRenderCommandEncoder, tail: Float, cools: Bool = false) {
-            var tail = tail * battle.pace / 30, cools: UInt32 = cools ? 1 : 0
+            // In a siege one arrow in three is drawn (2): the rain from the walls is not the story.
+            var tail = tail * battle.pace / 30, cools: UInt32 = (cools ? 1 : 0) | (battle.command.besieging != nil ? 2 : 0)
             bind(e, "shotVertex", "strokeFragment", [battle.shots])
             e.setVertexBytes(&tail, length: 4, index: 3)
             e.setVertexBytes(&cools, length: 4, index: 4)

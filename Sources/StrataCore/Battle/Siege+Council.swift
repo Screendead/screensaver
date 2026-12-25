@@ -67,9 +67,9 @@ extension Command {
                 }
             }
             let plain = (worth(0, against: nil), worth(1, against: nil)), v = (worth(0, against: plain.1), worth(1, against: plain.0))
-            // How many of the enemy's plans each beats.
-            let wins = (his.indices.map { i in Float(theirs.indices.filter { came[i * theirs.count + $0].x >= 1 }.count) / Float(theirs.count) }, theirs.indices.map { j in Float(his.indices.filter { came[$0 * theirs.count + j].y >= 1 }.count) / Float(his.count) })
             if let minutes = Council.minutes {
+                // How many of the enemy's plans each beats.
+                let wins = (his.indices.map { i in Float(theirs.indices.filter { came[i * theirs.count + $0].x >= 1 }.count) / Float(theirs.count) }, theirs.indices.map { j in Float(his.indices.filter { came[$0 * theirs.count + j].y >= 1 }.count) / Float(his.count) })
                 for i in v.0.indices.sorted(by: { v.0[$0] > v.0[$1] }) { minutes(0, words(his[i]), v.0[i], theirs.count, wins.0[i]) }
                 for i in v.1.indices.sorted(by: { v.1[$0] > v.1[$1] }) { minutes(1, words(theirs[i]), v.1[i], his.count, wins.1[i]) }
             }
@@ -82,7 +82,6 @@ extension Command {
             }
             if wits[0] == .full || wits[0] == .quick { choice.x = pick(v.0) }
             if wits.count > 1, wits[1] == .full || wits[1] == .quick { choice.y = pick(v.1) }
-            for (s, w) in [wins.0[choice.x], wins.1[choice.y]].enumerated() { chances[s] = min(Int((w * 10).rounded()), 9) }
         }
         (besieging!.storm, besieging!.stand) = (his[choice.x], theirs[choice.y])
         entrench()

@@ -19,6 +19,10 @@ enum Voice: Int32, CaseIterable {
     // Crickets (Chirp).
     case crickets
 }
+extension Voice {
+    /// What is big enough to be seen from far above and heard by itself: a gun, a burst.
+    var big: Bool { rawValue >= Voice.catapult.rawValue && rawValue <= Voice.splash.rawValue && self != .musket && self != .rifle && self != .round && self != .suppressed }
+}
 
 /// A recipe's own dice, so that no two shots are the same shot.
 struct Luck {
@@ -556,12 +560,23 @@ extension Synth {
                     if !clips[k].on { i = k; break }
                     if clips[k].end - clips[k].at < least { (least, i) = (clips[k].end - clips[k].at, k) }
                 }
-                (clips[i].on, clips[i].at, clips[i].part, clips[i].end, clips[i].step, clips[i].scale) = (true, t.first, 0, t.first + t.frames, c.pitch, t.scale)
+                (clips[i].on, clips[i].at, clips[i].part, clips[i].end, clips[i].step, clips[i].scale) = (true, t.first + Int(bank.onsets[Int(c.take)]), 0, t.first + t.frames, c.pitch, t.scale)
+                // Its length: what the cue holds it for and a quarter of that to fall away in; or all of it.
+                (clips[i].loud, clips[i].hold, clips[i].fall, clips[i].whole) = (1, max(Int(c.hold), 0), c.hold > 0 ? 1 / min(0.25 * Float(c.hold), 0.2 * Synth.rate) : 0, c.hold < 0)
+                (clips[i].level, clips[i].newer, clips[i].dip, clips[i].toDip) = (c.gain, 0, 1, 1)
+                // No sound cuts another off. A louder one makes the softer duck by 9 dB, and they come back; and where as many as three no softer have
+                // begun since one did, its tail has had its time, and makes way: a clap is what the eye matches, a heap of tails is mud.
+                for k in 0..<Synth.clipCount where k != i && clips[k].on {
+                    if clips[k].level * clips[k].loud < 0.7 * c.gain { clips[k].toDip = min(clips[k].toDip, 0.35) }
+                    guard !clips[k].whole, c.gain >= 0.9 * clips[k].level else { continue }
+                    clips[k].newer += 1
+                    if clips[k].newer >= 3 { (clips[k].hold, clips[k].fall) = (0, max(clips[k].fall, 1 / (0.15 * Synth.rate))) }
+                }
                 // The place answers it as it would the synthesizer's own.
                 var m = Manner(wet: c.voice == .radio ? 0.15 : 0.8)
                 if v < Voice.horn.rawValue { scratch.pointee.clear(c.seed); m = scratch.pointee.make(c.voice, era: era, power: c.power, &l); scratch.pointee.on = false }
-                place(c, wet: m.wet, crack: m.echo, over: m.over, into: &clips[i].place)
-                settle(m, c)
+                place(c, wet: m.wet, crack: m.echo, over: true, into: &clips[i].place)
+                if m.stun > 0 { stun(m.stun * min(c.gain * 3, 1)) }
             } else {
                 guard let i = bed(c, Synth.reelCount, { reels[$0].bed }) else { return }
                 if !reels[i].bed.on {
