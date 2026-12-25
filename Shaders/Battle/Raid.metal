@@ -30,6 +30,8 @@ static inline float raidFade(constant Look& v) { return v.optic == STRATEGIC ? s
 // What a lamp adds to the light of the night, close under it: the camera's exposure for the night makes a pool of it.
 constant float3 RAID_LAMP = float3(1.0, 0.78, 0.5) * 0.12;
 
+// Moonlight, for a camera: little comes from the sky, so that what the moon does not reach is all but black.
+static inline float3 raidMoon(constant Look& v, float open) { return (skylight(v) * 0.22 + sunlight(v) * flatOf(v) * open * 1.35) * 0.45; }
 // How high the houses are, for a camera: in metres.
 constant float RAID_TALL = 3.8;
 static inline bool roofedAt(float2 p, constant RaidView& r, texture2d<float> cells) { return all(p >= 0) && all(p < r.size) && cells.read(uint2(p)).g > 0; }
@@ -51,7 +53,16 @@ fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buf
     const uint stands = uint(c.b * 255 + 0.5);
     const float2 f = fract(at);
     // Water ends between the cells, not along their edges: what is dry in a cell of water is the ground of the cell beside it.
-    const bool wet = shore.sample(ground, at / r.size).r > 0.5;
+    bool wet = shore.sample(ground, at / r.size).r > 0.5;
+    float surf = 0;
+    if (FED) {
+        // A coast does not go in steps: the water's edge as the sea has worn it, and a line of foam along it.
+        const float2 bent = at + 3.5 * (float2(lattice(at * 0.11, 51), lattice(at * 0.11, 52)) - 0.5) + 1.2 * (float2(lattice(at * 0.45, 53), lattice(at * 0.45, 54)) - 0.5);
+        float much = 0;
+        for (int k = 0; k < 8; k++) much += shore.sample(ground, (bent + turned(0.7854 * k) * (k & 1 ? 5.5 : 3.0)) / r.size).r / 8;
+        wet = much > 0.5;
+        surf = smoothstep(0.50, 0.56, much) * smoothstep(0.68, 0.58, much) * (0.4 + 0.6 * lattice(at * 0.9, 55));
+    }
     if (wet && c.g == 0) kind = 6;
     else if (!wet && kind == 6) {
         const float2 to = float2(f.x > 0.5 ? 1 : -1, f.y > 0.5 ? 1 : -1);
@@ -75,14 +86,20 @@ fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buf
         case 9: skin = float3(0.38, 0.38, 0.36) * (FED || fmod(floor(at.x * 2) + floor(at.y * 2), 2.0) < 1 ? 1.0 : 0.82); warmth = 0.18; break;               // tiles
         default: skin = float3(0.15, 0.13, 0.11) * (0.7 + 0.5 * fine) * (fract(at.x * 1.6) < 0.25 ? 0.75 : 1.0); warmth = 0.14; break;                  // the bed of a railway
     }
+    if (FED && surf > 0 && c.g == 0) skin = mix(skin, float3(0.5, 0.52, 0.52), surf * 0.7);
     // Out of doors nothing is of one piece: patches of every size, down to the tuft and the stone.
     if (FED && kind < 6) skin *= 0.35 + 0.45 * lattice(at * 0.09, 31) + 0.40 * lattice(at * 0.6, 32) + 0.45 * lattice(at * 2.7, 33);
     // What stands there, seen on its top: a crate, a bed, a shelf.
-    if (stands > 0 && !(FED && stands > 1)) { skin = (stands > 1 ? float3(0.15, 0.16, 0.15) : float3(0.24, 0.19, 0.13)) * (0.85 + 0.25 * fine); warmth = 0.13; }
+    if (FED && stands == 1 && c.g == 0) {
+        // Crates in the open: no two stacked alike, one under a tarpaulin, each smaller than its place.
+        const float3 u = rand3(uint3(uint2(at), 41));
+        const float2 e = abs(f - 0.5 - 0.1 * (u.xy - 0.5));
+        if (max(e.x, e.y) < 0.24 + 0.16 * u.z) { skin = (u.x < 0.3 ? float3(0.10, 0.12, 0.08) : float3(0.24, 0.19, 0.13) * (0.5 + 0.7 * u.y)) * (0.85 + 0.25 * fine); warmth = 0.13; }
+    } else if (stands > 0 && !(FED && stands > 1)) { skin = (stands > 1 ? float3(0.15, 0.16, 0.15) : float3(0.24, 0.19, 0.13)) * (0.85 + 0.25 * fine); warmth = 0.13; }
     // The houses keep the moon off what lies behind them; and out of reach of the lamps a camera sees next to nothing.
     float open = 1;
     if (FED) { const float2 cast = shadowOf(v) * RAID_TALL; for (int k = 1; k <= 40; k++) { const float2 q = at - cast * (float(k) - 0.5) / 40; if (roofedAt(q, r, cells)) { open = 0; break; } } }
-    const float3 light = FED ? (skylight(v) + sunlight(v) * flatOf(v) * open) * 0.45 + RAID_LAMP * 1.2 * pow(lamp, 1.7) : daylight(v, flatOf(v)) + RAID_LAMP * lamp;
+    const float3 light = FED ? raidMoon(v, open) + RAID_LAMP * 1.2 * pow(lamp, 1.7) : daylight(v, flatOf(v)) + RAID_LAMP * lamp;
     return float4(seen(v, float3(0), skin * light, warmth + 0.015 * (fine - 0.5)) * raidFade(v), 1);
 }
 
@@ -114,15 +131,17 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
     // The light where it lies, for a photograph of it; what is only drawn on the picture, a way in or a mark, is `marked`.
     const float3 sun = daylight(v, flatOf(v)) + RAID_LAMP * glow.sample(ground, (l.a + l.b) / 2 / r.size, level(0)).r * r.power;
     bool chart = false;
+    // For a camera a fence or a low wall stands so many metres and throws a shadow: its twin stroke is that shadow, lying beside it as far as the moon throws it.
+    float stands = 0;
     float fade = raidFade(v);
     float3 ink = float3(0.16, 0.34, 0.6), skin = float3(0.3) * sun;
     // The survey draws the plan a stroke at a time, its pen white hot; a photograph has it all from the first.
     float t = map && l.found >= 0 && l.kind <= R_DOOR ? saturate((r.survey - l.found) / 0.03) : 1;
     switch (l.kind) {
         case R_WALL: ink = float3(0.30, 0.62, 1.0) * 0.56; aside = (twin ? 0.11 : -0.11) * px; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.26 * px, 1.0); skin = float3(0.36, 0.35, 0.33) * sun; warmth = 0.34; } if (FED) skin *= 0.5; break;
-        case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.45; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } if (FED) { const float2 mid = (a + b) / 2; a += leanOf(v, mid, 1.9); b += leanOf(v, mid, 1.9); wide = max(1.1 * length(leanOf(v, mid, 1.3)) * px, 1.2); skin = (float3(1.0, 0.74, 0.44) * 0.32 * min(l.found, 1.0) + float3(1.1, 0.95, 0.7) * max(l.found - 1, 0.0)) / exposureOf(v) + float3(0.02) * sun; } break;
-        case R_FENCE: ink = float3(0.12, 0.3, 0.5) * 0.55; dash = float2(6, 3) * v.line; if (twin) t = 0; skin = float3(0.2) * sun; warmth = 0.24; wide = v.line * 0.6; break;
-        case R_LOW: ink = float3(0.14, 0.32, 0.55) * 0.55; if (twin) t = 0; if (!map) { wide = max(0.3 * px, 1.0); skin = float3(0.26, 0.25, 0.22) * sun; } break;
+        case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.45; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } if (FED) { const float2 mid = (a + b) / 2; a += leanOf(v, mid, 1.9); b += leanOf(v, mid, 1.9); wide = max(1.1 * length(leanOf(v, mid, 1.3)) * px, 1.2); skin = (float3(1.0, 0.74, 0.44) * 0.22 * min(l.found, 1.0) + float3(0.55, 0.47, 0.35) * max(l.found - 1, 0.0)) / exposureOf(v) + float3(0.02) * sun; } break;
+        case R_FENCE: ink = float3(0.12, 0.3, 0.5) * 0.55; dash = float2(6, 3) * v.line; if (twin) t = 0; skin = float3(0.2) * sun; warmth = 0.24; wide = v.line * 0.6; if (FED) { dash = 0; stands = 2.2; } break;
+        case R_LOW: ink = float3(0.14, 0.32, 0.55) * 0.55; if (twin) t = 0; if (!map) { wide = max(0.3 * px, 1.0); skin = float3(0.26, 0.25, 0.22) * sun; } if (FED) stands = 1.1; break;
         case R_KERB: ink = float3(0.05, 0.10, 0.18); if (twin || !map) t = 0; wide = v.line * 0.6; break;
         case R_PROP: ink = float3(0.10, 0.22, 0.4); if (twin || !map) t = 0; wide = v.line * 0.6; break;
         case R_RAIL: ink = float3(0.10, 0.2, 0.34); if (twin) t = 0; skin = float3(0.2, 0.19, 0.18) * sun; wide = v.line * 0.7; warmth = 0.3; break;
@@ -146,6 +165,14 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
             // For a camera, tracer: a short dim dash on its way, never a ruled line.
             if (FED) { a = l.a + d * max(min(head, far) - 2.6, 0.0); skin = float3(0.85, 0.5, 0.2) / exposureOf(v); wide = v.line * 0.55; }
         }
+    }
+    if (stands > 0 && twin) {
+        const float2 fall = shadowOf(v) * stands, way = normalize(b - a + 1e-4);
+        // A fence of wire throws a line, a wall a band.
+        a += fall * (stands > 2 ? 1.0 : 0.5); b += fall * (stands > 2 ? 1.0 : 0.5);
+        wide = max((stands > 2 ? 0.28 : abs(dot(fall, float2(-way.y, way.x)))) * px, 1.0);
+        skin = float3(0.003) * sun;
+        t = 1;
     }
     // What the leader drew is drawn once and goes once: `found` is then the tick at which it begins to go.
     if (chart && l.found >= 0) fade *= saturate(1 - since(uint(l.found), v));
@@ -204,7 +231,7 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     if (in.pose == POSE_YIELDS) arm = min(length(p - float2(0.06, 0.36)), length(p - float2(0.06, -0.36))) - 0.07;
     if (flat) feet = 9;
     const float d = min(min(body, head), min(arm, feet));
-    if (in.shade) { const float a = saturate(0.5 - d * in.px) * 0.55 * (FED ? max(saturate(in.lit * 2), 0.6) : saturate(in.lit * 2)) * in.fade; return float4(0, 0, 0, a); }
+    if (in.shade) { const float a = saturate(0.5 - d * in.px) * (FED ? 0.86 : 0.55 * saturate(in.lit * 2)) * in.fade; return float4(0, 0, 0, a); }
     // A flash at the muzzle for a thirtieth of a second, a hard-edged star; the barrel stays hot.
     const float2 o = p - float2(0.78, -0.13);
     // To a camera a flash has no points.
@@ -212,7 +239,7 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     float3 ink = in.ink * (lies ? 0.22 : in.pose == POSE_YIELDS ? 0.5 : in.flags & MAN_TEAM ? 2.0 : 1.4), skin = in.skin * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit);
     float warmth = lies && in.pose == POSE_DOWN ? 0.5 : 0.62;
     // By night a man in the open is paler than the ground he stands on, or no camera would find him.
-    if (FED) skin = max(skin, float3(0.34, 0.33, 0.30) * (daylight(v, flatOf(v)) * 0.45 + RAID_LAMP * in.lit) * (lies ? 0.6 : 1.0));
+    if (FED) skin = max(skin, float3(0.62, 0.60, 0.56) * (raidMoon(v, 1) + RAID_LAMP * in.lit) * (lies ? 0.5 : 1.0));
     if (head < 0) { ink = mix(in.head, float3(1), 0.25) * (lies ? 0.3 : 2.4); skin *= 1.5; warmth = 0.78; }
     else if (arm < min(body, feet)) { ink = in.ink * 0.9; skin = float3(0.02) * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit); warmth = 0.2 + 0.9 * exp(-in.fired / 2.5); if (in.pose == POSE_YIELDS) warmth = 0.6; }
     else if (feet < body) { ink *= 0.55; warmth = 0.5; }
@@ -259,7 +286,7 @@ fragment float4 raidTraceFragment(RaidMark in [[stage_in]], constant Look& v [[b
     } else if (FED && in.kind == 5) {
         // A flash behind a window, on the ground outside.
         const float near = saturate(1 - far / in.size);
-        return float4(float3(1.0, 0.92, 0.78) * 0.016 * near * near * near * in.age * (0.5 + lattice(in.p * 0.9, in.seed)), 0);
+        return float4(float3(1.0, 0.92, 0.78) * 0.024 * near * near * near * in.age * (0.5 + lattice(in.p * 0.9, in.seed)), 0);
     } else if (FED && in.kind == 6) {
         // What the rotor throws up: rings of dust that run outwards.
         const float2 out_ = in.p / max(far, 1.0);
@@ -289,7 +316,7 @@ fragment float4 raidRoofFragment(Whole in [[stage_in]], constant Look& v [[buffe
         if (roofedAt(p, r, cells)) { high = h; q = p; }
     }
     if (high < 0) return 0;
-    const float3 moon = (skylight(v) + sunlight(v) * flatOf(v)) * 0.45;
+    const float3 moon = raidMoon(v, 1);
     // A wall, with the lamp outside upon it.
     if (high < RAID_TALL) return float4(float3(0.27, 0.25, 0.22) * (0.6 + 0.5 * lattice(q * 1.3, 81)) * (moon * 0.7 + RAID_LAMP * r.power * 0.8 * glow.sample(ground, (at + (at - v.center) / max(length(at - v.center), 1.0) * 0.6) / r.size).r), 1);
     // Tar and grit that rain has stood on, laid in strips; a low wall round the edge.
@@ -312,5 +339,6 @@ fragment float4 raidRoofFragment(Whole in [[stage_in]], constant Look& v [[buffe
         else if (falls < 0) lit = min(lit, 0.35);
         if (abs(o.y + 0.12 * sin(q.x * 1.7)) < 0.045 && o.x > 0 && o.x < 6) skin *= 0.5;
     }
-    return float4(skin * ((skylight(v) + sunlight(v) * flatOf(v) * lit) * 0.45 + RAID_LAMP * 0.05 * r.power), 1);
+    // Roofs lie open to the moon: the palest things in the night.
+    return float4(skin * 1.9 * (raidMoon(v, lit) + RAID_LAMP * 0.05 * r.power), 1);
 }

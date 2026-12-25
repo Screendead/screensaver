@@ -180,7 +180,8 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         o.light = float4(c, there);
         o.lit = 2;
     } else if (v.optic == SATELLITE) {
-        o.light = float4(skin, there);
+        // What flies by night shows no light and has none on it: a darker shape against the ground, hardly there.
+        o.light = float4(FED && p.lift > 0 && v.sun < 0 ? skin * 0.10 : skin, there);
     } else {
         // Metal under the open sky is a little colder than the ground, and its edges catch what warmth there is.
         const float hour = 0.17 + 0.16 * smoothstep(-0.05, 0.6, v.sun), body = stuff.warmth * (1 - 0.75 * wreck);

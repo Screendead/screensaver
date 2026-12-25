@@ -195,6 +195,9 @@ final class RaidEasel: Easel {
                 let flash = lights.reduce(Float(0)) { $0 + ($1.2 >= 0 && site.room[site.cell($1.0)] == site.room[site.cell(room)] ? $1.1 * exp(-$1.2 / $1.3) : 0) }
                 if flash > 0.05 { outdoors.append(Trace(at: mid + out * 1.6, age: min(flash, 3), size: 5, kind: 5, ink: 0)) }
                 // Those in the walls that lean away are not seen.
+                // Light falls out of some windows onto the ground, and others are dark: no two rooms are lit alike.
+                let own = Float((Int(mid.x * 7 + mid.y * 13) &* 2654435761) & 1023) / 1023
+                if own < 0.4 { light = 0 } else { light *= 0.3 + 0.7 * (own - 0.4) / 0.6; if light > 0.1, flash <= 0.05 { outdoors.append(Trace(at: mid + out * 1.5, age: light * 1.4, size: 3.2 + 2 * own, kind: 5, ink: 0)) } }
                 if simd_dot(out, mid - look.center) > 0 { windows.append(Line(a: l.a, b: l.b, found: light + (flash > 0.05 ? 1 + min(flash, 3) - light : 0), kind: Site.Stroke.window)) }
             }
             for v in m.craft where v.role == .lift && v.lift < 14 { outdoors.append(Trace(at: v.at, age: 1 - v.lift / 14, size: 15, kind: 6, ink: 0)) }
@@ -239,7 +242,17 @@ final class RaidEasel: Easel {
         strips(e, "raidTraceVertex", "raidTraceFragment", traces)
         for shade in [1, 0] as [UInt32] { strips(e, "raidManVertex", "raidManFragment", men) { var shade = shade; $0.setVertexBytes(&shade, length: 4, index: 3); $0.setVertexBytes(&view, length: MemoryLayout<View>.stride, index: 4) } }
         if optic == .satellite {
-            Pieces.draw(e, gpu, site.parked, look, inks)
+            // Nobody parks by the ruler: gaps in the row, and one or two askew.
+            let parked = site.parked.enumerated().compactMap { i, p -> Piece? in
+                guard p.craft == Craft.car.rawValue || p.craft == Craft.jeep.rawValue else { return p }
+                var d = StrataCore.Dice(UInt32(site.w * 131 + site.h), UInt32(900 + i)), p = p
+                if d.uniform() < 0.28 { return nil }
+                let a = d.uniform() < 0.25 ? d.uniform(-0.3, 0.3) : d.uniform(-0.04, 0.04)
+                p.at += p.head * d.uniform(-1.3, 1.3)
+                p.head = SIMD2(p.head.x * cos(a) - p.head.y * sin(a), p.head.x * sin(a) + p.head.y * cos(a))
+                return p
+            }
+            Pieces.draw(e, gpu, parked, look, inks)
             bind(e, "wholeVertex", "raidRoofFragment", nil)
             e.setFragmentBytes(&view, length: MemoryLayout<View>.stride, index: 1)
             e.setFragmentTextures([raid.cells, raid.glow], range: 0..<2)
@@ -259,7 +272,8 @@ final class RaidEasel: Easel {
         e.endEncoding()
 
         // The map as it is; the others through the camera.
-        guard map else { feed.take(cb, raid.lab, picture, look, into: out); return }
+        // A clear night, and little air between: moonlight has black in it.
+        guard map else { feed.take(cb, raid.lab, picture, look, air: SIMD4(-1, 0, 520, 0.97), into: out); return }
         let last = cb.makeComputeCommandEncoder()!
         last.setComputePipelineState(gpu.pipeline("present")!)
         last.setTextures([picture, out, still], range: 0..<3)
