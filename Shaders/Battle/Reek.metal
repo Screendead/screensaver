@@ -123,5 +123,6 @@ fragment float4 pyreFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     const float burns = smoothAt(blaze, at + 7 * (n1.rg - 0.5) + 5 * (n2.gr - 0.5), r.size).r;
     const float hot = 0.72 * burns + 1.0 * (n1.r - 0.5) + 0.9 * (n2.g - 0.5) + 0.8 * (n2.b - 0.45) - 0.52, a = smoothstep(0.0, 0.05, hot) * smoothstep(0.02, 0.10, burns);
     const float3 fire = mix(float3(0.95, 0.20, 0.02), mix(float3(2.0, 0.85, 0.14), float3(3.2, 2.3, 0.95), smoothstep(0.26, 0.55, hot)), smoothstep(0.02, 0.24, hot));
-    return float4(seen(v, 0, fire / exposureOf(v), 1.0 + 2.0 * hot) * a, a);
+    // What has burnt out cools: by its warmth a wood that burnt a minute ago is embers, warm and no more, and only what still burns is white.
+    return float4(seen(v, 0, fire / exposureOf(v), mix(1.0 + 2.0 * hot, mix(0.42, 1.0 + 2.0 * hot, smoothstep(0.25, 0.7, burns)), v.warm)) * a, a);
 }
