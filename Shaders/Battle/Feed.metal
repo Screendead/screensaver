@@ -45,7 +45,7 @@ kernel void sense(texture2d<float> picture [[texture(0)]], texture2d<float, acce
     c = saturate(0.40 + 1.22 * (c - 0.385));
     // Its grain, new in every frame of thirty a second: strongest where there is little light.
     const uint frame = uint(max(v.time, 0.0) * 30);
-    const float dark = 1 - dot(c, GREYS), often = (0.008 + 0.014 * dark * dark) * mix(1.8, 1.0, day);
+    const float dark = 1 - dot(c, GREYS), often = (0.008 + 0.014 * dark * dark) * mix(1.8, 1.0, day) * (air.x < 0 ? 0.45 : 1.0);
     const float2 one = gauss2(uint3(id, frame)), two = gauss2(uint3(id, frame + 0x40000000u));
     c += often * (0.9 * one.x + 0.45 * float3(one.y, two.x, two.y));
     signal.write(float4(saturate(c), min(past, 3.0)), id);
