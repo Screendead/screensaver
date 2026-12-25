@@ -19,6 +19,8 @@ package struct Scheme: Codable {
         package var weight: Float, sets: Float, made: Float
         /// How many others go the same way along the same road to the left of it.
         package var lane = 0
+        /// Whether it is short, and to be drawn as fine as that.
+        package var slim = false
         /// Of the general's map, those still ahead of it; and the corps that carry it out.
         var spots: [Int32], corps: [Int] = []
     }

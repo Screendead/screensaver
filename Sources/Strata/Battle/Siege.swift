@@ -15,19 +15,23 @@ final class Leaguer: Layer {
             let crew = c.units[g.crew], manned = crew.report.men >= 0.3 * Float(crew.men), since = t - g.loosed
             // Its arm is loosed at every whole number, and wound back before the next; a barrel is hot when it has fired.
             pieces.append(Piece(g.craft, side: 0, at: g.at, head: g.head, scale: 1.25, heat: g.craft == .bombard || g.craft == .mortar ? max(1.5 - since * 0.8, 0.15) : 0,
-                                beat: Float(g.shots) + min(max(since / max(g.next - g.loosed, 1), 0), 0.98), harm: manned ? 0 : 0.5))
+                                beat: Float(g.shots) + min(max(since / max(g.next - g.loosed, 1), 0), 0.98), harm: g.burnt.map { min((t - $0) / 0.8, 1) } ?? (manned ? 0 : 0.5)))
         }
         for (i, u) in c.units.enumerated() where u.side == 0 && u.report.men >= 1 {
             guard let craft = siege.craft(of: i) else { continue }
             let to = simd_normalize(u.face + SIMD2(1e-4, 0))
             // What they bring is seen coming from far off.
-            pieces.append(Piece(craft, side: 0, at: u.report.at + to * (craft == .ladder ? 0 : 6), head: to, scale: craft == .ladder ? 2.4 : 2, beat: t * 0.7))
+            // On the map; a camera has them nearer what they are: a belfry is a little higher than the wall it is made for.
+            let near = look.optic == Optic.satellite.number
+            pieces.append(Piece(craft, side: 0, at: u.report.at + to * (craft == .ladder ? 0 : 6), head: to, scale: craft == .ladder ? 2.4 : craft == .siegeTower && near ? 0.62 : near ? 1.3 : 2, beat: t * 0.7))
         }
-        // A ladder that is up lies on its wall.
-        for l in siege.ladders where c.works[l.x].stands > 0 && c.works[l.x].width < 8 {
-            let w = c.works[l.x]
-            pieces.append(Piece(.ladder, side: 0, at: (w.a + w.b) / 2, head: simd_normalize(w.b - w.a), scale: 1.8))
+        // A ladder that is up lies on its wall. Thrown down, it goes over backwards and lies in the ditch.
+        for (l, dropped) in zip(siege.ladders, siege.dropped) {
+            let w = c.works[l.x], along = simd_normalize(w.b - w.a), over = dropped < 0 ? 0 : min((t - dropped) / 0.5, 1), half = simd_distance(w.a, w.b) / 2
+            if w.width > 8 { pieces.append(Piece(.siegeTower, side: 0, at: w.a - along * 4, head: along, scale: 2, harm: over)) }
+            else if w.stands > 0 || dropped >= 0 { pieces.append(Piece(.ladder, side: 0, at: w.a + along * half * (1 - 2 * over * over), head: along, scale: 1.8)) }
         }
+        for w in siege.wrecks { pieces.append(Piece(w.craft, side: 0, at: w.at, head: w.head, scale: 2, harm: min((t - w.since) / 0.8, 1))) }
         Pieces.draw(e, gpu, pieces, look, c.houses.map(\.ink))
     }
 }
@@ -56,7 +60,7 @@ final class Breaches: Layer {
 extension Battle {
     /// What a display looks at, where that is not the whole field: a siege is seen whole while the lines are dug, and from nearer and nearer as the storm comes on. `steady`: from as near as it comes, all the while.
     func framed(_ part: Float, shape: Double, steady: Bool = false) -> (SIMD2<Double>, Double)? {
-        guard let hold = command.field.stronghold else { return nil }
+        guard let hold = command.field.stronghold else { return glide?.at(seconds + part / pace, shape) }
         let field = SIMD2<Double>(command.field.size), whole = min(field.x, field.y * shape) * 0.985, reach = Double(hold.reach)
         let near = min(max(2 * (reach + 110) * shape, 2 * reach + 620), whole), t = Double(command.time) + (Double(part) - 1) / Double(Battle.rate)
         let x = min(max((t - 0.3 * Double(Siege.day)) / Double(Siege.dawn - 4 - 0.3 * Siege.day), 0), 1), close = steady ? 1 : x * x * (3 - 2 * x), across = whole + (near - whole) * close

@@ -182,6 +182,27 @@ final class RaidEasel: Easel {
         let bursts = m.bangs.map { Burst(at: $0.at, size: [2.2, 1.2, 8, 1.0][Int($0.kind.rawValue)], born: UInt32($0.born), seed: UInt32(truncatingIfNeeded: $0.born &* 31 &+ Int($0.at.x * 7)), kind: [3, 0, 2, 3][Int($0.kind.rawValue)]) }
         let pieces = site.parked.filter { !map || found($0.at) < view.survey } + m.craft.compactMap { v in Craft(rawValue: v.craft).map { Piece($0, side: Int(v.side), at: v.at - v.step * (1 - part), head: v.head, lift: v.lift, scale: v.role == .eye ? 0.6 : 1, heat: v.role == .lorry || v.role == .lift ? 0.8 : 0.3, beat: v.beat) } }
 
+        // For a camera the houses have their roofs on: of what is inside there is the light in the windows, whoever passes before it, and what goes off behind them.
+        func inside(_ p: SIMD2<Float>) -> Bool { p.x >= 0 && p.y >= 0 && p.x < site.size.x && p.y < site.size.y && site.room[site.cell(p)] >= 0 }
+        var windows: [Line] = [], outdoors: [Trace] = []
+        if optic == .satellite {
+            let lights = m.shots.filter { inside($0.from) }.map { ($0.from, Float(0.5), now - Float($0.born), Float(2)) } + m.bangs.filter { inside($0.at) }.map { ($0.at, Float(3), now - Float($0.born), Float(5)) }
+            for l in site.lines where l.kind == Site.Stroke.window {
+                let mid = (l.a + l.b) / 2, along = l.b - l.a, out = simd_normalize(SIMD2(-along.y, along.x)) * (inside(mid + simd_normalize(SIMD2(-along.y, along.x)) * 0.6) ? -1 : 1), room = mid - out * 0.6
+                guard inside(room), !inside(mid + out * 0.6) else { continue }
+                var light = m.power ? min(site.lit[site.cell(room)] * 1.4, 1) : 0
+                if men.contains(where: { $0.pose < 2 && simd_distance($0.at, mid - out * 0.9) < 0.75 }) { light *= 0.3 }
+                let flash = lights.reduce(Float(0)) { $0 + ($1.2 >= 0 && site.room[site.cell($1.0)] == site.room[site.cell(room)] ? $1.1 * exp(-$1.2 / $1.3) : 0) }
+                if flash > 0.05 { outdoors.append(Trace(at: mid + out * 1.6, age: min(flash, 3), size: 5, kind: 5, ink: 0)) }
+                // Those in the walls that lean away are not seen.
+                if simd_dot(out, mid - look.center) > 0 { windows.append(Line(a: l.a, b: l.b, found: light + (flash > 0.05 ? 1 + min(flash, 3) - light : 0), kind: Site.Stroke.window)) }
+            }
+            for v in m.craft where v.role == .lift && v.lift < 14 { outdoors.append(Trace(at: v.at, age: 1 - v.lift / 14, size: 15, kind: 6, ink: 0)) }
+            men.removeAll { inside($0.at) }
+            outdoors += traces.filter { $0.kind == 4 }
+            traces.removeAll { $0.kind == 4 }
+        }
+
         func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ buffer: MTLBuffer?) {
             var look = look
             e.setRenderPipelineState(gpu.shape(vertex, fragment, Board.light))
@@ -216,10 +237,19 @@ final class RaidEasel: Easel {
         e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: planned * 2)
         strips(e, "raidLineVertex", "raidStrokeFragment", under, each: 2)
         strips(e, "raidTraceVertex", "raidTraceFragment", traces)
-        for shade in [1, 0] as [UInt32] { strips(e, "raidManVertex", "raidManFragment", men) { var shade = shade; $0.setVertexBytes(&shade, length: 4, index: 3) } }
-        Pieces.draw(e, gpu, pieces, look, inks)
-        strips(e, "raidLineVertex", "raidStrokeFragment", over, each: 2)
-        strips(e, "blastVertex", "blastFragment", bursts)
+        for shade in [1, 0] as [UInt32] { strips(e, "raidManVertex", "raidManFragment", men) { var shade = shade; $0.setVertexBytes(&shade, length: 4, index: 3); $0.setVertexBytes(&view, length: MemoryLayout<View>.stride, index: 4) } }
+        if optic == .satellite {
+            Pieces.draw(e, gpu, site.parked, look, inks)
+            bind(e, "wholeVertex", "raidRoofFragment", nil)
+            e.setFragmentBytes(&view, length: MemoryLayout<View>.stride, index: 1)
+            e.setFragmentTextures([raid.cells, raid.glow], range: 0..<2)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            strips(e, "raidLineVertex", "raidStrokeFragment", windows, each: 2)
+            strips(e, "raidTraceVertex", "raidTraceFragment", outdoors)
+        }
+        Pieces.draw(e, gpu, optic == .satellite ? Array(pieces.dropFirst(site.parked.count)) : pieces, look, inks)
+        strips(e, "raidLineVertex", "raidStrokeFragment", optic == .satellite ? over.filter { !inside($0.a) } : over, each: 2)
+        strips(e, "blastVertex", "blastFragment", optic == .satellite ? bursts.filter { $0.size > 2 || !inside($0.at) } : bursts)
         // Words and numbers are on the map and on the picture by warmth; the camera's own has nothing on it but what was there.
         if optic != .satellite {
             numbers(now, part)

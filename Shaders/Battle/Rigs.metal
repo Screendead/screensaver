@@ -9,6 +9,7 @@ constant uint NONE = ~0u;
 // What its shots are and how they fly (StrataCore's Missile). What bursts throws earth, not fire, if it is a stone.
 constant uint BALL = 0, ARROW = 1, STONE = 2, BOLT = 3, BOULDER = 4, BULLET = 5, GUN = 6, SHELL = 7, ROCKET = 8, STEERED = 9, COPTER = 10, STRIKES = 15;
 constant uint DUST = 4;
+constant uint SMOKING = 1 << 30;     // of a Rig: it lays smoke before it
 constant float WARY = 7;            // units about a body within which men mind it
 
 // How far a place is from a body, below 0 in it, and which way is out.
@@ -119,6 +120,11 @@ kernel void smoulder(const device Rig* rigs [[buffer(0)]], const device Crew* cr
         fling(cinders, head, { q.at + q.head * d.long_ * (w.x - 0.7) * 0.8 + (w.yz - 0.5) * d.wide, wind * (0.55 + 0.7 * u.x) + 5 * (u.xy - 0.5), r.n, q.side, 0.5f + 0.5f * w.y, ushort(70 + 130 * u.y), ushort(SMOKE | uint(30 / r.pace * u.x) << 3) });
         if (w.z > 0.35 + age / 30) continue;
         fling(cinders, head, { q.at + q.head * d.long_ * (w.x - 0.8) * 0.7 + (w.yx - 0.5) * d.wide, wind * 0.4, r.n, q.side, 0.3f + 0.25f * w.y, ushort(10 + 14 * u.y), ushort(EMBER | uint(30 / r.pace * u.x) << 3) });
+    }
+    // The smoke it backs off behind.
+    if (q.flags & SMOKING && q.harm < 1) for (uint k = 0; k < 3; k++) {
+        const float3 u = rand3(uint3(i, r.n, 101 + k)), w = rand3(uint3(i, r.n, 105 + k));
+        fling(cinders, head, { q.at + q.aim * (d.long_ + 8 + 16 * u.x) + float2(-q.aim.y, q.aim.x) * (u.y - 0.5) * 44, wind * 0.35 + 3 * (w.xy - 0.5), r.n, q.side, 0.75f + 0.5f * w.z, ushort(70 + 70 * u.z), ushort(SMOKE) });
     }
     // Dust behind what drives.
     const float v = abs(crews[i].speed);

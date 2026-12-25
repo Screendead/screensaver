@@ -14,6 +14,8 @@ package struct Siege: Codable {
         package var craft: Craft, at: SIMD2<Float>, head: SIMD2<Float>, crew: Int, aim = -1, loosed: Float = -100, next: Float = 0, shots = 0, lands: Float = -1
         /// Seconds between shots, how wide its shot bursts, and how many shells of a field gun it is worth to a wall.
         var every: Float, burst: Float, weight: Float
+        /// When those who came out for it set it alight.
+        package var burnt: Float?
     }
     /// How he means to get in: through a breach his engines make, over a mine sprung under a tower, by ladders everywhere at once, or through the gate behind a ram.
     package enum Way: Int, Codable, CaseIterable { case breach, mine, escalade, ram }
@@ -22,6 +24,15 @@ package struct Siege: Codable {
     /// The besieged's: behind which stretch the reserve waits, whether and when to sally (1 by night, 2 into the storm), and how much of the outer wall's men
     /// must be left for him to stay on it.
     package struct Stand: Codable, Equatable { package var behind: Int, sally: Int, yield: Float }
+    /// One try at getting in, which one division makes: how, from when, and with how many men; and how it ended, and when. Lodged: they are in to stay, and the others
+    /// follow them. Broken: too many of them are gone. Shut: there is no way in, or nobody has come through it.
+    package struct Try: Codable {
+        package enum End: Int, Codable { case lodged, broken, shut }
+        package var storm: Storm, from: Float, men: Float, over: Float? = nil, end: End? = nil, left: Float = 0
+    }
+    /// What he makes of being thrown back: another try, or none; and why.
+    struct Verdict: Codable { let storm: Storm?, why: Why }
+    enum Why: Int, Codable { case few, drawn, open, noWay, noMen, odds, late }
 
     /// Seconds of battle in a day, and days before the storm.
     package static let day: Float = 36, days: Float = 3
@@ -33,24 +44,47 @@ package struct Siege: Codable {
     package var engines: [Engine] = [], storm = Storm(site: 0, way: .breach), stand = Stand(behind: 0, sally: 0, yield: 0.4)
     var digs: [Dig] = []
     /// The ladders and bridges thrown, each with the piece of wall it lies on. Whether the besieged have given up the outer wall, and since when the back gate is open.
-    package var ladders: [SIMD2<Int>] = [], yielded = false, out: Float?
+    package var ladders: [SIMD2<Int>] = [], yielded: Float?, out: Float?
+    /// When each of those ladders was thrown down, or its belfry burnt; below 0 while it stands.
+    package var dropped: [Float] = []
+    /// What they brought to the walls and was burnt there.
+    package struct Wreck: Codable { package var craft: Craft, at: SIMD2<Float>, head: SIMD2<Float>, since: Float }
+    package var wrecks: [Wreck] = []
     /// The pieces of wall that are down, as they fell.
     var down: [Int] = []
     /// Where a piece of wall came down, or a mine went up, and in which tick: for whoever looks on, and listens.
     /// `quiet`: it is part of something greater, a mine, that is seen and heard for it.
     package struct Fall: Codable { package var at: SIMD2<Float>, way: SIMD2<Float>, half: Float, tick: Int, mine: Bool, quiet: Bool }
     package var falls: [Fall] = []
-    /// When the storm began, how often he has come on, and when he was last thrown back.
-    package var began: Float?, tries = 0, thrown: Float?
+    /// How many of those who keep the outer wall were left when the first storm came.
+    var keepers: Float = 0
+    /// When the first storm began, and all of them; and, once he has been thrown back, when he is heard, and what he will say if his council is done.
+    package var began: Float?, storms: [Try] = []
+    var due: Float?, verdict: Verdict?
+    /// Whether they are in, whether he has been thrown back and nobody is on his way yet, and which of his divisions has its turn.
+    package var lodged: Bool { storms.last?.end == .lodged }
+    var thrown: Bool { storms.last?.over != nil && !lodged }
+    var turn: Int { min(max(storms.count - 1, 0), 2) }
     /// The mine: the work that shows it, and the tower it is under.
     var gallery: Int?, sprung = false
     /// What a mine has undermined, and the tick each piece of it goes in.
     var doomed: [SIMD2<Int>] = []
+    /// How much of a division must be left for it to go on, and of those who were fresh when the wall was won for them to go on against the keep.
+    var bears: Float = 0.61
+    static let spent: Float = 0.5
+    /// How hard the towers hit whoever comes up between them: 1 is two shots a second into each ladder's foot from either hand, each as often as not.
+    package var walls: Float = 1
     /// The barricade the besieged have thrown up behind where he batters.
     var barred: Int?
 
     /// Ticks in a second of whoever looks on: the days go by fast, the storm at the pace of men, and a sally by night near enough to it to be followed.
-    package func pace(_ t: Float) -> Float { out != nil ? 12 : 8 + 37 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t)) }
+    package func pace(_ t: Float) -> Float {
+        if out != nil, began == nil { return 18 }
+        // Once they are in, what is left is the way to the keep.
+        if lodged, let over = storms.last?.over { return 8 + 4 * swell(over + 2, over + 6, t) }
+        if let last = storms.last, storms.count > 1 || thrown, thrown || t < last.from - 1 { return 18 }
+        return 8 + 52 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t))
+    }
     /// How high the sun stands: three days and their nights, then the day of the storm, which ends with it.
     package func sun(_ t: Float) -> Float {
         if t >= Siege.dawn - 2 { let x = (t - Siege.dawn + 2) / (Siege.last + 2); return 0.06 + 0.94 * sin(.pi * min(x, 1)) - (x > 1 ? (x - 1) * 4 : 0) }
@@ -58,7 +92,9 @@ package struct Siege: Codable {
         return x < 0.78 ? 0.08 + 0.92 * sin(.pi * x / 0.78) : -0.5 * sin(.pi * (x - 0.78) / 0.22)
     }
     /// Seconds from the dawn of the storm to nightfall, when whoever still holds the keep has held it.
-    package static let last: Float = 95
+    package static let last: Float = 80
+    /// And how long after that a siege goes on at the most: whoever is in by nightfall sees it through.
+    package static let through: Float = 26
 }
 
 extension Siege {
@@ -72,11 +108,18 @@ extension Siege {
         }
     }
 
-    /// Both armies, unit by unit, each with what it is for: three to six thousand within, fifteen to thirty thousand without, by the seed. `men`: what a side would
+    /// How many hold a place for each of those who come for it. A wall is worth more in one age than in another, and more where there is less to bring it down with: these are so
+    /// that the place is taken about as often as it is held (`sieges` in the workbench counts it, at the table and with the soldiers).
+    /// `walls`: how hard the walls hit back (Siege.walls): oil and stones do little to a legion under its shields, and much to spearmen without armour.
+    /// `bears`: how much of a division must be left for it to go on (Siege.bears): knights are not spent as freely as others.
+    private static func odds(_ era: Era) -> (within: Float, walls: Float, bears: Float) {
+        switch era { case .bronze: (0.31, 0.65, 0.59); case .antiquity: (0.42, 1.6, 0.57); case .medieval: (0.41, 2.2, 0.6); default: (0.295, 1, 0.585) }
+    }
+    /// Both armies, unit by unit, each with what it is for: fifteen to thirty thousand without, three to eight within, by the seed. `men`: what a side would
     /// bring to a battle in the field, by which a trial can make it a small one.
     static func muster(_ hold: Stronghold, _ era: Era, seed: UInt32, men: Int) -> (Siege, [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])]) {
         var d = Dice(seed, 73), siege = Siege(), out: [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])] = []
-        let scale = min(Float(men) / 50000, 1), without = d.uniform(15000, 30000) * scale, within = d.uniform(3000, 6000) * scale
+        let scale = min(Float(men) / 50000, 1), without = d.uniform(15000, 30000) * scale, within = without * odds(era).within * d.uniform(0.88, 1.12)
         var units: [Unit] = [], parts: [(units: Range<Int>, horse: Bool, phantom: Bool)] = [], corps = 0, first = 0
         func raise(_ arm: Arm, _ n: Int, _ men: Float, _ role: Role, side: Int, site: (Int) -> Int = { _ in 0 }) {
             for k in 0..<max(n, 0) {
@@ -88,7 +131,8 @@ extension Siege {
         }
         func close(horse: Bool = false) { parts.append((first..<units.count, horse, false)); first = units.count; corps += 1 }
         // Without: three divisions to storm with, the shot, the horse, and the parties that make a way.
-        for division in 0..<3 { raise(.foot, max(Int(without * 0.2 / 500), 1), 500, .storm, side: 0) { _ in division }; close() }
+        // The first is the strongest: he means to need no other.
+        for (division, part) in [Float(0.27), 0.19, 0.14].enumerated() { raise(.foot, max(Int(without * part / 500), 1), 500, .storm, side: 0) { _ in division }; close() }
         raise(.rifles, max(Int(without * 0.2 / 240), 2), 240, .shot, side: 0); close()
         raise(.horse, max(Int(without * 0.04 / 180), 1), 180, .horse, side: 0); close(horse: true)
         raise(.foot, max(Int(without * 0.03 / 70), 6), 70, .ladder, side: 0)
@@ -102,17 +146,17 @@ extension Siege {
         }
         close()
         out.append((units, parts))
-        let base = units.count
         (units, parts, corps, first) = ([], [], 0, 0)
         // Within: a company to each stretch of wall, the reserve, the keep's own, and a few horse to sally with.
         let walls = hold.stretches.count
         raise(.rifles, walls, min(max(within * 0.3 / Float(walls), 30), 170), .wall, side: 1) { $0 }; close()
         raise(.foot, 6, within * 0.07, .reserve, side: 1); close()
-        raise(.foot, 1, within * 0.14, .keep, side: 1); raise(.rifles, hold.inner.count, min(within * 0.06 / Float(hold.inner.count), 60), .keep, side: 1) { $0 + 1 }; close()
-        raise(.horse, 1, max(within * 0.04, 40), .sally, side: 1); close(horse: true)
+        // No unit has more than 1023 men, for a rank has ten bits, nor more than 255 chariots, for a body has eight (Ranks.metal, Rigs.metal): beyond them the GPU's threads
+        // would say who stands where.
+        raise(.foot, 1, min(within * 0.14, 1000), .keep, side: 1); raise(.rifles, hold.inner.count, min(within * 0.06 / Float(hold.inner.count), 60), .keep, side: 1) { $0 + 1 }; close()
+        raise(.horse, 1, min(max(within * 0.04, 40), 200), .sally, side: 1); close(horse: true)
         out.append((units, parts))
-        // An engine's crew is counted among all units.
-        _ = base
+        (siege.walls, siege.bears) = (odds(era).walls, odds(era).bears)
         return (siege, out)
     }
 }
@@ -155,8 +199,8 @@ extension Command {
             case .wall: let s = hold.stretches[t.site]; put(i, walk(s) - s.out * units[i].extent.x / 2, s.out)
             case .keep:
                 if t.site == 0 { put(i, hold.keep, simd_normalize(hold.at - hold.ward + SIMD2(1e-3, 0)), .block) } else { let s = hold.inner[t.site - 1]; put(i, walk(s) - s.out * units[i].extent.x / 2, s.out) }
-            case .sally: put(i, hold.at - hold.out * 0.45 * reach + side * 30, -hold.out, .block)
-            default: put(i, hold.at + hold.out * 0.2 * reach + side * (Float(spare) - 1) * 50, hold.out, .block); spare += 1
+            case .sally: put(i, hold.at - hold.out * 0.45 * reach + side * 30, hold.out, .block)
+            default: put(i, hold.at + hold.out * (0.12 + 0.24 * Float(spare / 3)) * reach + side * (Float(spare % 3) - 1) * 48, hold.out, .block); spare += 1
             }
         }
         // Without: in camp behind the lines, the divisions side by side, the shot before them, the parties behind.
@@ -166,7 +210,7 @@ extension Command {
             let wide: Float = t.role == .shot ? 100 : t.role == .storm ? 74 : t.role == .horse ? 90 : 44, n = row[line]
             row[line] += 1
             guard t.role != .crew else { continue }
-            let x = Float((n + 1) / 2) * wide * (n % 2 == 0 ? 1 : -1) + (t.role == .storm && t.site == 2 ? 0 : 0)
+            let x = Float((n + 1) / 2) * wide * (n % 2 == 0 ? 1 : -1)
             // Round the place, as the lines run.
             let radius = far + 30 + Float(line) * 38
             var p = before(radius, x / radius)
@@ -182,13 +226,15 @@ extension Command {
         for k in stride(from: Float(-1.15), to: 1.15, by: step) { dig(.parapet, before(far, k), before(far, k + step), 3, 0.02 + 0.15 * abs(k), 0.15 + 0.25 * abs(k)) }
         besieging = siege
     }
+    /// How far from the middle of the place the wall is that he goes for: a city's corners lie further out than its sides, and the trenches with them.
+    func front(_ site: Int) -> Float { min(max(simd_distance(hold.stretches[site].mid, hold.at), hold.reach), hold.reach + 45) }
     /// Stands the engines in their pits, turned to what they batter.
     func emplace() {
         guard var siege = besieging else { return }
         let reach = hold.reach, s = hold.stretches[siege.storm.site], about = round(s.mid), n = siege.engines.count
         for e in siege.engines.indices {
             let a = about + (Float(e) - Float(n - 1) / 2) * 0.085, light = siege.engines[e].craft == .ballista || siege.engines[e].craft == .mortar
-            var p = before(reach + (light ? 118 : 196) + Float(e % 2) * 16, a)
+            var p = before((reach + front(siege.storm.site)) / 2 + (light ? 118 : 196) + Float(e % 2) * 16, a)
             if !firmly(p) { p = field.ways.stand[field.ways.footing(p)] }
             (siege.engines[e].at, siege.engines[e].head) = (p, simd_normalize(s.mid - p))
             put(siege.engines[e].crew, p - siege.engines[e].head * 7, siege.engines[e].head, .block)
@@ -200,30 +246,30 @@ extension Command {
     /// for the engines, a mine under the corner, and fascines over the ditch.
     func entrench() {
         guard var siege = besieging else { return }
-        let reach = hold.reach, plan = siege.storm, s = hold.stretches[plan.site], about = round(s.mid)
+        let plan = siege.storm, s = hold.stretches[plan.site], about = round(s.mid)
         func dig(_ kind: Work.Kind, _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ width: Float, _ from: Float, _ to: Float) {
             guard firmly(a), firmly(b), firmly((a + b) / 2) else { return }
             siege.digs.append(Siege.Dig(work: raise(Work(kind, from: a, to: b, width: width, side: 0, stands: 0)), from: from * Siege.day, to: to * Siege.day))
         }
-        let first = reach + 150, second = reach + 64
-        for k in stride(from: Float(-0.52), to: 0.52, by: 28 / first) { dig(.trench, before(first, about + k), before(first, about + k + 28 / first), 5, 0.4 + 0.4 * abs(k), 0.7 + 0.5 * abs(k)) }
+        let first = front(plan.site) + 150, second = front(plan.site) + 64
+        for k in stride(from: Float(-0.52), to: 0.52, by: 28 / first) { dig(.trench, before(first, about + k), before(first, about + k + 28 / first), 5, 1.02 + 0.3 * abs(k), 1.3 + 0.4 * abs(k)) }
         // Two saps, each in zigzags so that nobody on the wall can shoot along it.
         for e in [Float(-1), 1] {
             var p = before(first, about + e * 0.09), far = first, zig: Float = 1, n: Float = 0
             while far > second + 4 {
                 far = max(far - 17, second)
                 let q = before(far, about + e * 0.09 + zig * 0.07)
-                dig(.trench, p, q, 4, 1 + n * 0.15, 1.2 + n * 0.15)
+                dig(.trench, p, q, 4, 1.35 + n * 0.12, 1.5 + n * 0.12)
                 (p, zig, n) = (q, -zig, n + 1)
             }
         }
-        for k in stride(from: Float(-0.34), to: 0.34, by: 24 / second) { dig(.trench, before(second, about + k), before(second, about + k + 24 / second), 5, 1.9 + 0.6 * abs(k), 2.25 + 0.7 * abs(k)) }
+        for k in stride(from: Float(-0.34), to: 0.34, by: 24 / second) { dig(.trench, before(second, about + k), before(second, about + k + 24 / second), 5, 2.0 + 0.6 * abs(k), 2.3 + 0.7 * abs(k)) }
         for e in siege.engines where e.craft != .ballista { let p = e.at - e.head * 3, across = SIMD2(-e.head.y, e.head.x) * 5; dig(.pit, p - across, p + across, 9, 0.1, 0.4) }
         if plan.way == .mine {
             // The gallery goes from the second parallel to under the corner tower, or the middle of the wall, and nobody on the wall sees it.
             let to = (hold.towers[plan.site] ?? hold.towers[(plan.site + 1) % hold.towers.count]).map { works[$0].a } ?? foot(middle(s), 0), from = before(second, round(to))
             siege.gallery = raise(Work(.trench, from: from, to: to + simd_normalize(from - to) * 9, width: 1.6, side: 0, stands: 0))
-            siege.digs.append(Siege.Dig(work: siege.gallery!, from: 1.2 * Siege.day, to: 2.9 * Siege.day))
+            siege.digs.append(Siege.Dig(work: siege.gallery!, from: 1.4 * Siege.day, to: 2.9 * Siege.day))
         }
         // Each party that brings a ladder or a belfry has its piece of wall: where the show is made, beside the breach, or all round. Over a moat they keep to
         // the stretch the plan names, where fascines are laid for them in the last night.
@@ -241,6 +287,11 @@ extension Command {
             if hold.moat { over.append(SIMD2(siege.tasks[i].mark, belfry ? 22 : 12)) }
             if belfry { towers += 1 } else { k += 1 }
         }
+        // And in the last night a trench before where he would try again.
+        if let again = plan.again {
+            let there = round(hold.stretches[again].mid)
+            for k in stride(from: Float(-0.24), to: 0.24, by: 24 / second) where abs(there + k - about) > 0.34 { dig(.trench, before(second, there + k), before(second, there + k + 24 / second), 5, 2.4 + 0.5 * abs(k), 2.7 + 0.5 * abs(k)) }
+        }
         // One is done after another, as each changes the ways.
         var laid: Float = 0
         for o in over where !siege.digs.contains(where: { works[$0.work].kind == .bridge && simd_distance(works[$0.work].a, foot(o.x, 31)) < 1 }) {
@@ -256,7 +307,7 @@ extension Siege {
     package func craft(of unit: Int) -> Craft? {
         guard tasks.indices.contains(unit) else { return nil }
         switch tasks[unit].role {
-        case .ram: return .ram
+        case .ram: return tasks[unit].step < 9 ? .ram : nil
         case .belfry: return tasks[unit].step < 2 ? .siegeTower : nil
         case .ladder: return tasks[unit].step < 2 ? .ladder : nil
         default: return nil

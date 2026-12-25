@@ -44,9 +44,14 @@ enum Word {
     case losing(Spot), giving(Spot), bare, behind, spent(Spot), weak, costly(Spot), solid(Spot), stuck(Spot), finished(String), silence(Spot)
     // What he answers.
     case go(Party, Spot), after(Party, Spot), round(Party, Spot), seize(Party), back(Party), home(Spot), stand, again
+    // How a day ends: no further; away, behind a rearguard; that they are going, and after them; and to whoever went round and found them waiting.
+    case halt, lost, retreat, fleeing, pursue, screen, relieve(Party)
     // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
-    case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, thrown, keep, drawOff, nightfall
+    case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, repulsed(Siege.Way, Siege.Try.End), retry(Siege.Why, Siege.Way, String), leave(Siege.Why), keep, drawOff, nightfall
+    // A city: what a building is worth, how it is to be taken, and how that goes: it is cut off, or not quite; they are in, by the wall or the door; they lose a room again; and the end. Why a building is brought down
+    // instead, that it is, and that it was; that nobody was in it any more, or that they were lying in wait.
+    case house(String), storm(Campaign.How), cutOff, gap, inside(Campaign.How), room, held(String), thrownOut, keptOut, hard, fell, felled, slipped, lurking
     // Trenches: why an attack is made as it is, how it is ordered, and how it ended.
     case wind, dark, theirs(Spot), wire(Spot), shells(Spot), gas(Spot), tanks(Spot), across(Spot), retake, over(Spot), won(Spot), regained(Spot), thrownBack(Spot), nobody
     // News that needs no answer. `wings`: what flies, against whom, and where.
@@ -122,6 +127,13 @@ enum Word {
         case .home(let p): return say("Then come back from \(p.name).", "Then fall back from \(p.name).", "Then fall back from \(p.name).", "Pull out of \(p.name).")
         case .stand: return say("All of you, stand by me.", "Everyone, back to the camp.", "Everyone, fall back on headquarters.", "Everyone, fall back to me.")
         case .again: return say("Send another man.", "Send another rider.", "Send a runner.", "Try them again.")
+        case .halt: return say("No further. Hold what we have.", "No further. Hold what we have.", "Stop the attack. Hold what we have.", "Stop the attack. Hold what you've got.")
+        case .relieve(let who): return say("\(whom(who)), the attack is yours now.", "\(whom(who)), take over the attack.", "\(whom(who)), take over the attack.", "\(whom(who)), you take over the attack.")
+        case .lost: return say("The day is lost.", "The day is lost.", "We cannot win this.", "We can't win this.")
+        case .retreat: return say("Sound the retreat. The rearguard stands.", "Sound the retreat. The rearguard will cover it.", "General retirement. Rearguard to cover.", "All units pull out. Rearguard, hold them off.")
+        case .fleeing: return say("They are leaving the field.", "They are leaving the field.", "They are pulling out.", "They're pulling out.")
+        case .pursue: return "\(whom(.horse)), after them. " + say("The rest, into their camp.", "The line will advance.", "General advance.", "Everyone else, forward.")
+        case .screen: return say("Hold them there. We go another way.", "Hold them there. We go another way.", "Hold them there. We go another way.", "Pin them there. We go another way.")
 
         case .assault(let way, let wall):
             switch way {
@@ -130,16 +142,56 @@ enum Word {
             case .escalade: return "Ladders on every wall at once."
             case .ram: return "A ram to the \(wall) gate."
             }
-        case .defence(let s): return s.sally == 1 ? "By night we go out and burn their engines." : s.sally == 2 ? "When they come, we strike from behind." : s.yield > 0.4 ? "Hold the wall. Then hold the keep." : "Hold the wall to the last man."
+        case .defence(let s): return s.sally == 1 ? "By night we go out and burn their engines." : s.sally == 2 ? "When they come, we strike from behind." : s.yield > 0.25 ? "Hold the wall. Then hold the keep." : "Hold the wall to the last man."
         case .dawn: return "It is light. Go in."
         case .walls: return "They are coming. Everyone to the walls."
         case .dud: return "The mine has failed. Bring ladders."
         case .sally: return "Open the gate. Burn their engines."
-        case .thrown: return "Thrown back. Try the other wall."
+        case .repulsed(let way, let end):
+            switch way {
+            case .escalade: return end == .shut ? "They threw our ladders down." : "They threw us off the wall."
+            case .ram: return end == .shut ? "They burnt our ram." : "They threw us back from the gate."
+            case .breach, .mine: return "They threw us back out of the breach."
+            }
+        case .retry(let why, let way, let wall):
+            let how = way == .escalade ? "Ladders, to the \(wall) wall." : why == .few ? "Fresh men, at once." : "Fresh men, in again."
+            switch why {
+            case .few: return "They are few now. " + how
+            case .drawn: return "They are all here. " + how
+            default: return (way == .escalade ? "" : way == .ram ? "The gate again. " : "The wall is still open. ") + how
+            }
+        case .leave(let why):
+            switch why {
+            case .noWay: return "There is no way in. We leave it."
+            case .late: return "It is getting dark. We leave it."
+            case .noMen: return "We have no fresh men left. We leave it."
+            default: return "It would cost us too many. We leave it."
+            }
         case .keep: return "The wall is lost. Back to the keep."
         case .drawOff: return "Too many are dead. Give it up."
         case .nightfall: return "It is getting dark. Give it up."
 
+        case .house(let what): return "Whoever has that house has \(what)."
+        case .storm(let how):
+            switch how {
+            case .wall: return "Cut it off. Go in from next door."
+            case .side: return "Cut it off. Blow in the side wall."
+            case .roof: return "Cut it off. Then down ropes, onto the roof."
+            case .window: return "Look in at every window. Go in where nobody is."
+            default: return "Cut it off. Then in by the front door."
+            }
+        case .hard: return "They threw us out of that house."
+        case .fell: return "Then nobody shall have it. Bring it down."
+        case .felled: return "The house is down. Nobody has it now."
+        case .slipped: return "Nobody is in here. They slipped away."
+        case .lurking: return "We are in. They were waiting for us."
+        case .cutOff: return "Nobody gets in or out now."
+        case .gap: return "We have not closed the back."
+        case .inside(let how): return how == .door ? "We are in, by the door." : how == .roof ? "We are in, by the roof." : how == .window ? "We are in, by the window." : "We are in, through the wall."
+        case .room: return "They have thrown us out of a room."
+        case .held(let what): return "The house is ours, and \(what) with it."
+        case .thrownOut: return "They threw us out again."
+        case .keptOut: return "We did not get in."
         case .wind: return "The wind is blowing their way."
         case .dark: return "It is dark enough."
         case .theirs(let p): return "They are in our trench \(p.at)."

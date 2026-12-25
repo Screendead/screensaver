@@ -9,6 +9,8 @@ struct Heard: Codable {
     var units: [UInt8] = [], corps: [UInt8] = []
     /// Who held each place when it was last looked at, and when it was last spoken of.
     var holders: [Int] = [], places: [Float] = []
+    /// Of the building that is being taken: the how manyth it is, what has been told of it, a bit each, and how many rooms they have had at most.
+    var house = 0, told = 0, rooms = 0
     /// When each thing was last said, by side and thing.
     var said: [Int: Float] = [:]
 }

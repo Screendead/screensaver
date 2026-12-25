@@ -64,7 +64,7 @@ kernel void horizon(texture2d<float> relief [[texture(0)]], texture2d<float, acc
     const float2 at = (float2(id) + 0.5) / float2(rise.get_width(), rise.get_height()) * size;
     const float h = relief.sample(ground, at / size).r;
     float steep = -1, far = 0, near = 0;
-    for (float d = 2.5; d < 760; d += max(1.5, d * 0.045)) steep = max(steep, (relief.sample(ground, (at - SUNWARD * d) / size).r - h) / d);
+    for (float d = 2.5; d < 760; d += max(1.5, d * 0.045)) steep = max(steep, (relief.sample(ground, (at - SUNRISE * d) / size).r - h) / d);
     for (int k = 0; k < 12; k++) { const float2 o = turned(k * 0.5236); far += relief.sample(ground, (at + o * (k & 1 ? 60 : 34)) / size).r; near += relief.sample(ground, (at + o * (k & 1 ? 14 : 7)) / size).r; }
     rise.write(float4(steep, h - far / 12, h - near / 12, 0), id);
 }
@@ -204,7 +204,8 @@ static inline float roughOf(float2 at, float2 size, texture2d<float> grain) { re
 
 fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant Country& c [[buffer(2)]], texture2d<float> relief [[texture(0)]],
                              texture2d<float> bedrock [[texture(1)]], texture2d<float> wet [[texture(2)]], texture2d<float> land [[texture(3)]], texture2d<float> rise [[texture(4)]],
-                             texture2d<float> grain [[texture(5)]], texture2d<float> laid [[texture(6)]], texture2d<float> wear [[texture(7)]], texture2d<float> blaze [[texture(8)]]) {
+                             texture2d<float> grain [[texture(5)]], texture2d<float> laid [[texture(6)]], texture2d<float> wear [[texture(7)]], texture2d<float> blaze [[texture(8)]],
+                             constant float2* environs [[buffer(3)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span, q = at / r.size;
     const float3 h = slopeAt(relief, at, r.size);
     const float2 in_ = smoothAt(wet, at, r.size).xy;
@@ -315,7 +316,29 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
         }
     }
 
-    const float e = max(0.45, 1 / pixelsPerUnit(v)), rough = (roughOf(at + SUNWARD * e, lumps, grain) - roughOf(at, lumps, grain)) / e + (c.ripple > 0 ? c.ripple * (1 - swims) * (1 - rocky) * 0.09 * smoothstep(0.35, 0.6, n1.g + 0.4 * (n2.r - 0.5)) * cos((dot(at, float2(cos(c.turn), sin(c.turn))) + 16 * (n1.r - 0.5) + 5 * (n2.g - 0.5)) * 2.9) : 0);
+    if (FED) {
+        // Nothing is of one tone for more than a few paces: dry against damp, worn against overgrown, at 160 metres, 40, 10 and 2; and no ground is as pale or as pure as its name.
+        const float wide = 0.5 * lattice(at / 410 + 0.3 * lattice(at / 130, 212), 211) + 0.5 * lattice(at / 97, 213), near = 0.40 * lattice(at / 26, 214) + 0.33 * lattice(at / 6.3, 215) + 0.27 * lattice(at / 1.9, 221);
+        // Dry country is the palest, and is tamed the most; where there are fields they keep what they had.
+        const float much = c.ripple > 0 ? 1.0 : 0.4, grey = dot(skin, float3(0.3, 0.6, 0.1)), pale = c.ripple > 0 ? max(grey - 0.13, 0.0) : 0.0;
+        skin = mix(float3(grey), skin, mix(0.96, 0.66, smoothstep(0.0, 0.10, pale))) * (grey - pale * 0.62) / max(grey, 1e-3);
+        skin *= 1 + much * (0.42 * wide + 0.48 * near - 0.45);
+        skin = mix(skin, mix(c.dry.rgb, c.leaf.rgb, 0.55) * (0.5 + near), 0.5 * much * smoothstep(0.52, 0.70, 0.45 * lattice(at / 61, 216) + 0.35 * lattice(at / 15, 217) + 0.20 * lattice(at / 3.1, 218)) * (1 - max(track, swims)));
+        // About a place under siege the land is what men have made of it.
+        const bool sat = environs[12].x > 0;
+        if (!sat) skin = mix(skin, skin * float3(0.60, 0.62, 0.66), smoothstep(0.55, 0.72, 0.6 * lattice(at / 170, 219) + 0.4 * lattice(at / 21, 220)) * (1 - swims));
+        // Its hills are swells of the ground to it, not ranges: or their lee sides lie over the picture like stains.
+        if (sat) slope *= 0.4;
+        // And it keeps the colour it has: the camera's sun stands higher here, and whitens what it shines on.
+        if (sat) skin = max(mix(float3(dot(skin, float3(0.3, 0.6, 0.1))), skin, c.ripple > 0 ? 1.45 : 1.10) * (c.ripple > 0 ? float3(0.90, 0.82, 0.76) : float3(0.90, 0.86, 0.80)), 0.004);
+        // A moat is no pond: weed along its banks, silt where the bridge stands, and no two stretches of it of one depth.
+        if (sat && swims > 0) skin = mix(skin, mix(mix(float3(0.030, 0.042, 0.026), float3(0.060, 0.058, 0.044), lattice(at / 14, 222)), skin, smoothstep(0.30, 0.70, 0.5 * lattice(at / 31, 223) + 0.5 * lattice(at / 5, 224) + 0.08 * shore)), swims * smoothstep(40.0, 30.0, shore));
+        if (sat && swims < 0.5) {
+            const SiegeEarth earth = { c.soil.rgb, c.sand.rgb, c.dry.rgb, c.lush.rgb, c.leaf.rgb, c.turn, c.ripple > 0 || c.dust > 0.7 };
+            siegeLand(at, environs, earth, v, (1 - swims) * smoothstep(0.3, 0.1, woods) * smoothstep(0.34, 0.22, steep) * smoothstep(-3.0, -8.0, shore), wild, up.g, skin, shade, slope, lumps);
+        }
+    }
+    const float e = max(0.45, 1 / pixelsPerUnit(v)), rough = (roughOf(at + SUNWARD * e, lumps, grain) - roughOf(at, lumps, grain)) / e + (!FED && c.ripple > 0 ? c.ripple * (1 - swims) * (1 - rocky) * 0.09 * smoothstep(0.35, 0.6, n1.g + 0.4 * (n2.r - 0.5)) * cos((dot(at, float2(cos(c.turn), sin(c.turn))) + 16 * (n1.r - 0.5) + 5 * (n2.g - 0.5)) * 2.9) : 0);
     slope += SUNWARD * clamp(rough, -1.2, 1.2) * 0.75;
     // Hedges are walls of leaves, with a shadow of their own.
     if (hedge > 0) skin = mix(skin, c.leaf.rgb * (0.8 + 1.2 * fine), hedge);
@@ -485,6 +508,12 @@ fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
         const float2 way = wind / max(length(wind), 1e-3), across = float2(-way.y, way.x), a = at - way * v.time * 1.7 + across * v.time * 0.5, b = at - way * v.time * 0.9 - across * v.time * 0.8;
         const float one = grainAt(grain, a, 118).r, two = grainTurned(grain, b, 83).g, wave = one + two - 1;
         if (v.optic == THERMAL) return float4(c * (1 + 0.6 * wave), 1);
+        if (FED) {
+            // From so high a river is one dark tone: the sky lies in it, more towards the sun, and the current draws slow streaks along it.
+            const float streak = 0.6 * lattice(float2(dot(at, way) / 70 - v.time * 0.03, dot(at, across) / 4.2), 231) + 0.4 * lattice(float2(dot(at, way) / 23 - v.time * 0.07, dot(at, across) / 1.7), 232);
+            const float sheen = saturate(0.5 - 0.9 * dot((at - v.center) / v.span, SUNWARD));
+            return float4(c * mix(1.0, 0.50 + 0.22 * streak, saturate(l.b * 6)) + skylight(v) * (0.02 + 0.11 * sheen * sheen + 0.04 * streak + 0.02 * wave) * saturate(l.b * 6), 1);
+        }
         const float glint = grainAt(grain, a, 45).a + grainTurned(grain, b, 38).a + 0.7 * wave - 0.10 * dot((at - v.center) / v.span, SUNWARD);
         c += skylight(v) * (0.05 + 0.16 * max(wave + 0.15, 0.0)) * saturate(l.b * 6);
         c += sunlight(v) * l.r * smoothstep(1.34, 1.46, glint) * 0.8 * saturate(l.b * 8);

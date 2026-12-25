@@ -36,6 +36,8 @@ package protocol Fight: AnyObject {
     var kept: [Data]? { get }
     /// A digest of all of it: two fights that agree in it are the same fight.
     var likeness: UInt64 { get }
+    /// What whoever looks on is told.
+    var telling: Telling? { get }
     /// How it goes, in a line; and what a bug report should say of it.
     var story: String { get }
     var account: [String: Any] { get }
@@ -46,6 +48,7 @@ extension Fight {
     package var patient: Bool { get { false } set {} }
     package func begin(gently: Bool) {}
     package var plans: [Int?]? { nil }
+    package var telling: Telling? { nil }
     package var din: Din { Din() }
     package var account: [String: Any] { [:] }
 }

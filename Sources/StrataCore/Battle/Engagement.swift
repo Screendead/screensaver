@@ -52,7 +52,6 @@ package enum Action: String, CaseIterable, Codable {
         case .raid: return [.worldWar, .jets, .drones]
         case .rescue: return [.jets, .drones]
         case .sea: return Era.allCases
-        default: return []
         }
     }
     /// How often it comes up, beside the others.
