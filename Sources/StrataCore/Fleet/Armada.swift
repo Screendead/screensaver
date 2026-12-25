@@ -109,7 +109,7 @@ package struct Armada: Codable {
     package internal(set) var sketches: [Sketch] = []
     /// What both had left when it last changed, and when that was.
     var bled: Float = 9, still: Float = 0
-    var sorties: [Sortie] = [], pending: [Pending] = []
+    var sorties: [Sortie] = [], pending: [Pending] = [], held: [Held] = []
     /// What the councils are at work on just now, side by side; it is put away as what they found.
     var musings: [Musing?] = [nil, nil]
     /// Seconds of the last tick, for what fires oftener than an imagined fight ticks.
@@ -118,7 +118,7 @@ package struct Armada: Codable {
     var dream = false
     package var din = Din()
 
-    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, telling, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending, bled, still }
+    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, telling, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending, held, bled, still }
 
     package var navy: Navy { Navy.of[age] }
     /// Seconds of whoever looks on.
@@ -135,7 +135,12 @@ package struct Armada: Codable {
             let gate = sea.gates[s], fleet = navy.fleets[(swap ? 1 - s : s) % navy.fleets.count], left = leftOf(gate.face)
             // Squadrons come on side by side or one behind the other, wings on their own sides, scouts ahead.
             var ahead: Float = 0, wing: Float = 1
-            for m in fleet {
+            // Ranks lie side by side from shore to shore, the wings beside the centre; those there is no room for form behind.
+            let line = fleet.indices.filter { fleet[$0].form == .abreast && (fleet[$0].duty == .line || fleet[$0].duty == .wing) }
+            let shore = sea.shores(gate.at + gate.face * 130), tight = line.isEmpty ? 1 : Armada.deep(line.map { fleet[$0] }, navy.rigs, within: shore.1 - shore.0)
+            func breadth(_ m: Navy.Muster) -> Float { Float((m.count + m.ranks * tight - 1) / (m.ranks * tight)) * navy.rigs[m.rig].long * m.gap }
+            let all = line.reduce(Float(0)) { $0 + breadth(fleet[$1]) + 14 }, middle = min(max(gate.at.y, shore.0 + all / 2), max(shore.1 - all / 2, shore.0 + all / 2))
+            for (k, m) in fleet.enumerated() {
                 let rig = navy.rigs[m.rig], q = squads.count, first = ships.count, long = m.form == .ahead ? Float(m.count) * rig.long * m.gap : rig.long * 2 * Float(m.ranks)
                 var at = gate.at + gate.face * 40, face = gate.face
                 switch m.duty {
@@ -149,12 +154,18 @@ package struct Armada: Codable {
                 case .fire: at = gate.at + gate.face * 20 + left * 90
                 case .hunters: at = gate.at + gate.face * 330 + left * dice.uniform(-160, 160)
                 }
+                if line.contains(k), let centre = line.first(where: { fleet[$0].duty == .line }) {
+                    let side: Float = k == centre ? 0 : (k == line.first { $0 != centre } ? 1 : -1) * (left.y > 0 ? 1 : -1)
+                    at = SIMD2(gate.at.x + gate.face.x * 110, middle + side * (breadth(fleet[centre]) + breadth(m) + 28) / 2)
+                }
                 at.y = min(max(at.y, 80), sea.size.y - 80)
                 for _ in 0..<40 where sea.depth(at: at) < sea.draught * 1.6 { at += sea.seaward(at) * 12 }
                 if m.duty == .carriers, era == .drones { face = gate.face }
-                squads.append(Squad(side: s, first: first, count: m.count, duty: m.duty, form: m.form, ranks: m.ranks, gap: m.gap, name: m.name, at: at, face: bearing(face)))
+                squads.append(Squad(side: s, first: first, count: m.count, duty: m.duty, form: m.form, ranks: m.ranks * (line.contains(k) ? tight : 1), gap: m.gap, name: m.name, at: at, face: bearing(face)))
                 for k in 0..<m.count {
-                    let place = squads[q].station(k, of: m.count, rig), p = at + face * place.x + leftOf(face) * place.y
+                    let place = squads[q].station(k, of: m.count, rig)
+                    var p = at + face * place.x + leftOf(face) * place.y
+                    for _ in 0..<60 where sea.depth(at: p) < sea.draught * 1.5 { let off = sea.seaward(p); p += simd_length(off) > 0 ? off * 6 : simd_normalize(sea.size / 2 - p) * 6 }
                     var ship = Ship(at: p, was: p, head: bearing(face), headed: bearing(face), course: bearing(face), speed: rig.speed * 0.5, aim: bearing(face), side: UInt8(s), first: UInt8(s), squad: UInt8(q), berth: UInt8(k), rig: UInt8(m.rig), known: p)
                     (ship.hull, ship.crew) = (rig.hull, rig.crew)
                     ship.beat = dice.uniform()
@@ -170,6 +181,11 @@ package struct Armada: Codable {
         washes = Array(repeating: Wash(at: .zero, born: -999, force: 0), count: ships.count * Armada.marks)
         puffs = Array(repeating: Puff(at: .zero, drift: .zero, born: -999, life: 0, size: 0, kind: 0), count: Armada.puffs)
         for s in 0..<2 { admirals[s].began = strength(s); assemble(s, sea) }
+    }
+
+    /// How many times as deep the ranks have to be for a line to fit into so much water.
+    private static func deep(_ line: [Navy.Muster], _ rigs: [Rig], within room: Float) -> Int {
+        (1...4).first { k in line.reduce(Float(0)) { $0 + Float(($1.count + $1.ranks * k - 1) / ($1.ranks * k)) * rigs[$1.rig].long * $1.gap + 14 } < room } ?? 4
     }
 
     @inline(__always) package func rig(_ i: Int) -> Rig { Navy.of[age].rigs[Int(ships[i].rig)] }

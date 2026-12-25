@@ -48,7 +48,9 @@ package final class Musing {
 }
 
 /// A council that has yet to be heard: what lies before it, and what it made of each, if it was put away before it was done.
-struct Pending: Codable { let side: Int, due: Int, opening: Bool; var options: [Option], values: [Float]? }
+struct Pending: Codable { let side: Int, due: Int, opening: Bool; var options: [Option], values: [Float]?; let made: Float }
+/// A plan that is taken and not yet set going: nobody moves before his admiral has been heard. `made`: the fight's clock its hours were reckoned from.
+struct Held: Codable { let side: Int, option: Option, opening: Bool, made: Float; var goes: Int }
 
 extension Armada {
     /// Time is up: whoever is behind gives way.
