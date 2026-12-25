@@ -67,12 +67,12 @@ fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buf
         case 1: skin = float3(0.09, 0.15, 0.05) * (0.7 + 0.5 * coarse + 0.25 * fine); warmth = 0.09; break;                                             // grass
         case 2: skin = mix(float3(0.20, 0.18, 0.12), float3(0.11, 0.14, 0.07), smoothstep(0.35, 0.7, FED ? 0.45 * lattice(at * 0.13, 7) + 0.30 * lattice(at * 0.7, 8) + 0.25 * lattice(at * 2.3, 9) : lattice(at * 0.45, 7))) * (0.85 + 0.2 * fine); warmth = 0.10; break;   // scrub
         case 3: skin = float3(0.045, 0.045, 0.05) * (0.85 + 0.3 * fine); warmth = 0.17; break;                                                          // tarmac
-        case 4: skin = float3(0.27, 0.27, 0.26) * (0.9 + 0.1 * fine) * (max(f.x, f.y) > 0.97 && fmod(floor(at.x) + floor(at.y), 4.0) < 1 ? 0.7 : 1.0); warmth = 0.15; break;  // concrete
+        case 4: skin = float3(0.27, 0.27, 0.26) * (0.9 + 0.1 * fine) * (!FED && max(f.x, f.y) > 0.97 && fmod(floor(at.x) + floor(at.y), 4.0) < 1 ? 0.7 : 1.0); warmth = 0.15; break;  // concrete
         case 5: skin = float3(0.25, 0.23, 0.20) * (0.7 + 0.5 * fine); warmth = 0.12; break;                                                             // gravel
         case 6: skin = float3(0.012, 0.03, 0.05) * (0.8 + 0.6 * step(0.9, lattice(float2(at.x * 0.5, at.y * 2.2), 9))); warmth = 0.04; break;           // water
         case 7: skin = float3(0.20, 0.14, 0.08) * (fract(at.y * 5) < 0.08 ? 0.6 : 0.85 + 0.2 * raidGrain(float2(at.x * 0.4, at.y * 5), 4)); warmth = 0.13; break;  // a deck's planks
         case 8: skin = float3(0.30, 0.26, 0.21) * (fract(at.x * 4) < 0.06 ? 0.75 : 0.9 + 0.12 * raidGrain(float2(at.x * 4, at.y * 0.5), 6)); warmth = 0.2; break;  // boards indoors
-        case 9: skin = float3(0.38, 0.38, 0.36) * (fmod(floor(at.x * 2) + floor(at.y * 2), 2.0) < 1 ? 1.0 : 0.82); warmth = 0.18; break;               // tiles
+        case 9: skin = float3(0.38, 0.38, 0.36) * (FED || fmod(floor(at.x * 2) + floor(at.y * 2), 2.0) < 1 ? 1.0 : 0.82); warmth = 0.18; break;               // tiles
         default: skin = float3(0.15, 0.13, 0.11) * (0.7 + 0.5 * fine) * (fract(at.x * 1.6) < 0.25 ? 0.75 : 1.0); warmth = 0.14; break;                  // the bed of a railway
     }
     // Out of doors nothing is of one piece: patches of every size, down to the tuft and the stone.
@@ -212,7 +212,7 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     float3 ink = in.ink * (lies ? 0.22 : in.pose == POSE_YIELDS ? 0.5 : in.flags & MAN_TEAM ? 2.0 : 1.4), skin = in.skin * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit);
     float warmth = lies && in.pose == POSE_DOWN ? 0.5 : 0.62;
     // By night a man in the open is paler than the ground he stands on, or no camera would find him.
-    if (FED) skin = max(skin, float3(0.13, 0.125, 0.115) * (daylight(v, flatOf(v)) * 0.45 + RAID_LAMP * in.lit) * (lies ? 0.6 : 1.0));
+    if (FED) skin = max(skin, float3(0.34, 0.33, 0.30) * (daylight(v, flatOf(v)) * 0.45 + RAID_LAMP * in.lit) * (lies ? 0.6 : 1.0));
     if (head < 0) { ink = mix(in.head, float3(1), 0.25) * (lies ? 0.3 : 2.4); skin *= 1.5; warmth = 0.78; }
     else if (arm < min(body, feet)) { ink = in.ink * 0.9; skin = float3(0.02) * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit); warmth = 0.2 + 0.9 * exp(-in.fired / 2.5); if (in.pose == POSE_YIELDS) warmth = 0.6; }
     else if (feet < body) { ink *= 0.55; warmth = 0.5; }
