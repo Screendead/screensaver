@@ -34,7 +34,7 @@ final class RaidEasel: Easel {
             return busy.reduce(0) { $0 + (all(abs(SIMD2($1.x, $1.y) - middle) .< block / 2 + 2) ? $1.z : 0) }
         }
         let seats = [SIMD2<Float>(0.03, 0.03), SIMD2(0.97, 0.03), SIMD2(0.03, 0.97), SIMD2(0.97, 0.97), SIMD2(0.5, 0.03), SIMD2(0.5, 0.97)].map { $0 * site.size }
-        teller = Teller(raid.lab.gpu.device, raid.engagement.era, inks: raid.inks, size: site.size, seats: [seats.min { cost($0) < cost($1) }!], busy: busy)
+        teller = Teller(raid.lab.gpu.device, raid.engagement.era, inks: raid.inks, names: raid.names, size: site.size, seats: [seats.min { cost($0) < cost($1) }!], busy: busy)
         let lines = raid.site.lines.map { Line(a: $0.a, b: $0.b, found: $0.found, kind: $0.kind) }
         (plan, planned) = (lines.withUnsafeBytes { raid.lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }, lines.count)
         // Nothing bends a raid's picture.
