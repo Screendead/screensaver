@@ -101,6 +101,7 @@ extension Command {
     func direct(_ s: Staff, _ c: Int) {
         let k = s.corps[c]
         guard let atlas, !k.legs.isEmpty, k.strength > 0 || k.phantom else { marshal(s, c); return }
+        if screens(s, c) { direct(s, c); return }
         let pouring = pours(k), at = pouring ? k.at : k.there ? k.objective : k.standard, square = field.ways.footing(at), leg = k.legs[k.leg]
         var on = !k.sent
         if k.leg + 1 < k.legs.count, time >= k.legs[k.leg + 1].wait {
@@ -172,9 +173,11 @@ extension Command {
     func stealthily(_ s: Staff, to at: SIMD2<Float>, into far: UnsafeMutablePointer<Float>) {
         let n = field.ways.stand.count
         withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { dread in
+            // Where there are more armies than two, nobody's way to one of them leads over another's ground.
+            let others = mortal && sides > 2 ? s.idea.map { i in (0..<sides).filter { $0 != s.side && $0 != i.foe }.map { field.camps[$0] } } ?? [] : []
             for q in 0..<n {
                 let p = SIMD2(Float(q % lie.squares.x) + 0.5, Float(q / lie.squares.x) + 0.5) * Float(Field.square), v = s.chart.read(p)
-                dread[q] = min(1.2 * v[3] / 4 + 1.5 * v[2], 4) * (1 - 0.6 * lie.cover[q])
+                dread[q] = others.contains { $0.off(p) < 220 } ? 4 : min(1.2 * v[3] / 4 + 1.5 * v[2], 4) * (1 - 0.6 * lie.cover[q])
             }
             router.distances(to: at, into: far, dread: dread.baseAddress!)
         }
@@ -231,7 +234,7 @@ extension Command {
         if let t = s.thought, time >= t.due {
             s.thought = nil
             s.ponders = time + 4
-            if let new = t.choice {
+            if let new = t.choice, heeds(s, new) {
                 if zip(new.legs, s.corps).filter({ !$0.isEmpty && $0 != bidden($1) }).count > 1 { s.turned = time }
                 // Whoever is told nothing new goes on as he was.
                 proclaim(s, new)
@@ -243,13 +246,24 @@ extension Command {
         }
         guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
         let (all, now) = belief(s), going = s.corps.map(bidden) + (skies.map { [[Leg]](repeating: [], count: Skies.row - s.corps.count) + [$0.s.orders[s.side]] } ?? []), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
-        let done = idea.map { beaten[$0.foe] } ?? true
+        let done = idea.map { beaten[$0.foe] } ?? true, barred = mortal ? fortunes[side].failed : []
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
         let turning = at > s.turned + 25
         s.thought = Thought(due: at + 3) {
             func fight(_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float> { Command(field: field, imagined: now, of: side, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
-            return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, turning: turning, &dice, fight: fight)
+            return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, turning: turning, barred: barred, &dice, fight: fight)
         }
+    }
+
+    /// Whether a general's second thoughts are worth giving out: not if they tell every corps what it has been told before, for that did not come off. A plan he
+    /// turns away from he does not come back to.
+    private func heeds(_ s: Staff, _ new: Choice) -> Bool {
+        guard mortal else { return true }
+        let told = s.corps.indices.filter { $0 < new.legs.count && !new.legs[$0].isEmpty && new.legs[$0] != bidden(s.corps[$0]) }.map { Fortune.Told($0, new.legs[$0]) }
+        guard fortunes[s.side].spent == nil, fortunes[s.side].pursues == nil, told.contains(where: { !fortunes[s.side].told.contains($0) }) else { return false }
+        fortunes[s.side].told += told
+        if let old = s.idea, new.idea != old { fortunes[s.side].failed.append(old) }
+        return true
     }
 
     /// The kind of plan each side began with, for the league to remember.

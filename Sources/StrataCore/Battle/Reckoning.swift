@@ -154,12 +154,12 @@ package final class Reckoning {
                             // Most of those who run come back, if there is anything to come back to.
                             let gone = min(r[i].broken * 0.05 * dt, r[i].broken)
                             r[i].broken -= gone
-                            if r[i].men >= 1, !command.beaten[u.side] { r[i].men += 0.75 * gone }
+                            if r[i].men >= 1, !command.runs(i) { r[i].men += 0.75 * gone }
                             if r[i].broken * body[i].heads < 1 { r[i].broken = 0 }
                         }
                         guard r[i].men >= 1 else { r[i].men = 0; continue }
                         // A beaten army is gone from the field.
-                        if command.beaten[u.side] { if !u.phantom { r[i].broken += r[i].men }; r[i].men = 0; continue }
+                        if command.runs(i) { if !u.phantom { r[i].broken += r[i].men }; r[i].men = 0; continue }
                         let had = r[i].men, scale = min(1, had / max(all, 1e-6))
                         r[i].men -= min(all, had)
                         if u.phantom, all > 0 { r[i].men = 0; continue }
