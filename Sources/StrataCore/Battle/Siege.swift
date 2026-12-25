@@ -51,6 +51,8 @@ package struct Siege: Codable {
     /// `quiet`: it is part of something greater, a mine, that is seen and heard for it.
     package struct Fall: Codable { package var at: SIMD2<Float>, way: SIMD2<Float>, half: Float, tick: Int, mine: Bool, quiet: Bool }
     package var falls: [Fall] = []
+    /// How many of those who keep the outer wall were left when the first storm came.
+    var keepers: Float = 0
     /// When the first storm began, and all of them; and, once he has been thrown back, when he is heard, and what he will say if his council is done.
     package var began: Float?, storms: [Try] = []
     var due: Float?, verdict: Verdict?
@@ -63,7 +65,9 @@ package struct Siege: Codable {
     /// What a mine has undermined, and the tick each piece of it goes in.
     var doomed: [SIMD2<Int>] = []
     /// How much of a division must be left for it to go on, and of those who were fresh when the wall was won for them to go on against the keep.
-    static let bears: Float = 0.64, spent: Float = 0.5
+    static var bears: Float { tune["bears"] ?? 0.64 }
+    static var spent: Float { tune["spent"] ?? 0.5 }
+    nonisolated(unsafe) package static var tune: [String: Float] = [:]
     /// How hard the towers hit whoever comes up between them: 1 is two shots a second into each ladder's foot from either hand, each as often as not.
     package var walls: Float = 1
     /// The barricade the besieged have thrown up behind where he batters.

@@ -15,7 +15,7 @@ final class Leaguer: Layer {
             let crew = c.units[g.crew], manned = crew.report.men >= 0.3 * Float(crew.men), since = t - g.loosed
             // Its arm is loosed at every whole number, and wound back before the next; a barrel is hot when it has fired.
             pieces.append(Piece(g.craft, side: 0, at: g.at, head: g.head, scale: 1.25, heat: g.craft == .bombard || g.craft == .mortar ? max(1.5 - since * 0.8, 0.15) : 0,
-                                beat: Float(g.shots) + min(max(since / max(g.next - g.loosed, 1), 0), 0.98), harm: manned ? 0 : 0.5))
+                                beat: Float(g.shots) + min(max(since / max(g.next - g.loosed, 1), 0), 0.98), harm: g.burnt ? 1 : manned ? 0 : 0.5))
         }
         for (i, u) in c.units.enumerated() where u.side == 0 && u.report.men >= 1 {
             guard let craft = siege.craft(of: i) else { continue }

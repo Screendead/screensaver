@@ -8,6 +8,8 @@ package struct Stronghold {
     /// Its middle, the way its besieger lies, and how far its outer wall is from its middle.
     package var at: SIMD2<Float>, out: SIMD2<Float>, reach: Float
     package var stretches: [Stretch] = [], inner: [Stretch] = []
+    /// The corners of its outer wall, in order round it.
+    package var corners: [SIMD2<Float>] = []
     /// The middle of the inner ward and how far its wall is from it; and the open ground before the keep, which whoever holds it fights to keep.
     package var ward: SIMD2<Float>, close: Float, keep: SIMD2<Float>
     /// The tower at the corner where each stretch begins, the drawbridge, and whether water lies before the walls.
@@ -105,6 +107,7 @@ extension Maker {
         // The walls, piece by piece, each with its face outwards; towers at the corners; a gate towards whoever comes, and one behind.
         let thick: Float = era == .bronze ? 12 : 10, towered = era != .bronze
         var hold = Stronghold(at: at, out: out, reach: reach, ward: at, close: 0, keep: at, moat: moat)
+        hold.corners = corners
         func wall(_ a: SIMD2<Float>, _ b: SIMD2<Float>, from middle: SIMD2<Float>, gate: Bool, thick: Float) -> Stronghold.Stretch {
             let ab = b - a, long = simd_length(ab), way = ab / long, face = simd_dot(SIMD2(-way.y, way.x), (a + b) / 2 - middle) > 0 ? SIMD2(-way.y, way.x) : SIMD2(way.y, -way.x)
             // Its face is on the left of the way a piece runs.

@@ -52,6 +52,8 @@ package final class Battle: Fight {
     let works: Works
     private var paths: Paths
     private let flights: MTLBuffer
+    /// The corners of the wall that a garrison keeps to.
+    private let wall: MTLBuffer?
     /// For each tick not yet reported: what command told the men, what they report, and the work that reports it.
     var posts: [MTLBuffer], trails: [MTLBuffer], musters: [MTLBuffer]
     /// And what there was to hear of it, counted where it happened (Shaders/Battle/Din.metal); the last of these made into what the fight says.
@@ -118,6 +120,7 @@ package final class Battle: Fight {
         drills = filled(command.era.troops.map(\.drill))
         versus = filled(command.era.age.versus)
         flights = filled(paths.flights)
+        wall = command.field.stronghold.map { filled($0.corners) }
         unitOf = filled(command.units.enumerated().flatMap { i, u in repeatElement(UInt32(i), count: u.men) })
         posts = (0...Battle.late).map { _ in lab.buffer(units * MemoryLayout<Post>.stride, shared: true) }
         trails = (0...Battle.late).map { _ in lab.buffer(units * Command.trail * 8, shared: true) }
@@ -258,6 +261,7 @@ package final class Battle: Fight {
         p.run(rigs.plain ? "move" : "moveRich", all, textures: [ground.land, paths.shore, lodge, lanes ?? paths.shore],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules)
+        if let wall { p.run("hem", all, buffers: [men, posts[slot], wall], rules, UInt32(wall.length / 8)) }
         p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot], drills], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self)
