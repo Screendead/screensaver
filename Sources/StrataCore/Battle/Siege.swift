@@ -100,11 +100,17 @@ extension Siege {
         }
     }
 
-    /// Both armies, unit by unit, each with what it is for: three to six thousand within, fifteen to thirty thousand without, by the seed. `men`: what a side would
+    /// How many hold a place for each of those who come for it. A wall is worth more in one age than in another, and more where there is less to bring it down with: these are so
+    /// that the place is taken about as often as it is held (`sieges` in the workbench counts it, at the table and with the soldiers).
+    private static func odds(_ era: Era) -> Float {
+        if let x = tune["within"] { return x }
+        return switch era { case .bronze: 0.2; case .antiquity: 0.33; case .medieval: 0.27; default: 0.25 }
+    }
+    /// Both armies, unit by unit, each with what it is for: fifteen to thirty thousand without, three to eight within, by the seed. `men`: what a side would
     /// bring to a battle in the field, by which a trial can make it a small one.
     static func muster(_ hold: Stronghold, _ era: Era, seed: UInt32, men: Int) -> (Siege, [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])]) {
         var d = Dice(seed, 73), siege = Siege(), out: [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])] = []
-        let scale = min(Float(men) / 50000, 1), without = d.uniform(15000, 30000) * scale, within = d.uniform(3000, 6000) * scale
+        let scale = min(Float(men) / 50000, 1), without = d.uniform(15000, 30000) * scale, within = without * odds(era) * d.uniform(0.88, 1.12)
         var units: [Unit] = [], parts: [(units: Range<Int>, horse: Bool, phantom: Bool)] = [], corps = 0, first = 0
         func raise(_ arm: Arm, _ n: Int, _ men: Float, _ role: Role, side: Int, site: (Int) -> Int = { _ in 0 }) {
             for k in 0..<max(n, 0) {
@@ -183,7 +189,7 @@ extension Command {
             case .wall: let s = hold.stretches[t.site]; put(i, walk(s) - s.out * units[i].extent.x / 2, s.out)
             case .keep:
                 if t.site == 0 { put(i, hold.keep, simd_normalize(hold.at - hold.ward + SIMD2(1e-3, 0)), .block) } else { let s = hold.inner[t.site - 1]; put(i, walk(s) - s.out * units[i].extent.x / 2, s.out) }
-            case .sally: put(i, hold.at - hold.out * 0.45 * reach + side * 30, -hold.out, .block)
+            case .sally: put(i, hold.at - hold.out * 0.45 * reach + side * 30, hold.out, .block)
             default: put(i, hold.at + hold.out * (0.12 + 0.24 * Float(spare / 3)) * reach + side * (Float(spare % 3) - 1) * 48, hold.out, .block); spare += 1
             }
         }

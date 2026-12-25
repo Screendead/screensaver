@@ -14,6 +14,18 @@ package struct Stronghold {
     package var ward: SIMD2<Float>, close: Float, keep: SIMD2<Float>
     /// The tower at the corner where each stretch begins, the drawbridge, and whether water lies before the walls.
     package var towers: [Int?] = [], bridge: Int?, moat = false
+
+    /// How far outside a ring of corners a place is; below 0, how far inside.
+    static func off(_ p: SIMD2<Float>, _ corners: [SIMD2<Float>]) -> Float {
+        var near = Float.infinity, inside = false, j = corners.count - 1
+        for i in corners.indices {
+            let a = corners[i], b = corners[j], ab = b - a, t = min(max(simd_dot(p - a, ab) / simd_length_squared(ab), 0), 1)
+            near = min(near, simd_distance_squared(p, a + ab * t))
+            if (a.y > p.y) != (b.y > p.y), p.x < ab.x * (p.y - a.y) / ab.y + a.x { inside.toggle() }
+            j = i
+        }
+        return near.squareRoot() * (inside ? -1 : 1)
+    }
 }
 
 extension Landform {
@@ -74,17 +86,7 @@ extension Maker {
             } }
         }
         let count = corners.count
-        /// How far outside the walls a place is.
-        func off(_ p: SIMD2<Float>) -> Float {
-            var near = Float.infinity, inside = false, j = count - 1
-            for i in 0..<count {
-                let a = corners[i], b = corners[j], ab = b - a, t = min(max(simd_dot(p - a, ab) / simd_length_squared(ab), 0), 1)
-                near = min(near, simd_distance_squared(p, a + ab * t))
-                if (a.y > p.y) != (b.y > p.y), p.x < ab.x * (p.y - a.y) / ab.y + a.x { inside.toggle() }
-                j = i
-            }
-            return near.squareRoot() * (inside ? -1 : 1)
-        }
+        func off(_ p: SIMD2<Float>) -> Float { Stronghold.off(p, corners) }
 
         // The ground: level within, cleared without; a mound and its glacis, a moat, or a dry ditch.
         let moat = era == .medieval && d.uniform() < 0.8, far = room + 60, low = simd_max((at - far) / c, .zero), high = simd_min((at + far) / c, SIMD2<Float>(grid &- 1))
