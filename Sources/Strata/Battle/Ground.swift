@@ -195,7 +195,7 @@ package final class Ground {
             (d.colorAttachments[0].texture, d.colorAttachments[0].loadAction, d.colorAttachments[0].storeAction) = (light, .dontCare, .store)
             let e = cb.makeRenderCommandEncoder(descriptor: d)!
             var rules = rules, wind = field.wind * 8
-            e.setRenderPipelineState(gpu.shape("wholeVertex", "plateFragment", Board.light))
+            e.setRenderPipelineState(gpu.through(look).shape("wholeVertex", "plateFragment", Board.light))
             e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
             e.setFragmentBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
             e.setFragmentBytes(&wind, length: 8, index: 2)

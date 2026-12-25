@@ -75,7 +75,7 @@ final class Scape {
     private var next = 0, last: Look?
 
     func develop(_ cb: MTLCommandBuffer, _ lab: Lab, _ look: Look, _ ground: Ground, _ rules: Battle.Rules, blaze: MTLTexture, wear: MTLTexture) {
-        let gpu = lab.gpu, size = SIMD2<Int>(Int(look.out.x), Int(look.out.y)), high = (size.y + Scape.strips - 1) / Scape.strips
+        let gpu = lab.gpu.through(look), size = SIMD2<Int>(Int(look.out.x), Int(look.out.y)), high = (size.y + Scape.strips - 1) / Scape.strips
         if coat?.size != size {
             (coat, lie) = (lab.texture(Board.light, size), lab.texture(.rgba8Unorm, size))
             let strip = SIMD2(size.x, high)
@@ -130,7 +130,7 @@ final class Scape {
             if ground.lineCount > 0 { bind(e, "courseVertex", "courseFragment", ground.lines, both: true, [ground.grain]); lay(e, 4, ground.lineCount) }
             if ground.roofCount > 0, country.aloft > 0 { bind(e, "roofFlankVertex", "roofFlankFragment", ground.roofs, both: true); lay(e, 24, ground.roofCount) }
             if ground.roofCount > 0 { bind(e, "roofVertex", "roofFragment", ground.roofs, both: true, [ground.grain]); lay(e, 4, ground.roofCount) }
-            if ground.treeCount > 0 { let fed = country.aloft > 0 ? "Fed" : ""; bind(e, "crownVertex" + fed, "crownFragment" + fed, ground.trees, both: true, [ground.grain]); lay(e, 4, ground.treeCount) }
+            if ground.treeCount > 0 { bind(e, "crownVertex", "crownFragment", ground.trees, both: true, [ground.grain]); lay(e, 4, ground.treeCount) }
             e.endEncoding()
 
             let b = cb.makeBlitCommandEncoder()!

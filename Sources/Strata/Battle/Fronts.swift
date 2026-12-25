@@ -110,7 +110,7 @@ final class Fronts: Layer {
     private func paints(_ inks: [SIMD4<Float>]) -> [SIMD4<Float>] { inks + Array(repeating: SIMD4(0.1, 0.1, 0.12, 1), count: max(4 - inks.count, 0)) }
     private func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ look: Look, _ inks: [SIMD4<Float>], _ laying: GPU.Laying = .over, into: MTLPixelFormat = Board.light) {
         var look = look
-        e.setRenderPipelineState(gpu.shape(vertex, fragment, into, laying))
+        e.setRenderPipelineState(gpu.through(look).shape(vertex, fragment, into, laying))
         e.setVertexBuffer(b, offset: 0, index: 0)
         e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
         inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
@@ -161,7 +161,7 @@ final class Fronts: Layer {
             e.setVertexBytes(&shades, length: 4, index: 3)
             strips(e, n)
         }
-        if let cars { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu, cars, runs, look, inks, shadows: false) } }
+        if let cars { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu.through(look), cars, runs, look, inks, shadows: false) } }
         if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
         if let snags, look.optic != 0 { draw("snagVertex", shadow ? "snagShade" : "snagFragment", snags, setting.snags.count) }
         if look.optic == Optic.satellite.number, !shadow, roofs.count > 0 {

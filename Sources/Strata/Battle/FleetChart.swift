@@ -33,7 +33,7 @@ final class FleetChart: Easel {
     }
 
     func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
-        let lab = fleet.lab, gpu = lab.gpu, a = fleet.armada, navy = fleet.navy, size = out.size
+        let lab = fleet.lab, gpu = optic == .satellite ? lab.gpu.camera : lab.gpu, a = fleet.armada, navy = fleet.navy, size = out.size
         if picture?.size != size {
             picture = lab.texture(Board.light, size, drawn: true)
             haze = lab.texture(.rgba16Float, size / 2, drawn: true)

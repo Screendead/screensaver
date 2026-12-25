@@ -8,7 +8,7 @@ final class Feed {
 
     func take(_ cb: MTLCommandBuffer, _ lab: Lab, _ picture: MTLTexture, _ look: Look, into out: MTLTexture) {
         var look = look
-        let gpu = lab.gpu, e = cb.makeComputeCommandEncoder()!, group = MTLSize(width: 16, height: 16, depth: 1)
+        let gpu = lab.gpu.through(look), e = cb.makeComputeCommandEncoder()!, group = MTLSize(width: 16, height: 16, depth: 1)
         guard look.optic == Optic.satellite.number else {
             e.setComputePipelineState(gpu.pipeline("expose")!)
             e.setTextures([picture, out], range: 0..<2)
@@ -42,6 +42,11 @@ final class Feed {
         last.dispatchThreads(MTLSize(width: out.width, height: out.height, depth: 1), threadsPerThreadgroup: group)
         last.endEncoding()
     }
+}
+
+extension GPU {
+    /// The shaders for what is seen through this optic.
+    func through(_ look: Look) -> GPU { look.optic == Optic.satellite.number ? camera : self }
 }
 
 /// Where the camera looks: at the ground that is to be fought over, from nearer than the map shows it. It hangs still. Only if the fight has gone elsewhere for good does the picture

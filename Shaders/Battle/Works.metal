@@ -104,14 +104,14 @@ struct WorkStrip {
 vertex WorkStrip workVertex(const device Laid* works [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant WorksLook& all [[buffer(3)]],
                             uint corner [[vertex_id]], uint i [[instance_id]]) {
     const bool shadow = i < all.count;
-    const bool flank = v.optic == SATELLITE && !shadow && i < 2 * all.count;
-    const uint k = i % all.count;
+    const bool flank = FED && !shadow && i < 2 * all.count;
+    const uint k = FED ? i % all.count : shadow ? i : i - all.count;
     const Laid w = works[k];
     const uint kind = w.kind & 255;
-    const float px = pixelsPerUnit(v), far = distance(w.a, w.b), reach = w.half_ * 1.3 + (2 + v.line) / px + (v.optic == SATELLITE && kind <= W_PIT ? 5 : 0);
+    const float px = pixelsPerUnit(v), far = distance(w.a, w.b), reach = w.half_ * 1.3 + (2 + v.line) / px + (FED && kind <= W_PIT ? 5 : 0);
     const float2 way = far > 0.01 ? (w.b - w.a) / far : float2(1, 0), left = float2(-way.y, way.x);
     const float high = W_HIGH[kind] * (w.kind & WORK_FALLEN ? 0.2 : kind >= W_WALL ? 1.0 : w.stands);
-    const float2 leans = kind >= W_WALL && kind != W_HOUSE ? leanOf(v, (w.a + w.b) * 0.5, high) : float2(0), cast = shadow ? shadowOf(v) * high : flank ? leans : 0;
+    const float2 leans = FED && kind >= W_WALL && kind != W_HOUSE ? leanOf(v, (w.a + w.b) * 0.5, high) : float2(0), cast = shadow ? shadowOf(v) * high : flank ? leans : 0;
     WorkStrip out = { float4(0, 0, -9, 1), 0, w.a, way, cast, far, w.half_, w.stands, px, v.line, w.kind, k, w.side < 4 ? inkOf(w.side, inks) : float3(0.5, 0.47, 0.42) };
     if (flank) out.kind |= WORK_FLANK;
     if (flank && !any(leans != 0)) return out;
@@ -120,7 +120,7 @@ vertex WorkStrip workVertex(const device Laid* works [[buffer(0)]], constant Loo
     const float2 low = min(min(w.a, w.b), min(w.a, w.b) + cast) - reach, top = max(max(w.a, w.b), max(w.a, w.b) + cast) + reach;
     out.p = shadow || flank ? float2(corner & 2 ? top.x : low.x, corner & 1 ? top.y : low.y) : w.a + way * (corner & 2 ? far + reach : -reach) + left * (corner & 1 ? reach : -reach);
     out.at = float4(onScreen(out.p, v), 0, 1);
-    if (v.optic == SATELLITE && !shadow && !flank) out.at = float4(onScreen(out.p + leans, v), 0, 1);
+    if (FED && !shadow && !flank) out.at = float4(onScreen(out.p + leans, v), 0, 1);
     return out;
 }
 // How far a place is from a line.
@@ -133,7 +133,7 @@ static inline float offSpeck(float2 q, float size, float part, uint seed) {
 }
 fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffer(0)]], constant WorksLook& all [[buffer(1)]]) {
     // For the camera a line dug in a night wanders.
-    const bool rough = v.optic == SATELLITE && !(in.kind & WORK_FALLEN) && (in.kind & 255) <= W_PIT;
+    const bool rough = FED && !(in.kind & WORK_FALLEN) && (in.kind & 255) <= W_PIT;
     const float2 left = float2(-in.way.y, in.way.x), o = in.p - in.a + (rough ? left * (6 * (lattice(in.p / 19, in.seed) - 0.5) + 3 * (lattice(in.p / 6, in.seed + 1) - 0.5)) : 0);
     const float x = dot(o, in.way), y = dot(o, left), px = in.px, line = in.line, half_ = in.half_, far = length(o - in.way * clamp(x, 0.0, in.long_));
     const uint kind = in.kind & 255;
@@ -150,7 +150,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
         const float s = dot(c, left) < 0 ? -1 : 1;
         const bool within = s * dot(in.p - in.a, left) > 0 && s * dot(in.p - in.a - c, left) < 0 && s * (c.x * (in.p.y - in.a.y) - c.y * (in.p.x - in.a.x)) < 0 && s * (c.x * (in.p.y - b.y) - c.y * (in.p.x - b.x)) > 0;
         const float off = within ? 0 : min(min(offLine(in.p, in.a, b), offLine(in.p, in.a + c, b + c)), min(offLine(in.p, in.a, in.a + c), offLine(in.p, b, b + c)));
-        if (in.kind & WORK_FLANK) {
+        if (FED && in.kind & WORK_FLANK) {
             const float3 face = W_STONE[min(all.era, 7u)] * mix(0.55, 0.95, lattice(in.p / 1.7, in.seed)) * (skylight(v) * 0.7 + sunlight(v) * 0.45 * saturate(dot(normalize(c), SUNWARD)));
             const float on = saturate((half_ - off) * px + 0.5);
             return float4(face * on, on);
@@ -161,7 +161,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
     // Dug and set up, a work grows from one end to the other as men make it; built, it wears where it is struck.
     const float made = kind >= W_WALL && kind != W_RUBBLE ? 1 : saturate((in.stands * in.long_ - x) * px + 0.5) * step(0.01, in.stands);
     const float3 u = rand3(uint3(in.seed, 7, 3));
-    const float3 stone = W_STONE[min(all.era, 7u)] * (0.92 + 0.16 * u.x) * (v.optic == SATELLITE ? 0.42 + 0.55 * lattice(in.p / 4.1, in.seed + 3) + 0.25 * lattice(in.p / 0.9, in.seed + 4) : 1.0), earth = float3(0.30, 0.235, 0.16), timber = float3(0.30, 0.22, 0.14), day = daylight(v, saturate(v.sun));
+    const float3 stone = W_STONE[min(all.era, 7u)] * (0.92 + 0.16 * u.x) * (FED ? 0.42 + 0.55 * lattice(in.p / 4.1, in.seed + 3) + 0.25 * lattice(in.p / 0.9, in.seed + 4) : 1.0), earth = float3(0.30, 0.235, 0.16), timber = float3(0.30, 0.22, 0.14), day = daylight(v, saturate(v.sun));
     const float sunny = smoothstep(-0.05, 0.3, v.sun);
     float a = 0, glow = 1, warmth = 0.3;
     float3 skin = earth * day;
@@ -185,7 +185,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
             case W_HOUSE: {
                 // A ridged roof: one slope to the sun, the other away from it.
                 float3 roof = u.y < 0.4 ? float3(0.42, 0.21, 0.13) : u.y < 0.75 ? float3(0.40, 0.34, 0.21) : float3(0.22, 0.24, 0.27);
-                if (v.optic == SATELLITE) roof = mix(float3(dot(roof, float3(0.3, 0.6, 0.1))), roof, 0.32) * (0.26 + 0.55 * lattice(in.p / 2.7, in.seed) + 0.25 * lattice(in.p / 0.8, in.seed + 1));
+                if (FED) roof = mix(float3(dot(roof, float3(0.3, 0.6, 0.1))), roof, 0.32) * (0.26 + 0.55 * lattice(in.p / 2.7, in.seed) + 0.25 * lattice(in.p / 0.8, in.seed + 1));
                 skin = roof * (0.9 + 0.2 * u.z) * daylight(v, saturate(v.sun + 0.35 * sign(y) * dot(left, -SUNWARD)));
                 a = body; warmth = mix(0.3, 0.46, sunny); break;
             }

@@ -96,7 +96,7 @@ fragment float4 craterFragment(Blast in [[stage_in]], constant Look& v [[buffer(
     const float burns = smoothstep(0.0, 0.18, hot);
     c = mix(c, float4(seen(v, 0, mix(smoke, fire, burns), mix(0.32, 1.1 + 1.3 * saturate(hot), burns)), 1), dense * (v.optic == THERMAL ? max(burns, 0.45) : 1.0));
     // For a frame or two it lights the ground about it.
-    if (v.optic == SATELLITE && in.age < 0.16) { const float near = saturate(1 - far / (in.size * 2.15)); c.rgb += float3(1.0, 0.80, 0.52) * 0.9 / exposureOf(v) * near * near * (1 - in.age / 0.16); }
+    if (FED && in.age < 0.16) { const float near = saturate(1 - far / (in.size * 2.15)); c.rgb += float3(1.0, 0.80, 0.52) * 0.9 / exposureOf(v) * near * near * (1 - in.age / 0.16); }
     if (in.age < 0.075) c = mix(c, float4(seen(v, 0, float3(4.0, 3.3, 2.2) / exposureOf(v), 2.6), 1), saturate((in.size * (0.35 + 0.5 * fine) * (0.6 + 0.4 * smoothstep(0.0, 0.03, in.age)) - far) * px * 0.7 + 0.5));
     return c;
 }

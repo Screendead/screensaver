@@ -9,7 +9,7 @@ final class Camera {
     private var umbra: MTLTexture!, picture: MTLTexture!
 
     func draw(_ cb: MTLCommandBuffer, _ look: Look, _ battle: Battle, sway: MTLTexture, into out: MTLTexture) {
-        let lab = battle.lab, gpu = lab.gpu, size = out.size, havoc = battle.havoc, reek = battle.reek, ground = battle.ground, atlas = havoc.atlas!, part = look.part
+        let lab = battle.lab, gpu = lab.gpu.through(look), size = out.size, havoc = battle.havoc, reek = battle.reek, ground = battle.ground, atlas = havoc.atlas!, part = look.part
         let inks = battle.command.houses.map(\.ink), shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
         // Where men are few they are drawn larger than life for the camera, or nobody would find them.
         var larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)

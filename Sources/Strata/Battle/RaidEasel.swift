@@ -31,7 +31,7 @@ final class RaidEasel: Easel {
     }
 
     func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
-        let m = raid.mission, site = raid.site, gpu = raid.lab.gpu, size = out.size, inks = raid.inks
+        let m = raid.mission, site = raid.site, gpu = optic == .satellite ? raid.lab.gpu.camera : raid.lab.gpu, size = out.size, inks = raid.inks
         if picture?.size != size { picture = raid.lab.texture(Board.light, size, drawn: true) }
         var fixed = fixed
         if fixed == nil, optic == .satellite {

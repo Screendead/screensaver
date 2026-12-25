@@ -14,7 +14,7 @@ struct Country {
     float bottom, top;          // units of height
     float turn;                 // which way its fields lie
     uint paved;                 // a city stood here
-    float2 under;               // what lies straight under the camera, and how high that hangs, in units; 0 for one that sees no sides
+    float2 under;               // what lies straight under the camera, and how high that hangs, in units
     float aloft;
 };
 constexpr sampler again(filter::linear, mip_filter::linear, address::repeat);
@@ -54,7 +54,7 @@ kernel void grain(texture2d<float, access::write> out [[texture(0)]], uint2 id [
     out.write(float4(woundUp(q, 5, 7, 11), woundUp(q, 7, 6, 57), saturate(billow), woundUp(q, 64, 3, 91)), id);
 }
 // leanOf (Optic.metal), for a strip, whose own middle is not the picture's.
-static inline float2 leansBy(constant Country& c, float2 at, float high) { return c.aloft > 0 ? (at - c.under) * high / c.aloft : float2(0); }
+static inline float2 leansBy(constant Country& c, float2 at, float high) { return (at - c.under) * high / c.aloft; }
 static inline float4 grainAt(texture2d<float> t, float2 at, float size) { return t.sample(again, at / size); }
 // The same turned, so that two sizes of it never line up.
 static inline float4 grainTurned(texture2d<float> t, float2 at, float size) { return t.sample(again, float2(at.x * 0.8 - at.y * 0.6, at.x * 0.6 + at.y * 0.8) / size + 0.37); }
@@ -385,7 +385,7 @@ vertex Tiles roofVertex(const device Roof* roofs [[buffer(0)]], constant Look& v
     const float px = pixelsPerUnit(v);
     const float2 on = float2(corner & 2 ? 1 : -1, corner & 1 ? 1 : -1) * (b.half_ + 0.5 + 1 / px);
     float2 at = b.at + b.way * on.x + float2(-b.way.y, b.way.x) * on.y;
-    if (c.aloft > 0) at += leansBy(c, b.at, b.high);
+    if (FED) at += leansBy(c, b.at, b.high);
     return { float4(onScreen(at, v), 0, 1), on, b.half_ + 0.35, b.way, px, b.seed };
 }
 fragment Plate roofFragment(Tiles in [[stage_in]], constant Look& v [[buffer(0)]], constant Country& c [[buffer(1)]], texture2d<float> grain [[texture(0)]]) {
@@ -416,7 +416,6 @@ fragment Plate roofFragment(Tiles in [[stage_in]], constant Look& v [[buffer(0)]
 // The walls under a roof, as far as they show: from each side of the plot to where the eaves are seen.
 vertex Flank roofFlankVertex(const device Roof* roofs [[buffer(0)]], constant Look& v [[buffer(1)]], constant Country& c [[buffer(2)]], uint k [[vertex_id]], uint i [[instance_id]]) {
     const Roof b = roofs[i];
-    if (c.aloft <= 0) return { float4(0, 0, -9, 1), 0, 0, 0 };
     const uint piece = k / 6, e = uint3(0, 1, 2)[k % 3] + (k % 6 > 2 ? 1 : 0);
     const float2 corner[4] = { float2(-1, -1), float2(1, -1), float2(1, 1), float2(-1, 1) }, side = float2(-b.way.y, b.way.x), o = corner[(piece + (e & 1)) % 4] * b.half_, out_ = piece & 1 ? b.way * (piece == 1 ? 1 : -1) : side * (piece == 2 ? 1 : -1);
     return { float4(onScreen(b.at + b.way * o.x + side * o.y + (e & 2 ? leansBy(c, b.at, b.high) : 0), v), 0, 1), float2((piece & 1 ? o.y : o.x), e & 2 ? b.high : 0), max(dot(out_, -SUNWARD), 0.0) * sqrt(1 - heightOf(v) * heightOf(v)), b.seed };
@@ -428,8 +427,7 @@ fragment Plate roofFlankFragment(Flank in [[stage_in]], constant Look& v [[buffe
     return p;
 }
 
-// Compiled twice: with what only a camera sees, and without a trace of it, for the compiler takes a sum in another order when there is more beside it, and thermal is to be what it was to the last bit.
-template<bool FED> vertex Crown crownVertexOf(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant Country& c [[buffer(2)]], texture2d<float> blaze [[texture(0)]],
+vertex Crown crownVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant Country& c [[buffer(2)]], texture2d<float> blaze [[texture(0)]],
                          uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Tree t = trees[i];
     const bool fir = firOf(t, c);
@@ -438,9 +436,7 @@ template<bool FED> vertex Crown crownVertexOf(const device Tree* trees [[buffer(
     const float2 at = FED ? t.at + o + leansBy(c, t.at, tallOf(t, fir) * c.crown * 0.7) : t.at + o;
     return { float4(onScreen(at, v), 0, 1), o / radius, radius, px, float2(t.shade, fract(t.at.x * 0.37)), burnt, fir };
 }
-template [[host_name("crownVertex")]] vertex decltype(crownVertexOf<false>) crownVertexOf<false>;
-template [[host_name("crownVertexFed")]] vertex decltype(crownVertexOf<true>) crownVertexOf<true>;
-template<bool FED> fragment Plate crownFragmentOf(Crown in [[stage_in]], constant Look& v [[buffer(0)]], constant Country& c [[buffer(1)]], texture2d<float> grain [[texture(0)]]) {
+fragment Plate crownFragment(Crown in [[stage_in]], constant Look& v [[buffer(0)]], constant Country& c [[buffer(1)]], texture2d<float> grain [[texture(0)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float far = length(in.on), a = atan2(in.on.y, in.on.x);
     const float4 n = grainAt(grain, at + in.own * 90, 34), stand = grainAt(grain, at, 420);
@@ -469,8 +465,6 @@ template<bool FED> fragment Plate crownFragmentOf(Crown in [[stage_in]], constan
     p.lie = float4(1, 1, 0, 1) * solid;
     return p;
 }
-template [[host_name("crownFragment")]] fragment decltype(crownFragmentOf<false>) crownFragmentOf<false>;
-template [[host_name("crownFragmentFed")]] fragment decltype(crownFragmentOf<true>) crownFragmentOf<true>;
 
 // The plate under a picture, with the shadows of whatever moves on it, and light on the water. `umbra`: how much of the sun is kept off by what moves.
 fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant float2& wind [[buffer(2)]], texture2d<float> coat [[texture(0)]],
