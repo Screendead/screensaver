@@ -9,7 +9,7 @@ package struct Admiral: Codable {
     var landed: Float = 0
     package internal(set) var downed = 0
     /// When he lets missiles go; until when his flotillas lay smoke.
-    var fires: Float = 0, veils: Float = -1
+    var fires: Float = .infinity, veils: Float = -1
     /// The plan he goes by, what it is called, and what he made of each he weighed.
     package internal(set) var plan = "", weighed: [String] = []
     /// When, in ticks, he is next to think again, and whether he has seen them.

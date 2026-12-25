@@ -210,7 +210,7 @@ package struct Armada: Codable {
         din = Din()
         n += 1
         // Time goes faster while nobody is near anybody.
-        let calm: Float = victor != nil || admirals.contains { $0.broken != nil } ? 1 : swell(navy.near, navy.near * 1.7, gap)
+        let calm: Float = victor != nil || admirals.contains { $0.broken != nil } ? 0 : swell(navy.near, navy.near * 1.7, gap)
         haste += ((1 + (navy.haste - 1) * calm) - haste) * min(dt * 0.6, 1)
         let dt = dt * haste
         beat = dt

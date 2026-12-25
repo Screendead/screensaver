@@ -187,9 +187,12 @@ extension Armada {
         if let q = guns.first, theirs.isEmpty || able.isEmpty {
             add("guns", able.isEmpty ? "No deck left to fly from. In with the guns." : "They have no planes left. In with the guns.", .flank, q, stay.filter { !guns.contains($0.0) } + guns.map { ($0, Order(act: .abeam, range: era == .jets ? 200 : 240)) }, now, planes >= 3 ? patrol(0.3) : [])
         }
-        if able.isEmpty || planes < 6 {
+        // The missile ships have an arm of their own.
+        if jets, !group.isEmpty, planes < 6 || theirs.isEmpty { add("salvo", "Few planes left. Send in the missile ships.", .flank, group[0], stay + ships_(1, 0), now, patrol(0.5)) }
+        if !able.isEmpty, planes < 6 { add("few", "Few planes left. Keep them over the fleet.", .hold, first, stay, now + 6, patrol(0.9)) }
+        if able.isEmpty {
             let q = squads[first].left > 0 ? first : guns.first ?? first, back = sea(s)
-            add("away", able.isEmpty ? "No deck left. Turn away, out of their reach." : "Few planes left. Turn away.", .feint, q, stay.filter { $0.0 != q } + [(q, Order(act: .course, route: way(q, squads[q].at + back * 260, squads[q].at + back * 330), pace: 0.9))], now, planes >= 3 ? patrol(0.9) : [])
+            add("away", "No deck left. Turn away, out of their reach.", .feint, q, stay.filter { $0.0 != q } + [(q, Order(act: .course, route: way(q, squads[q].at + back * 260, squads[q].at + back * 330), pace: 0.9))], now, [])
         }
     }
     /// Which way is away from the enemy.
@@ -411,7 +414,8 @@ extension Armada {
     /// He gives up his plan for another: why, if that can be said, and the new one. Returns in how many seconds that is drawn.
     private mutating func changes(_ s: Int, _ o: Option) -> Float {
         let left = (0..<2).map { strength($0) / max(admirals[$0].began, 0.01) }
-        let why = left[s] < left[1 - s] - 0.08 ? "We are losing more ships than they are." : left[1 - s] < left[s] - 0.08 ? "They are losing more ships than we are." : left[s] < 0.8 ? "This will not decide it." : gap < 90 ? "We are in among them." : ""
+        let shy = ["away", "cover", "few", "receive", "crescent"].contains(o.name)
+        let why = shy && left[s] >= left[1 - s] - 0.08 ? "" : left[s] < left[1 - s] - 0.08 ? "We are losing more ships than they are." : left[1 - s] < left[s] - 0.08 ? "They are losing more ships than we are." : left[s] < 0.8 ? "This will not decide it." : gap < 90 ? "We are in among them." : ""
         guard !why.isEmpty else { return 0.2 }
         telling.hush(time)
         telling.write(s, .hears, why, row: 0, from: time, until: time + 8)

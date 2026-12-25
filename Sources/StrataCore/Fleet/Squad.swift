@@ -195,7 +195,7 @@ extension Armada {
                 }
                 // The rest keep station on the lead ship: in its very wake if they go in line, else where the shape of the squadron has them.
                 var base = ward.map { ships[squads[$0].lead].at } ?? me
-                let way = heading(ward.map { squads[$0].face } ?? s.face), place = s.station(s.form == .abreast ? i - s.first : k, of: all.count, rig)
+                let way = heading(ward.map { squads[$0].face } ?? s.face), place = (ward != nil && s.form == .ahead ? SIMD2(130, 0) : .zero) + s.station(s.form == .abreast ? i - s.first : k, of: all.count, rig)
                 if s.form == .abreast, lead != s.first { let own = s.station(lead - s.first, of: all.count, rig); base -= way * own.x + leftOf(way) * own.y }
                 var spot = base + way * place.x + leftOf(way) * place.y, to = way, pull = ships[ward.map { squads[$0].lead } ?? lead].speed
                 if s.form == .ahead, ward == nil {
@@ -290,6 +290,9 @@ extension Armada {
             }
             return to
         }
+        // No course is laid for where she would lie aground.
+        var to = to
+        for _ in 0..<16 where sea.inside(to) && sea.depth(at: to) < sea.draught * 1.9 { to += sea.seaward(to) * 14 }
         guard !dream, simd_distance(to, me) > 60 else { return to }
         if n % 15 == q % 15 { squads[q].via = sea.inside(to, 0) && !sea.clear(me, to) ? sea.way(me, to)[1] : nil }
         return squads[q].via ?? to

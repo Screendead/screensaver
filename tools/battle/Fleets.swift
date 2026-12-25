@@ -28,7 +28,7 @@ private struct Sense {
         if f.n % 30 == 0 { aground += great.filter { sea.depth(at: f.ships[$0].at) < sea.draught * 1.3 }.count }
         for l in f.telling.lines where l.born <= f.time && told.insert("\(l.side) \(l.words) \(l.born)").inserted && tells { print(String(format: "    %5.1f s  ", f.time) + (l.side == 0 ? "A" : "                                        B") + " \(l.voice): \(l.words)") }
         // Anything in the air or in the water before the plan it belongs to has been read.
-        let out = f.runners.filter { $0.kind != .none && $0.kind != .spy && $0.kind != .helicopter }.count
+        let out = f.runners.filter { $0.kind != .none && ![.none, .spy, .helicopter, .interceptor].contains($0.kind) }.count
         if early.isEmpty, out > 0 { early.append(f.time) }
         lost = max(lost, f.runners.filter { $0.kind == .missile && $0.target >= 0 && [.sinks, .gone].contains(f.ships[Int($0.target)].state) }.count)
         guard f.n % 30 == 0, f.met != nil else { return }
