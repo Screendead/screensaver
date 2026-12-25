@@ -25,7 +25,7 @@ Every display shows the same slide. A world is on show for twenty minutes in all
 
 ## The battlefield
 
-A third view: two armies, sometimes three or four, seen from straight above as they fight over a field made for the occasion. There are about a hundred thousand soldiers, and each is his own: a compute shader gives him a place in his unit, a foe to strike or shoot at, wounds, and a nerve that goes when he is hit, outnumbered or among men who run. Units march in column, form line, block, wedge or hollow square, and break; nothing plays back.
+A third view: two armies (in the age of powder sometimes three or four, and in any age if you ask for them), seen from straight above as they fight over a field made for the occasion. There are about a hundred thousand soldiers, and each is his own: a compute shader gives him a place in his unit, a foe to strike or shoot at, wounds, and a nerve that goes when he is hit, outnumbered or among men who run. Units march in column, form line, block, wedge or hollow square, and break; nothing plays back.
 
 - **The field** is made from a seed, so that no battle is fought twice on the same ground. It is drawn as contour lines on black, with its woods and water. Slopes, trees and fords slow men down, hills stop shots and hide what is behind them, and shells dig craters that stay.
 - **The arms** are foot, riflemen, horse, guns and light troops. Pikes stop horse, horse rides down whoever has none, a blow from above or behind tells more, and a gun's shell bursts over everyone near. No arm wins by itself: a house that leans on one gives up others for it, and more of them the more that arm does.
@@ -118,7 +118,7 @@ Begin a New Flight, World or Battle starts the saver at once, in place of what t
 | `--view V` | What the battlefield is seen through: `strategic`, `satellite` or `thermal`; unset, what the menu says |
 | `--sound S` | When the battlefield is heard: `off`, `started` (only when somebody started the saver, as a preview is) or `always`; unset, what the menu says |
 | `--era E`, `--action A` | The age (`bronze`, `antiquity`, `medieval`, `powder`, `greatWar`, `worldWar`, `jets`, `drones`) and the sort of fight (`battle`, `trenches`, `streets`, `siege`, `raid`, `rescue`, `sea`); unset, what the menu says |
-| `--terrain T`, `--armies N` | The battlefield's country, by name, and how many armies (2 to 4); unset, each battle draws them |
+| `--terrain T`, `--armies N` | The battlefield's country, by name, and how many armies (2 to 4); unset, each battle draws them, though outside the age of powder there are always two |
 | `--league file` | The houses that fight, from a bug report's `league.json`; unset, a snapshot's are as they left school |
 | `--headroom X` | Snapshots: EDR headroom to render with (default 0, none) |
 | `--serve path` | Serve `--screenshot` jobs on a Unix socket (what `tools/vrr` starts) |
