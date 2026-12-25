@@ -41,10 +41,12 @@ final class FleetChart: Easel {
             haze = lab.texture(.rgba16Float, size / 2, drawn: true)
         }
         var fixed = fixed
-        if fixed == nil, optic == .satellite {
+        // Carriers lie so far apart that neither sight shows more of it than one fleet at a time, from near.
+        let apart = [.worldWar, .jets, .drones].contains(a.era), near = optic == .satellite || optic == .thermal && apart
+        if fixed == nil, near {
             let shape = Double(out.width) / Double(out.height), size = fleet.sea.size, fight = a.ships.filter { $0.state == .fights }.map { (at: $0.at, much: Float(1)) }
             let middles = (0..<2).map { s in a.ships.filter { Int($0.first) == s }.reduce(SIMD2<Float>()) { $0 + $1.at } / Float(max(a.ships.filter { Int($0.first) == s }.count, 1)) }
-            if [.worldWar, .jets, .drones].contains(a.era) {
+            if apart {
                 // Two fleets at the edges of an empty sea are nothing to look at: the camera has the one that is under attack, from near, and cuts to the other when the blow falls there.
                 let across = min(Double(size.x), Double(size.y) * shape) * 0.985 * Double(lab.number("near", 0.30)), reach = Float(across) * 0.55, now = fleet.seconds
                 let threat = (0..<2).map { s in
@@ -142,7 +144,8 @@ final class FleetChart: Easel {
         }, each: 10)
         let bangs = a.bangs.filter { $0.born <= now }
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.splash, .boil, .plume].map(\.rawValue).contains($0.kind) })
-        for x in optic == .satellite ? [] : fleet.plans.arrows {
+        // An arrow from one fleet to the other has no place in a picture of one.
+        for x in near ? [] : fleet.plans.arrows {
             guard let points = buffer(Atlas.points(x.line, x.line)) else { continue }
             var sweep = x.sweep
             bind(e, "planVertex", "planFragment", [points])
@@ -165,6 +168,8 @@ final class FleetChart: Easel {
             // The sea closes over her from both ends, under the foam she sends up.
             let left = min(max((0.92 - s.gone) / 0.5, 0), 1), afloat = left * left * (3 - 2 * left)
             var p = Piece(r.craft, side: Int(s.side), at: at(s), head: way(s.headed, s.head), aim: SIMD2(cos(s.aim), sin(s.aim)), scale: r.scale * max(afloat, 0.02), heat: s.heat, beat: s.beat, harm: s.gone > 0.02 ? 1 : min(max(1 - s.hull / r.hull, 0), 0.9))
+            // Hundreds of men and what they cook and burn: a ship is warmer than the sea.
+            if s.state != .sinks { p.flags |= 256 }
             // Sails are braced to the wind, on whichever side it is.
             if r.drive == .sail { p.aim = FleetChart.brace(p.head, simd_normalize(fleet.sea.wind)) }
             return p
@@ -182,7 +187,7 @@ final class FleetChart: Easel {
             return Atlas.Burst(at: b.at, size: b.size, born: UInt32(max(b.born * 30, 0)), side: b.side, seed: UInt32(truncatingIfNeeded: Int(b.at.x * 16) &* 31 &+ Int(b.at.y * 16)) & 0xFFFF, kind: kind)
         })
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { $0.kind == Armada.Bang.Kind.flak.rawValue })
-        Pieces.draw(e, gpu, a.runners.compactMap { r in FleetChart.flier(r, a.era, part, navy.metre, near: optic == .satellite) }, look, inks)
+        Pieces.draw(e, gpu, a.runners.compactMap { r in FleetChart.flier(r, a.era, part, navy.metre, near: near) }, look, inks)
         if optic != .satellite { fleet.teller.draw(a.telling, a.dispatches, standards: a.admirals.map { $0.broken != nil ? nil : $0.flag.map { at(a.ships[$0]) } }, e, gpu, look) }
         if optic == .strategic, dawn < 1 || dusk > 0 { whole(e, "fleetVeilFragment", [], .veil) }
         e.endEncoding()

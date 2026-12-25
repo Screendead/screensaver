@@ -97,7 +97,7 @@ package struct Piece {
     /// How often whatever goes round in it has gone round: rotor, propeller, a stroke of its oars, the step of its beasts, a throw of its arm, which is loosed at every whole
     /// number and wound back before the next; its tracks move on by twice their own length, its wheels by once round. For the eye's sake no faster than two or three to a second for whoever looks on. How badly it is hurt: 1, a wreck.
     package var heat: Float = 0, beat: Float = 0, harm: Float = 0
-    /// A side that is not in the fight makes it nobody's, and grey. flags, bits 0 to 7: a number of its own that stays with it, by which its coat or its paint differs from the next one's.
+    /// A side that is not in the fight makes it nobody's, and grey. flags, bits 0 to 7: a number of its own that stays with it, by which its coat or its paint differs from the next one's. Bit 8: a ship full of men, warm to the thermal sight.
     package var craft: UInt32, side: UInt32, flags: UInt32 = 0
 
     package init(_ craft: Craft, side: Int, at: SIMD2<Float>, head: SIMD2<Float>, aim: SIMD2<Float>? = nil, lift: Float = 0, scale: Float = 1, heat: Float = 0, beat: Float = 0, harm: Float = 0) {
