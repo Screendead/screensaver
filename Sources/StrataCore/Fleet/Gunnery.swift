@@ -380,7 +380,7 @@ extension Armada {
         // Nor does anybody fight on for ever.
         if time > 340, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
         // It is over once they can be seen to run, and not before.
-        for s in 0..<2 where victor == nil { if let b = admirals[s].broken, clock - b > (dream ? 5 : 14) { conclude(1 - s, sea) } }
+        for s in 0..<2 where victor == nil { if let b = admirals[s].broken, clock - b > (dream ? 5 : 14), dream || clock - b > 30 || clear(s) { conclude(1 - s, sea) } }
     }
     mutating func breaks(_ s: Int, _ sea: Sea) {
         admirals[s].broken = clock
@@ -398,6 +398,11 @@ extension Armada {
             (squads[q].order, squads[q].next, squads[q].leg, squads[q].loose, squads[q].back, squads[q].idle) = (Order(act: .chase), nil, 0, false, nil, 0)
         }
     }
+    /// Whether most of those who run have got away from whoever was at them.
+    private func clear(_ s: Int) -> Bool {
+        let run = ships.indices.filter { Int(ships[$0].side) == s && afloat($0) }
+        return run.filter { nearest($0, 120) == nil }.count * 3 >= run.count * 2
+    }
     /// A beaten fleet comes apart ship by ship.
     mutating func rout(_ sea: Sea, _ rigs: [Rig], _ dt: Float) {
         guard admirals.contains(where: { $0.broken != nil }) else { return }
@@ -414,7 +419,7 @@ extension Armada {
         guard !dream, era == .bronze || era == .antiquity || era == .medieval || era == .powder else { return }
         for i in ships.indices where ships[i].state == .runs {
             let near = rigs[Int(ships[i].rig)].long * 1.5
-            if let j = ships.indices.first(where: { ships[$0].side != ships[i].side && fights($0) && simd_distance(ships[$0].at, ships[i].at) < near }), dice.uniform() < dt * 0.2 { yields(i, to: j, sea) }
+            if let j = ships.indices.first(where: { ships[$0].side != ships[i].side && fights($0) && simd_distance(ships[$0].at, ships[i].at) < near }), dice.uniform() < dt * 0.12 { yields(i, to: j, sea) }
         }
     }
     private mutating func yields(_ i: Int, to j: Int, _ sea: Sea) {

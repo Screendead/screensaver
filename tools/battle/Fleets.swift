@@ -21,11 +21,11 @@ private func same(_ era: Era, _ seed: UInt32, away: Double) -> Bool {
 }
 /// What nobody in his senses would do, counted.
 private struct Sense {
-    var ashore = 0, aground = 0, parked = 0, idle: Float = 0, lost = 0, early: [Float] = [], told: Set<String> = [], ran: Float?, slow = 0
+    var ashore = 0, aground: [String: Int] = [:], parked = 0, idle: Float = 0, lost = 0, early: [Float] = [], told: Set<String> = [], ran: Float?, slow = 0
     mutating func look(_ f: Armada, _ sea: Sea, tells: Bool) {
         let great = f.ships.indices.filter { f.ships[$0].state == .fights && f.rig($0).worth > 0.3 }
         if f.n == 1 { ashore = f.ships.filter { sea.depth(at: $0.at) < sea.draught }.count }
-        if f.n % 30 == 0 { aground += great.filter { sea.depth(at: f.ships[$0].at) < sea.draught * 1.3 }.count }
+        if f.n % 30 == 0 { for i in great where sea.depth(at: f.ships[i].at) < sea.draught { let q = f.squads[Int(f.ships[i].squad)]; aground["\(q.side) \(q.name)", default: 0] += 1 } }
         for l in f.telling.lines where l.born <= f.time && told.insert("\(l.side) \(l.words) \(l.born)").inserted && tells { print(String(format: "    %5.1f s  ", f.time) + (l.side == 0 ? "A" : "                                        B") + " \(l.voice): \(l.words)") }
         // Anything in the air or in the water before the plan it belongs to has been read.
         let out = f.runners.filter { $0.kind != .none && ![.none, .spy, .helicopter, .interceptor].contains($0.kind) }.count
@@ -43,7 +43,7 @@ private struct Sense {
         if ran == nil, f.ships.contains(where: { $0.state == .runs }) { ran = f.time }
     }
     var said: String {
-        "ashore at first \(ashore); aground \(aground) ship-seconds; idle \(Int(idle)) ship-seconds" + (parked > 0 ? "; convoy still for \(parked) s" : "") + "; \(lost) missiles after the dead" + (early.first.map { String(format: "; first weapon away at %.0f s", $0) } ?? "") + (ran.map { String(format: "; first to run at %.0f s", $0) } ?? "")
+        "ashore at first \(ashore); aground \(aground.values.reduce(0, +)) ship-seconds\(aground.isEmpty ? "" : " (" + aground.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ") + ")"); idle \(Int(idle)) ship-seconds" + (parked > 0 ? "; convoy still for \(parked) s" : "") + "; \(lost) missiles after the dead" + (early.first.map { String(format: "; first weapon away at %.0f s", $0) } ?? "") + (ran.map { String(format: "; first to run at %.0f s", $0) } ?? "")
     }
 }
 /// How naval battles go when nobody looks.

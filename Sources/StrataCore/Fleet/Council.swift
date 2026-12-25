@@ -273,7 +273,7 @@ extension Armada {
         // The great arrow follows those who carry it out.
         for k in sketches.indices where sketches[k].bold && sketches[k].ends == 0 {
             let q = squads[sketches[k].squad]
-            guard q.left > 0, admirals[q.side].broken == nil, victor == nil else { sketches[k].ends = time; continue }
+            guard q.left > 0, admirals.allSatisfy({ $0.broken == nil }), victor == nil else { sketches[k].ends = time; continue }
             if q.duty == .carriers, era == .worldWar || era == .jets, let e = squads.first(where: { $0.side != q.side && $0.duty == .carriers && $0.left > 0 }) ?? rival(sketches[k].squad).map({ squads[$0] }) {
                 // It lasts as long as those it stands for are on their way out.
                 if sketches[k].flies > 0, clock > sketches[k].flies + 4, !runners.contains(where: { $0.kind.rawValue >= Runner.Kind.fighter.rawValue && $0.kind != .spy && Int($0.side) == q.side && ($0.phase == .goes || $0.phase == .attacks || $0.phase == .forms) }) { sketches[k].ends = time; continue }

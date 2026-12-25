@@ -56,6 +56,8 @@ package struct Armada: Codable {
         var via = SIMD2<Float>()
         /// When, by the fight's clock, it gives up a lost battle.
         var quits: Float = .infinity
+        /// Towards which edge it runs: -1 the west, 1 the east.
+        var flees: Float = 0
     }
     /// It fights; it runs for home; it has struck its colours, or been taken; it is going down; it is out of the fight for good.
     package enum State: UInt8, Codable { case fights, runs, struck, sinks, gone }

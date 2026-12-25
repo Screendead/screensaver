@@ -226,7 +226,12 @@ extension Armada {
             }
         }
         // Those who run make for the edge they came from; those who have struck lie to.
-        for i in ships.indices where ships[i].state == .runs { ships[i].pace = 1; ships[i].course = bearing(sea.way(ships[i].at, home(Int(ships[i].side), ships[i].at, sea))[1] - ships[i].at) }
+        for i in ships.indices where ships[i].state == .runs {
+            if ships[i].flees == 0 { ships[i].flees = open(i, sea) }
+            let to = SIMD2(ships[i].flees < 0 ? -160 : sea.size.x + 160, simd_mix(ships[i].at.y, sea.size.y / 2, 0.3))
+            ships[i].pace = 1
+            ships[i].course = bearing(sea.way(ships[i].at, to)[1] - ships[i].at)
+        }
         // A prize goes home under those who took her.
         for i in ships.indices where prize(i) && (n + i) % 10 == 0 { ships[i].pace = 0.34; ships[i].course = bearing(sea.way(ships[i].at, home(Int(ships[i].side), ships[i].at, sea))[1] - ships[i].at) }
         // Nobody runs his friends down, nor aground.
@@ -257,6 +262,13 @@ extension Armada {
             }
         }
         if drive == .sail { beatUp(sea, rigs) }
+    }
+    /// On which side the sea is open to one who runs: home if he can, but not through the enemy, and before the wind if he sails.
+    private func open(_ i: Int, _ sea: Sea) -> Float {
+        var press: Float = sea.gates[Int(ships[i].side)].at.x < sea.size.x / 2 ? 0.002 : -0.002
+        if navy.rigs[Int(ships[i].rig)].drive == .sail { press -= simd_normalize(sea.wind).x * 0.004 }
+        for e in ships where e.side != ships[i].side && e.state == .fights { let d = e.at - ships[i].at, far = simd_length(d) + 100; press += d.x / (far * far) }
+        return press > 0 ? -1 : 1
     }
     /// Where a side goes when it has had enough.
     func home(_ s: Int, _ from: SIMD2<Float>, _ sea: Sea) -> SIMD2<Float> { let g = sea.gates[s]; return SIMD2(g.at.x < 1 ? -160 : sea.size.x + 160, simd_mix(from.y, g.at.y, 0.6)) }
@@ -465,6 +477,8 @@ extension Armada {
                 wish *= c < -0.62 ? 0.18 : c < -0.3 ? 0.62 : c < 0.75 ? 1 : 0.88
             }
             if ships[i].under > 0.5 { wish *= 0.7 }
+            // Every rag of sail, every man at the oars.
+            if ships[i].state == .runs { wish *= rig.drive == .screw ? 1.15 : 1.5 }
             let helm = live ? min(max(turn(ships[i].head, ships[i].course) * 2.4, -1), 1) : 0
             let w = helm * (abs(ships[i].speed) / (rig.turn * rig.long) + (ships[i].held < 0 ? rig.pivot * power : 0)) * (rig.drive == .sail ? 1.1 : 1)
             ships[i].head += w * dt
