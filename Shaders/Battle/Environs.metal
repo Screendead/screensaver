@@ -51,12 +51,15 @@ static void siegeLand(float2 at, constant float2* e, SiegeEarth g, constant Look
     SiegeLie l = { 1e4, 0, 0, 0, 0, 0 };
     if (far < reach * 1.3 + 220) l = siegeLie(at, e);
     // Earth that feet and wheels have laid bare: paler than the ground where it is dry, browner where it is not.
-    const float3 bare = g.arid ? mix(float3(grey), skin, 0.75) * 1.20 : mix(g.soil * 1.05, g.sand * 0.8, 0.35 + 0.3 * broad);
+    const float3 bare = g.arid ? mix(float3(grey), skin, 0.92) * 1.22 : mix(g.soil * 1.05, g.sand * 0.8, 0.35 + 0.3 * broad);
     const float3 thatch = float3(0.235, 0.20, 0.14), shingle = float3(0.14, 0.128, 0.112), canvas = float3(0.40, 0.375, 0.32), wood = float3(0.115, 0.092, 0.07), straw = float3(0.36, 0.30, 0.165);
     float worn = 0, road = 0;
     float4 thing = 0;                   // what stands there, and how much of the pixel is its
     float2 tilt = 0;
 
+    // The besieger's lines: along the way they look, and across.
+    const float2 cf = e[10], ct = float2(-cf.y, cf.x), camp = float2(dot(at - e[9], cf), dot(at - e[9], ct));
+    const float cw = e[11].x * 0.5, lain = smoothstep(cw + 30, cw - 25, abs(camp.y) + 50 * (broad - 0.5)) * smoothstep(-250.0, -190.0, camp.x + 30 * (broad - 0.5)) * smoothstep(120.0, 50.0, camp.x + 50 * (broad - 0.5));
     if (l.off > thick) {
         // The fields of the place: furlongs of long strips, each tilled by another hand, stubble beside fallow beside what is still green.
         if (l.off > 44 && wild > 0.5) {
@@ -97,14 +100,15 @@ static void siegeLand(float2 at, constant float2* e, SiegeEarth g, constant Look
         // Where the rain runs off when it comes the ground is washed pale, and what grows in such country grows in clumps, each bush a dot with its shadow.
         if (l.off > 30) {
             skin = mix(skin, mix(float3(grey), skin, 0.6) * 1.16, 0.6 * smoothstep(1.2, 4.0, -hollow + 1.5 * (broad - 0.5)) * open);
-            const float thicket = smoothstep(0.50, 0.75, 0.55 * lattice(at / 110, 386) + 0.30 * broad + 0.15 * mid + 0.04 * clamp(-hollow, -2.0, 3.0)) * wild * open;
-            for (int k = 0; k < 2; k++) {
-                const SiegeLot b = siegeLot(at + 13 * k, k ? 4.6 : 8.3, 0.9, 387 + k);
-                if (b.u.z > (g.arid ? 0.55 : 0.4) * thicket) continue;
-                const float r = (k ? 0.5 : 0.8) + 1.0 * b.u.x * b.u.y;
-                shade = max(shade, saturate((r * 0.9 - offLine(b.o, 0, c1 * r * 1.6)) * px + 0.5));
-                const float on = saturate((r - length(b.o)) * px + 0.5);
-                if (on > thing.a) { thing = float4(mix(g.leaf, g.dry * 0.5, b.u.y) * (0.7 + 0.9 * b.u.x), on); tilt = -b.o / r * 0.8; }
+            // In clumps, and none where an army has lain for days or a plough goes.
+            const float thicket = smoothstep(0.60, 0.80, 0.50 * lattice(at / 140, 386) + 0.32 * lattice(at / 37, 389) + 0.18 * mid + 0.03 * clamp(-hollow, -2.0, 3.0)) * wild * open * (1 - lain) * smoothstep(60.0, 150.0, l.off);
+            if (thicket > 0) for (int k = 0; k < 2; k++) {
+                const SiegeLot b = siegeLot(at + 13 * k, k ? 5.3 : 11.0, 0.9, 387 + k);
+                if (b.u.z > (k ? 0.5 : 0.7) * thicket) continue;
+                const float r = (k ? 0.45 : 0.9) + (k ? 0.9 : 2.6) * b.u.x * b.u.x * b.u.y;
+                shade = max(shade, saturate((r * 0.9 - offLine(b.o, 0, c1 * r * 1.5)) * px + 0.5));
+                const float on = saturate((r * (0.8 + 0.4 * lattice(at / 0.7, 390)) - length(b.o)) * px + 0.5);
+                if (on > thing.a) { thing = float4(mix(g.leaf, g.dry * 0.45, b.u.y) * (0.6 + 0.7 * b.u.x) * (0.6 + 0.8 * fine), on); tilt = -b.o / r * 0.8; }
             }
         }
         // A tree here and there, where nobody has had a use for the ground.
@@ -113,16 +117,15 @@ static void siegeLand(float2 at, constant float2* e, SiegeEarth g, constant Look
             if (t.u.z < (g.arid ? 0.30 : 0.50) * smoothstep(0.35, 0.6, lattice(at / 190, 382) + 0.2 * wild)) {
                 const float r = 3.4 + 4.2 * t.u.x * t.u.x, a = atan2(t.o.y, t.o.x), edge = r * (0.86 + 0.16 * sin(a * 3 + 9 * t.u.y) + 0.10 * sin(a * 7 + 30 * t.u.x) + 0.3 * (lattice(at / 1.3, 383) - 0.5));
                 const float2 top = c1 * (5 + 1.3 * r);
-                shade = max(shade, saturate((r * 0.8 - distance(t.o, top * clamp(dot(t.o, top) / dot(top, top), 0.3, 1.0))) * px + 0.5));
+                shade = max(shade, saturate((r * (0.55 + 0.55 * lattice(at / 2.3, 385)) - distance(t.o, top * clamp(dot(t.o, top) / dot(top, top), 0.3, 1.0))) * px + 0.5));
                 const float on = saturate((edge - length(t.o)) * px + 0.5);
-                if (on > thing.a) { thing = float4(g.leaf * (0.9 + 1.2 * t.u.y) * (0.45 + 1.1 * lattice(at / 1.6, 384)), on); tilt = -t.o / r * 0.9; }
+                if (on > thing.a) { thing = float4(g.leaf * float3(1.15, 1.0, 1.0) * (0.50 + 0.45 * t.u.y) * (0.35 + 0.85 * lattice(at / 1.6, 384)), on); tilt = -t.o / r * 0.9; }
             }
         }
         // The besieger's lines: ground trodden bare, his tents in rows behind where he stands, and the black rings of his fires.
-        const float2 cf = e[10], ct = float2(-cf.y, cf.x), q = float2(dot(at - e[9], cf), dot(at - e[9], ct));
-        const float cw = e[11].x * 0.5;
+        const float2 q = camp;
         if (q.x > -260 && q.x < 140 && abs(q.y) < cw + 40) {
-            const float within = smoothstep(cw + 30, cw - 25, abs(q.y) + 50 * (broad - 0.5)) * smoothstep(-250.0, -190.0, q.x + 30 * (broad - 0.5)) * smoothstep(120.0, 50.0, q.x + 50 * (broad - 0.5));
+            const float within = lain;
             worn = max(worn, 0.75 * within * smoothstep(0.30, 0.62, 0.55 * broad + 0.45 * mid + 0.22 * within));
             if (q.x < -100 && q.x > -240 && abs(q.y) < cw - 6 && open > 0.5) {
                 const SiegeLot t = siegeLot(q, float2(10.5, 7.5), 0.35, 361);

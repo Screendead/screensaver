@@ -6,8 +6,8 @@ import StrataCore
 final class Feed {
     private var signal: MTLTexture?, sky: MTLTexture?
 
-    /// `air`: how dark the shadows of clouds are that pass over the land, how thick the mist lies on it, and how many units across a bank of cloud is.
-    func take(_ cb: MTLCommandBuffer, _ lab: Lab, _ picture: MTLTexture, _ look: Look, air: SIMD3<Float> = SIMD3(0, 0, 520), into out: MTLTexture) {
+    /// `air`: how dark the shadows of clouds are that pass over the land, how thick the mist lies on it, and how many units across a bank of cloud is, and how much of the light the air lets through.
+    func take(_ cb: MTLCommandBuffer, _ lab: Lab, _ picture: MTLTexture, _ look: Look, air: SIMD4<Float> = SIMD4(0, 0, 520, 0.86), into out: MTLTexture) {
         var look = look, air = air
         let gpu = lab.gpu.through(look), e = cb.makeComputeCommandEncoder()!, group = MTLSize(width: 16, height: 16, depth: 1)
         guard look.optic == Optic.satellite.number else {

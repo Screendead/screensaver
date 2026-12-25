@@ -194,7 +194,7 @@ static float4 workBuilt(WorkStrip in, constant Look& v, uint era, float2 o, floa
     const float x = o.x, y = o.y, half_ = in.half_, fine = lattice(in.p / 0.8, 91), mid = lattice(in.p / 7, 92), broad = lattice(in.p / 70, 93);
     const float3 u = rand3(uint3(in.seed, 7, 3)), sky = skylight(v), sun = sunlight(v);
     // Stone of one quarry, weathered alike: darker where damp hangs, a little lichen, nothing else.
-    float3 stone = W_STONE[min(era, 7u)] * float3(1.06, 1.0, 0.90) * (0.56 + 0.14 * broad + 0.10 * mid + 0.12 * fine);
+    float3 stone = W_STONE[min(era, 7u)] * float3(1.10, 1.0, 0.84) * (0.50 + 0.14 * broad + 0.10 * mid + 0.12 * fine);
     stone = mix(stone, stone * float3(0.80, 0.84, 0.74), smoothstep(0.55, 0.75, lattice(in.p / 19, 94)) * 0.7);
     const float3 timber = float3(0.115, 0.095, 0.075);
     float shade = 0, facing = flatOf(v), out = far - half_;

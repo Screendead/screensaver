@@ -128,8 +128,8 @@ final class Camera {
 
 extension Camera {
     /// The weather over each sort of fight (Feed.take). Over a siege one bank of cloud at the most, far broader than the place: its edge is all the picture ever has of it.
-    static func air(_ action: Action) -> SIMD3<Float> {
-        switch action { case .battle: SIMD3(0.5, 0, 520); case .siege: SIMD3(0.8, 1, 3400); case .streets: SIMD3(1, 0.5, 520); default: SIMD3(1, 1, 520) }
+    static func air(_ action: Action) -> SIMD4<Float> {
+        switch action { case .battle: SIMD4(0.5, 0, 520, 0.86); case .siege: SIMD4(0.8, 0.5, 3400, 0.93); case .streets: SIMD4(1, 0.5, 520, 0.86); default: SIMD4(1, 1, 520, 0.86) }
     }
 }
 
