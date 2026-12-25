@@ -428,18 +428,19 @@ fragment Plate roofFlankFragment(Flank in [[stage_in]], constant Look& v [[buffe
     return p;
 }
 
-vertex Crown crownVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant Country& c [[buffer(2)]], texture2d<float> blaze [[texture(0)]],
+// Compiled twice: with what only a camera sees, and without a trace of it, for the compiler takes a sum in another order when there is more beside it, and thermal is to be what it was to the last bit.
+template<bool FED> vertex Crown crownVertexOf(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant Country& c [[buffer(2)]], texture2d<float> blaze [[texture(0)]],
                          uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Tree t = trees[i];
     const bool fir = firOf(t, c);
     const float burnt = smoothstep(0.1, 0.5, blazeAt(blaze, t.at).b), radius = crownOf(t, fir, c) * mix(1.0, 0.4, burnt), px = pixelsPerUnit(v), reach = radius * 1.12 + 1 / px;
     const float2 o = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * reach;
-    // What is added for the camera alone is added in a branch: a sum with nothing in it is still taken in another order, and the thermal picture is to be what it was to the last bit.
-    float2 at = t.at + o;
-    if (c.aloft > 0) at += leansBy(c, t.at, tallOf(t, fir) * c.crown * 0.7);
+    const float2 at = FED ? t.at + o + leansBy(c, t.at, tallOf(t, fir) * c.crown * 0.7) : t.at + o;
     return { float4(onScreen(at, v), 0, 1), o / radius, radius, px, float2(t.shade, fract(t.at.x * 0.37)), burnt, fir };
 }
-fragment Plate crownFragment(Crown in [[stage_in]], constant Look& v [[buffer(0)]], constant Country& c [[buffer(1)]], texture2d<float> grain [[texture(0)]]) {
+template [[host_name("crownVertex")]] vertex decltype(crownVertexOf<false>) crownVertexOf<false>;
+template [[host_name("crownVertexFed")]] vertex decltype(crownVertexOf<true>) crownVertexOf<true>;
+template<bool FED> fragment Plate crownFragmentOf(Crown in [[stage_in]], constant Look& v [[buffer(0)]], constant Country& c [[buffer(1)]], texture2d<float> grain [[texture(0)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float far = length(in.on), a = atan2(in.on.y, in.on.x);
     const float4 n = grainAt(grain, at + in.own * 90, 34), stand = grainAt(grain, at, 420);
@@ -448,7 +449,7 @@ fragment Plate crownFragment(Crown in [[stage_in]], constant Look& v [[buffer(0)
     if (in.fir) { const float arm = 0.5 + 0.5 * cos(a * (7 + floor(in.own.x * 4)) + in.own.y * 9); edge = 0.72 + 0.36 * arm; puffs = 0.55 * arm + 0.8 * (n.a - 0.5) + 0.3; }
     else { edge = 0.88 + 0.10 * sin(a * 5 + in.own.x * 40) + 0.08 * sin(a * 9 + in.own.y * 60) + 0.35 * (n.b - 0.45); puffs = 1.3 * (n.b - 0.4) + 0.6 * (n.a - 0.5) + 1.3 * leaves + 0.35; }
     // Seen by a camera it is no flower: wide on one side, bitten into on the other.
-    if (c.aloft > 0) edge *= 0.90 + 0.20 * sin(a + in.own.y * 50) + 0.13 * sin(a * 2 + in.own.x * 70) + 0.55 * (n.r - 0.5);
+    if (FED) edge *= 0.90 + 0.20 * sin(a + in.own.y * 50) + 0.13 * sin(a * 2 + in.own.x * 70) + 0.55 * (n.r - 0.5);
     if (in.burnt > 0.5) edge *= 0.4 + 0.6 * step(0.8, cos(a * 5 + in.own.x * 9));
     const float solid = saturate((edge - far) * in.radius * in.px + 0.5);
     // A ball, or a cone, of leaves, that is brightest where it looks at the sun and dark where it does not.
@@ -456,7 +457,7 @@ fragment Plate crownFragment(Crown in [[stage_in]], constant Look& v [[buffer(0)
     const float sunny = max(facingOf(v, slope), 0.0) * saturate(0.35 + 1.1 * puffs);
     const float3 hue = c.leaf.rgb * mix(float3(0.80, 0.82, 0.86), float3(1.42, 1.18, 0.95), saturate(in.own.x * 0.7 + 1.6 * (stand.r - 0.4))) * (in.fir ? float3(0.62, 0.74, 0.85) : 1.0) * (0.7 + 0.7 * puffs);
     float3 skin = mix(hue, float3(0.022, 0.020, 0.020), in.burnt);
-    if (c.aloft > 0) {
+    if (FED) {
         // No wood is of one green: some are grey, some yellow, some nearly brown, here and there one is dead; and what the camera sees of all of them is mostly the dark between the leaves.
         const float3 u = rand3(uint3(uint(in.own.x * 65536), uint(in.own.y * 65536), 12));
         const float3 kin = u.x < 0.30 ? float3(1.45, 1.10, 0.95) : u.x < 0.55 ? float3(1.15, 0.98, 1.35) : u.x < 0.62 ? float3(1.75, 1.05, 1.0) : float3(0.85, 0.90, 0.95);
@@ -468,6 +469,8 @@ fragment Plate crownFragment(Crown in [[stage_in]], constant Look& v [[buffer(0)
     p.lie = float4(1, 1, 0, 1) * solid;
     return p;
 }
+template [[host_name("crownFragment")]] fragment decltype(crownFragmentOf<false>) crownFragmentOf<false>;
+template [[host_name("crownFragmentFed")]] fragment decltype(crownFragmentOf<true>) crownFragmentOf<true>;
 
 // The plate under a picture, with the shadows of whatever moves on it, and light on the water. `umbra`: how much of the sun is kept off by what moves.
 fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant Rules& r [[buffer(1)]], constant float2& wind [[buffer(2)]], texture2d<float> coat [[texture(0)]],
