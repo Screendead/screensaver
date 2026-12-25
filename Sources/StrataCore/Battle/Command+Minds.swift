@@ -146,6 +146,7 @@ extension Command {
             s.corps[c].standard = k.at
             let go = k.objective - k.at, far = simd_length(go)
             if far > 60 { s.corps[c].heading = go / far }
+            if look { s.corps[c].stride = far > 40 ? (router.way(from: k.at, down: s.far[c], reach: 130).last ?? k.at) - k.at : .zero }
             return
         }
         var lag: Float = 0, come: Float = 0, all: Float = 0
@@ -221,20 +222,19 @@ extension Command {
         let pours = pours(k), assault = pours && k.legs[k.leg].kind == .strike && (u.arm == .foot || u.arm == .horse) && !u.phantom, axis = assault ? k.heading : .zero
         let far = UnsafePointer(s.far[c]), left = far[sq], away = pours ? 0 : simd_distance(here, u.station), direct = !pours && (!(left > 170) || (away < 120 || !k.legs.isEmpty) && open(here, u.station))
         func toGo(_ p: SIMD2<Float>) -> Float { direct ? simd_distance(p, u.station) : pours ? max(min(far[lie.square(p)], 6000), 150) : min(far[lie.square(p)], 6000) }
-        let ahead: Route = direct && open(here, u.station) ? [u.station] : router.way(from: here, down: far, reach: 130)
+        let ahead: Route = direct && open(here, u.station) ? [u.station] : abreast(k, here) ?? router.way(from: here, down: far, reach: 130)
         let goal = ahead.last ?? here, way = goal - here, along = simd_length(way) > 1 ? simd_normalize(way) : u.front, now = toGo(here)
         let going = u.way.last ?? here
 
         var friends = SIMD32<Float>(repeating: 1e6), wide = SIMD16<Float>(), count = 0
-        var beside = SIMD8<Int32>(repeating: -1), gaps = SIMD8<Float>(repeating: 170 * 170)
+        mates(s, i)
         for f in s.own where f.unit != i {
             let gap = simd_distance_squared(f.at, here)
-            if gap < gaps.max() { var k = 0; for n in 1..<8 where gaps[n] > gaps[k] { k = n }; (gaps[k], beside[k]) = (gap, Int32(f.unit)) }
             guard count < 16, gap < 150 * 150 else { continue }
             (friends[2 * count], friends[2 * count + 1], wide[count]) = (f.at.x, f.at.y, f.half)
             count += 1
         }
-        (units[i].beside, units[i].foe) = (beside, close)
+        units[i].foe = close
         let mine = u.extent
 
         // How far from his place in the line a captain may go of his own accord depends on what his corps is for. Beyond it he comes back, unless
@@ -311,8 +311,7 @@ extension Command {
             }
         }
         for n in 0..<5 where d.knows(Shape(rawValue: UInt32(n) + 1)!) && fit(Shape(rawValue: UInt32(n) + 1)!) { let to = Shape(rawValue: UInt32(n) + 1)!, v = y[n] + (to == u.shape ? 0.3 : 0); if v > top { top = v; shape = to } }
-        // Nobody marches any distance in line.
-        units[i].shape = close > 280 && away > 130 && chosen == 14 ? .column : u.arm == .guns ? .line : shape
+        units[i].shape = close > 280 && away > 130 && chosen == 14 && files(u, k, goal - here) ? .column : u.arm == .guns ? .line : shape
         // Whoever is sent to break through goes in; the others charge when their captain sees fit.
         units[i].charges = (y[5] > 0 || assault) && close < (assault ? 140 : 110) && u.arm != .guns
         units[i].holdsFire = y[6] > 0

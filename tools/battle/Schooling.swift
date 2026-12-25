@@ -92,11 +92,13 @@ func council() {
 func wits() {
     let ways: [String: Wit] = ["none": .none, "rash": .rash, "quick": .quick, "full": .full], one = ways[a.file] ?? .full, two = ways[a.rival] ?? .none, n = Int(a.set["battles"] ?? 60), minds = Minds(League().houses[1].genome)
     let lock = NSLock(), start = CACurrentMediaTime()
-    var won = 0, open = 0, margin: Float = 0, seconds: Float = 0, how: [String: Int] = [:]
+    var won = 0, open = 0, margin: Float = 0, seconds: Float = 0, how: [String: Int] = [:], crossed: [Crossings.Cause: Float] = [:]
     DispatchQueue.concurrentPerform(iterations: a.threads) { t in
         for i in stride(from: t, to: n, by: a.threads) {
-            let side = i % 2, whole = a.set["whole"] == 1, o = Table(a.seed &* 1000 &+ UInt32(i / 2), size: whole ? SIMD2(1728, 1120) : SIMD2(864, 560), era: a.era ?? .powder, action: a.action ?? .battle).play([minds, minds], men: whole ? 50000 : 11000, seed: a.seed &+ UInt32(i), wits: side == 0 ? [one, two] : [two, one])
+            var crossings = Crossings()
+            let side = i % 2, whole = a.set["whole"] == 1, o = Table(a.seed &* 1000 &+ UInt32(i / 2), size: whole ? SIMD2(1728, 1120) : SIMD2(864, 560), era: a.era ?? .powder, action: a.action ?? .battle).play([minds, minds], men: whole ? 50000 : 11000, seed: a.seed &+ UInt32(i), wits: side == 0 ? [one, two] : [two, one], watch: a.marks ? { crossings.look($0) } : nil)
             lock.lock()
+            crossed.merge(crossings.seconds) { $0 + $1 }
             if o.victor == side { won += 1 } else if o.victor == nil { open += 1 }
             margin += o.score(side) / Float(n)
             seconds += o.seconds / Float(n)
@@ -105,6 +107,7 @@ func wits() {
         }
     }
     print(String(format: "%@ beat %@ %d times of %d, %d open, margin %+.2f, %.0f s a battle; %.0f ms of work each", a.file, a.rival, won, n, open, margin, seconds, (CACurrentMediaTime() - start) * 1000 * Double(a.threads) / Double(n)), how)
+    if a.marks { print("formed units across each other, pair-seconds a battle: " + Crossings.Cause.allCases.map { String(format: "%.0f \($0.rawValue)", crossed[$0, default: 0] / Float(n)) }.joined(separator: ", ")) }
 }
 
 /// Writes the source that ships each house's genome, from a folder with a file for each: Rosalind.genome and so on.

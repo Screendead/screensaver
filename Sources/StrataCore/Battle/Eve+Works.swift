@@ -83,9 +83,11 @@ extension Command {
         let lairs = way.indices.filter { camp.off(way[$0]) > 240 && simd_distance(way[$0], seats[foe].at) > 400 && simd_distance(way[$0], k.standard) > 120 }
         guard let at = lairs.max(by: { lie.cover[lie.square(way[$0])] + Float($0) / Float(way.count) < lie.cover[lie.square(way[$1])] + Float($1) / Float(way.count) }) else { return }
         let lair = way[at], on = way[min(at + 3, way.count - 1)] - way[max(at - 3, 0)], face = simd_length(on) > 1 ? simd_normalize(on) : k.face, wide = min(k.wide, atlas.breadth[Int(spots[1])])
-        (s.corps[c].objective, s.corps[c].face, s.corps[c].standard, s.corps[c].heading, s.corps[c].wide, s.corps[c].wary) = (lair, face, lair, face, wide, true)
+        // Whoever lies up there already lies before him.
+        let back = s.corps.indices.filter { $0 < c && s.corps[$0].wary && simd_distance(s.corps[$0].objective, lair) < 60 }.flatMap { Array(s.corps[$0].units) }.reduce(Float(0)) { max($0, simd_dot(lair - units[$1].at, face) + units[$1].extent.x + 14) }
+        (s.corps[c].objective, s.corps[c].face, s.corps[c].standard, s.corps[c].heading, s.corps[c].wide, s.corps[c].wary) = (lair, face, lair - face * back, face, wide, true)
         stealthily(s, to: lair, into: s.far[c])
-        arrange(s, c, on: front(s, c, lair, face, wide, reach: 16), room: 420, now: true)
+        arrange(s, c, on: front(s, c, lair, face, wide, reach: 16), back: back, room: 420, now: true)
         for i in k.units { eve?.dark[i] = true }
     }
 }
