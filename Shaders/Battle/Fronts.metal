@@ -74,9 +74,13 @@ fragment float4 plotFragment(PlotOut in [[stage_in]], constant Look& v [[buffer(
         const float px = pixelsPerUnit(v), band = floor(in.on.y / 9.5);
         c = float3(0.185, 0.175, 0.158) * mix(0.9, 1.1, fine) * (0.90 + 0.14 * unit(pcg3(uint3(uint(int(band) + 4096), 5, 5)).x)) * (1 - 0.10 * saturate((0.25 - abs(fract(in.on.y / 9.5) - 0.5) * 9.5 + 4.5) * px));
         c *= frontPaved(in.on + 700, px) * (0.9 + 0.25 * smoothstep(0.4, 0.7, frontGrain(in.on * 0.017, 13)));
-        const float2 fall = shadowOf(v), q = in.on - (floor(in.on / 34) + 0.5) * 34, f = in.on - (floor(in.on / 190) + 0.5) * 190;
-        c *= 1 - 0.75 * saturate((0.22 - offLine(q, 0, fall * 9)) * px + 0.5);
-        c = mix(c, float3(0.05), saturate((0.45 - length(q)) * px + 0.5));
+        // Lamps where the years have left them: no two rows in step, and here and there one is gone.
+        const float2 fall = shadowOf(v), row = floor(in.on / float2(47, 31)), w = rand3(uint3(uint2(int2(row) + 4096), 15)).xy, f = in.on - (floor(in.on / 190) + 0.5) * 190;
+        const float2 q = in.on - (row + 0.5 + float2(0.5 * fract(row.y * 0.37) + 0.16 * (w.x - 0.5), 0.3 * (w.y - 0.5))) * float2(47, 31);
+        if (fract(w.x * 7 + w.y * 3) < 0.55) {
+            c *= 1 - 0.75 * saturate((0.22 - offLine(q, 0, fall * 9)) * px + 0.5);
+            c = mix(c, float3(0.05), saturate((0.45 - length(q)) * px + 0.5));
+        }
         const float far = length(f);
         if (far < 12) c = far < 7.2 ? mix(float3(0.035, 0.05, 0.05) + float3(0.02, 0.03, 0.04) * frontGrain(in.on * 0.8 + v.time * 0.6, 14), float3(0.30, 0.29, 0.27), saturate((1.3 - far) * px + 0.5)) : far < 8.6 ? float3(0.30, 0.29, 0.27) * mix(0.85, 1.1, fine) : c * (0.82 + 0.18 * smoothstep(8.6, 12.0, far));
     } else if (FED) c *= in.kind == 0 ? 0.86 * frontPaved(in.on + 300, pixelsPerUnit(v)) * (1 - 0.10 * saturate((0.16 - abs(fract(in.on.x / 2.4) - 0.5) * 2.4 + 1.2) * pixelsPerUnit(v) * 0.5)) : frontStain(in.on + 300);
@@ -88,7 +92,7 @@ struct SpanOut { float4 at [[position]]; float2 on; float half_ [[flat]]; float 
 struct FrontCoat { float units, points; uint layer, spare; };
 vertex SpanOut spanVertex(const device FrontSpan* spans [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant FrontCoat& coat [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FrontSpan s = spans[i];
-    const float px = pixelsPerUnit(v), far = max(distance(s.a, s.b), 0.01), half_ = max(s.width * 0.5 * (s.kind < 4 ? 1 : (s.kind >= 10 ? 1.0 : mix(0.35, 1.0, min(s.stands, 1.0)))) + coat.units + coat.points * v.line / px, 0.0), reach = half_ + 1.5 / px + (FED && s.kind == F_KERB ? 9 * length(shadowOf(v)) + 1.5 : 0);
+    const float px = pixelsPerUnit(v), far = max(distance(s.a, s.b), 0.01), half_ = max(s.width * 0.5 * (s.kind < 4 ? 1 : (s.kind >= 10 ? 1.0 : mix(0.35, 1.0, min(s.stands, 1.0)))) + coat.units + coat.points * v.line / px, 0.0), reach = half_ + 1.5 / px + (FED && s.kind == F_KERB ? 9 * length(shadowOf(v)) + 1.5 : FED && s.kind == F_TRAM ? 15 * length(shadowOf(v)) + 4 : 0);
     const float2 way = (s.b - s.a) / far, on = float2(corner & 2 ? far + reach : -reach, corner & 1 ? reach : -reach);
     return { float4(onScreen(s.a + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on, half_, far, px, s.from, s.stands, s.kind, way, frontInk(s.side, s.since, inks, v) };
 }
@@ -111,6 +115,13 @@ fragment float4 spanFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(
         return float4((post > 0.5 ? float3(0.045) : kerb > max(gutter, cast) ? float3(0.215, 0.205, 0.19) : float3(0.03)) * day, 1) * a;
     }
     if (in.kind == F_KERB) return float4(seen(v, float3(0.058, 0.062, 0.080), float3(0.17, 0.165, 0.155) * day, 0.24), 1) * inked(y * in.px, v.optic == STRATEGIC ? v.line * 0.16 : max(0.3 * in.px, 0.5));
+    if (FED && in.kind == F_TRAM && (abs(y) > in.half_ + 0.4 || in.on.x < 0 || in.on.x > in.far)) {
+        // Over a tram's rails its wire, of which a camera sees the thin line of its shadow; and the posts it hangs from, each with its own.
+        const float2 fall = float2(dot(shadowOf(v), in.way), dot(shadowOf(v), float2(-in.way.y, in.way.x))) * 14, q = float2((fract(x / 62 + 0.5) - 0.5) * 62, y - 3.6);
+        const float wire = 0.5 * saturate((0.10 - abs(y - fall.y)) * in.px + 0.5) * ends, post = saturate((0.38 - length(q)) * in.px + 0.5), cast = 0.7 * saturate((0.2 - offLine(q, 0, fall * 0.75)) * in.px + 0.5);
+        const float a = max(max(wire, cast) * (1 - umbra.read(uint2(in.at.xy)).r), post);
+        return float4((post > 0.5 ? float3(0.05) : float3(0.03)) * day, 1) * a;
+    }
     if (in.kind == F_RAIL || in.kind == F_TRAM) {
         const float gauge = in.kind == F_RAIL ? 1.8 : 0.8, rail = inked((abs(y) - gauge) * in.px, max(0.18 * in.px, v.line * 0.13)), sleeper = v.optic == STRATEGIC ? 0 : smoothstep(0.38, 0.30, abs(fract(x / 1.7) - 0.5)) * step(abs(y), gauge * 1.7) * saturate(in.px - 0.7);
         const float3 iron = seen(v, float3(0.045, 0.045, 0.058), float3(0.30, 0.27, 0.24) * day, 0.32), wood = seen(v, float3(0.03, 0.03, 0.04), float3(0.075, 0.06, 0.05) * day, 0.2);
@@ -213,6 +224,27 @@ fragment float4 houseShade(HouseOut in [[stage_in]]) {
     const float from = max(max(low.x, low.y), 0.0), to = min(min(high.x, high.y), 1.0);
     return saturate((to - from) * length(in.cast) * in.px * 0.7 + 0.3) * step(from, to);
 }
+// What has come down from a house that was hit lies at its foot, for a camera: brick and plaster thickest by the wall, beams among it, and dust further out.
+vertex HouseOut cityRubbleVertex(const device FrontHouse* houses [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const FrontHouse h = houses[i];
+    if (h.stands > 0.985 || h.roof == R_CELLAR) return { float4(0, 0, -9, 1) };
+    const float2 side = float2(-h.way.y, h.way.x), on = float2(corner & 2 ? 1 : -1, corner & 1 ? 1 : -1) * (h.half_ + 16);
+    return { float4(onScreen(h.at + h.way * on.x + side * on.y, v), 0, 1), on, h.half_, h.way, 0, pixelsPerUnit(v), h.tone, h.stands, h.tone * 977 + i, h.roof, 0, 0 };
+}
+fragment float4 cityRubbleFragment(HouseOut in [[stage_in]], constant Look& v [[buffer(0)]], texture2d<float> umbra [[texture(6)]]) {
+    const float2 d = abs(in.on) - in.half_, p = in.on + in.seed;
+    const float far = length(max(d, 0.0)), much = 1 - in.stands, mid = frontGrain(p * 0.16, 141), fine = frontGrain(p * 1.9, 142);
+    // Not all round it: where the wall went.
+    const float where_ = smoothstep(0.42, 0.62, frontGrain(p * 0.045, 143) + 0.5 * much), reach = (3 + 11 * much) * (0.35 + 1.1 * mid) * where_;
+    const float heap = smoothstep(reach, reach * 0.3, far) * where_, lump = heap * step(0.52 - 0.3 * heap, fine), dust = 0.5 * smoothstep(reach * 2.2 + 2, 0.0, far) * where_;
+    // A beam: a dark stroke, each as it fell.
+    const float2 cell = floor(p / 3.1), u = rand3(uint3(uint2(int2(cell) + 8192), 144)).xy, o = p - (cell + 0.3 + 0.4 * u) * 3.1, way = turned(6.2831853 * u.x);
+    const float beam = heap * step(u.y, 0.3) * saturate((0.14 - offLine(o, -way * 1.2, way * 1.2)) * in.px + 0.5);
+    const float3 day = skylight(v) * 1.2 + sunlight(v) * flatOf(v) * (1 - umbra.read(uint2(in.at.xy)).r);
+    float3 c = mix(float3(0.20, 0.185, 0.165), mix(float3(0.23, 0.21, 0.185), float3(0.15, 0.085, 0.06), step(0.6, frontGrain(p * 2.7, 145))) * (0.55 + 0.9 * fine), saturate(lump * 2));
+    c = mix(c, float3(0.035, 0.028, 0.022), beam);
+    return float4(c * day, 1) * max(max(lump * 0.95, dust * 0.55), beam) * step(0.0, max(d.x, d.y));
+}
 // The crowns of a city's trees, and their shadows.
 struct CityCrown { float4 at [[position]]; float2 on; float r [[flat]]; float px [[flat]]; float tone [[flat]]; };
 vertex CityCrown cityCrownVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant uint& shadow [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
@@ -224,12 +256,34 @@ vertex CityCrown cityCrownVertex(const device Tree* trees [[buffer(0)]], constan
     return { float4(onScreen(at, v), 0, 1), on, r, px, t.shade };
 }
 static inline float cityCrownOf(CityCrown in) { return in.r * (0.62 + 0.45 * frontGrain(in.on * 0.55 + in.tone * 300, 62)) - length(in.on); }
-fragment float4 cityCrownShade(CityCrown in [[stage_in]]) { return saturate(cityCrownOf(in) * in.px + 0.5); }
+// For the camera a crown is boughs, each a mound of leaves of its own, and no two trees have them alike: how far inside the nearest one is, and where on it.
+static inline float3 cityBoughs(CityCrown in) {
+    float3 best = float3(-9, 0, 0);
+    for (int k = 0; k < 6; k++) {
+        const float3 u = rand3(uint3(uint(in.tone * 9973), uint(k), 66));
+        const float2 mid = k == 0 ? float2(0) : turned(6.2831853 * (k / 5.0 + 0.6 * u.x)) * in.r * (0.34 + 0.30 * u.y);
+        const float size = in.r * (k == 0 ? 0.58 : 0.30 + 0.26 * u.z), d = size * (0.86 + 0.3 * frontGrain(in.on * 1.6 + in.tone * 70, 67)) - distance(in.on, mid);
+        if (d > best.x) best = float3(d, (in.on - mid) / size);
+    }
+    return best;
+}
+fragment float4 cityCrownShade(CityCrown in [[stage_in]]) {
+    // Light comes through between the boughs, and through the leaves at its edge.
+    if (FED) { const float3 b = cityBoughs(in); return saturate(b.x * in.px + 0.5) * mix(0.45, 1.0, smoothstep(0.0, 0.9, b.x + 1.2 * (frontGrain(in.on * 1.1 + in.tone * 50, 68) - 0.5))); }
+    return saturate(cityCrownOf(in) * in.px + 0.5);
+}
 fragment float4 cityCrownFragment(CityCrown in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    if (FED) {
+        const float3 b = cityBoughs(in);
+        const float a = saturate(b.x * in.px + 0.5), leaf = frontGrain(in.on * 3.1 + in.tone * 90, 61), clump = frontGrain(in.on * 0.9 + in.tone * 60, 64), kind = fract(in.tone * 37);
+        // Limes, planes, a dark chestnut, one that is half bare: and between two boughs one looks down into the dark.
+        float3 c = mix(mix(float3(0.040, 0.062, 0.022), float3(0.075, 0.088, 0.030), kind), float3(0.022, 0.040, 0.020), step(0.78, kind)) * mix(0.55, 1.35, leaf) * mix(0.75, 1.15, clump);
+        c *= mix(0.30, 1.0, smoothstep(0.0, 0.5, b.x)) * mix(0.75, 1.0, step(0.25, leaf));
+        return float4(mix(float3(dot(c, float3(0.3, 0.6, 0.1))), c, 0.78) * 0.80 * daylight(v, facingOf(v, b.yz * 1.25)), 1) * a;
+    }
     const float a = saturate(cityCrownOf(in) * in.px + 0.5), leaf = frontGrain(in.on * 1.1 + in.tone * 90, 61);
     const float2 q = in.on / in.r;
     float3 c = mix(float3(0.035, 0.060, 0.022), float3(0.070, 0.095, 0.030), in.tone) * mix(0.6, 1.35, leaf);
-    if (FED) c *= mix(float3(0.95, 0.72, 0.95), float3(1.25, 0.86, 0.90), fract(in.tone * 37)) * mix(0.45, 1.15, frontGrain(in.on * 2.3 + in.tone * 60, 64));
     return float4(seen(v, 0, c * daylight(v, facingOf(v, q * 0.9)), 0.17 + 0.06 * saturate(v.sun)), 1) * a;
 }
 static inline float ridgeOf(float2 on, float2 half_, uint roof) {
@@ -385,6 +439,13 @@ vertex GasOut gasVertex(const device FrontCloud* clouds [[buffer(0)]], constant 
 fragment float4 gasFragment(GasOut in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& wind [[buffer(1)]]) {
     const float2 p = in.p - wind * 4.5 * v.time;
     const float d = length(in.on) / in.wide, body = saturate(1.15 - d) * abs(in.thick), curl = frontGrain(p * 0.045 + 7, 71) * 0.6 + frontGrain(p * 0.13, 72) * 0.4;
+    if (FED) {
+        // No cloud is a disc: it is torn at its edge, thick in lumps, and the sun is on one side of each of them.
+        const float2 r1 = float2(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y), r2 = float2(0.6 * p.x + 0.8 * p.y, -0.8 * p.x + 0.6 * p.y);
+        const float puff = 0.45 * frontGrain(r1 * 0.085 + 3, 76) + 0.33 * frontGrain(r2 * 0.21, 77) + 0.22 * frontGrain(r1 * 0.55, 78), thick = saturate(1.1 - d * (0.7 + 0.6 * curl)) * abs(in.thick);
+        const float a = smoothstep(0.25, 1.15, thick * 1.6 + 0.9 * (puff - 0.5)) * 0.60 * min(1.0, abs(in.thick) * 3), lit = 0.70 + 0.6 * puff;
+        return float4((in.thick < 0 ? float3(0.40, 0.40, 0.39) : float3(0.24, 0.255, 0.10)) * daylight(v, flatOf(v)) * lit, 1) * a;
+    }
     if (v.optic != STRATEGIC) { const float a = saturate((body * 1.5 - 0.55 * curl) * 1.3) * 0.42; return float4(seen(v, 0, (in.thick < 0 ? float3(0.36) : float3(0.24, 0.255, 0.10)) * daylight(v, flatOf(v)), 0.21), 1) * a; }
     if (in.thick < 0) {
         // On the map: grey, in flat patches that hide what is under them.
