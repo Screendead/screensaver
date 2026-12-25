@@ -22,7 +22,23 @@ private func same(_ era: Era, _ seed: UInt32, away: Double) -> Bool {
 /// What nobody in his senses would do, counted.
 private struct Sense {
     var ashore = 0, aground: [String: Int] = [:], parked = 0, idle: Float = 0, lost = 0, early: [Float] = [], told: Set<String> = [], ran: Float?, slow = 0
+    /// Seconds for which ships went a way that was not their own, by more than a man would let pass who looks on, and the worst of it; for which hulls lay across each other.
+    var shoved = 0, worst: Float = 0, across: [String: Int] = [:]
+    /// Who ran into whom, of one side and of both, and how many of their own ships that cost them.
+    var crashes: [String: Int] = [:], sunk = 0
     mutating func look(_ f: Armada, _ sea: Sea, tells: Bool) {
+        let dt = f.clock - f.clocked
+        for i in f.ships.indices where f.ships[i].state == .fights || f.ships[i].state == .runs {
+            let a = f.ships[i], own = SIMD2(cos(a.head), sin(a.head)) * a.speed * dt, off = simd_length(a.at - a.was - own) * 30
+            if off > 3, f.clock - a.crashed > 4, simd_length(a.slip) < 0.5 { shoved += 1; worst = max(worst, off) }
+            for j in f.ships.indices where j > i && f.ships[j].state != .gone && f.ships[j].gone < 0.5 && simd_distance(f.ships[j].at, a.at) < (f.rig(i).long + f.rig(j).long) / 2 && a.under < 0.5 && f.ships[j].under < 0.5 {
+                if Sense.gap(f, i, j) < -0.3 * min(f.rig(i).wide, f.rig(j).wide) { across[Sense.pair(f, i, j), default: 0] += 1 }
+            }
+        }
+        for i in f.ships.indices where f.ships[i].crashed == f.clock {
+            for j in f.ships.indices where j > i && f.ships[j].crashed == f.clock && Sense.gap(f, i, j) < 1.5 { crashes[Sense.pair(f, i, j), default: 0] += 1; if tells { print(String(format: "    %5.1f s  crash ", f.time) + Sense.pair(f, i, j) + String(format: " %d %d hull %.2f %.2f", i, j, f.ships[i].hull / f.rig(i).hull, f.ships[j].hull / f.rig(j).hull)) } }
+            if f.ships[i].hull <= 0, !f.ships.indices.contains(where: { $0 != i && f.ships[$0].side != f.ships[i].side && f.ships[$0].crashed == f.clock && Sense.gap(f, i, $0) < 1.5 }) { sunk += 1 }
+        }
         let great = f.ships.indices.filter { f.ships[$0].state == .fights && f.rig($0).worth > 0.3 }
         if f.n == 1 { ashore = f.ships.filter { sea.depth(at: $0.at) < sea.draught }.count }
         if f.n % 30 == 0 { for i in great where sea.depth(at: f.ships[i].at) < sea.draught { let q = f.squads[Int(f.ships[i].squad)]; aground["\(q.side) \(q.name)", default: 0] += 1 } }
@@ -42,8 +58,20 @@ private struct Sense {
         }
         if ran == nil, f.ships.contains(where: { $0.state == .runs }) { ran = f.time }
     }
+    static func pair(_ f: Armada, _ i: Int, _ j: Int) -> String {
+        let n = [i, j].map { "\(f.rig($0).craft)" }.sorted()
+        return (f.ships[i].side == f.ships[j].side ? "own " : "enemy ") + n[0] + "+" + n[1]
+    }
+    /// How far it is from hull to hull; less than 0, and they lie across each other.
+    static func gap(_ f: Armada, _ i: Int, _ j: Int) -> Float {
+        func line(_ k: Int) -> (SIMD2<Float>, SIMD2<Float>) { let s = f.ships[k], r = f.rig(k), h = SIMD2(cos(s.head), sin(s.head)) * (r.long - r.wide) / 2; return (s.at - h, s.at + h) }
+        func off(_ p: SIMD2<Float>, _ l: (SIMD2<Float>, SIMD2<Float>)) -> Float { let d = l.1 - l.0, t = min(max(simd_dot(p - l.0, d) / simd_length_squared(d), 0), 1); return simd_distance(p, l.0 + d * t) }
+        let a = line(i), b = line(j), d = a.1 - a.0, e = b.1 - b.0, det = d.x * e.y - d.y * e.x, o = b.0 - a.0
+        let s = (o.x * e.y - o.y * e.x) / det, t = (o.x * d.y - o.y * d.x) / det, cross = abs(det) > 1e-4 && (0...1).contains(s) && (0...1).contains(t)
+        return (cross ? 0 : min(off(a.0, b), off(a.1, b), off(b.0, a), off(b.1, a))) - (f.rig(i).wide + f.rig(j).wide) / 2
+    }
     var said: String {
-        "ashore at first \(ashore); aground \(aground.values.reduce(0, +)) ship-seconds\(aground.isEmpty ? "" : " (" + aground.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ") + ")"); idle \(Int(idle)) ship-seconds" + (parked > 0 ? "; convoy still for \(parked) s" : "") + "; \(lost) missiles after the dead" + (early.first.map { String(format: "; first weapon away at %.0f s", $0) } ?? "") + (ran.map { String(format: "; first to run at %.0f s", $0) } ?? "")
+        String(format: "moved by nobody %.1f ship-seconds, at worst %.0f units a second; hull across hull %@; crashes %@, %d sunk by their own; ", Float(shoved) / 30, worst, across.isEmpty ? "never" : across.sorted { $0.key < $1.key }.map { String(format: "%@ %.1f s", $0.key, Float($0.value) / 30) }.joined(separator: ", "), crashes.isEmpty ? "none" : crashes.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "), sunk) + "ashore at first \(ashore); aground \(aground.values.reduce(0, +)) ship-seconds\(aground.isEmpty ? "" : " (" + aground.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ") + ")"); idle \(Int(idle)) ship-seconds" + (parked > 0 ? "; convoy still for \(parked) s" : "") + "; \(lost) missiles after the dead" + (early.first.map { String(format: "; first weapon away at %.0f s", $0) } ?? "") + (ran.map { String(format: "; first to run at %.0f s", $0) } ?? "")
     }
 }
 /// How naval battles go when nobody looks.

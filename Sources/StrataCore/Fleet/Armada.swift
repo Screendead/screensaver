@@ -35,6 +35,10 @@ package struct Armada: Codable {
         package var gone: Float = 0
         /// Seconds until each of its guns may fire again; a broadside has two, one for each side.
         var load = SIMD4<Float>(repeating: 0)
+        /// How far it bears off from its captain's course, and how much of his pace it makes, to keep clear of others.
+        var sheer: Float = 0, ease: Float = 1
+        /// The way that blows have given it beside its own, and the swing; when it last ran into anybody.
+        package var slip = SIMD2<Float>(), swing: Float = 0, crashed: Float = -99
         /// Which way its guns look, and what they look at; how many salvoes they have had to find its range.
         package var aim: Float, target: Int32 = -1, found: Float = 0
         /// The ship it is made fast to, or -1; seconds for which it backs away.
@@ -143,7 +147,7 @@ package struct Armada: Codable {
         for s in 0..<2 {
             let gate = sea.gates[s], fleet = navy.fleets[(swap ? 1 - s : s) % navy.fleets.count], left = leftOf(gate.face)
             // Squadrons come on side by side or one behind the other, wings on their own sides, scouts ahead.
-            var ahead: Float = 0, wing: Float = 1
+            var ahead: Float = 0, wing: Float = 1, strikes = 0
             // Ranks lie side by side from shore to shore, the wings beside the centre; those there is no room for form behind.
             let line = fleet.indices.filter { fleet[$0].form == .abreast && (fleet[$0].duty == .line || fleet[$0].duty == .wing) }
             let shore = sea.shores(gate.at + gate.face * 130), tight = line.isEmpty ? 1 : Armada.deep(line.map { fleet[$0] }, navy.rigs, within: shore.1 - shore.0)
@@ -153,12 +157,17 @@ package struct Armada: Codable {
                 let rig = navy.rigs[m.rig], q = squads.count, first = ships.count, long = m.form == .ahead ? Float(m.count) * rig.long * m.gap : rig.long * 2 * Float(m.ranks)
                 var at = gate.at + gate.face * 40, face = gate.face
                 switch m.duty {
-                case .line where m.form == .ahead: at = gate.at + gate.face * ((era == .drones ? 160 : 270) - ahead); ahead += Float(m.count) * rig.long * m.gap
+                case .line where m.form == .ahead: at = gate.at + gate.face * ((era == .drones ? 160 : era == .worldWar ? 315 : 270) - ahead); ahead += Float(m.count) * rig.long * m.gap
                 case .line, .carriers: at = gate.at + gate.face * (90 - ahead); ahead += long + 26
                 case .wing: at = gate.at + gate.face * 100 + left * wing * (navy.radio ? 130 : 250); wing = -wing
                 case .scouts: at = gate.at + gate.face * 210
                 case .screen: at = gate.at + gate.face * 60
-                case .strike: at = gate.at + gate.face * 130 + left * wing * (90 + 70 * Float(q % 2)); wing = -wing
+                case .strike:
+                    // Clear of the ships in the middle, and the third behind the first.
+                    let half = m.form == .abreast ? breadth(m) / 2 + 18 : 0
+                    at = gate.at + gate.face * (130 - 45 * Float(strikes / 2)) + left * wing * max(90 + 70 * Float(q % 2), half)
+                    wing = -wing
+                    strikes += 1
                 case .reserve: at = gate.at - gate.face * 60
                 case .fire: at = gate.at + gate.face * 20 + left * 90
                 case .hunters: at = gate.at + gate.face * 330 + left * dice.uniform(-160, 160)
