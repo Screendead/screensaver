@@ -117,20 +117,168 @@ vertex WorkStrip workVertex(const device Laid* works [[buffer(0)]], constant Loo
     if (flank && !any(leans != 0)) return out;
     if (w.kind & WORK_ELSEWHERE || shadow && (v.optic != SATELLITE || high <= 0 || v.sun <= 0)) return out;
     // A shadow reaches from the work to where its top is thrown: the box round both.
-    const float2 low = min(min(w.a, w.b), min(w.a, w.b) + cast) - reach, top = max(max(w.a, w.b), max(w.a, w.b) + cast) + reach;
+    // A tower's roof, a gatehouse and the teeth of a wall stand higher than the work is counted for.
+    const float2 far_ = FED && shadow ? cast * 1.6 : cast;
+    const float2 low = min(min(w.a, w.b), min(w.a, w.b) + far_) - reach, top = max(max(w.a, w.b), max(w.a, w.b) + far_) + reach;
     out.p = shadow || flank ? float2(corner & 2 ? top.x : low.x, corner & 1 ? top.y : low.y) : w.a + way * (corner & 2 ? far + reach : -reach) + left * (corner & 1 ? reach : -reach);
     out.at = float4(onScreen(out.p, v), 0, 1);
     if (FED && !shadow && !flank) out.at = float4(onScreen(out.p + leans, v), 0, 1);
     return out;
 }
-// How far a place is from a line.
-static inline float offLine(float2 p, float2 a, float2 b) { const float2 ab = b - a; return distance(p, a + ab * saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-6))); }
 // A speck in each cell of `size` units, for every cell that `part` of them fill: how far from it, in units.
 static inline float offSpeck(float2 q, float size, float part, uint seed) {
     const float2 c = floor(q / size);
     const float3 u = rand3(uint3(uint(int(c.x) + 4096), uint(int(c.y) + 4096), seed));
     return u.z < part ? distance(q, (c + 0.25 + 0.5 * u.xy) * size) : 1e3;
 }
+// For the camera, what a wall, a tower and a house are from above. A tower: how far out it stands, and what is on it: 0 a walk behind battlements, 1 a roof that
+// comes to a point, 2 boards where its top was shot away. The keep is the widest of them and has its battlements.
+constant float W_TOOTH = 4.2, W_PARAPET_WIDE = 1.3, W_INNER_WIDE = 0.9;
+static inline float2 towerOf(uint seed, float half_) {
+    const float3 u = rand3(uint3(seed, 7, 3));
+    return half_ > 11 ? float2(half_, 0) : float2(half_ * (0.80 + 0.34 * u.y), u.z < 0.42 ? 0 : u.z < 0.84 ? 1 : 2);
+}
+static inline bool toothAt(float x) { return fract(x / W_TOOTH) > 0.42; }
+// Whether a box that is moved by `c` passes over a place: `o` from the box's foot, along it and across.
+static inline bool workSwept(float2 o, float2 c, float long_, float half_) { return sweptOver(o - float2(long_ * 0.5, 0), c, float2(long_ * 0.5, half_)) > 0; }
+// Whether no sun comes to a place on the ground for a work: the shape of what stands there, thrown as far as it is high.
+static bool workShades(float2 p, WorkStrip in) {
+    const float2 left = float2(-in.way.y, in.way.x), d = p - in.a, o = float2(dot(d, in.way), dot(d, left)), c = float2(dot(in.cast, in.way), dot(in.cast, left));
+    const uint kind = in.kind & 255;
+    switch (kind) {
+        case W_TOWER: {
+            const float2 t = towerOf(in.seed, in.half_);
+            if (offLine(p, in.a, in.a + in.cast) < t.x) return true;
+            // Its roof, up to the point.
+            if (t.y == 1) for (int k = 1; k <= 5; k++) if (distance(p, in.a + in.cast * (1 + 0.1 * k)) < t.x * 1.06 * (1 - 0.2 * k + 0.1)) return true;
+            // The keep's turret.
+            return in.half_ > 11 && offLine(p, in.a + left * in.half_ * 0.55, in.a + left * in.half_ * 0.55 + in.cast * 1.3) < in.half_ * 0.3;
+        }
+        case W_WALL: {
+            if (workSwept(o, c, in.long_, in.half_)) return true;
+            // The teeth of its outer parapet.
+            for (int k = 1; k <= 6; k++) { const float2 q = o - c * (1 + 0.035 * k); if (q.y > in.half_ - W_PARAPET_WIDE && q.y < in.half_ && q.x > 0 && q.x < in.long_ && toothAt(q.x)) return true; }
+            return false;
+        }
+        case W_GATE: return workSwept(o, c * 1.3, in.long_, in.half_ * 1.25);
+        case W_HOUSE: {
+            // Walls to the eaves, and from there the roof narrows to its ridge.
+            if (workSwept(o, c * 0.55, in.long_, in.half_)) return true;
+            for (int k = 1; k <= 6; k++) { const float2 q = o - c * (0.55 + 0.075 * k); if (q.x > 0 && q.x < in.long_ && abs(q.y) < in.half_ * (1 - k / 6.2)) return true; }
+            return false;
+        }
+        default: return offLine(p, in.a, in.a + in.way * in.long_) < in.half_ || workSwept(o, c, in.long_, in.half_);
+    }
+}
+// The shadows of works, for the camera's shadow pass: 1 where no sun comes.
+fragment float4 workShadeFragment(WorkStrip in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const uint kind = in.kind & 255;
+    const float sunny = smoothstep(0.0, 0.12, v.sun);
+    if (in.kind & WORK_FALLEN || kind <= W_PIT || kind == W_RUBBLE) {
+        // What is low and broken throws a broken shadow.
+        const float2 b = in.a + in.way * in.long_, c = in.cast;
+        const float off = min(min(offLine(in.p, in.a, b), offLine(in.p, in.a + c, b + c)), min(offLine(in.p, in.a, in.a + c), offLine(in.p, b, b + c)));
+        return saturate((in.half_ - off) * in.px + 0.5) * sunny * 0.8 * smoothstep(0.40, 0.64, 0.55 * lattice(in.p / 14, in.seed + 9) + 0.30 * lattice(in.p / 5, in.seed + 10) + 0.15 * lattice(in.p / 1.2, in.seed + 5));
+    }
+    float a = 0;
+    const float2 taps[4] = { float2(-0.375, -0.125), float2(0.125, -0.375), float2(0.375, 0.125), float2(-0.125, 0.375) };
+    for (int k = 0; k < 4; k++) a += workShades(in.p + taps[k] / in.px, in) ? 0.25 : 0;
+    return a * sunny;
+}
+
+// What the camera sees of a wall, a tower, a gatehouse or a house from above: rgb what it reflects with the light of the hour on it, a how far outside it a place is, in units.
+// `o`: along it and across, its outer face on the left; `far`: from its line.
+static float4 workBuilt(WorkStrip in, constant Look& v, uint era, float2 o, float far) {
+    const uint kind = in.kind & 255;
+    const float2 left = float2(-in.way.y, in.way.x), c1 = shadowOf(v), cl = float2(dot(c1, in.way), dot(c1, left));
+    const float x = o.x, y = o.y, half_ = in.half_, fine = lattice(in.p / 0.8, 91), mid = lattice(in.p / 7, 92), broad = lattice(in.p / 70, 93);
+    const float3 u = rand3(uint3(in.seed, 7, 3)), sky = skylight(v), sun = sunlight(v);
+    // Stone of one quarry, weathered alike: darker where damp hangs, a little lichen, nothing else.
+    float3 stone = W_STONE[min(era, 7u)] * float3(1.10, 1.0, 0.84) * (0.50 + 0.14 * broad + 0.10 * mid + 0.12 * fine);
+    stone = mix(stone, stone * float3(0.80, 0.84, 0.74), smoothstep(0.55, 0.75, lattice(in.p / 19, 94)) * 0.7);
+    const float3 timber = float3(0.115, 0.095, 0.075);
+    float shade = 0, facing = flatOf(v), out = far - half_;
+    float3 skin = stone;
+    if (kind == W_WALL) {
+        const float outer = half_ - W_PARAPET_WIDE, inner = -half_ + W_INNER_WIDE;
+        if (y > outer) { if (!toothAt(x)) { skin *= 0.86; shade = cl.x != 0 && toothAt(x - cl.x * 1.2) ? 1 : 0; } }
+        else if (y > inner) {
+            // The walk: lower than its parapets, which shade it, and worn pale down its middle.
+            skin *= 0.84 + 0.10 * smoothstep(1.7, 0.3, abs(y - 0.5 * (outer + inner))) * (0.5 + mid);
+            if (cl.y < -1e-3) { const float t = (y - outer) / cl.y; shade = t < (toothAt(x - cl.x * t) ? 2.4 : 1.0) ? 1 : 0; }
+            else if (cl.y > 1e-3) shade = (y - inner) / cl.y < 1.1 ? 1 : 0;
+        }
+        // Here and there it was breached once and mended with newer stone, or a gallery of planks hangs over its teeth.
+        const float bay = floor(x / 31 + u.y * 9), was = rand3(uint3(uint(bay + 64), in.seed, 9)).x;
+        if (was > 0.86) skin = mix(skin, skin * float3(1.22, 1.17, 1.08), step(0.35, fract(x / 31 + u.y * 9)) * step(fract(x / 31 + u.y * 9), 0.8));
+        if (was < 0.10 && y > outer - 1.0) { skin = timber * (0.7 + 0.6 * rand3(uint3(uint(x / 0.9 + 512), in.seed, 10)).x); shade = 0; }
+    } else if (kind == W_TOWER) {
+        const float2 t = towerOf(in.seed, half_), d = in.p - in.a;
+        const float r = t.x, turn = atan2(d.y, d.x);
+        out = far - r;
+        if (t.y == 1) {
+            // A roof of slate, lead or shingles, that comes to a point: each side of it has its own light.
+            out = far - r * 1.06;
+            const float3 roof = u.x < 0.4 ? float3(0.075, 0.080, 0.092) : u.x < 0.7 ? float3(0.150, 0.150, 0.150) : float3(0.105, 0.085, 0.065);
+            const float sides = 8, face = (floor(turn / 6.2831853 * sides + u.y) + 0.5 - u.y) / sides * 6.2831853;
+            skin = roof * (0.80 + 0.25 * fine + 0.2 * mid) * (1 - 0.25 * smoothstep(0.4, 0.5, abs(fract(turn / 6.2831853 * sides + u.y) - 0.5)));
+            facing = max(facingOf(v, -float2(cos(face), sin(face)) * 1.1), 0.0);
+            skin = mix(skin, float3(0.03), saturate((0.5 - far) * in.px + 0.5));
+        } else if (t.y == 2) {
+            skin = timber * (0.8 + 0.5 * rand3(uint3(uint(dot(d, in.way) / 1.1 + 512), in.seed, 11)).x) * (0.85 + 0.3 * fine);
+        } else {
+            // A platform behind battlements, in their shadow on the side of the sun.
+            const float ring = r - W_PARAPET_WIDE;
+            if (far > ring) { if (!toothAt(turn * r)) skin *= 0.86; }
+            else {
+                skin *= 0.82;
+                shade = length(d - c1 * 2.0) > ring ? 1 : 0;
+                // A hatch.
+                skin = mix(skin, float3(0.03), saturate((0.9 - max(abs(d.x - r * 0.3), abs(d.y + r * 0.2))) * in.px + 0.5));
+                if (half_ > 11) {
+                    // The keep's stair turret, with its cap of lead.
+                    const float2 q = d - left * half_ * 0.55;
+                    const float on = saturate((half_ * 0.3 - length(q)) * in.px + 0.5);
+                    shade = max(shade, offLine(d, left * half_ * 0.55, left * half_ * 0.55 + c1 * 5) < half_ * 0.3 ? 1.0 : 0.0) * (1 - on);
+                    skin = mix(skin, float3(0.16, 0.16, 0.165) * (0.8 + 0.4 * fine) * (0.7 + 0.6 * max(facingOf(v, -q / max(length(q), 0.1)), 0.0)), on);
+                }
+            }
+        }
+    } else if (kind == W_GATE) {
+        // A gatehouse: broader than the wall, a platform behind battlements all round, and the roofs of the two drums that flank its mouth.
+        const float2 e = float2(in.long_ * 0.5, half_ * 1.25) - abs(float2(x - in.long_ * 0.5, y)), drum = float2(abs(x - in.long_ * 0.5) - in.long_ * 0.5, y - half_ * 0.75);
+        out = -min(e.x, e.y);
+        const float edge = min(e.x, e.y);
+        if (edge < W_PARAPET_WIDE) { if (!toothAt(e.x < e.y ? y : x)) skin *= 0.86; }
+        else { skin *= 0.80; shade = any(float2(in.long_ * 0.5, half_ * 1.25) - abs(float2(x - in.long_ * 0.5, y) - cl * 2.0) < W_PARAPET_WIDE) ? 1 : 0; }
+        const float round_ = half_ * 0.5 - length(drum);
+        if (round_ > -1) { out = min(out, -round_); if (round_ > 0) { skin = float3(0.085, 0.088, 0.098) * (0.8 + 0.4 * fine); shade = 0; facing = max(facingOf(v, -(in.way * drum.x + left * drum.y) / max(length(drum), 0.1) * 0.9), 0.0); } }
+    } else {
+        // A house: thatch gone grey, shingles, tiles that were red once; no two alike. Its roof rises from the eaves to the ridge, and at a hipped end from that side too.
+        const float d = half_ - abs(y), ex = min(x, in.long_ - x);
+        out = max(abs(y) - half_ - 0.4, max(-x, x - in.long_) - 0.4);
+        const bool hip = u.x < 0.4 && ex < d;
+        const float3 roof = u.y < 0.45 ? float3(0.250, 0.215, 0.150) : u.y < 0.75 ? float3(0.150, 0.138, 0.122) : u.y < 0.93 ? float3(0.250, 0.150, 0.105) : float3(0.130, 0.138, 0.150);
+        const float run = hip ? ex : d, along = hip ? y : x;
+        skin = roof * (0.62 + 0.30 * u.z + 0.25 * fine) * (0.72 + 0.5 * lattice(float2(along / 1.1, run / 4.5), in.seed)) * mix(1.0, 0.70, smoothstep(0.35, 0.75, lattice(in.p / 3.3, in.seed + 2)));
+        // Moss where the sun does not dry it, and a darker line where the thatch is thick at the ridge.
+        const float2 slope = hip ? in.way * (x < in.long_ * 0.5 ? 0.8 : -0.8) : left * (y < 0 ? 0.8 : -0.8);
+        facing = max(facingOf(v, slope), 0.0);
+        skin = mix(skin, float3(0.050, 0.062, 0.030), 0.5 * smoothstep(0.5, 0.2, facing / max(flatOf(v), 0.05)) * smoothstep(0.45, 0.7, lattice(in.p / 2.1, in.seed + 3)));
+        skin *= 1 - 0.3 * saturate((0.35 - abs(y)) * in.px + 0.5) * step(u.x < 0.4 ? half_ : 0.0, ex);
+        if (era == 0) {
+            // In the oldest age a flat roof of beaten earth behind a low kerb, with what the household keeps up there.
+            skin = W_STONE[0] * (0.50 + 0.2 * u.z + 0.14 * mid + 0.12 * fine) * (1 - 0.25 * step(min(d, ex), 0.8));
+            skin = mix(skin, W_STONE[0] * 0.3, step(0.6, lattice(in.p / 2.4, in.seed + 4)) * step(1.5, min(d, ex)) * 0.6);
+            facing = flatOf(v);
+        }
+        // Where the smoke comes out.
+        const float2 hole = float2(x - in.long_ * (0.3 + 0.4 * u.z), y - half_ * 0.25);
+        skin = mix(skin, float3(0.018), saturate((0.55 - length(hole)) * in.px + 0.5));
+    }
+    return float4(skin * (sky * (0.9 + 0.2 * fine) + sun * facing * (1 - shade)), out);
+}
+
 fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffer(0)]], constant WorksLook& all [[buffer(1)]]) {
     // For the camera a line dug in a night wanders.
     const bool rough = FED && !(in.kind & WORK_FALLEN) && (in.kind & 255) <= W_PIT;
@@ -146,7 +294,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
     if (dug) out += (clods - 0.35) * min(half_, 3.0) * 1.5;
     // And no wall that has stood for two hundred years is as wide here as there: it has been mended, and has crumbled at its foot.
     const bool wall = FED && (kind == W_WALL || kind == W_TOWER);
-    if (wall) out += 2.0 * (lattice(in.p / 13, in.seed + 20) - 0.5) + 1.5 * (lattice(in.p / 2.6, in.seed + 21) - 0.4);
+    if (wall && fallen) out += 2.0 * (lattice(in.p / 13, in.seed + 20) - 0.5) + 1.5 * (lattice(in.p / 2.6, in.seed + 21) - 0.4);
     if (any(in.cast != 0)) {
         // The ground its top's shadow passes over, from the work to where it ends.
         const float2 b = in.a + in.way * in.long_, c = in.cast;
@@ -154,8 +302,10 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
         const bool within = s * dot(in.p - in.a, left) > 0 && s * dot(in.p - in.a - c, left) < 0 && s * (c.x * (in.p.y - in.a.y) - c.y * (in.p.x - in.a.x)) < 0 && s * (c.x * (in.p.y - b.y) - c.y * (in.p.x - b.x)) > 0;
         const float off = within ? 0 : min(min(offLine(in.p, in.a, b), offLine(in.p, in.a + c, b + c)), min(offLine(in.p, in.a, in.a + c), offLine(in.p, b, b + c)));
         if (FED && in.kind & WORK_FLANK) {
-            const float3 face = W_STONE[min(all.era, 7u)] * mix(0.55, 0.95, lattice(in.p / 1.7, in.seed)) * (skylight(v) * 0.7 + sunlight(v) * 0.45 * saturate(dot(normalize(c), SUNWARD)));
-            const float on = saturate((half_ - off) * px + 0.5);
+            // Its face, with the streaks rain has run down it.
+            const float2 down = normalize(c);
+            const float3 face = W_STONE[min(all.era, 7u)] * mix(0.34, 0.56, lattice(float2(dot(in.p, float2(-down.y, down.x)) / 1.3, dot(in.p, down) / 9), 95)) * (skylight(v) * 0.7 + sunlight(v) * 0.45 * saturate(dot(down, SUNWARD)));
+            const float on = saturate(((kind == W_TOWER ? towerOf(in.seed, half_).x : half_) - off) * px + 0.5);
             return float4(face * on, on);
         }
         float a = saturate((half_ - off) * px + 0.5) * 0.62 * smoothstep(0.0, 0.12, v.sun);
@@ -179,26 +329,21 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
     } else if (v.optic != STRATEGIC) {
         // From above: what it is made of, lit by the hour.
         const float body = saturate(-out * px + 0.5) * made;
+        if (FED && kind >= W_WALL && kind <= W_HOUSE) {
+            const float4 built = workBuilt(in, v, all.era, float2(x, y), far);
+            return float4(built.rgb, 1) * saturate(-built.a * px + 0.5);
+        }
         switch (kind) {
             case W_WALL: case W_TOWER: case W_GATE: {
                 // Battlements along the outer face, the walk a little lower and darker; a tower's leads; a gate's timber between its posts.
                 const float merlon = step(0.5, fract(x / 4.2)) * smoothstep(half_ * 0.55, half_ * 0.62, kind == W_TOWER ? far : y);
                 const bool door = kind == W_GATE && x > half_ * 0.5 && x < in.long_ - half_ * 0.5;
                 skin = (door ? timber * (open ? 0.35 : 1.0) * (0.8 + 0.2 * step(0.5, fract(y / 2.2))) : stone * (kind != W_TOWER && y < -0.1 * half_ ? 0.72 : 1.0) * (1 - 0.22 * merlon)) * day;
-                if (wall) {
-                    // Mended with other stone where it was breached once, darker where rain runs; along part of it a gallery of planks; one tower in three lost its top and has a roof of boards.
-                    const float bay = floor(x / 23 + u.y), mend = rand3(uint3(uint(bay + 64), in.seed, 9)).x;
-                    if (kind == W_WALL && mend > 0.72) skin = mix(skin, float3(0.27, 0.215, 0.165) * (0.6 + 0.7 * lattice(in.p / 1.8, in.seed + 22)) * day, smoothstep(0.30, 0.42, lattice(in.p / 5, in.seed + 23)));
-                    if (kind == W_WALL && mend < 0.30 && y > 0.15 * half_) skin = timber * (0.45 + 0.5 * rand3(uint3(uint(x / 1.1 + 512), in.seed, 10)).x) * day;
-                    if (kind == W_TOWER && u.z > 0.66) skin = timber * 0.8 * (0.7 + 0.4 * step(0.5, fract(y / 1.6))) * (y > 0 ? 0.7 : 1.15) * day;
-                    skin *= mix(0.55, 1.12, smoothstep(0.25, 0.65, lattice(float2(x / 2.2, y / 9), in.seed + 24)));
-                }
                 a = body * (door && open ? 0.5 : 1.0); warmth = door ? 0.38 : mix(0.24, 0.43, sunny); break;
             }
             case W_HOUSE: {
                 // A ridged roof: one slope to the sun, the other away from it.
                 float3 roof = u.y < 0.4 ? float3(0.42, 0.21, 0.13) : u.y < 0.75 ? float3(0.40, 0.34, 0.21) : float3(0.22, 0.24, 0.27);
-                if (FED) roof = mix(float3(dot(roof, float3(0.3, 0.6, 0.1))), roof, 0.32) * (0.26 + 0.55 * lattice(in.p / 2.7, in.seed) + 0.25 * lattice(in.p / 0.8, in.seed + 1));
                 skin = roof * (0.9 + 0.2 * u.z) * daylight(v, saturate(v.sun + 0.35 * sign(y) * dot(left, -SUNWARD)));
                 a = body; warmth = mix(0.3, 0.46, sunny); break;
             }
