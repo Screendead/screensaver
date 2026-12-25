@@ -3,8 +3,9 @@ import simd
 // How a place is made: its grounds first, by what kind of place it is; then the houses on them, room by room; then what any house has, whatever it is for.
 extension Site {
     /// The place a seed makes, in the shape of `grid`. `place`: a kind asked for, as its number among the themes.
-    package static func make(seed: UInt32, grid: SIMD2<Int>, _ e: Engagement, place: Int? = nil) -> Site {
-        var dice = Dice(seed, 71)
+    /// `attempt`: the how manyth place from this seed. Each age has places of its own.
+    package static func make(seed: UInt32, grid: SIMD2<Int>, _ e: Engagement, place: Int? = nil, attempt: Int = 0) -> Site {
+        var dice = Dice(seed, 71 + UInt32(attempt) * 8 + (e.era == .jets ? 3 : e.era == .worldWar ? 5 : 0))
         let themes: [Theme] = e.action == .rescue ? [.compound, .embassy, .ship, .villa, .offices] : e.era == .worldWar ? [.chateau, .battery, .railyard] : [.compound, .villa, .railyard, .island, .ship, .embassy]
         let theme = place.flatMap(Theme.init(rawValue:)) ?? themes[dice.below(themes.count)]
         let across = ([130, 112, 150, 104, 156, 88, 136, 128, 148] as [Float])[theme.rawValue] * dice.uniform(0.94, 1.06)
@@ -365,7 +366,8 @@ extension Site {
             if room_.use == .corridor { for k in stride(from: 3, to: max(b.w, b.h), by: 8) { lamps.append(Lamp(at: b.w > b.h ? SIMD2(Float(b.x0 + k), b.mid.y) : SIMD2(b.mid.x, Float(b.y0 + k)), reach: 7)) } }
             else { lamps.append(Lamp(at: b.mid, reach: Float(max(b.w, b.h)) * 0.8 + 2)) }
         }
-        for d in doors where d.a < 0 || d.b < 0 { lamps.append(Lamp(at: d.at + d.through * (d.a < 0 ? -1.5 : 1.5), reach: 9)) }
+        // Not over the door of the engine house, where two men will wait to cut the mains.
+        for d in doors where (d.a < 0 || d.b < 0) && rooms[max(d.a, d.b)].use != .plant { lamps.append(Lamp(at: d.at + d.through * (d.a < 0 ? -1.5 : 1.5), reach: 9)) }
         for p in road.dropFirst() { lamps.append(Lamp(at: p + SIMD2(2.5, 2.5), reach: 12)) }
         for y in stride(from: 14, to: h - 8, by: 24) { for x in stride(from: 16, to: w - 8, by: 26) where room[y * w + x] < 0 && ground[y * w + x] != .water && theme != .villa && theme != .island { lamps.append(Lamp(at: SIMD2(Float(x), Float(y)), reach: 11)) } }
         lit = glow(per: 1)

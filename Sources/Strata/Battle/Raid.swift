@@ -24,20 +24,21 @@ final class Raid: Fight {
 
     init?(_ lab: Lab, _ e: Engagement, _ houses: [House], from put: (n: Int, parts: [Data])? = nil) {
         (self.lab, engagement, inks, names) = (lab, e, houses.map(\.ink), houses.map(\.name))
-        let place = lab.number("place", -1), site = Site.make(seed: lab.seed, grid: lab.grid, e, place: place >= 0 ? Int(place) : nil)
-        self.site = site
+        let place = lab.number("place", -1)
+        let site: Site
         var dice = StrataCore.Dice(lab.seed, 77)
         // Most raids go in at dead of night, some in the grey before dawn.
         sun = dice.uniform() < 0.3 ? 0.07 : -0.3
         if let put {
-            guard let data = put.parts.first, var m = Mission(data), m.doors.count == site.doors.count else { return nil }
+            guard let data = put.parts.first, var m = Mission(data) else { return nil }
+            site = Site.make(seed: lab.seed, grid: lab.grid, e, place: place >= 0 ? Int(place) : nil, attempt: m.attempt)
+            guard m.doors.count == site.doors.count else { return nil }
             m.wake(site)
             mission = m
         } else {
-            var m = Mission(site, e, seed: lab.seed)
-            m.council(site, plays: Int(lab.number("plays", 8)))
-            mission = m
+            (site, mission) = Mission.begin(seed: lab.seed, grid: lab.grid, e, place: place >= 0 ? Int(place) : nil, plays: Int(lab.number("plays", 8)))
         }
+        self.site = site
         let device = lab.gpu.device, d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: site.w, height: site.h, mipmapped: false)
         cells = device.makeTexture(descriptor: d)!
         let bytes = (0..<site.w * site.h).flatMap { [site.ground[$0].rawValue, UInt8(truncatingIfNeeded: Int(site.room[$0]) + 1), site.block[$0], site.room[$0] >= 0 ? site.rooms[Int(site.room[$0])].use.rawValue : 255] }

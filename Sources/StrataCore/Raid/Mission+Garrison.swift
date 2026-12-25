@@ -25,7 +25,15 @@ extension Mission {
             }
         }
         switch p.mode {
-        case .rises: if n >= p.wait { (p.mode, p.gait, p.dest) = (.holds, 2.4, site.near(p.at, room: site.roomAt(p.at))); p.look = post.flatMap { $0.room >= 0 ? site.rooms[$0.room].doors.first.map { site.doors[$0].at } : nil } }
+        case .rises:
+            if n >= p.wait {
+                (p.mode, p.gait, p.dest, p.wait) = (.holds, 2.4, site.near(p.at, room: site.roomAt(p.at)), n + 20 + i * 13 % 70)
+                p.look = post.flatMap { $0.room >= 0 ? site.rooms[$0.room].doors.first.map { site.doors[$0].at } : nil }
+                if !woke {
+                    woke = true
+                    if let keeper = elements.first(where: { e in e.entry.job == .contain && e.entry.name.contains("BARRACKS") && e.men.contains { people[$0].able } }) { tell("The barracks are awake.", then: "Keep them in their huts.", weight: 8, about: keeper.entry.watch) }
+                }
+            }
         case .stands, .sits:
             // A sentry's eyes go to and fro over what he guards.
             if let post, duty == .sentry { p.look = p.at + turned(post.face, 0.8 * sin(Float(n) / 80 + Float(i) * 1.9)) * 12 }
@@ -54,6 +62,12 @@ extension Mission {
             else if p.mode == .holds {
                 p.crouch = true
                 if n - p.wary < 900 { p.look = p.threat }
+                // Nobody stands by his bed while his comrades die: once he has had his ten or fifteen seconds, whoever does not hold what the enemy has come for, or a gun, or a window
+                // he can see them from, goes out after them. Whoever is shot at on his way out thinks again, and tries a little later.
+                if alarmed, n >= p.wait, duty != .captor, duty != .gunner, duty != .radioman, !(duty == .sentry && site.roomAt(p.at) < 0), let c = contact, !site.clear(p.at, c, north, west),
+                   !(site.goal >= 0 && secured == nil && simd_distance(p.at, site.prize) < 9) {
+                    (p.mode, p.threat, p.wary, p.crouch) = (.fights, c, n, false)
+                }
                 // Whoever holds a room with a window on the side the enemy is on goes to that window, and shoots from it.
                 let room = site.roomAt(p.at)
                 if alarmed, duty != .captor, duty != .gunner, room >= 0, (n + i * 7) % 90 < max(Int(dt * 30 + 0.5), 1), let c = contact, site.roomAt(c) != room {
@@ -69,7 +83,10 @@ extension Mission {
             }
             else if n - p.wary < 900 {
                 // Some go for where the enemy was; the others wait for him to show himself.
-                if i % 5 < 2 || duty == .patrol, simd_distance(p.at, p.threat) > 4 { p.dest = site.near(p.threat, room: site.roomAt(p.threat)); p.crouch = false } else { (p.look, p.dest) = (p.threat, p.at) }
+                if let c = contact, (n + i * 11) % 60 < max(Int(dt * 30 + 0.5), 1) { (p.threat, p.wary) = (c, n) }
+                // Kept in: a man who is shot at before he is out of his door goes back in, to a window if there is one, and comes again in ten seconds.
+                if p.pinned > 0.5, site.roomAt(p.at) >= 0, duty != .patrol { (p.mode, p.wait, p.dest) = (.holds, n + 300, p.at) }
+                else if simd_distance(p.at, p.threat) > 4 { p.dest = site.near(p.threat, room: site.roomAt(p.threat)); p.crouch = false } else { (p.look, p.dest) = (p.threat, p.at) }
             }
         default: break
         }
@@ -85,9 +102,10 @@ extension Mission {
         for i in people.indices where people[i].side == 1 && people[i].mode != .down && people[i].mode != .gone && people[i].mode != .yields && people[i].mode != .fights && people[i].mode != .rises {
             var p = people[i]
             let post = p.unit >= 0 ? site.posts[p.unit] : nil, duty = Site.Post.Duty(rawValue: p.duty) ?? .patrol
-            if p.mode == .sleeps { (people[i].mode, people[i].wait) = (.rises, n + 100 + dice.below(170)); continue }
+            if p.mode == .sleeps { (people[i].mode, people[i].wait) = (.rises, n + 300 + dice.below(150)); continue }
             if p.wary < n - 900 { (p.threat, p.wary) = (contact ?? p.at, n) }
-            p.mode = .holds
+            // Ten to fifteen seconds to take in what is happening, each in his own time.
+            (p.mode, p.wait) = (.holds, n + 300 + i * 53 % 150)
             switch duty {
             case .captor: p.look = key?.at
             case .gunner: if let post { p.dest = post.round[0]; p.look = p.dest + post.face * 12 }
@@ -126,10 +144,19 @@ extension Mission {
             } else if v.role == .scout {
                 // A small drone goes ahead of its element into whatever room is next, and whoever is in there is known.
                 guard v.unit < elements.count, let lead = elements[v.unit].men.first(where: { people[$0].able }), phase < .out else { v.state = 9; craft[k] = v; continue }
-                let e = elements[v.unit], next = e.at < e.rooms.count ? site.rooms[e.rooms[e.at]].box.mid : people[lead].at + people[lead].face * 3
-                let to = site.clear(v.at, next, north, west) ? next : people[lead].at + people[lead].face * 1.5, d = to - v.at, far = simd_length(d)
+                // It flies ahead of them to the room they are to take next and looks in at its window; it goes in only once they have.
+                let e = elements[v.unit], inside = e.task == .enters || e.task == .clears, r = e.rooms.isEmpty ? -1 : e.rooms[min(e.at, e.rooms.count - 1)]
+                let next = r >= 0 ? site.rooms[r].box.mid : people[lead].at + people[lead].face * 3
+                var to = r >= 0 && e.task != .lands && (inside || site.roomAt(v.at) < 0) && simd_distance(people[lead].at, next) < 45 ? next : people[lead].at + people[lead].face * 1.5
+                if !inside, r >= 0 { let way = to - v.at, far = simd_length(way); for s in stride(from: Float(0), to: far, by: 0.5) where site.roomAt(v.at + way / far * (s + 1.2)) >= 0 { to = v.at + way / far * s; break } }
+                let d = to - v.at, far = simd_length(d)
                 if far > 0.3 { v.head = d / far; v.at += v.head * min(7 * dt, far) }
-                if n % 15 < 4 { for j in people.indices where people[j].side == 1 && !people[j].known && simd_distance(people[j].at, v.at) < 9 && site.clear(v.at, people[j].at, north, west) { people[j].known = true } }
+                if n % 15 < 4 {
+                    for j in people.indices where people[j].side == 1 && !people[j].known && people[j].mode != .gone && simd_distance(people[j].at, v.at) < 12 && site.clear(v.at, people[j].at, north, west) {
+                        people[j].known = true
+                        if !peeked, site.roomAt(people[j].at) >= 0, phase == .approach { peeked = true; tell("A drone looks in at the windows.", weight: 6, about: v.at) }
+                    }
+                }
                 din.add(.drone, at: v.at / site.size, power: 0.2)
             } else {
                 if let to = v.path.first {
@@ -171,7 +198,8 @@ extension Mission {
     mutating func umpire(_ site: Site) {
         if let a = alarm, !alarmed, n >= a { if crier >= 0, !people[crier].able { (alarm, crier) = (nil, -1) } else { rouse(site) } }
         if let h = help, n >= h { help = nil; tell("Help is coming for the guards.", weight: 8); craft.append(Vehicle(role: .lorry, craft: (era == .worldWar ? Craft.halftrack : .truck).rawValue, side: 1, at: site.road[0], path: Array(site.road.dropFirst()), speed: 9)) }
-        if let f = fuse, n >= f {
+        // What has been mined goes up twenty seconds after it was set, or as soon as nobody of the team is near it any more.
+        if let f = fuse, n >= f || (n > (secured ?? n) + 240 && !people.contains { $0.side == 0 && $0.able && simd_distance($0.at, prize) < 25 }) {
             fuse = nil
             tell(gone(site), weight: 9, about: prize)
             // That brings them out of their rooms.
