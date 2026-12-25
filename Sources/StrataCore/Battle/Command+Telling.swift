@@ -70,13 +70,13 @@ extension Command {
         }
     }
 
-    /// A little before a general's second thoughts are heard he hears what has set him thinking.
+    /// A little before a general's second thoughts are heard he hears what has set him thinking; or with them, if they were not ready sooner.
     func foretell(_ s: Staff, _ t: Thought) {
         telling.awaits[s.side] = t.due
         guard telling.met, telling.open == nil, let new = t.choice, new.why != nil, telling.room(new.idea != s.idea ? 9 : 6, at: clock),
               s.corps.indices.contains(where: { $0 < new.legs.count && !new.legs[$0].isEmpty && new.legs[$0] != bidden(s.corps[$0]) }), let (word, at, place) = cause(s, new) else { return }
         let to = tent(s.side), comes = clock + (simd_distance(at, to) < 30 ? 0 : 1), answers = clock + Telling.ahead
-        if telling.lines.contains(where: { $0.born > clock - 4 && $0.gone > clock }) { telling.open = Telling.Open(side: s.side, until: answers + 1, place: place, late: word.said(era), at: at); return }
+        if time >= t.due || telling.lines.contains(where: { $0.born > clock - 4 && $0.gone > clock }) { telling.open = Telling.Open(side: s.side, until: answers + 1, place: place, late: word.said(era), at: at); return }
         telling.hush(clock)
         if comes > clock { telling.passages.append(Telling.Passage(side: s.side, way: [at, to], sent: clock, comes: comes, gone: answers)) }
         telling.mark(s.side, at: seen(at), reach: 46, born: clock, gone: answers + 1.5)

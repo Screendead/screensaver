@@ -17,6 +17,7 @@ final class Thought {
     }
     init(due: Float, was: Choice?) { (self.due, found) = (due, was) }
     var choice: Choice? { made.wait(); return found }
+    var ready: Bool { made.wait(timeout: .now()) == .success }
 }
 
 /// From a general's plan to where each corps goes, and what he makes of the war as it goes on.
@@ -225,7 +226,8 @@ extension Command {
     /// The general goes over it all again every few seconds, and sends a corps elsewhere if that is clearly better.
     func ponder(_ s: Staff) {
         guard let council else { return }
-        if let t = s.thought, !mute, time >= t.due - Telling.ahead * tempo / 30, telling.awaits[s.side] != t.due { foretell(s, t) }
+        // Nobody waits for a thought before it is due, only to be told of it early.
+        if let t = s.thought, !mute, telling.awaits[s.side] != t.due, time >= t.due || time >= t.due - Telling.ahead * tempo / 30 && (t.ready || patient) { foretell(s, t) }
         if let t = s.thought, time >= t.due {
             s.thought = nil
             s.ponders = time + 4
