@@ -31,7 +31,7 @@ package struct Siege: Codable {
         package var storm: Storm, from: Float, men: Float, over: Float? = nil, end: End? = nil, left: Float = 0
     }
     /// What he makes of being thrown back: another try, or none; and why.
-    struct Verdict: Codable { var storm: Storm?, why: Why }
+    struct Verdict: Codable { let storm: Storm?, why: Why }
     enum Why: Int, Codable { case few, drawn, open, noWay, noMen, odds, late }
 
     /// Seconds of battle in a day, and days before the storm.
