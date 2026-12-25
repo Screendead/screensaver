@@ -174,7 +174,7 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   `Surface`, `Shade`, `Light`, `Sky`, `Atmos` (fog, mist, smoke, sea of cloud), `Water`, and `Passes` (the scene, vine,
   mote, TAA, post and capture entry points).
 - `Shaders/Microscope/`: a second library, `Microscope.metallib`, for the cultures and the specks and water they are seen through, so no view's shaders weigh on another's.
-- `Shaders/Battle/`: a third, `Battle.metallib`, for the soldiers and the board they are seen on. `Shaders/Common/Random.metal` and `Light.metal` are what it shares with the microscope.
+- `Shaders/Battle/`: a third, `Battle.metallib`, for the soldiers and the board they are seen on, and the same once more as `BattleCamera.metallib`, with what only the satellite's camera sees. `Shaders/Common/Random.metal` and `Light.metal` are what it shares with the microscope.
 - `tests/StrataTests/`: the shader's contracts with the CPU (`Shader/`: probe kernels built against `Shaders/` at test time) and the bug report's `state.json` against `bugclip.sh`.
 - `tools/golden.sh`: output regression check; renders a fixed set and compares sha256s with `tests/golden/manifest.sha256` (`tests/fixtures/golden_path.txt` is its recorded-path replay).
 - `tools/microscope/`: the workbench (`make culture`), which grows the saver's own cultures offline: stills, contact sheets over a number or a seed, clips, hour-long soaks with a census, division counts and frame times.

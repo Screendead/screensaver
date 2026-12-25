@@ -162,6 +162,13 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
     const float back = max(t - (s.side >> 26 == STRIKES ? max(tail, 2.6) : tail) / lasts, 0.0);
     const float3 c = inkOf(s.side & 3, inks);
     const uint what = s.side >> 26;
+    if (FED && !cools && (what == BALL || what == STRIKES || what == BULLET || what == GUN || what == SHELL || what == STEERED)) {
+        // Whatever burns on its way burns itself into the picture; a round shot is a grey streak, and either is broad enough to be followed.
+        const float far = max(distance(s.from, s.to), 0.1), up = 4 * t * (1 - t);
+        const bool arcs = what == BALL || what == STRIKES || what == SHELL;
+        const float gone = max(t - (what == GUN ? 46.0 : what == BULLET ? 16.0 : what == STEERED ? 12.0 : what == BALL ? 7.0 : 9.0) / far, 0.0), wide = v.line * (what == BULLET ? 0.8 : what == BALL ? 0.8 + 0.6 * up : 1.1 + 0.6 * up);
+        return strokeAt(arcs ? aloft(s, gone) : mix(s.from, s.to, gone), arcs ? aloft(s, t) : mix(s.from, s.to, t), wide, wide * 0.12, what == BALL && blastOf(s.burst) != 3 ? float3(0.42) * daylight(v, flatOf(v)) : float3(3.2, 2.5, 1.5) / exposureOf(v), corner, v);
+    }
     if (what != BALL && what != STRIKES && blastOf(s.burst) != 3) {
         // Drawn among the trails, to cool there, or as it flies.
         const bool wake = cools;

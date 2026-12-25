@@ -8,6 +8,7 @@ package enum CraftSheet {
     package static func ready() { Pieces.ready() }
     /// `pieces` in metres, on a plane `span` metres wide about `center`, at `time` seconds. `apart`: their shadows in a pass of their own, as a battle has them.
     package static func draw(_ cb: MTLCommandBuffer, _ gpu: GPU, _ pieces: [Piece], center: SIMD2<Float>, span: Float, into out: MTLTexture, optic: Optic, sun: Float, time: Float, apart: Bool = false, headroom: Float = 1) {
+        let gpu = optic == .satellite ? gpu.camera : gpu
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Board.light, width: out.width, height: out.height, mipmapped: false)
         d.usage = [.renderTarget, .shaderRead]
         d.storageMode = .private

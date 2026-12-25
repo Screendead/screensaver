@@ -56,7 +56,7 @@ fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buf
     switch (kind) {
         case 0: skin = float3(0.40, 0.33, 0.23) * (0.8 + 0.25 * coarse + 0.1 * fine); warmth = 0.13; break;                                             // sand
         case 1: skin = float3(0.09, 0.15, 0.05) * (0.7 + 0.5 * coarse + 0.25 * fine); warmth = 0.09; break;                                             // grass
-        case 2: skin = mix(float3(0.20, 0.18, 0.12), float3(0.11, 0.14, 0.07), smoothstep(0.35, 0.7, lattice(at * 0.45, 7))) * (0.85 + 0.2 * fine); warmth = 0.10; break;   // scrub
+        case 2: skin = mix(float3(0.20, 0.18, 0.12), float3(0.11, 0.14, 0.07), smoothstep(0.35, 0.7, FED ? 0.45 * lattice(at * 0.13, 7) + 0.30 * lattice(at * 0.7, 8) + 0.25 * lattice(at * 2.3, 9) : lattice(at * 0.45, 7))) * (0.85 + 0.2 * fine); warmth = 0.10; break;   // scrub
         case 3: skin = float3(0.045, 0.045, 0.05) * (0.85 + 0.3 * fine); warmth = 0.17; break;                                                          // tarmac
         case 4: skin = float3(0.27, 0.27, 0.26) * (0.9 + 0.1 * fine) * (max(f.x, f.y) > 0.97 && fmod(floor(at.x) + floor(at.y), 4.0) < 1 ? 0.7 : 1.0); warmth = 0.15; break;  // concrete
         case 5: skin = float3(0.25, 0.23, 0.20) * (0.7 + 0.5 * fine); warmth = 0.12; break;                                                             // gravel
@@ -66,6 +66,8 @@ fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buf
         case 9: skin = float3(0.38, 0.38, 0.36) * (fmod(floor(at.x * 2) + floor(at.y * 2), 2.0) < 1 ? 1.0 : 0.82); warmth = 0.18; break;               // tiles
         default: skin = float3(0.15, 0.13, 0.11) * (0.7 + 0.5 * fine) * (fract(at.x * 1.6) < 0.25 ? 0.75 : 1.0); warmth = 0.14; break;                  // the bed of a railway
     }
+    // Out of doors nothing is of one piece: patches of every size, down to the tuft and the stone.
+    if (FED && kind < 6) skin *= 0.35 + 0.45 * lattice(at * 0.09, 31) + 0.40 * lattice(at * 0.6, 32) + 0.45 * lattice(at * 2.7, 33);
     // What stands there, seen on its top: a crate, a bed, a shelf.
     if (stands > 0) { skin = (stands > 1 ? float3(0.15, 0.16, 0.15) : float3(0.24, 0.19, 0.13)) * (0.85 + 0.25 * fine); warmth = 0.13; }
     const float3 light = daylight(v, flatOf(v)) + RAID_LAMP * lamp;
@@ -106,7 +108,7 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
     float t = map && l.found >= 0 && l.kind <= R_DOOR ? saturate((r.survey - l.found) / 0.03) : 1;
     switch (l.kind) {
         case R_WALL: ink = float3(0.30, 0.62, 1.0) * 1.15; aside = (twin ? 0.11 : -0.11) * px; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.26 * px, 1.0); skin = float3(0.36, 0.35, 0.33) * sun; warmth = 0.34; } break;
-        case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.9; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } break;
+        case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.9; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } if (FED) skin *= 0.4; break;
         case R_FENCE: ink = float3(0.12, 0.3, 0.5); dash = float2(6, 3) * v.line; if (twin) t = 0; skin = float3(0.2) * sun; warmth = 0.24; wide = v.line * 0.6; break;
         case R_LOW: ink = float3(0.14, 0.32, 0.55); if (twin) t = 0; if (!map) { wide = max(0.3 * px, 1.0); skin = float3(0.26, 0.25, 0.22) * sun; } break;
         case R_KERB: ink = float3(0.05, 0.10, 0.18); if (twin || !map) t = 0; wide = v.line * 0.6; break;
@@ -114,7 +116,7 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
         case R_RAIL: ink = float3(0.10, 0.2, 0.34); if (twin) t = 0; skin = float3(0.2, 0.19, 0.18) * sun; wide = v.line * 0.7; warmth = 0.3; break;
         case R_SHORE: ink = float3(0.02, 0.2, 0.7); if (twin || !map) t = 0; break;
         case R_CONTOUR: ink = float3(0.04, 0.08, 0.14); if (twin || !map) t = 0; break;
-        case R_LAMP: ink = float3(1.0, 0.7, 0.2) * (0.25 + 1.2 * r.power); if (twin) t = 0; skin = float3(1.0, 0.8, 0.5) * 2 * r.power / exposureOf(v); warmth = 0.3 + 0.6 * r.power; wide = v.line; break;
+        case R_LAMP: ink = float3(1.0, 0.7, 0.2) * (0.25 + 1.2 * r.power); if (twin || FED) t = 0; skin = float3(1.0, 0.8, 0.5) * 2 * r.power / exposureOf(v); warmth = 0.3 + 0.6 * r.power; wide = v.line; break;
         case R_TREE: ink = float3(0.03, 0.2, 0.08); if (twin || !map) t = 0; break;
         // A door's leaf, where it is; and what it leaves of itself when it is blown in.
         case R_DOOR: ink = float3(0.5, 0.85, 1.0); if (twin) t = 0; wide = v.line * (map ? 1.0 : 0.0) + (map ? 0.0 : max(0.09 * px, 1.0)); skin = float3(0.24, 0.16, 0.09) * sun; warmth = 0.26; break;
@@ -228,6 +230,7 @@ fragment float4 raidTraceFragment(RaidMark in [[stage_in]], constant Look& v [[b
         // A tree's crown, on a photograph and by its warmth.
         a = v.optic == STRATEGIC ? 0.0 : saturate((in.size * (0.72 + 0.26 * lattice(in.p * 1.1 + 9, in.seed)) - far) * px + 0.5);
         skin = float3(0.035, 0.06, 0.025) * (0.6 + 0.8 * lattice(in.p * 2.3, in.seed + 2)) * daylight(v, flatOf(v)); warmth = 0.11;
+        if (FED) skin = float3(0.045, 0.062, 0.030) * (0.3 + 1.4 * lattice(in.p * 3.7, in.seed + 2) * (0.5 + lattice(in.p * 1.1, in.seed + 3))) * daylight(v, facingOf(v, -in.p / max(in.size, 0.1)));
     } else {
         // A light stick dropped where a room has been cleared, in the colour of whoever cleared it.
         a = saturate((0.13 - far) * px + 0.5) * saturate(in.age * 4);

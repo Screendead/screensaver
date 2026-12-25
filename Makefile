@@ -12,7 +12,7 @@ SHADERS  := $(filter-out $(SCOPE) $(WAR) Shaders/Common/Random.metal Shaders/Com
 # them the battles are heard as the synthesizer makes them.
 SOUNDS   := $(patsubst build/sounds/%,$(RES)/Sounds/%,$(wildcard build/sounds/bank.*))
 
-all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(APP)/Contents/Info.plist $(SOUNDS)
+all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(RES)/BattleCamera.metallib $(APP)/Contents/Info.plist $(SOUNDS)
 
 $(RES)/Sounds/%: build/sounds/%
 	@mkdir -p "$(dir $@)"
@@ -38,6 +38,10 @@ $(RES)/Battle.metallib build/battle/Battle.metallib: $(WAR) $(SHARED)
 	@mkdir -p "$(dir $@)"
 	xcrun metal -O3 -std=metal3.1 Shaders/Battle/Battle.metal -o "$@"
 
+$(RES)/BattleCamera.metallib build/battle/BattleCamera.metallib: $(WAR) $(SHARED)
+	@mkdir -p "$(dir $@)"
+	xcrun metal -O3 -std=metal3.1 -DCAMERA Shaders/Battle/Battle.metal -o "$@"
+
 $(APP)/Contents/Info.plist: Info.plist
 	@mkdir -p "$(dir $@)"
 	cp Info.plist "$@"
@@ -49,7 +53,7 @@ culture: build/microscope/Microscope.metallib
 	mv -f build/microscope/culture.new build/microscope/culture
 
 # The battle's, likewise: tools/vrgpu -- build/battle/battle
-battle: build/battle/Battle.metallib
+battle: build/battle/Battle.metallib build/battle/BattleCamera.metallib
 	swift build -c release --product battle
 	cp "$$(swift build -c release --show-bin-path)/battle" build/battle/battle.new
 	mv -f build/battle/battle.new build/battle/battle
