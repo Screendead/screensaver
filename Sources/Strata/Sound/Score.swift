@@ -414,7 +414,7 @@ final class Score {
                 let hold: Float = v == .magazine || v == .catapult ? -1 : !burst ? (sea ? 0 : 0.5) : strike || size < 6 ? 0.2 + 0.15 * luck() : size < 12 ? 0.6 : 0
                 let count = min(Int(n.many + luck()), 10)
                 for k in 0..<count {
-                    one(heavy ? .bomb : v == .bomb ? .blast : v, n, power: size >= 8 ? 1 : 0.3, after: (Float(k) + 0.5 * luck()) / Float(count) * 1.5, spread: 0.03, level: level * (k == 0 ? 1 : 0.7 + 0.3 * luck()),
+                    one(heavy ? .bomb : v == .bomb ? .blast : v, n, power: size >= 8 ? 1 : 0.3, after: count > 1 ? (Float(k) + 0.5 * luck()) / Float(count) * 1.5 : 0, spread: 0.03, level: level * (k == 0 ? 1 : 0.7 + 0.3 * luck()),
                         hold: hold, depth: burst ? 13 : 6)
                 }
             }
