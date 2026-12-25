@@ -153,9 +153,10 @@ extension Mission {
     /// Whether the alarm goes, help comes, the charges go up; and whether it is over.
     mutating func umpire(_ site: Site) {
         if let a = alarm, !alarmed, n >= a { if crier >= 0, !people[crier].able { (alarm, crier) = (nil, -1) } else { rouse(site) } }
-        if let h = help, n >= h { help = nil; craft.append(Vehicle(role: .lorry, craft: (era == .worldWar ? Craft.halftrack : .truck).rawValue, side: 1, at: site.road[0], path: Array(site.road.dropFirst()), speed: 9)) }
+        if let h = help, n >= h { help = nil; tell("Help is coming for the guards.", weight: 8); craft.append(Vehicle(role: .lorry, craft: (era == .worldWar ? Craft.halftrack : .truck).rawValue, side: 1, at: site.road[0], path: Array(site.road.dropFirst()), speed: 9)) }
         if let f = fuse, n >= f {
             fuse = nil
+            tell(gone(site), weight: 9, about: prize)
             bangs.append(Bang(at: prize, born: n, kind: .blast))
             traces.append(Trace(at: prize, born: n, kind: 2))
             noise(site, .blast, at: prize, reach: 400, loud: true)
@@ -167,6 +168,7 @@ extension Mission {
             (people[captor].mode, people[captor].dest, people[captor].wary, people[captor].leg) = (.fights, site.road[0], -100_000, -7)
             for j in people.indices where people[j].side == 2 && people[j].mode == .bound { (people[j].mode, people[j].unit) = (.led, captor) }
             say("MOVE THEM", from: site.radio, to: prize, rank: 1, side: 1)
+            tell(aim == .hostages ? "They are taking the hostages away." : "They are taking him away.", weight: 9, about: prize)
         }
         if fled, victor == nil {
             for j in people.indices where people[j].side == 2 && people[j].mode == .led && people[people[j].unit].side == 1 {

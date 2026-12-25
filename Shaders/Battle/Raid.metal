@@ -120,7 +120,7 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
         case R_DOOR: ink = float3(0.5, 0.85, 1.0); if (twin) t = 0; wide = v.line * (map ? 1.0 : 0.0) + (map ? 0.0 : max(0.09 * px, 1.0)); skin = float3(0.24, 0.16, 0.09) * sun; warmth = 0.26; break;
         // The team's ways in, dashes that run towards the door; a guard's round, dotted; marks in chalk.
         case R_ROUTE: ink = raidInk(l.ink, inks) * 1.6; dash = float2(9, 5) * v.line; if (twin) t = 0; t *= saturate(age / 0.9); wide = v.line; chart = true; break;
-        case R_ROUND: ink = raidInk(l.ink, inks) * 0.55; dash = float2(5, 1.4) * v.line; if (twin) t = 0; t *= saturate(age / 0.6); wide = v.line * 0.9; chart = true; break;
+        case R_ROUND: ink = raidInk(l.ink, inks) * 0.3; dash = float2(5, 1.4) * v.line; if (twin) t = 0; t *= saturate(age / 0.6); wide = v.line * 0.9; chart = true; break;
         case R_CHALK: ink = raidInk(l.ink, inks) * 1.5; if (twin) t = 0; t *= saturate(age / 0.4); wide = v.line * 0.9; chart = true; break;
         // A shot: a short streak that is gone before the eye has it.
         default: {
@@ -193,6 +193,8 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     // One who is dazed flickers no more than twice a second; one who is making somebody out goes white.
     if (in.notice > 0.05 && !lies) ink = mix(ink, float3(3.2, 3.0, 2.6), saturate(in.notice) * 0.8);
     if (in.flags & MAN_UNKNOWN) ink *= 0.3;
+    // Whoever acts has all his light, and whoever waits less than half of it.
+    if (!lies) ink *= mix(0.42, 1.0, float((in.flags >> 8) & 255) / 255);
     float a = saturate(0.5 - d * in.px);
     float3 c = seen(v, ink, skin, warmth);
     if (in.fired < 0.045 && star < 0) { c = seen(v, float3(4, 3.2, 1.6), float3(4, 3.4, 2.2) / exposureOf(v), 2.5); a = 1; }

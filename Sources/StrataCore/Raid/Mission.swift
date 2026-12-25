@@ -22,6 +22,8 @@ extension Mission {
         /// A guard the team knows of; one it means to take before the mark; the tick at which the survey finds him.
         package var known = false, marked = false, spotted = Int.max
         package var shot = 0, fired = -100_000, load = -1, stride: Float = 0
+        /// How much of his light he has, for whoever looks on: all of it while he does something.
+        package var glow: Float = 0
 
         package var able: Bool { mode != .down && mode != .gone && mode != .yields && mode != .bound && mode != .sleeps && mode != .led }
         /// Somebody a raider may have to shoot: not one who is still getting out of bed.
@@ -74,6 +76,8 @@ package struct Mission: Codable {
     package var wonders: Int?, choices: [Int] = [], answer: Int?
     package var shots: [Shot] = [], bangs: [Bang] = [], traces: [Trace] = [], says: [Dispatch] = []
     package var victor: Int?, ended = "", fled = false
+    /// What is told of it in words (Mission+Telling.swift); whether it went in because it was found out; whether its end has been told, and that the first of those it came for is out of the house.
+    package var telling = Telling(), rushed = false, concluded = false, outside = false
     /// Whether this is not the raid itself but one that its leader plays through in his head.
     package var dreamt = false
     /// Where what the team has come for is just now; where the garrison last knew of the team; how many of the team have got away, and of those they came for.
@@ -84,7 +88,7 @@ package struct Mission: Codable {
     package var din = Din()
     private enum CodingKeys: String, CodingKey {
         case era, aim, n, phase, dice, people, elements, craft, doors, breaks, power, cut, alarm, crier, alarmed, help, mark, secured, called, fuse, cleared, when, schemes, chosen, wonders, choices, answer
-        case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved
+        case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved, telling, rushed, concluded, outside
     }
 
     package init(_ site: Site, _ e: Engagement, seed: UInt32) {
@@ -231,7 +235,11 @@ package struct Mission: Codable {
     mutating func fall(_ site: Site, _ j: Int) {
         (people[j].mode, people[j].path, people[j].foe, people[j].load, people[j].step) = (.down, [], -1, -1, .zero)
         noise(site, .thud, at: people[j].at, reach: 7, loud: false, power: 0.4)
-        if people[j].side == 0 { din.add(.scream, at: people[j].at / site.size, power: 0.5); say("MAN DOWN", from: people[j].at, to: people[j].home, up: true) }
+        if people[j].side == 0 {
+            din.add(.scream, at: people[j].at / site.size, power: 0.5); say("MAN DOWN", from: people[j].at, to: people[j].home, up: true)
+            let down = people.reduce(0) { $0 + ($1.side == 0 && $1.mode == .down ? 1 : 0) }
+            tell(down == 1 ? "A man is down." : Mission.capital(Mission.number(down)) + " men down.", weight: 6)
+        } else if people[j].marked, phase == .approach, !alarmed { tell("A sentry was in the way.", then: "He is taken.", weight: 6, about: people[j].at) }
     }
 
     /// A step along his way: through doors, which he opens, and for a raider over what is in the way, which takes him a while.
@@ -300,9 +308,17 @@ package struct Mission: Codable {
         } else if step > 1 || n % 3 == 0 { for i in people.indices where people[i].side == 1 && people[i].notice > 0 { people[i].notice = 0 } }
         for i in people.indices { move(site, i, dt) }
         // Whoever is carried or led keeps close behind.
+        // Whoever acts is bright, and whoever waits is not: how much so goes up and down in a quarter of a second, and nothing else comes of it.
+        if !dreamt {
+            for i in people.indices {
+                let p = people[i], acts = p.side == 1 ? p.foe >= 0 || p.notice > 0.15 || n - p.fired < 30 : p.side == 2 ? p.mode == .led : simd_length_squared(p.step) > 1e-5 || n - p.fired < 30 || p.work > 0
+                people[i].glow += ((acts ? 1 : 0) - p.glow) * min(Float(step) / 30 * 5, 1)
+            }
+        }
         for i in people.indices where people[i].load >= 0 { let j = people[i].load; people[j].at = people[i].at - people[i].face * 0.7; people[j].face = people[i].face }
         fly(site, dt)
         umpire(site)
+        if !dreamt { narrate(site, step) }
     }
 
     /// A digest of everybody: two raids that agree in it are the same raid.

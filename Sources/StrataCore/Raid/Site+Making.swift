@@ -129,6 +129,7 @@ extension Site {
             fill(at(0, 0.72, 1, 1), .concrete)
             // A hull: full in the beam aft, fined away to the stem.
             let hull = at(0.07, 0.36, 0.93, 0.62), beam = Float(hull.h) / 2
+            (keel, keelFlip) = (hull, flipX)
             for x in hull.x0..<hull.x1 {
                 let t = Float(flipX ? hull.x1 - 1 - x : x - hull.x0) / Float(hull.w), half = beam * min(pow(min(t / 0.24, 1), 0.55), 1 - 0.25 * pow(max(t - 0.9, 0) / 0.1, 2))
                 for y in hull.y0..<hull.y1 where abs(Float(y) + 0.5 - hull.mid.y) < half { ground[y * w + x] = .deck }
@@ -463,6 +464,7 @@ extension Site {
             x += 1
             guard e != Edge.open, e != Edge.door else { continue }
             while x < w, north[y * w + x] == e { x += 1 }
+            if theme == .ship, e == Edge.low { continue }
             lines.append(Line(a: SIMD2(Float(x0), Float(y)), b: SIMD2(Float(x), Float(y)), kind: e == Edge.wall || e == Edge.high ? Stroke.wall : e == Edge.window ? Stroke.window : e == Edge.fence ? Stroke.fence : Stroke.low))
         } }
         for x in 0..<w { var y = 0; while y < h {
@@ -470,6 +472,7 @@ extension Site {
             y += 1
             guard e != Edge.open, e != Edge.door else { continue }
             while y < h, west[y * w + x] == e { y += 1 }
+            if theme == .ship, e == Edge.low { continue }
             lines.append(Line(a: SIMD2(Float(x), Float(y0)), b: SIMD2(Float(x), Float(y)), kind: e == Edge.wall || e == Edge.high ? Stroke.wall : e == Edge.window ? Stroke.window : e == Edge.fence ? Stroke.fence : Stroke.low))
         } }
         func box(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ kind: UInt32, cross: Bool = false) {
@@ -500,13 +503,46 @@ extension Site {
                 if let kind { lines.append(Line(a: p + a, b: p + b, kind: kind)) }
             }
         }
-        // Where water ends, cut across the corners of the cells, so that a shore and a ship's side run as they would be drawn and not in steps.
+        // Where water ends. What men built there, a quay or a pool, runs along the cells with its corners cut; a shore is one smooth line; a ship's side is drawn below.
+        var coast: [(SIMD2<Float>, SIMD2<Float>)] = []
         for y in 1..<h { for x in 1..<w {
-            let wet = [ground[(y - 1) * w + x - 1], ground[(y - 1) * w + x], ground[y * w + x], ground[y * w + x - 1]].map { $0 == .water }, p = SIMD2(Float(x), Float(y))
+            let four = [ground[(y - 1) * w + x - 1], ground[(y - 1) * w + x], ground[y * w + x], ground[y * w + x - 1]], wet = four.map { $0 == .water }, p = SIMD2(Float(x), Float(y))
             let mids = [p + SIMD2(0, -0.5), p + SIMD2(0.5, 0), p + SIMD2(0, 0.5), p + SIMD2(-0.5, 0)], cuts = (0..<4).filter { wet[$0] != wet[($0 + 1) % 4] }
-            if cuts.count == 2 { lines.append(Line(a: mids[cuts[0]], b: mids[cuts[1]], kind: Stroke.shore)) }
-            else if cuts.count == 4 { lines.append(Line(a: mids[0], b: mids[wet[0] ? 3 : 1], kind: Stroke.shore)); lines.append(Line(a: mids[2], b: mids[wet[0] ? 1 : 3], kind: Stroke.shore)) }
+            guard !cuts.isEmpty, !(keel?.grown(1).holds(p) ?? false) else { continue }
+            let cut = cuts.count == 2 ? [(mids[cuts[0]], mids[cuts[1]])] : [(mids[0], mids[wet[0] ? 3 : 1]), (mids[2], mids[wet[0] ? 1 : 3])]
+            if four.contains(where: { $0 == .deck || $0 == .concrete || $0 == .tile || $0 == .tarmac || $0 == .floor }) { for c in cut { lines.append(Line(a: c.0, b: c.1, kind: Stroke.shore)) } } else { coast += cut }
         } }
+        // The pieces of a shore, end to end, with their corners worn away: the ends of it stay where they are, and one that comes round to itself is worn all the way round.
+        func key(_ p: SIMD2<Float>) -> Int { Int(p.y * 2) * 8192 + Int(p.x * 2) }
+        var ends: [Int: [Int]] = [:], used = [Bool](repeating: false, count: coast.count)
+        for (i, c) in coast.enumerated() { ends[key(c.0), default: []].append(i); ends[key(c.1), default: []].append(i) }
+        for loose in [true, false] { for i in coast.indices where !used[i] {
+            let first = ends[key(coast[i].0)]!.count == 1, last = ends[key(coast[i].1)]!.count == 1
+            if loose, !first, !last { continue }
+            var line = last && !first ? [coast[i].1, coast[i].0] : [coast[i].0, coast[i].1]
+            used[i] = true
+            while let next = ends[key(line[line.count - 1])]!.first(where: { !used[$0] }) { used[next] = true; line.append(key(coast[next].0) == key(line[line.count - 1]) ? coast[next].1 : coast[next].0) }
+            let round = key(line[0]) == key(line[line.count - 1]) && line.count > 4
+            if round { line.removeLast() }
+            for _ in 0..<14 {
+                let was = line, n = was.count
+                for k in 0..<n where round || (k > 0 && k < n - 1) { line[k] = (was[(k + n - 1) % n] + was[k] * 2 + was[(k + 1) % n]) / 4 }
+            }
+            for k in 0..<(round ? line.count : line.count - 1) { lines.append(Line(a: line[k], b: line[(k + 1) % line.count], kind: Stroke.shore)) }
+        } }
+        // A ship's side, as her lines were drawn; open where a gangway comes aboard.
+        if let k = keel {
+            let beam = Float(k.h) / 2, n = 160
+            func point(_ i: Int, _ side: Float) -> SIMD2<Float> {
+                let t = Float(i) / Float(n), half = beam * min(pow(min(t / 0.24, 1), 0.55), 1 - 0.25 * pow(max(t - 0.9, 0) / 0.1, 2))
+                return SIMD2(keelFlip ? Float(k.x1) - t * Float(k.w) : Float(k.x0) + t * Float(k.w), k.mid.y + side * half)
+            }
+            for side in [-1, 1] as [Float] { for i in 0..<n {
+                let a = point(i, side), b = point(i + 1, side), beyond = (a + b) / 2 + SIMD2(0, side * 1.6)
+                if !within(beyond) || ground[cell(beyond)] == .water { lines.append(Line(a: a, b: b, kind: Stroke.shore)) }
+            } }
+            lines.append(Line(a: point(n, -1), b: point(n, 1), kind: Stroke.shore))
+        }
         for l in lamps where room[cell(l.at)] < 0 { round(l.at, 0.45, Stroke.lamp, 6) }
         // The survey draws it from where the team will come, outwards, a stroke at a time.
         let from = ways[0], far = simd_length(size)
