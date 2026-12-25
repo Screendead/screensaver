@@ -42,12 +42,15 @@ vertex Stroke wispVertex(const device Wisp* wisps [[buffer(0)]], constant Look& 
             break;
         }
         case PLUME: {
-            const float2 drift = float2(4, 3) * age + (u.xy - 0.5) * 2 * x, on = (b - a) * 0.12;
-            a += drift - on; b += drift + on;
-            broad = tip = wide * (0.8 + (v.optic == SATELLITE ? 2.6 : 0.9) * x);
-            there = (1 - x) * (1 - 0.3 * x) * (v.optic == SATELLITE ? 0.6 : 1.0);
+            const float2 drift = float2(4, 3) * age + (FED ? 0 : (u.xy - 0.5) * 2 * x), on = (b - a) * (FED ? 0.0 : 0.12);
+            // The camera sees one trail and not its pieces: each end goes where the next one's begins, astray in the air more the older it is.
+            #define FRAYS(p) (((float2(lattice((p) / 46, 71), lattice((p) / 46 + 9, 71)) - 0.5) * 26 + (float2(lattice((p) / 13, 72), lattice((p) / 13 + 5, 72)) - 0.5) * 11) * x)
+            a += drift - on + (FED ? FRAYS(w.a) : 0); b += drift + on + (FED ? FRAYS(w.b) : 0);
+            #undef FRAYS
+            broad = tip = wide * (FED ? 1.5 + 7 * x : 0.8 + 0.9 * x);
+            there = FED ? 0.62 * pow(1 - x, 1.4) : (1 - x) * (1 - 0.3 * x);
             ink = x < 0.05 ? float3(4, 3, 1.4) : mix(float3(0.62, 0.55, 0.60), own * 0.22, saturate(x * 1.7));
-            skin = x < 0.04 ? float3(3, 2.4, 1.4) : daylight(v, 0.95) * 0.9; warm = mix(2.8, 0.42, saturate(x * 6));
+            skin = x < 0.04 ? float3(3, 2.4, 1.4) : daylight(v, 0.95) * 0.6; warm = mix(2.8, 0.42, saturate(x * 6));
             break;
         }
         case FLARE: {
@@ -76,9 +79,16 @@ vertex Stroke wispVertex(const device Wisp* wisps [[buffer(0)]], constant Look& 
             ink = mix(float3(0.42, 0.34, 0.40), own * 0.5, 0.4); skin = daylight(v, 0.9) * float3(0.62, 0.52, 0.38); warm = 0.42;
         }
     }
-    Stroke s = strokeAt(a, b, broad, tip, seen(v, ink, skin, warm), corner, v);
+    // Smoke has no edge for a camera, which its half width says by being less than nothing.
+    const bool soft = FED && (w.kind == CONTRAIL || w.kind == SMOULDER || w.kind == PLUME);
+    Stroke s = strokeAt(a, b, broad * (soft ? 1.7 : 1.0), tip * (soft ? 1.7 : 1.0), seen(v, ink, skin, warm), corner, v);
     s.ink.a *= saturate(there);
+    if (soft) s.half_ = -s.half_;
     return s;
+}
+fragment float4 wispFragment(Stroke in [[stage_in]]) {
+    const float off = in.across / min(in.half_, -0.5), a = in.ink.a * (in.half_ < 0 ? pow(saturate(1 - off * off), 1.5) : saturate(in.half_ + 0.5 - abs(in.across)));
+    return float4(in.ink.rgb * a, a);
 }
 
 // Flak: a flash, and then a black tuft that hangs, comes apart and drifts off. On the map it is a ragged hole with a few sparks of the battery's colour round it.

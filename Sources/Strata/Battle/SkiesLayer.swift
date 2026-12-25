@@ -94,8 +94,8 @@ final class SkiesLayer: Layer {
             strips(vertex, fragment, b, v.count)
         }
         strips("tuftVertex", "tuftFragment", bursts, SkiesLayer.tufts)
-        strips("wispVertex", "strokeFragment", lines, SkiesLayer.wisps)
-        list("wispVertex", "strokeFragment", skies.flyers.filter { $0.craft == .balloon && $0.state != .fall }.map { f in
+        strips("wispVertex", "wispFragment", lines, SkiesLayer.wisps)
+        list("wispVertex", "wispFragment", skies.flyers.filter { $0.craft == .balloon && $0.state != .fall }.map { f in
             let p = Pose.between(f.was, f.now, look.part)
             return Wisp(a: f.mark, b: p.at, lift: SIMD2(0, p.lift), born: look.time, life: 0, size: 0.4, kind: 99, side: UInt32(f.side))
         })
