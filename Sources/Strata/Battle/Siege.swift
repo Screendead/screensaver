@@ -15,7 +15,7 @@ final class Leaguer: Layer {
             let crew = c.units[g.crew], manned = crew.report.men >= 0.3 * Float(crew.men), since = t - g.loosed
             // Its arm is loosed at every whole number, and wound back before the next; a barrel is hot when it has fired.
             pieces.append(Piece(g.craft, side: 0, at: g.at, head: g.head, scale: 1.25, heat: g.craft == .bombard || g.craft == .mortar ? max(1.5 - since * 0.8, 0.15) : 0,
-                                beat: Float(g.shots) + min(max(since / max(g.next - g.loosed, 1), 0), 0.98), harm: g.burnt ? 1 : manned ? 0 : 0.5))
+                                beat: Float(g.shots) + min(max(since / max(g.next - g.loosed, 1), 0), 0.98), harm: g.burnt.map { min((t - $0) / 0.8, 1) } ?? (manned ? 0 : 0.5)))
         }
         for (i, u) in c.units.enumerated() where u.side == 0 && u.report.men >= 1 {
             guard let craft = siege.craft(of: i) else { continue }
@@ -23,11 +23,13 @@ final class Leaguer: Layer {
             // What they bring is seen coming from far off.
             pieces.append(Piece(craft, side: 0, at: u.report.at + to * (craft == .ladder ? 0 : 6), head: to, scale: craft == .ladder ? 2.4 : 2, beat: t * 0.7))
         }
-        // A ladder that is up lies on its wall.
-        for l in siege.ladders where c.works[l.x].stands > 0 && c.works[l.x].width < 8 {
-            let w = c.works[l.x]
-            pieces.append(Piece(.ladder, side: 0, at: (w.a + w.b) / 2, head: simd_normalize(w.b - w.a), scale: 1.8))
+        // A ladder that is up lies on its wall. Thrown down, it goes over backwards and lies in the ditch.
+        for (l, dropped) in zip(siege.ladders, siege.dropped) {
+            let w = c.works[l.x], along = simd_normalize(w.b - w.a), over = dropped < 0 ? 0 : min((t - dropped) / 0.5, 1), half = simd_distance(w.a, w.b) / 2
+            if w.width > 8 { pieces.append(Piece(.siegeTower, side: 0, at: w.a - along * 4, head: along, scale: 2, harm: over)) }
+            else if w.stands > 0 || dropped >= 0 { pieces.append(Piece(.ladder, side: 0, at: w.a + along * half * (1 - 2 * over * over), head: along, scale: 1.8)) }
         }
+        for w in siege.wrecks { pieces.append(Piece(w.craft, side: 0, at: w.at, head: w.head, scale: 2, harm: min((t - w.since) / 0.8, 1))) }
         Pieces.draw(e, gpu, pieces, look, c.houses.map(\.ink))
     }
 }

@@ -14,8 +14,8 @@ package struct Siege: Codable {
         package var craft: Craft, at: SIMD2<Float>, head: SIMD2<Float>, crew: Int, aim = -1, loosed: Float = -100, next: Float = 0, shots = 0, lands: Float = -1
         /// Seconds between shots, how wide its shot bursts, and how many shells of a field gun it is worth to a wall.
         var every: Float, burst: Float, weight: Float
-        /// Set alight by those who came out for it.
-        package var burnt = false
+        /// When those who came out for it set it alight.
+        package var burnt: Float?
     }
     /// How he means to get in: through a breach his engines make, over a mine sprung under a tower, by ladders everywhere at once, or through the gate behind a ram.
     package enum Way: Int, Codable, CaseIterable { case breach, mine, escalade, ram }
@@ -45,6 +45,11 @@ package struct Siege: Codable {
     var digs: [Dig] = []
     /// The ladders and bridges thrown, each with the piece of wall it lies on. Whether the besieged have given up the outer wall, and since when the back gate is open.
     package var ladders: [SIMD2<Int>] = [], yielded: Float?, out: Float?
+    /// When each of those ladders was thrown down, or its belfry burnt; below 0 while it stands.
+    package var dropped: [Float] = []
+    /// What they brought to the walls and was burnt there.
+    package struct Wreck: Codable { package var craft: Craft, at: SIMD2<Float>, head: SIMD2<Float>, since: Float }
+    package var wrecks: [Wreck] = []
     /// The pieces of wall that are down, as they fell.
     var down: [Int] = []
     /// Where a piece of wall came down, or a mine went up, and in which tick: for whoever looks on, and listens.
@@ -276,6 +281,11 @@ extension Command {
             siege.tasks[i].site = showy ? 1 : 0
             if hold.moat { over.append(SIMD2(siege.tasks[i].mark, belfry ? 22 : 12)) }
             if belfry { towers += 1 } else { k += 1 }
+        }
+        // And in the last night a trench before where he would try again.
+        if let again = plan.again {
+            let there = round(hold.stretches[again].mid)
+            for k in stride(from: Float(-0.24), to: 0.24, by: 24 / second) where abs(there + k - about) > 0.34 { dig(.trench, before(second, there + k), before(second, there + k + 24 / second), 5, 2.4 + 0.5 * abs(k), 2.7 + 0.5 * abs(k)) }
         }
         // One is done after another, as each changes the ways.
         var laid: Float = 0
