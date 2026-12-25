@@ -182,6 +182,7 @@ extension Command {
         let d = b - a, n = max(Int(simd_length(d) / 9), 1)
         guard all(b .> 8), all(b .< SIMD2<Float>(field.size) - 8) else { return false }
         for k in 1...n where field.going[field.index(a + d * (Float(k) / Float(n)))] <= 0 { return false }
+        if !burning.isEmpty, !burns(a) { for k in 1...n where burns(a + d * (Float(k) / Float(n))) { return false } }
         return true
     }
 
@@ -189,6 +190,11 @@ extension Command {
     /// line, or straight at the nearest enemy. Then how it stands, whether it charges, and whether it holds its fire.
     func captain(_ s: Staff, _ c: Int, _ i: Int) {
         if streets { return prowl(s, c, i) }
+        if afield {
+            if escape(i) { return }
+            if units[i].drill.tank { return duel(s, c, i) }
+            if units[i].drill.chariot { return sweep(s, c, i) }
+        }
         let u = units[i], k = s.corps[c], w = UnsafePointer(s.minds.w), net = Minds.step, here = u.at, d = u.drill
         var foe = -1, close = Float.infinity, about: Float = 0.01, turned: Float = 0
         for g in s.known where time - g.time < 25 {
@@ -294,6 +300,8 @@ extension Command {
         // stands in a ring but against horse, or when he is all but surrounded, and foot forms a wedge only to charge.
         func fit(_ shape: Shape) -> Bool {
             switch shape {
+            // Before there were muskets to fire out of it nobody stood in a hollow square, unless they were all round him.
+            case .ring where afield: return u.beset > 1.5 && turned > 0.5 * about && close < 120
             case .ring: return foeArm == .horse && close < 170 || turned > 0.5 * about && close < 120
             case .wedge: return u.arm == .horse || close < 120
             default: return true
@@ -357,7 +365,7 @@ extension Command {
         var best: Float = 0, target: Int?
         for g in s.known where time - g.time < (guns ? 12 : 2) {
             let far = simd_distance(g.at, here)
-            guard far < range, !guns || far > 60 else { continue }
+            guard far < range, !guns || far > 60, guns || !units[g.unit].screened else { continue }
             var worth = (g.strength + 0.1) * (1.25 - far / range) * (g.unit == u.target ? 1.3 : 1)
             if guns { worth *= (units[g.unit].shape == .loose ? 0.5 : 1) / (1 + 6 * units[g.unit].report.engaged) }
             if worth > best, guns || field.clear(here, g.at) { best = worth; target = g.unit }

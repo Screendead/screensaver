@@ -51,6 +51,8 @@ package final class Command {
     var muse: Moot?
     /// Gas on the wind.
     package internal(set) var clouds: [Cloud] = []
+    /// Of each square of the staff's map, how much is on fire; nothing if nothing is, and in the age of powder, where nobody asks.
+    package internal(set) var burning: [UInt8] = []
     /// Ticks since the first of the fight, its night among them.
     package var ticks: Int { Int(((time + night) * 30).rounded()) }
     /// Ticks in a second of whoever looks on, just now: messages go at a pace he can follow.
@@ -187,7 +189,7 @@ package final class Command {
     /// All that its next tick depends on beside the field, to be put away and taken up again.
     struct Kept: Codable {
         var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
-        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], surveys: Surveys, clouds: [Cloud], heard: Heard, tempo: Float, night: Float, eve: Eve?, campaign: Campaign?, besieging: Siege?, clock: Float, telling: Telling, skies: Skies.State?
+        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], surveys: Surveys, clouds: [Cloud], heard: Heard, tempo: Float, night: Float, eve: Eve?, campaign: Campaign?, besieging: Siege?, clock: Float, telling: Telling, skies: Skies.State?, burning: [UInt8]
     }
     package var kept: Data? {
         let e = PropertyListEncoder()
@@ -197,8 +199,8 @@ package final class Command {
     /// `thoughts`: with what the generals are thinking over, once they have done so.
     func snapshot(thoughts: Bool) -> Kept {
         Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
-             staffs: staffs.map { $0.kept(thoughts: thoughts, worked: thoughts && !works.isEmpty) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: thoughts ? dispatches : [], surveys: surveys, clouds: clouds, heard: heard, tempo: tempo,
-             night: night, eve: eve, campaign: campaign.map { c in var c = c; if thoughts, let muse { c.next = muse.verdict }; return c }, besieging: besieging, clock: clock, telling: telling, skies: skies?.s)
+             staffs: staffs.map { $0.kept(thoughts: thoughts, worked: thoughts && (!works.isEmpty || !burning.isEmpty)) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: thoughts ? dispatches : [], surveys: surveys, clouds: clouds, heard: heard, tempo: tempo,
+             night: night, eve: eve, campaign: campaign.map { c in var c = c; if thoughts, let muse { c.next = muse.verdict }; return c }, besieging: besieging, clock: clock, telling: telling, skies: skies?.s, burning: burning)
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.
@@ -230,6 +232,7 @@ package final class Command {
         (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
         (will, bled, holders, schemes, seats, sway) = (k.will, k.bled, k.holders, k.schemes, k.seats, Sway(field.size))
         (works, dispatches, surveys, clouds, heard, tempo, night, eve, campaign, besieging, clock, telling, skies) = (k.works, k.dispatches, k.surveys, k.clouds, k.heard, k.tempo, k.night, imagined ? nil : k.eve, k.campaign, k.besieging, k.clock, k.telling, k.skies.map(Skies.init))
+        burning = k.burning
         homes = (0..<k.houses.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
         units = .allocate(capacity: k.units.count)
         _ = units.initialize(from: k.units)
@@ -273,6 +276,7 @@ package final class Command {
                 // The corps move off one after another.
                 for c in s.corps.indices where !s.corps[c].units.isEmpty && time > 0.5 + 0.3 * Float((c * 5 + s.side * 3) % 8) {
                     bear(s, c, dt, look: due(0.7, c + 3 * s.side))
+                    if afield, due(3 * slow, c + 3 * s.side) { skirt(s, c) }
                     if due(9, c + 7 * s.side) { general(s, c) }
                     if s.corps[c].legs.isEmpty { if due(6, c + 5 * s.side) { marshal(s, c) } } else if due(1.2, c + 5 * s.side) { direct(s, c) }
                     for i in s.corps[c].units where units[i].report.men >= 1 {
@@ -290,6 +294,7 @@ package final class Command {
         if let skies { if dt < 0.1 { skies.tick(self) } else { skies.reckon(self, dt) } }
         for i in units.indices {
             if units[i].scared > 0 { units[i].scared = max(units[i].scared - dt, 0) }
+            if units[i].smoke > 0 { units[i].smoke = max(units[i].smoke - dt, 0) }
             if units[i].report.men > 0 { march(i, dt) }
             post(i)
         }
@@ -418,7 +423,9 @@ package final class Command {
     private func march(_ i: Int, _ dt: Float) {
         let u = units.baseAddress! + i
         // By night nobody waits for his men, who have only to fall in behind him.
-        let lag = time < 0 ? 0 : simd_distance(u.pointee.report.at, u.pointee.middle)
+        var lag = time < 0 ? 0 : simd_distance(u.pointee.report.at, u.pointee.middle)
+        // The middle of a long file is somewhere along the way it has come; and as its men stop short of their places, it goes on without waiting for them to be in them.
+        if u.pointee.drill.chariot, u.pointee.shape == .column, time >= 0 { lag = simd_distance(u.pointee.report.at, trails[i * Command.trail + min(Int(u.pointee.extent.x / 2 / Command.apart), Command.trail - 1)]) - 40 }
         func turn(_ to: SIMD2<Float>, _ rate: Float) {
             let t = simd_mix(u.pointee.face, to, SIMD2(repeating: min(dt * rate, 1)))
             u.pointee.face = simd_length(t) > 0.05 ? simd_normalize(t) : to
@@ -453,10 +460,10 @@ package final class Command {
     private func elbow(_ i: Int, _ from: SIMD2<Float>, _ dt: Float) {
         let u = units.baseAddress! + i, e = u.pointee.extent, face = u.pointee.face, right = SIMD2(-face.y, face.x)
         var step = u.pointee.at - from
-        let middle = from - face * e.x / 2, most = 0.4 * u.pointee.drill.pace * dt
+        let middle = from - face * e.x / 2, most = 0.4 * u.pointee.drill.pace * dt, keep = afield
         for k in 0..<8 where u.pointee.beside[k] >= 0 {
             let j = Int(u.pointee.beside[k]), v = units.baseAddress! + j
-            guard v.pointee.report.men >= 1, v.pointee.orderly, (v.pointee.drill.range > 0) == (u.pointee.drill.range > 0) else { continue }
+            guard v.pointee.report.men >= 1, v.pointee.orderly, (v.pointee.drill.range > 0) == (u.pointee.drill.range > 0) || keep, !keep || v.pointee.solid && u.pointee.solid else { continue }
             if u.pointee.way.first != nil, v.pointee.way.first == nil { continue }
             let ahead = v.pointee.face, aside = SIMD2(-ahead.y, ahead.x), o = v.pointee.extent, d = middle - (v.pointee.at - ahead * o.x / 2), across = simd_dot(d, aside), along = simd_dot(d, ahead)
             let x = o.y + abs(simd_dot(face, aside)) * e.x / 2 + abs(simd_dot(right, aside)) * e.y + 5 - abs(across)
@@ -480,7 +487,7 @@ package final class Command {
         (p.side, p.kind, p.shape, p.men, p.first, p.colours) = (UInt32(u.side), u.kind, u.shape.rawValue, UInt32(u.men), UInt32(u.first), UInt32(u.colours))
         if let b = eve?.lodging(i, at: time) { (p.files, p.gap, p.flags) = (Float(b.row), b.pitch, Post.camped) }
         p.flags |= (u.charges ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0) | (u.seen || !staffed ? 0 : Post.hidden)
-            | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0) | (u.aboard ? Post.aboard : 0) | (u.level ? Post.level : 0)
+            | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0) | (u.aboard ? Post.aboard : 0) | (u.level ? Post.level : 0) | (u.screened ? Post.smoke : 0)
         posts[i] = p
     }
 }
