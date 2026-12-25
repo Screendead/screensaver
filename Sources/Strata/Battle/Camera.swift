@@ -129,7 +129,7 @@ final class Camera {
 
 extension Battle {
     /// What the camera looks at for as long as the fight lasts: the ground between the armies, from nearer than the map (`near`: so much of its width). It hangs still.
-    func gazed(shape: Double) -> (SIMD2<Double>, Double)? {
+    package func gazed(shape: Double) -> (SIMD2<Double>, Double)? {
         if command.field.stronghold != nil { return framed(0, shape: shape, steady: true) }
         let field = SIMD2<Double>(command.field.size), across = min(field.x, field.y * shape) * 0.985 * Double(lab.number("near", 0.58)), half = SIMD2(across, across / shape) / 2, camps = command.field.camps.prefix(command.sides)
         let middle = camps.reduce(SIMD2<Float>()) { $0 + $1.at + $1.face * $1.depth / 2 } / Float(camps.count)
