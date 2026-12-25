@@ -130,7 +130,7 @@ package final class Battle: Fight {
 
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         if let f = Flares(field) { layers.append(f) }
-        if command.besieging != nil { layers.append(Leaguer()) }
+        if command.besieging != nil { layers.append(Leaguer()); layers.append(Breaches()) }
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
         rigs.harness(self)
@@ -215,7 +215,7 @@ package final class Battle: Fight {
         let slot = n % posts.count
         tell(slot)
         if n % Battle.rate == 0 { clock.append(seconds + 1 / pace) }
-        if let roads = works.lay(cb, self) { (paths, rules.squares, rules.goals, rules.open) = (roads, roads.squares, roads.goals, roads.open ? 1 : 0) }
+        TIMED("works.lay", command.time) { if let roads = works.lay(cb, self) { (paths, rules.squares, rules.goals, rules.open) = (roads, roads.squares, roads.goals, roads.open ? 1 : 0) } }
         rules.works = command.field.built.isEmpty ? 0 : command.besieging != nil ? 3 : engagement.action == .streets ? 2 : 1
         n += 1
         // The pace changes within about half a second of the onlooker's, never at once.

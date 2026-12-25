@@ -11,7 +11,7 @@ package struct Siege: Codable {
     struct Task: Codable { var role: Role, site = 0, step = 0, mark = -1, since: Float = 0 }
     /// Something that throws: where it stands, what it is, its crew's unit, the piece of wall it batters, and when it last loosed and next will.
     package struct Engine: Codable {
-        package var craft: Craft, at: SIMD2<Float>, head: SIMD2<Float>, crew: Int, aim = -1, loosed: Float = -100, next: Float = 0, shots = 0
+        package var craft: Craft, at: SIMD2<Float>, head: SIMD2<Float>, crew: Int, aim = -1, loosed: Float = -100, next: Float = 0, shots = 0, lands: Float = -1
         /// Seconds between shots, how wide its shot bursts, and how many shells of a field gun it is worth to a wall.
         var every: Float, burst: Float, weight: Float
     }
@@ -36,6 +36,9 @@ package struct Siege: Codable {
     package var ladders: [SIMD2<Int>] = [], yielded = false, out: Float?
     /// The pieces of wall that are down, as they fell.
     var down: [Int] = []
+    /// Where a piece of wall came down, or a mine went up, and in which tick: for whoever looks on, and listens.
+    package struct Fall: Codable { package var at: SIMD2<Float>, way: SIMD2<Float>, half: Float, tick: Int, mine: Bool }
+    package var falls: [Fall] = []
     /// When the storm began, how often he has come on, and when he was last thrown back.
     package var began: Float?, tries = 0, thrown: Float?
     /// The mine: the work that shows it, and the tower it is under.
@@ -220,7 +223,10 @@ extension Command {
         // Each party that brings a ladder or a belfry has its piece of wall: where the show is made, beside the breach, or all round. Over a moat they keep to
         // the stretch the plan names, where fascines are laid for them in the last night.
         let n = hold.stretches.count, flanks = plan.way == .escalade ? sites.filter { hold.stretches[$0].gate == nil } : [(plan.site + 1) % n, (plan.site + n - 1) % n]
-        var k = 0, towers = 0, over: [SIMD2<Int>] = hold.moat ? [SIMD2(middle(s), 26)] : []
+        // The widest of them lies before where the wall is to come down.
+        let corner = hold.towers[plan.site] != nil ? plan.site : (plan.site + 1) % n
+        let gap = plan.way == .mine && (hold.towers[plan.site] ?? hold.towers[(plan.site + 1) % n]) != nil ? hold.stretches[corner].works.lowerBound : middle(s)
+        var k = 0, towers = 0, over: [SIMD2<Int>] = hold.moat ? [SIMD2(gap, 30)] : []
         for i in siege.tasks.indices where siege.tasks[i].role == .ladder || siege.tasks[i].role == .belfry {
             let belfry = siege.tasks[i].role == .belfry, showy = plan.show != nil && !belfry && k < 3, one = showy || belfry || hold.moat
             let stretch = hold.stretches[showy ? plan.show! : one ? plan.site : flanks[k % flanks.count]], pieces = stretch.works.filter { works[$0].kind == .wall }
@@ -230,8 +236,11 @@ extension Command {
             if hold.moat { over.append(SIMD2(siege.tasks[i].mark, belfry ? 22 : 12)) }
             if belfry { towers += 1 } else { k += 1 }
         }
+        // One is done after another, as each changes the ways.
+        var laid: Float = 0
         for o in over where !siege.digs.contains(where: { works[$0.work].kind == .bridge && simd_distance(works[$0.work].a, foot(o.x, 31)) < 1 }) {
-            siege.digs.append(Siege.Dig(work: raise(Work(.bridge, from: foot(o.x, 31), to: foot(o.x, 10), width: Float(o.y), side: 0, stands: 0)), from: 2.3 * Siege.day, to: 2.95 * Siege.day))
+            siege.digs.append(Siege.Dig(work: raise(Work(.bridge, from: foot(o.x, 31), to: foot(o.x, 10), width: Float(o.y), side: 0, stands: 0)), from: 2.2 * Siege.day, to: (2.5 + 0.012 * laid) * Siege.day))
+            laid += 1
         }
         besieging = siege
     }

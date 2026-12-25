@@ -67,7 +67,16 @@ extension Command {
         let was = time - dt, whole = Int(time) != Int(was)
         // Men dig by day and by night, as long as nobody is at their throats.
         if time < Siege.dawn + 2 { for d in siege.digs where time > d.from && works[d.work].stands < 1 { works[d.work].stands = max(works[d.work].stands, min((time - d.from) / (d.to - d.from), 1)) } }
-        if siege.began == nil, time >= Siege.dawn { siege.began = time; bid(0, "It is dawn. Go in."); bid(1, "They come. Every man to the walls.") }
+        if siege.began == nil, time >= Siege.dawn {
+            siege.began = time; bid(0, "It is dawn. Go in."); bid(1, "They come. Every man to the walls.")
+            // The day begins with every heavy engine at once.
+            for e in siege.engines.indices where siege.engines[e].weight > 1.5 { siege.engines[e].next = time }
+        }
+        // A stone does its work when it comes down.
+        for e in siege.engines.indices where siege.engines[e].lands >= 0 && time >= siege.engines[e].lands {
+            if siege.engines[e].aim >= 0 { wear(siege.engines[e].aim, siege.engines[e].weight) }
+            siege.engines[e].lands = -1
+        }
 
         // The engines: the heavy ones batter where he means to get in, but leave the last of it for the morning of the storm; the light ones go for whoever shows himself.
         let site = hold.stretches[siege.storm.site], gate = siege.storm.way == .ram ? site.gate : nil
@@ -79,21 +88,22 @@ extension Command {
             var to: SIMD2<Float>?
             if g.weight > 1.5, siege.storm.way == .breach || siege.storm.way == .ram {
                 let pieces = gate.map { [$0] } ?? [middle(site), middle(site) + 1, middle(site) - 1].filter(site.works.contains)
-                if let aim = pieces.first(where: { !works[$0].fallen }), pieces.filter({ works[$0].fallen }).count < 2, siege.began != nil || works[aim].stands > 0.52 {
+                // What is in the air counts as landed, or the wall would be down before the morning.
+                let coming = { (k: Int) in siege.engines.reduce(Float(0)) { $0 + ($1.lands >= 0 && $1.aim == k ? $1.weight : 0) } / self.works[k].worth.tough }
+                if let aim = pieces.first(where: { !works[$0].fallen }), pieces.filter({ works[$0].fallen }).count < 2, siege.began != nil || works[aim].stands - coming(aim) > 0.46 {
                     (g.aim, to) = (aim, foot(aim, 0))
-                    wear(aim, g.weight)
                 }
             }
             if to == nil, let foe = nearest(staffs[0], g.at, within: 330, where: { [self] in units[$0.unit].report.engaged < 0.3 && (siege.began == nil || simd_distance($0.at, hold.at) < hold.reach + 12) }) { (g.aim, to) = (-1, foe.at) }
             if let to {
                 let far = simd_distance(to, g.at), stray = SIMD2(dice.normal(), dice.normal()) * (2 + 0.012 * far)
                 strikes.append(Strike(from: g.at, to: to + stray, delay: max(far / 110, 0.4), size: g.burst, side: 0, kind: .shell))
-                (g.loosed, g.shots, g.head) = (time, g.shots + 1, simd_normalize(to - g.at))
+                (g.loosed, g.shots, g.head, g.lands) = (time, g.shots + 1, simd_normalize(to - g.at), time + max(far / 110, 0.4))
             }
             siege.engines[e] = g
         }
         // The mine is sprung as the storm begins: one in four has been found, or fails.
-        if let began = siege.began, time >= began + 3, !siege.sprung, siege.storm.way == .mine {
+        if let began = siege.began, time >= began + 0.6, !siege.sprung, siege.storm.way == .mine {
             siege.sprung = true
             let k = siege.storm.site, n = hold.stretches.count
             if dice.uniform() < 0.75 {
@@ -103,6 +113,7 @@ extension Command {
                 for w in down { works[w].stands = 0 }
                 let at = tower.map { works[$0].a } ?? foot(mid, 0)
                 strikes.append(Strike(from: at, to: at, delay: 0.1, size: 26, side: 0, kind: .mine))
+                siege.falls.append(Siege.Fall(at: at, way: SIMD2(1, 0), half: 30, tick: ticks, mine: true))
             } else {
                 // Found, or failed: then it is ladders, where they stand.
                 siege.storm.way = .escalade
@@ -112,6 +123,7 @@ extension Command {
         // What comes down comes down in a cloud, on whoever stood on it.
         for k in hold.stretches.flatMap({ Array($0.works) }) + hold.inner.flatMap({ Array($0.works) }) where works[k].fallen && !siege.down.contains(k) {
             siege.down.append(k)
+            siege.falls.append(Siege.Fall(at: (works[k].a + works[k].b) / 2, way: simd_normalize(works[k].b - works[k].a + SIMD2(1e-3, 0)), half: simd_distance(works[k].a, works[k].b) / 2, tick: ticks, mine: false))
             if !siege.sprung || time > (siege.began ?? 0) + 5 { strikes.append(Strike(from: foot(k, 0), to: foot(k, 0), delay: 0.05, size: 15, side: 0, kind: .shell)) }
         }
 
@@ -167,6 +179,43 @@ extension Command {
     private func sun(_ s: Siege) -> Float { s.sun(time) }
 
     /// One side's orders.
+    /// What a siege adds to the din of a tick, beside what its men and the bursts say for themselves: an engine let go, a wall or a mine going, and the cheer at
+    /// it, the ram on the gate. Loud and few.
+    package func besieged(_ d: inout Din) {
+        guard let siege = besieging else { return }
+        let size = SIMD2<Float>(field.size), tick: Float = 1 / 30
+        for g in siege.engines where time - g.loosed < tick * 0.5 && g.weight > 1.5 {
+            switch g.craft {
+            case .bombard: d.add(.cannon, at: g.at / size, moment: 0)
+            case .mortar: d.add(.mortar, at: g.at / size, moment: 0)
+            default: d.add(.catapult, at: g.at / size, power: g.craft == .trebuchet ? 1 : 0.7, moment: 0)
+            }
+        }
+        for f in siege.falls where f.tick == ticks {
+            d.add(f.mine ? .magazine : .crash, at: f.at / size, many: 3, moment: 0)
+            // Those who are to go in see it come down.
+            if let u = units.indices.first(where: { units[$0].report.men >= 1 && siege.tasks[$0].role == .storm }) { d.add(.shout, at: units[u].report.at / size, many: 400) }
+        }
+        if Int(time / 1.6) != Int((time - tick) / 1.6), let r = units.indices.first(where: { siege.tasks[$0].role == .ram && units[$0].report.men >= 20 }) {
+            for s in hold.stretches + hold.inner { if let gate = s.gate, works[gate].bars, simd_distance(units[r].report.at, foot(gate, 0)) < 19 { d.add(.crash, at: foot(gate, 0) / size, power: 0.6, moment: 0) } }
+        }
+    }
+
+    /// How much a unit has on its hands in a siege, for whoever looks on: those the storm has called have all the light, those who wait in their lines hardly any.
+    /// Nil where a siege has nothing to say of it.
+    package func called(_ i: Int) -> Float? {
+        guard let siege = besieging, time > Siege.dawn - 24, units[i].side == 0, siege.tasks.indices.contains(i) else { return nil }
+        let u = units[i], t = siege.tasks[i]
+        if u.report.engaged > 0.02 { return 1 }
+        switch t.role {
+        case .storm: return (2..<9).contains(t.step) ? 1 : t.site == 0 && t.step < 2 ? 0.25 : -0.75
+        case .ladder, .belfry, .ram: return t.step >= 1 ? 1 : 0.3
+        case .shot: return u.target != nil ? 0 : -0.6
+        case .crew: return 0
+        default: return -0.75
+        }
+    }
+
     func besiege(_ s: Staff, _ dt: Float) {
         guard var siege = besieging else { return }
         let was = time - dt
@@ -204,10 +253,17 @@ extension Command {
                 guard time > Siege.dawn - 12 else { break }
                 // They form up under the walls, the first division before the place, the others on either hand; and go when there is a way, one after another.
                 let turn = [0, 0.3, -0.3][t.site], wait: Float = [0, 7, 16][t.site]
-                guard let entry, since > wait else { if t.step < 2 { send(i, before(reach + 96 + Float(n / 3) * 30, about + Float(turn) + x * 0.13), look: -hold.out) }; break }
+                guard let entry, since > wait else {
+                    // The first in columns close under the walls, one behind another; the others in line along the first parallel.
+                    if t.step < 2 {
+                        if t.site == 0 { send(i, before(reach + 66 + Float(n / 3) * 62, about) + turned(hold.out, about + .pi / 2) * Float(n % 3 - 1) * 24, look: -turned(hold.out, about), .column) }
+                        else { send(i, before(reach + 172 + Float(n / 4) * 26, about + Float(turn) * 1.5 + x * 0.16), look: -hold.out) }
+                    }
+                    break
+                }
                 t.step = max(t.step, 2)
                 if let foe, inside(here) || simd_distance(here, foot(entry, 0)) < 60 { fall(on: i, foe) }
-                else if !inside(here) { march(s, c, i, to: foot(entry, -30)) }
+                else if !inside(here) { march(s, c, i, to: foot(entry, -30)); (units[i].shape, units[i].charges) = (.column, true) }
                 else if inner != nil || within(here, hold.inner) { march(s, c, i, to: hold.keep) }
                 else { march(s, c, i, to: foot(middle(hold.inner.first { $0.gate != nil }!), 14)) }
                 units[i].charges = units[i].charges || inside(here)
@@ -222,11 +278,12 @@ extension Command {
                 }
                 let piece = t.mark, half = works[piece].width / 2, hour: Float = t.site == 1 ? -6 : belfry ? -5 : plan.way == .breach || plan.way == .mine ? 4 : 0
                 _ = k
-                guard time > Siege.dawn - 14 else { break }
+                guard time > Siege.dawn - 24 else { break }
                 switch t.step {
                 case 0:
-                    send(i, before(reach + 150, round(foot(piece, 0))))
-                    if since > hour, began != nil || hour < 0 && time > Siege.dawn + hour { t.step = 1 }
+                    // In the dark as far as the second parallel, and from there at a run, so that the ladders touch the wall as the day breaks.
+                    send(i, before(reach + (belfry ? 96 : 60), round(foot(piece, 0))), .block)
+                    if time > Siege.dawn + hour - 3 { t.step = 1 }
                 case 1:
                     // By the ways of the field: round a ravelin, over the fascines.
                     march(s, c, i, to: foot(piece, half + 4), straight: true)
@@ -239,12 +296,13 @@ extension Command {
                     }
                 default:
                     let l = siege.ladders[Int(t.since)].x
-                    if !works[l].carries { works[l].stands = min(works[l].stands + 0.24 * min(u.report.men / 50, 1), 1); units[i].way = [] }
+                    if !works[l].carries { works[l].stands = min(works[l].stands + 0.5 * min(u.report.men / 40, 1), 1); units[i].way = [] }
                     else if let foe { fall(on: i, foe) } else if !inside(here) { units[i].way = [foot(piece, -half - 12)]; units[i].charges = true } else { units[i].way = [] }
                 }
             case .ram:
                 // To the gate, when the storm begins; where the gate is the plan, with it.
                 guard let g = hold.stretches.filter({ $0.gate != nil }).max(by: { simd_dot($0.out, hold.out) < simd_dot($1.out, hold.out) })?.gate, plan.way == .ram || !hold.moat, since > (plan.way == .ram ? -4 : 8) || plan.way == .ram && time > Siege.dawn - 4 else { break }
+                t.step = 1
                 if works[g].bars { send(i, foot(g, works[g].width / 2 + 5), look: simd_normalize(foot(g, 0) - here + SIMD2(1e-3, 0)), .block) }
                 else if let foe { fall(on: i, foe) } else { units[i].way = inside(here) ? [] : [foot(g, -20)] }
             case .horse:

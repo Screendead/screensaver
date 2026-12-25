@@ -35,9 +35,13 @@ extension Command {
     /// The works that decide where men can go at all.
     package static func roadworks(_ works: [Work]) -> [Int] { works.indices.filter { works[$0].bars || works[$0].carries } }
     /// The ground as the soldiers' roads are to know it: with those works whole, and nothing else on it.
+    /// It is made from the ground as it was before anything was built, so that whoever makes it on another thread shares nothing with the field that command
+    /// goes on building on: else every change to a work would copy the whole of the field's cells.
     package static func ground(_ field: Field, _ works: [Work], roads: [Int]) -> Field {
-        var f = field
+        var f = field.cleared
         f.lay(roads.map { var w = works[$0]; (w.stands, w.open) = (1, false); return w })
+        // With none of them, it is still a field that has been built on.
+        if f.built.isEmpty, !works.isEmpty { (f.firm, f.built) = (f.going, [SIMD4<UInt8>](repeating: .zero, count: f.going.count)) }
         return f
     }
 
@@ -57,4 +61,11 @@ extension Command {
         // Whoever is thinking a plan over keeps the map he began with.
         if !imagined, let old = atlas { atlas = Atlas(old, over: field.ways, router: router); council = atlas.map(Council.init) }
     }
+}
+
+// TEMPORARY
+import QuartzCore
+package func TIMED(_ name: String, _ at: Float, _ body: () -> Void) {
+    let t = CACurrentMediaTime(); body(); let took = (CACurrentMediaTime() - t) * 1000
+    if took > 4, Thread.isMainThread { FileHandle.standardError.write(String(format: "SLOW %@ %.1f ms at %.2f s\n", name, took, at).data(using: .utf8)!) }
 }

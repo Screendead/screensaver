@@ -92,7 +92,8 @@ final class Atlas {
         }
         stirred = stir
         for (i, u) in c.units.enumerated() {
-            let busy: Float = u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : c.over(i) ? 0.7 : 0
+            // A siege says for itself who is in its story (Siege+Orders.swift).
+            let busy: Float = c.called(i) ?? (u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : c.over(i) ? 0.7 : 0)
             stir[i] += (busy - stir[i]) * (busy > stir[i] ? 0.15 : 0.04)
         }
         before = held

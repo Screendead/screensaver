@@ -11,6 +11,12 @@ extension Field {
     /// Lays works over the ground as they stand now: all of them, or those `changed`, wherever they reach. What is laid depends on the works alone, not on what they were
     /// before. True if men can now go where they could not, or cannot where they could. `boxes` takes the cells that were laid anew.
     /// `mended`: the ways are found again where the ground has changed; a general who only imagines works that bar nobody leaves them as they are.
+    /// The field with nothing built on it.
+    package var cleared: Field {
+        var f = self
+        if !built.isEmpty { (f.going, f.firm, f.built) = (bare, [], []) }
+        return f
+    }
     @discardableResult package mutating func lay(_ works: [Work], changed: [Int]? = nil, mended: Bool = true, boxes: ((SIMD2<Int>, SIMD2<Int>)) -> Void = { _ in }) -> Bool {
         if built.isEmpty {
             guard !works.isEmpty else { return false }

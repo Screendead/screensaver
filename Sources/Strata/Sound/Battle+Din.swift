@@ -101,6 +101,7 @@ extension Battle {
         if let victor = command.victor {
             for u in command.units where u.side == victor && !u.phantom && u.report.men > 0 { d.add(.cheer, at: u.report.at / size, many: u.report.men) }
         }
+        command.besieged(&d)
         din = d
     }
 }

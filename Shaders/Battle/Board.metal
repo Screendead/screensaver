@@ -151,14 +151,14 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
     const Shot s = shots[i];
     const float lasts = float(s.lands - s.born), t = (since(s.born, v) * v.rate - momentOf(s.side >> 5)) / lasts;
     // No camera is quick enough for a bullet.
-    if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s) || (v.optic != STRATEGIC && s.burst == 0)) return noStroke();
+    if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s) || (v.optic != STRATEGIC && s.burst == 0) || (cools & 2 && s.burst == 0 && i % 3 != 0)) return noStroke();
     const bool wake = tail > 1;
     const float back = max(t - tail / lasts, 0.0);
     const float3 c = inkOf(s.side & 3, inks);
     const uint what = s.side >> 26;
     if (what != BALL && what != STRIKES && blastOf(s.burst) != 3) {
         // Drawn among the trails, to cool there, or as it flies.
-        const bool wake = cools;
+        const bool wake = cools & 1;
         const float far = max(distance(s.from, s.to), 0.1), px = v.line / pixelsPerUnit(v), up = 4 * t * (1 - t);
         const float3 pale = mix(c, float3(dot(c, float3(0.33))), 0.45);
         // How long each is drawn, in units; how wide, at its head and its tail, in points; and what light it has.
