@@ -74,9 +74,13 @@ fragment float4 plotFragment(PlotOut in [[stage_in]], constant Look& v [[buffer(
         const float px = pixelsPerUnit(v), band = floor(in.on.y / 9.5);
         c = float3(0.185, 0.175, 0.158) * mix(0.9, 1.1, fine) * (0.90 + 0.14 * unit(pcg3(uint3(uint(int(band) + 4096), 5, 5)).x)) * (1 - 0.10 * saturate((0.25 - abs(fract(in.on.y / 9.5) - 0.5) * 9.5 + 4.5) * px));
         c *= frontPaved(in.on + 700, px) * (0.9 + 0.25 * smoothstep(0.4, 0.7, frontGrain(in.on * 0.017, 13)));
-        const float2 fall = shadowOf(v), q = in.on - (floor(in.on / 34) + 0.5) * 34, f = in.on - (floor(in.on / 190) + 0.5) * 190;
-        c *= 1 - 0.75 * saturate((0.22 - offLine(q, 0, fall * 9)) * px + 0.5);
-        c = mix(c, float3(0.05), saturate((0.45 - length(q)) * px + 0.5));
+        // Lamps where the years have left them: no two rows in step, and here and there one is gone.
+        const float2 fall = shadowOf(v), row = floor(in.on / float2(47, 31)), w = rand3(uint3(uint2(int2(row) + 4096), 15)).xy, f = in.on - (floor(in.on / 190) + 0.5) * 190;
+        const float2 q = in.on - (row + 0.5 + float2(0.5 * fract(row.y * 0.37) + 0.16 * (w.x - 0.5), 0.3 * (w.y - 0.5))) * float2(47, 31);
+        if (fract(w.x * 7 + w.y * 3) < 0.55) {
+            c *= 1 - 0.75 * saturate((0.22 - offLine(q, 0, fall * 9)) * px + 0.5);
+            c = mix(c, float3(0.05), saturate((0.45 - length(q)) * px + 0.5));
+        }
         const float far = length(f);
         if (far < 12) c = far < 7.2 ? mix(float3(0.035, 0.05, 0.05) + float3(0.02, 0.03, 0.04) * frontGrain(in.on * 0.8 + v.time * 0.6, 14), float3(0.30, 0.29, 0.27), saturate((1.3 - far) * px + 0.5)) : far < 8.6 ? float3(0.30, 0.29, 0.27) * mix(0.85, 1.1, fine) : c * (0.82 + 0.18 * smoothstep(8.6, 12.0, far));
     } else if (FED) c *= in.kind == 0 ? 0.86 * frontPaved(in.on + 300, pixelsPerUnit(v)) * (1 - 0.10 * saturate((0.16 - abs(fract(in.on.x / 2.4) - 0.5) * 2.4 + 1.2) * pixelsPerUnit(v) * 0.5)) : frontStain(in.on + 300);
@@ -385,6 +389,13 @@ vertex GasOut gasVertex(const device FrontCloud* clouds [[buffer(0)]], constant 
 fragment float4 gasFragment(GasOut in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& wind [[buffer(1)]]) {
     const float2 p = in.p - wind * 4.5 * v.time;
     const float d = length(in.on) / in.wide, body = saturate(1.15 - d) * abs(in.thick), curl = frontGrain(p * 0.045 + 7, 71) * 0.6 + frontGrain(p * 0.13, 72) * 0.4;
+    if (FED) {
+        // No cloud is a disc: it is torn at its edge, thick in lumps, and the sun is on one side of each of them.
+        const float2 r1 = float2(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y), r2 = float2(0.6 * p.x + 0.8 * p.y, -0.8 * p.x + 0.6 * p.y);
+        const float puff = 0.45 * frontGrain(r1 * 0.085 + 3, 76) + 0.33 * frontGrain(r2 * 0.21, 77) + 0.22 * frontGrain(r1 * 0.55, 78), thick = saturate(1.1 - d * (0.7 + 0.6 * curl)) * abs(in.thick);
+        const float a = smoothstep(0.25, 0.95, thick * 1.6 + 0.9 * (puff - 0.5)) * 0.72 * min(1.0, abs(in.thick) * 3), lit = 0.70 + 0.6 * puff;
+        return float4((in.thick < 0 ? float3(0.40, 0.40, 0.39) : float3(0.24, 0.255, 0.10)) * daylight(v, flatOf(v)) * lit, 1) * a;
+    }
     if (v.optic != STRATEGIC) { const float a = saturate((body * 1.5 - 0.55 * curl) * 1.3) * 0.42; return float4(seen(v, 0, (in.thick < 0 ? float3(0.36) : float3(0.24, 0.255, 0.10)) * daylight(v, flatOf(v)), 0.21), 1) * a; }
     if (in.thick < 0) {
         // On the map: grey, in flat patches that hide what is under them.

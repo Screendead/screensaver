@@ -5,14 +5,15 @@ import StrataCore
 /// A battle as an aircraft's camera sees it, and as its thermal sight does (Shaders/Battle/Scape.metal, Troop.metal and Reek.metal): one display's, in place of the strategist's map.
 /// What command knows and wants lies over the thermal picture as an analyst's marks; the camera's has nothing on it that is not in the field.
 final class Camera {
-    private let scape = Scape(), feed = Feed()
+    private let scape = Scape(), feed = Feed(), entry = Entry()
     private var umbra: MTLTexture!, picture: MTLTexture!
 
     func draw(_ cb: MTLCommandBuffer, _ look: Look, _ battle: Battle, sway: MTLTexture, into out: MTLTexture) {
         let lab = battle.lab, gpu = lab.gpu.through(look), size = out.size, havoc = battle.havoc, reek = battle.reek, ground = battle.ground, atlas = havoc.atlas!, part = look.part
         let inks = battle.command.houses.map(\.ink), shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
         // Where men are few they are drawn larger than life for the camera, or nobody would find them.
-        let larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
+        // In a city it is near enough for a man to be a man beside a car: nobody there is more than a third larger than life (MAN in Troop.metal is a fifth of that).
+        let larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", battle.engagement.action == .streets ? 1.1 : [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
         // Men who have lain three days before a place, or held it, do not stand as on parade.
         var seen = SIMD2(larger, look.optic == Optic.satellite.number && battle.command.besieging != nil ? 2.2 : 1)
         var tale = havoc.tale, wind = havoc.wind, rules = battle.rules, look = look
@@ -99,6 +100,7 @@ final class Camera {
             e.setVertexBytes(&wind, length: 8, index: 5)
             e.setVertexBytes(&fire, length: 8, index: 6)
             e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
+            entry.draw(e, gpu, look, battle, larger: larger)
         }
         lay(.men, e)
         var tail = 0.6 * battle.pace / 30, cells = UInt32(havoc.blaze.width), dust = simd_mix(ground.country.soil, ground.country.sand, SIMD4(repeating: 0.6)) * 1.25

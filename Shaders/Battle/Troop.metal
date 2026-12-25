@@ -57,7 +57,6 @@ static inline float3 gaitOf(Soldier a, float2 at, float2 along, float pace, cons
     const float run = smoothstep(8.0, 14.0, pace);
     return float3((0.2 + 0.13 * run) * smoothstep(1.5, 6.0, pace) * sin(dot(at, along) * 0.4 * 4.4), 0, run);
 }
-static inline float offSpan(float2 p, float2 a, float2 b) { const float2 d = b - a; return distance(p, a + d * saturate(dot(p - a, d) / max(dot(d, d), 1e-6))); }
 
 // Where he is seen, and which way he looks.
 struct Bearing { float2 at, along; float pace; };
@@ -141,9 +140,9 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
         const bool flat = in.gait.y > 1.5, low = in.gait.y > 0.5 && !flat;
         const Limbs l = limbsOf(m, flat, low, swing);
         #define ON(d) saturate(0.5 - (d) * mp)
-        const float legs = flat ? min(offSpan(m, float2(-0.66, 0.09), float2(-1.06, 0.21)), offSpan(m, float2(-0.66, -0.09), float2(-1.06, -0.21))) - 0.062
-                         : low ? min(length(m - float2(0.21, 0.13)) - 0.085, offSpan(m, float2(-0.12, -0.12), float2(-0.46, -0.13)) - 0.068)
-                         : min(offSpan(m, float2(0, 0.11), float2(swing, 0.11)), offSpan(m, float2(0, -0.11), float2(-swing, -0.11))) - 0.072;
+        const float legs = flat ? min(offLine(m, float2(-0.66, 0.09), float2(-1.06, 0.21)), offLine(m, float2(-0.66, -0.09), float2(-1.06, -0.21))) - 0.062
+                         : low ? min(length(m - float2(0.21, 0.13)) - 0.085, offLine(m, float2(-0.12, -0.12), float2(-0.46, -0.13)) - 0.068)
+                         : min(offLine(m, float2(0, 0.11), float2(swing, 0.11)), offLine(m, float2(0, -0.11), float2(-swing, -0.11))) - 0.072;
         LAY(ON(legs), dyed * 0.62, 0.52);
         // The crew of a machine gun, or of whatever is fired from the shoulder: a second man, on one knee beside it.
         if (in.dress == 11 || in.dress == 13) {
@@ -156,9 +155,9 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
         LAY(ON(raidBox(m, float2(flat ? -0.24 : -0.16, 0), float2(flat ? 0.17 : 0.085, 0.135), 0.05)), dyed * 0.36 + 0.004, 0.50);
         // His hands on it.
         const float2 grip = flat ? float2(0.62, -0.13) : in.gait.z > 0.5 ? float2(0.17, -0.08) : float2(0.30, -0.13), fore = flat ? float2(0.86, -0.12) : in.gait.z > 0.5 ? float2(0.22, 0.14) : float2(0.50, -0.11);
-        LAY(ON(min(offSpan(m, float2(flat ? 0.2 : 0.02, -0.24), grip), offSpan(m, float2(flat ? 0.2 : 0.02, 0.24), fore)) - 0.05), dyed * 0.9, 0.58);
+        LAY(ON(min(offLine(m, float2(flat ? 0.2 : 0.02, -0.24), grip), offLine(m, float2(flat ? 0.2 : 0.02, 0.24), fore)) - 0.05), dyed * 0.9, 0.58);
         float gun;
-        if (in.dress == 11) gun = min(raidBox(m, float2(flat ? 1.0 : 0.5, -0.06), float2(0.52, 0.04), 0), flat ? offSpan(m, float2(1.25, -0.24), float2(1.25, 0.12)) - 0.02 : 9.0);
+        if (in.dress == 11) gun = min(raidBox(m, float2(flat ? 1.0 : 0.5, -0.06), float2(0.52, 0.04), 0), flat ? offLine(m, float2(1.25, -0.24), float2(1.25, 0.12)) - 0.02 : 9.0);
         else if (in.dress == 13) gun = raidBox(m, float2(0.02, -0.22), float2(0.52, 0.062), 0.03);
         else if (in.gait.z > 0.5 && in.fire.x <= 0) { const float2 o = m - float2(0.19, 0.02); gun = raidBox(float2(0.50 * o.x + 0.866 * o.y, -0.866 * o.x + 0.50 * o.y), 0, float2(0.38, 0.03), 0); }
         else gun = raidBox(m, float2(flat ? 0.82 : 0.42, -0.13), float2(0.36, 0.03), 0);
@@ -210,7 +209,8 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
         LAY(flag, mix(in.cloth * 1.35, float3(0.40), step(s, 1.2)) * (0.86 + 0.2 * cos(beat)), 0.12);
     }
     #undef LAY
-    const float3 l = lie.read(uint2(in.at.xy)).rgb;
+    // On a roof the sun is on him, whatever the street below lies in (Entry.metal).
+    const float3 l = FED && in.lies < 0 ? float3(1, 0, 0) : lie.read(uint2(in.at.xy)).rgb;
     // A low sun is on one shoulder, and the other is all but black: so a man in drab is found on pale ground and on dark.
     if (FED && in.dress >= 10) skin *= in.gait.y >= 0 ? mix(0.30, 2.3, smoothstep(-0.9, 0.9, -dot(o, SUNWARD))) : mix(0.18, 2.6, smoothstep(-0.40, 0.55, -dot(o, SUNWARD)));
     // To a thermal camera one man is like another: he is given a breath of his side's colour.
@@ -260,8 +260,7 @@ vertex Shade trooperShadeVertex(const device Soldier* men [[buffer(0)]], constan
     const float2 on = float2(corner & 2 ? long_ + reach : -reach, corner & 1 ? reach : -reach);
     return { float4(onScreen(a.at - a.step * (1 - v.part) + strayOf(a.at, own, v, seen_) + along * on.x + side * on.y, v), 0, 1), on, float2(long_, wide), px, man };
 }
-fragment float4 trooperShadeFragment(Shade in [[stage_in]]) {
-    if (FED && in.man.x > 0) {
+static inline float manShade(Shade in) {
         // h: how high on him the light was stopped that would have come here, of his height; y: how far from his middle, in metres.
         const float h = in.on.x / in.size.x, y = abs(in.on.y) / in.man.x, tall = in.man.y > 1.5 ? 0.3 : in.man.y > 0.5 ? 1.1 : 1.76;
         float d;
@@ -272,7 +271,9 @@ fragment float4 trooperShadeFragment(Shade in [[stage_in]]) {
             d = h < 0 ? 9.0 : min(h < hips ? legs : h < neck ? trunk : h < mid ? y - 0.07 : 9.0, head);
         }
         return saturate(0.5 - d * in.man.x * in.px);
-    }
+}
+fragment float4 trooperShadeFragment(Shade in [[stage_in]]) {
+    if (FED && in.man.x > 0) return manShade(in);
     const float x = saturate(in.on.x / in.size.x), wide = in.size.y * mix(1.0, 0.62, smoothstep(0.75, 0.95, x));
     return saturate((wide - length(float2(in.on.x - clamp(in.on.x, 0.0, in.size.x), in.on.y))) * in.px + 0.5);
 }

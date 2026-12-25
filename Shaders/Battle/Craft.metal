@@ -140,7 +140,7 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         const float3 coats[5] = { float3(0.125, 0.058, 0.028), float3(0.21, 0.095, 0.035), float3(0.055, 0.032, 0.022), float3(0.40, 0.375, 0.34), float3(0.026, 0.022, 0.021) };
         skin = coats[uint(5 * unit(pcg3(uint3(who, uint(int(round(part.anchor.y * 1.6)) + 40), 5)).x))];
     }
-    if (stuff.dye > 0) skin = mix(skin, clothOf(ink), stuff.dye);
+    if (stuff.dye > 0) skin = mix(skin, FED ? coatOf(v, ink) * 1.5 : clothOf(ink), stuff.dye);
     // No two alike, and a wreck burnt black.
     skin *= 0.90 + 0.20 * unit(pcg3(uint3(who, part.stuff, 9)).x);
     if (stuff.warmth > 0) skin *= 1 - 0.45 * wreck; else skin = mix(skin, float3(0.017, 0.014, 0.012) + skin * float3(0.16, 0.12, 0.10), smoothstep(0.45, 1.0, p.harm));

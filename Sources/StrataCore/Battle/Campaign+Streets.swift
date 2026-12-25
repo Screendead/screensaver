@@ -434,6 +434,9 @@ extension Command {
         package var breach: SIMD2<Float>?
         /// Whether men come down onto its roof; and the rooms in which the small drone has seen somebody.
         package var ropes: Bool, seen: [Int]
+        /// For a camera. Since how many seconds the wall has been open; and of those who come by the roof, since when the helicopter has hung there, and of each party
+        /// in how many seconds it will be under the roof, and how many they are.
+        package var blown: Float? = nil, hangs: Float? = nil, down: [(under: Float, men: Int)] = []
     }
     package var objective: Objective? {
         guard streets, let a = campaign?.attack, time >= a.opens - 3 * second, !a.rooms.isEmpty else { return nil }
@@ -441,8 +444,14 @@ extension Command {
         func there(_ part: Campaign.Part, _ n: Int) -> Bool { units.indices.contains { units[$0].fights && campaign!.tasks[$0].part == part && units[$0].side == a.plan.side && Int(campaign!.tasks[$0].x) == n && simd_distance(units[$0].report.at, part == .gun ? ap.gun : part == .ring ? ap.ring[n] : ap.start) < 20 } }
         let s = (time - a.opens) / second, blast = (a.lifts - a.opens) / second
         let own = (a.lifts <= time) || there(.first, 0), other = a.plan.ring > 2 && there(.ring, 2)
-        return Objective(house: k.house, at: k.at, way: k.way, front: k.front, half: k.half, room: k.room, rooms: a.rooms.indices.map { (k.room($0), a.rooms[$0]) }, side: a.plan.side, seconds: s,
+        var o = Objective(house: k.house, at: k.at, way: k.way, front: k.front, half: k.half, room: k.room, rooms: a.rooms.indices.map { (k.room($0), a.rooms[$0]) }, side: a.plan.side, seconds: s,
                          over: a.over.map { (time - $0) / second }, taken: a.taken, closed: [there(.gun, 0), ap.end == 0 ? other : ap.end > 0 ? own : other, ap.end == 0 ? other : ap.end < 0 ? own : other, there(.ring, 0), there(.ring, 1)], breach: time >= a.lifts && ![.roof, .fell].contains(a.plan.how) ? ap.breach : nil, ropes: a.plan.how == .roof && s > blast + 0.4 && s < blast + 8.6, seen: looked(a, ap, s)?.seen ?? [])
+        if o.breach != nil { o.blown = s - blast }
+        if a.plan.how == .roof, a.closed != nil, s > blast - 0.4, s < blast + 9 {
+            o.hangs = s - blast + 0.4
+            o.down = (a.waves[0] + a.waves[1]).filter { units[$0].report.men >= 1 }.map { i in let t = campaign!.tasks[i]; return (blast + (t.part == .first ? 0.8 : 3 + 4 * t.x) - s, Int(units[i].report.men)) }
+        }
+        return o
     }
     /// The small drone looks in at one window after another, all the way round: where it is, which way it looks, and in which rooms it has seen somebody. `s`: seconds since it began.
     private func looked(_ a: Campaign.Attack, _ ap: Premises, _ s: Float) -> (at: SIMD2<Float>, look: SIMD2<Float>, seen: [Int])? {
