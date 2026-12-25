@@ -312,10 +312,10 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
         const float2 fall = float2(dot(SUNWARD, in.way), dot(SUNWARD, side)), cell = floor(on / 4.4);
         for (int k = 0; k < 4; k++) {
             const float2 q = cell + float2(k & 1, k >> 1) - step(fract(on / 4.4), 0.5), u = rand3(uint3(uint2(int2(q) + 512), uint(in.seed) + 7)).xy, mid = (q + 0.5 + 0.5 * (u - 0.5)) * 4.4, o = on - mid;
-            if (u.x > 0.62 || any(abs(mid) > h - 1.0)) continue;
+            if (u.x > (roof == R_FLAT ? 0.07 : 0.62) || any(abs(mid) > h - 1.0)) continue;
             const float2 half_ = u.x < 0.28 ? float2(0.55, 0.45) : u.x < 0.5 ? float2(1.25, 0.95) : float2(0.7, 0.9);
             const float2 b = half_ - abs(o), f = half_ - abs(o - fall * (u.x < 0.28 ? 1.7 : 1.1));
-            if (min(b.x, b.y) > 0) c = u.x < 0.28 ? float3(0.20, 0.13, 0.10) * (min(b.x, b.y) > 0.2 ? 0.35 : 1.4) : u.x < 0.5 ? c * (dot(o, fall) < 0 ? 1.45 : 0.6) : float3(0.05, 0.065, 0.08);
+            if (min(b.x, b.y) > 0) c = roof == R_FLAT ? (u.y < 0.5 ? c * 1.4 : float3(0.05, 0.065, 0.08)) : u.x < 0.28 ? float3(0.20, 0.13, 0.10) * (min(b.x, b.y) > 0.2 ? 0.35 : 1.4) : u.x < 0.5 ? c * (dot(o, fall) < 0 ? 1.45 : 0.6) : float3(0.05, 0.065, 0.08);
             else if (min(f.x, f.y) > 0) c *= 0.38;
         }
     }

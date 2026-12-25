@@ -115,10 +115,12 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
             for (int k = -1; k <= 1; k += 2) LAY(barOf(q - float2(-1.45, k * 0.30), float2(1.0, 0.17), px), dyed * 0.8, 0.52);
             LAY(ovalOf(q - float2(-0.1, 0), float2(0.95, 0.56), px), dyed, 0.58);
         } else LAY(ovalOf(q, b.body, px), dyed, 0.58);
-        if (w.arms.x > 0) LAY(barOf(q - w.grip - float2(in.lies * 0.5, -0.3 * in.lies * w.grip.y), w.arms, px), in.dress >= 10 ? float3(0.035) : in.dress == 9 ? WOOD : IRON, 0.2 + 0.8 * in.fire.y);
+        // Seen from near a man has shoulders and something in his hands, and his helmet is the smallest and the brightest of him.
+        const bool near = FED && in.dress >= 10;
+        if (w.arms.x > 0) LAY(barOf(q - w.grip - float2(in.lies * 0.5, -0.3 * in.lies * w.grip.y), near ? max(w.arms, float2(0, 0.13)) : w.arms, px), in.dress >= 10 ? float3(0.035) : in.dress == 9 ? WOOD : IRON, 0.2 + 0.8 * in.fire.y);
         if (w.bow > 0) { const float2 o = q - float2(0.75 - 0.45 * (q.y / w.bow) * (q.y / w.bow), 0); LAY(barOf(float2(o.x, q.y), float2(0.05, w.bow), px), WOOD * 1.3, 0.2); }
         if (in.dress == 11 || in.dress == 13) { const float2 at = float2(-0.5 - 0.5 * in.own.x, in.own.y < 0.5 ? 1.45 : -1.45); LAY(ovalOf(q - at, float2(0.75, 0.52), px), dyed, 0.58); LAY(ovalOf(q - at - float2(0.4, 0), w.hat * 0.9, px), w.metal, 0.6); }
-        LAY(ovalOf(q - float2(0.06 + 0.85 * in.lies, 0), w.hat, px), w.metal * (0.85 + 0.3 * in.own.z), in.dress >= 10 ? 0.66 : 0.74);
+        LAY(ovalOf(q - float2(0.06 + 0.85 * in.lies, 0), near ? w.hat * 0.74 : w.hat, px), w.metal * (0.85 + 0.3 * in.own.z) * (near ? 1.7 : 1.0), in.dress >= 10 ? 0.66 : 0.74);
         if (w.shield.x > 0) {
             const float2 o = q - w.held;
             LAY(w.round_ > 0.5 ? ovalOf(o, float2(w.shield.x * 1.5, w.shield.y), px) : barOf(o, w.shield, px), mix(dye, WOOD * 1.6, 0.25 + 0.3 * step(0.7, in.own.y)) * (0.95 + 0.4 * in.own.x), 0.22);
@@ -170,7 +172,7 @@ vertex Shade trooperShadeVertex(const device Soldier* men [[buffer(0)]], constan
     constant Drill& drill = drills[kindOf(a.mood)];
     const uint arm = drill.dress == 0 ? drill.arm : DRESSES[drill.dress].mount > 0 ? HORSE : RIFLES;
     if (drills[kindOf(a.mood)].long_ > 0) return { float4(0, 0, -9, 1), 0, 0, 0 };
-    const float px = pixelsPerUnit(v), wide = (FED ? seen_.x : 1.0) * (arm == HORSE ? 1.5 : arm == GUNS ? 1.4 : 0.72);
+    const float px = pixelsPerUnit(v), wide = (FED ? seen_.x : 1.0) * (arm == HORSE ? 1.5 : arm == GUNS ? 1.4 : FED && seen_.x > 1.4 ? 0.48 : 0.72);
     const float2 falls = shadowOf(v) * (FED ? seen_.x : 1.0) * TROOPS[arm].high * (drill.low < 1 && length_squared(a.speed) < 36 ? 0.3 : 1.0), along = SUNWARD, side = float2(-along.y, along.x);
     const float long_ = length(falls), reach = wide + 0.6 / px;
     const float2 on = float2(corner & 2 ? long_ + reach : -reach, corner & 1 ? reach : -reach), own = arm == GUNS ? float2(0.5) : rand3(uint3(a.unit, a.rank, 3)).xy;
