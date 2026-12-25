@@ -37,7 +37,3 @@ extension Engagement {
     /// The country a front or a city lies in; nil where the seed draws one.
     var country: Landform? { switch action { case .trenches: return .craters; case .streets: return .city; default: return nil } }
 }
-
-extension Array {
-    func randomElement(_ dice: inout Dice) -> Element { self[dice.below(count)] }
-}

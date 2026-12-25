@@ -93,14 +93,6 @@ fragment float4 groundFragment(Whole in [[stage_in]], constant Look& v [[buffer(
     return float4(c, 1);
 }
 
-// The same line on a photograph, thin, with a dark edge on either side.
-fragment float4 frontFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant float4* inks [[buffer(3)]], texture2d<float> sway [[texture(0)]]) {
-    const Held w = heldAt(sway, v.center + (in.at.xy / v.out - 0.5) * v.span);
-    const float off = abs(w.between) / max(length(float2(dfdx(w.between), dfdy(w.between))), 1e-6), on = smoothstep(0.55, 0.8, w.both) * step(w.lead, 0.2);
-    const float line = saturate(0.8 * v.line + 0.5 - off) * on, rim = saturate(1.6 * v.line + 0.5 - off) * on * 0.45;
-    return float4(marked(v, inks[w.one].rgb * 2) * line, max(line, rim));
-}
-
 struct Tree { float2 at; float size, shade; };
 vertex Speck treeVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant Tint& t [[buffer(2)]], constant float4* inks [[buffer(3)]],
                          texture2d<float> sway [[texture(0)]], uint i [[vertex_id]]) {
