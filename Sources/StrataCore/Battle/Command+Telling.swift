@@ -169,9 +169,10 @@ extension Command {
             if !spot.dull { news(s.side, s.side == won ? .taken(spot) : .gone(spot), at: at, weight: 5) }
             (heard.holders[p], heard.places[p]) = (won, time)
         }
-        // Men who are none, seen through.
-        if let j = s.sightings.indices.first(where: { s.sightings[$0].empty && units[$0].seen && units[$0].phantom && time - s.sightings[$0].time < 3 }), fresh(s.side, 13, every: 1000) {
-            news(s.side, .straw(whereabouts(s.sightings[j].at)), at: s.sightings[j].at, weight: 6)
+        // Men who are none, seen through; not where one also sees some who are.
+        if let j = s.sightings.indices.first(where: { j in s.sightings[j].empty && units[j].seen && units[j].phantom && time - s.sightings[j].time < 3
+            && !units.contains { $0.side != s.side && $0.fights && !$0.phantom && simd_distance_squared($0.report.at, s.sightings[j].at) < 170 * 170 } }), fresh(s.side, 13, every: 1000) {
+            news(s.side, .straw, at: s.sightings[j].at, weight: 6)
         }
     }
 

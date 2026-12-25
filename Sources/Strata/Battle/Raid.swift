@@ -76,7 +76,7 @@ final class Raid: Fight {
         DispatchQueue.global(qos: .userInitiated).async(group: group) { self.settled = m.pondered(site) }
     }
     /// The theatre's verdict, when time has run out on it.
-    func award(to side: Int) { if mission.victor == nil { (mission.victor, mission.ended, mission.phase) = (side, "time ran out on the team", .over) } }
+    func award(to side: Int) { mission.timeout(to: side) }
     var din: Din {
         var d = mission.din
         for s in mission.says where s.sent == mission.n { d.add(.radio, at: s.from / site.size, power: 0.35) }

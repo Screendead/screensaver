@@ -81,7 +81,8 @@ final class Board: Easel {
         }
         func strips(_ e: MTLRenderCommandEncoder, _ count: Int) { if count > 0 { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count) } }
         func fire(_ e: MTLRenderCommandEncoder, tail: Float, cools: Bool = false) {
-            var tail = tail * battle.pace / 30, cools: UInt32 = cools ? 1 : 0
+            // In a siege one arrow in three is drawn (2): the rain from the walls is not the story.
+            var tail = tail * battle.pace / 30, cools: UInt32 = (cools ? 1 : 0) | (battle.command.besieging != nil ? 2 : 0)
             bind(e, "shotVertex", "strokeFragment", [battle.shots])
             e.setVertexBytes(&tail, length: 4, index: 3)
             e.setVertexBytes(&cools, length: 4, index: 4)

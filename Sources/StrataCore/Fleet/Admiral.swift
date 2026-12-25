@@ -9,7 +9,7 @@ package struct Admiral: Codable {
     var landed: Float = 0
     package internal(set) var downed = 0
     /// When he lets missiles go; until when his flotillas lay smoke.
-    var fires: Float = 0, veils: Float = -1
+    var fires: Float = .infinity, veils: Float = -1
     /// The plan he goes by, what it is called, and what he made of each he weighed.
     package internal(set) var plan = "", weighed: [String] = []
     /// When, in ticks, he is next to think again, and whether he has seen them.
@@ -48,12 +48,14 @@ package final class Musing {
 }
 
 /// A council that has yet to be heard: what lies before it, and what it made of each, if it was put away before it was done.
-struct Pending: Codable { let side: Int, due: Int, opening: Bool; var options: [Option], values: [Float]? }
+struct Pending: Codable { let side: Int, due: Int, opening: Bool; var options: [Option], values: [Float]?; let made: Float }
+/// A plan that is taken and not yet set going: nobody moves before his admiral has been heard. `made`: the fight's clock its hours were reckoned from.
+struct Held: Codable { let side: Int, option: Option, opening: Bool, made: Float; var goes: Int }
 
 extension Armada {
     /// Time is up: whoever is behind gives way.
     package mutating func award(to side: Int, _ sea: Sea) {
         if admirals[1 - side].broken == nil { breaks(1 - side, sea) }
-        victor = side
+        conclude(side, sea)
     }
 }

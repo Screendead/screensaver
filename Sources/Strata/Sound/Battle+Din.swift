@@ -72,12 +72,11 @@ extension Battle {
                 let (sound, power) = Battle.report(drills[sort])
                 d.add(sound, at: at, power: power, moment: moment)
             } else {
-                let power = simd_clamp(Float(what >> 8) / 10, 0.3, 1)
+                let size = Float(what >> 8)
                 switch what & 255 {
-                case 2: d.add(.bomb, at: at, moment: moment)
-                case 3: d.add(.magazine, at: at, moment: moment)
-                case 4: d.add(.blast, at: at, power: 0.8, moment: moment)
-                default: d.add(age < 3 ? .crash : .blast, at: at, power: power, moment: moment)
+                case 2: d.add(.bomb, at: at, moment: moment, size: size)
+                case 3: d.add(.magazine, at: at, moment: moment, size: size)
+                default: d.add(age < 3 ? .crash : .blast, at: at, moment: moment, size: size)
                 }
             }
         }
@@ -88,6 +87,7 @@ extension Battle {
         }
         for s in command.strikes where s.kind == .rocket && s.from != s.to { d.add(.launch, at: s.from / size, many: 1) }
         command.skies?.sound(&d, command)
+        command.besieged(&d)
         din = d
     }
 }

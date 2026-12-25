@@ -32,15 +32,16 @@ package struct Din {
     /// `at`: across the field and down it, each 0 to 1. `power`: 0 to 1, how loud it is close by. `many`: how many of them sound as one. `whose`: the house that
     /// calls, for a call; for something that goes on and moves, a number of its own above 0 if it is to be heard apart from the others of its kind, as an aircraft is.
     /// `moment`: when in the tick it is seen to happen, 0 to 1, for what must be heard in the very frame it is seen in; below 0 if nobody knows.
+    /// `size`: of a burst, how large it is drawn, in points of the field: it is as loud and as long as it is large. 0 if nobody knows.
     package struct Noise {
-        package var sound: Sound, at: SIMD2<Float>, power: Float, many: Float, whose: Int, moment: Float
-        package init(sound: Sound, at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0, moment: Float = -1) {
-            (self.sound, self.at, self.power, self.many, self.whose, self.moment) = (sound, at, power, many, whose, moment)
+        package var sound: Sound, at: SIMD2<Float>, power: Float, many: Float, whose: Int, moment: Float, size: Float
+        package init(sound: Sound, at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0, moment: Float = -1, size: Float = 0) {
+            (self.sound, self.at, self.power, self.many, self.whose, self.moment, self.size) = (sound, at, power, many, whose, moment, size)
         }
     }
     package var noises: [Noise] = []
     package init() {}
-    package mutating func add(_ s: Sound, at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0, moment: Float = -1) {
-        noises.append(Noise(sound: s, at: at, power: power, many: many, whose: whose, moment: moment))
+    package mutating func add(_ s: Sound, at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0, moment: Float = -1, size: Float = 0) {
+        noises.append(Noise(sound: s, at: at, power: power, many: many, whose: whose, moment: moment, size: size))
     }
 }

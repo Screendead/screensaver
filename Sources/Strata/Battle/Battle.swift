@@ -77,6 +77,7 @@ package final class Battle: Fight {
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
         count = command.soldiers
         works = Works(lab, command, slots: Battle.late + 1)
+        if let siege = command.besieging { command.fortify(lab.number("walls", siege.walls)) }
         paths = Works.paths(lab, command)
         rigs = Rigs(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
@@ -130,7 +131,7 @@ package final class Battle: Fight {
 
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         if let f = Flares(field) { layers.append(f) }
-        if command.besieging != nil { layers.append(Leaguer()) }
+        if command.besieging != nil { layers.append(Leaguer()); layers.append(Breaches()) }
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
         rigs.harness(self)

@@ -12,7 +12,7 @@ extension Site {
         let s = Site(seed: seed, theme: theme, aim: aim, w: Int(across), h: Int(across * Float(grid.y) / Float(grid.x)))
         s.team = 8 + 4 * dice.below(5)
         // Whoever comes to blow something up or to carry something off comes against more than whoever comes for hostages, whose captors have them to mind.
-        s.odds = e.action == .raid ? dice.uniform(3.1, 3.9) : dice.uniform(2.3, 3.0)
+        s.odds = e.action == .raid ? dice.uniform(3.3, 4.2) : dice.uniform(2.3, 3.0)
         s.lay(&dice, e)
         s.finish(&dice, e)
         return s
@@ -129,6 +129,7 @@ extension Site {
             fill(at(0, 0.72, 1, 1), .concrete)
             // A hull: full in the beam aft, fined away to the stem.
             let hull = at(0.07, 0.36, 0.93, 0.62), beam = Float(hull.h) / 2
+            (keel, keelFlip) = (hull, flipX)
             for x in hull.x0..<hull.x1 {
                 let t = Float(flipX ? hull.x1 - 1 - x : x - hull.x0) / Float(hull.w), half = beam * min(pow(min(t / 0.24, 1), 0.55), 1 - 0.25 * pow(max(t - 0.9, 0) / 0.1, 2))
                 for y in hull.y0..<hull.y1 where abs(Float(y) + 0.5 - hull.mid.y) < half { ground[y * w + x] = .deck }
@@ -202,6 +203,8 @@ extension Site {
             raise(at(0.64, 0.56, 0.70, 0.65), &dice, as: .plant)
             let dish = at(0.56, 0.26, 0.64, 0.38)
             put(.dish, dish, tall: true)
+            // It is round: nothing stands in the corners of the square it is drawn in.
+            for y in dish.y0..<dish.y1 { for x in dish.x0..<dish.x1 where simd_distance(SIMD2(Float(x) + 0.5, Float(y) + 0.5), dish.mid) > Float(dish.w) / 2 { block[y * w + x] = 0 } }
             // The charges go on its foot, where a man can get to it.
             prize = SIMD2(dish.mid.x, flipY ? Float(dish.y0) - 1.5 : Float(dish.y1) + 1.5)
             put(.tank, at(0.7, 0.44, 0.74, 0.5), tall: true); put(.tower, at(0.46, 0.3, 0.48, 0.33), tall: true)
@@ -437,17 +440,18 @@ extension Site {
         }
         for i in rim.indices.sorted(by: { (lonely(rim[$0]), $1) > (lonely(rim[$1]), $0) }) where ways.count < 3 && !ways.contains(where: { simd_distance($0, rim[i]) < Float(w) / 4 }) { ways.append(rim[i]); rims.append(edge[i]) }
         if ways.isEmpty { ways = [SIMD2(3, 3)]; rims = ways }
-        // Open ground wide enough for a helicopter, as near the first house as is safe, and all of it in the picture; less wide if there is none.
+        // Open ground wide enough for a helicopter and all of it in the picture, as far as can be from anybody of the garrison, awake or in bed, without being
+        // a long way from the first house; less wide if there is none.
         let home = rooms[0].box.mid
         lz = ways[0]
         for clear in [9, 7, 5] {
-            var best = Float.infinity
+            var best = -Float.infinity
             for y in stride(from: 14, to: h - 14, by: 3) { for x in stride(from: 14, to: w - 14, by: 3) {
-                let p = SIMD2(Float(x), Float(y)), far = simd_distance(p, home)
-                guard far > 26, far < best else { continue }
-                if (-clear...clear).allSatisfy({ dy in (-clear...clear).allSatisfy { dx in let c = (y + dy) * w + x + dx; return room[c] < 0 && block[c] == 0 && ground[c] != .water } }) { best = far; lz = p }
+                let p = SIMD2(Float(x), Float(y)), far = simd_distance(p, home), safe = min(posts.map { simd_distance($0.at, p) }.min() ?? 60, 60) - 0.25 * far
+                guard far > 26, safe > best else { continue }
+                if (-clear...clear).allSatisfy({ dy in (-clear...clear).allSatisfy { dx in let c = (y + dy) * w + x + dx; return room[c] < 0 && block[c] == 0 && ground[c] != .water } }) { best = safe; lz = p }
             } }
-            if best < .infinity { break }
+            if best > -.infinity { break }
         }
         perches = rim.filter { p in simd_distance(p, home) > 28 && !ways.prefix(1).contains { simd_distance($0, p) < 8 } && doors.contains { ($0.a < 0 || $0.b < 0) && clear(p, $0.at + $0.through * ($0.a < 0 ? -1 : 1), north, west) } }.prefix(2).map { $0 }
         if let plant = rooms.firstIndex(where: { $0.use == .plant }), let d = rooms[plant].doors.first(where: { doors[$0].other(plant) < 0 }) ?? rooms[plant].doors.first {
@@ -463,6 +467,7 @@ extension Site {
             x += 1
             guard e != Edge.open, e != Edge.door else { continue }
             while x < w, north[y * w + x] == e { x += 1 }
+            if theme == .ship, e == Edge.low { continue }
             lines.append(Line(a: SIMD2(Float(x0), Float(y)), b: SIMD2(Float(x), Float(y)), kind: e == Edge.wall || e == Edge.high ? Stroke.wall : e == Edge.window ? Stroke.window : e == Edge.fence ? Stroke.fence : Stroke.low))
         } }
         for x in 0..<w { var y = 0; while y < h {
@@ -470,6 +475,7 @@ extension Site {
             y += 1
             guard e != Edge.open, e != Edge.door else { continue }
             while y < h, west[y * w + x] == e { y += 1 }
+            if theme == .ship, e == Edge.low { continue }
             lines.append(Line(a: SIMD2(Float(x), Float(y0)), b: SIMD2(Float(x), Float(y)), kind: e == Edge.wall || e == Edge.high ? Stroke.wall : e == Edge.window ? Stroke.window : e == Edge.fence ? Stroke.fence : Stroke.low))
         } }
         func box(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ kind: UInt32, cross: Bool = false) {
@@ -500,13 +506,46 @@ extension Site {
                 if let kind { lines.append(Line(a: p + a, b: p + b, kind: kind)) }
             }
         }
-        // Where water ends, cut across the corners of the cells, so that a shore and a ship's side run as they would be drawn and not in steps.
+        // Where water ends. What men built there, a quay or a pool, runs along the cells with its corners cut; a shore is one smooth line; a ship's side is drawn below.
+        var coast: [(SIMD2<Float>, SIMD2<Float>)] = []
         for y in 1..<h { for x in 1..<w {
-            let wet = [ground[(y - 1) * w + x - 1], ground[(y - 1) * w + x], ground[y * w + x], ground[y * w + x - 1]].map { $0 == .water }, p = SIMD2(Float(x), Float(y))
+            let four = [ground[(y - 1) * w + x - 1], ground[(y - 1) * w + x], ground[y * w + x], ground[y * w + x - 1]], wet = four.map { $0 == .water }, p = SIMD2(Float(x), Float(y))
             let mids = [p + SIMD2(0, -0.5), p + SIMD2(0.5, 0), p + SIMD2(0, 0.5), p + SIMD2(-0.5, 0)], cuts = (0..<4).filter { wet[$0] != wet[($0 + 1) % 4] }
-            if cuts.count == 2 { lines.append(Line(a: mids[cuts[0]], b: mids[cuts[1]], kind: Stroke.shore)) }
-            else if cuts.count == 4 { lines.append(Line(a: mids[0], b: mids[wet[0] ? 3 : 1], kind: Stroke.shore)); lines.append(Line(a: mids[2], b: mids[wet[0] ? 1 : 3], kind: Stroke.shore)) }
+            guard !cuts.isEmpty, !(keel?.grown(1).holds(p) ?? false) else { continue }
+            let cut = cuts.count == 2 ? [(mids[cuts[0]], mids[cuts[1]])] : [(mids[0], mids[wet[0] ? 3 : 1]), (mids[2], mids[wet[0] ? 1 : 3])]
+            if four.contains(where: { $0 == .deck || $0 == .concrete || $0 == .tile || $0 == .tarmac || $0 == .floor }) { for c in cut { lines.append(Line(a: c.0, b: c.1, kind: Stroke.shore)) } } else { coast += cut }
         } }
+        // The pieces of a shore, end to end, with their corners worn away: the ends of it stay where they are, and one that comes round to itself is worn all the way round.
+        func key(_ p: SIMD2<Float>) -> Int { Int(p.y * 2) * 8192 + Int(p.x * 2) }
+        var ends: [Int: [Int]] = [:], used = [Bool](repeating: false, count: coast.count)
+        for (i, c) in coast.enumerated() { ends[key(c.0), default: []].append(i); ends[key(c.1), default: []].append(i) }
+        for loose in [true, false] { for i in coast.indices where !used[i] {
+            let first = ends[key(coast[i].0)]!.count == 1, last = ends[key(coast[i].1)]!.count == 1
+            if loose, !first, !last { continue }
+            var line = last && !first ? [coast[i].1, coast[i].0] : [coast[i].0, coast[i].1]
+            used[i] = true
+            while let next = ends[key(line[line.count - 1])]!.first(where: { !used[$0] }) { used[next] = true; line.append(key(coast[next].0) == key(line[line.count - 1]) ? coast[next].1 : coast[next].0) }
+            let round = key(line[0]) == key(line[line.count - 1]) && line.count > 4
+            if round { line.removeLast() }
+            for _ in 0..<14 {
+                let was = line, n = was.count
+                for k in 0..<n where round || (k > 0 && k < n - 1) { line[k] = (was[(k + n - 1) % n] + was[k] * 2 + was[(k + 1) % n]) / 4 }
+            }
+            for k in 0..<(round ? line.count : line.count - 1) { lines.append(Line(a: line[k], b: line[(k + 1) % line.count], kind: Stroke.shore)) }
+        } }
+        // A ship's side, as her lines were drawn; open where a gangway comes aboard.
+        if let k = keel {
+            let beam = Float(k.h) / 2, n = 160
+            func point(_ i: Int, _ side: Float) -> SIMD2<Float> {
+                let t = Float(i) / Float(n), half = beam * min(pow(min(t / 0.24, 1), 0.55), 1 - 0.25 * pow(max(t - 0.9, 0) / 0.1, 2))
+                return SIMD2(keelFlip ? Float(k.x1) - t * Float(k.w) : Float(k.x0) + t * Float(k.w), k.mid.y + side * half)
+            }
+            for side in [-1, 1] as [Float] { for i in 0..<n {
+                let a = point(i, side), b = point(i + 1, side), beyond = (a + b) / 2 + SIMD2(0, side * 1.6)
+                if !within(beyond) || ground[cell(beyond)] == .water { lines.append(Line(a: a, b: b, kind: Stroke.shore)) }
+            } }
+            lines.append(Line(a: point(n, -1), b: point(n, 1), kind: Stroke.shore))
+        }
         for l in lamps where room[cell(l.at)] < 0 { round(l.at, 0.45, Stroke.lamp, 6) }
         // The survey draws it from where the team will come, outwards, a stroke at a time.
         let from = ways[0], far = simd_length(size)

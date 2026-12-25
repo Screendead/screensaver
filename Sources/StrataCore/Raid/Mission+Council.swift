@@ -7,7 +7,9 @@ extension Mission {
 
     /// The ways in that a leader would think of, for a team of this size at this place.
     package func options(_ site: Site) -> [Gambit] {
-        let team = people.reduce(0) { $0 + ($1.side == 0 ? 1 : 0) }, squads = max((team - (team >= 12 && !site.perches.isEmpty ? 2 : 0)) / 4, 1), cut = site.mains != nil
+        let team = people.reduce(0) { $0 + ($1.side == 0 ? 1 : 0) }, squads = max((team - (team >= 12 && !site.perches.isEmpty ? 2 : 0)) / 4, 1)
+        // The lights can go out if there is a team to spare two men for the mains: one that does not go for the thing itself.
+        func dark(_ entries: [Entry]) -> Bool { site.mains != nil && entries.contains { $0.job != .strike } }
         func nearest(_ p: SIMD2<Float>) -> Int { site.ways.indices.min { simd_distance(site.ways[$0], p) < simd_distance(site.ways[$1], p) }! }
         guard site.goal >= 0 else {
             // In the open: one party to the thing itself and the others about it, all by one way or by two.
@@ -16,7 +18,7 @@ extension Mission {
                     let a = Float(k) * 2.2 + 0.5
                     return Entry(kind: .open, stack: site.near(site.prize + SIMD2(cos(a), sin(a)) * (k == 0 ? 3 : 11), room: -1), from: split ? k % 2 : 0, name: k == 0 ? (aim == .demolish ? "CHARGES" : "IN") : "COVER", job: k == 0 ? .strike : .contain,
                                  watch: site.prize + SIMD2(cos(a), sin(a)) * 30)
-                }, cut: cut)
+                }, cut: squads > 1 && site.mains != nil)
             }
         }
         // The house: every room that can be reached from the one the team wants without going out of doors, and how many doors off it is.
@@ -62,7 +64,10 @@ extension Mission {
             if site.within(p), site.roomAt(p) < 0, site.free(site.cell(p)), site.clear(p, watch, site.north, site.west), simd_distance(p, site.ways[0]) < simd_distance(spot, site.ways[0]) || !site.clear(spot, watch, site.north, site.west) { spot = p }
         }
         let contain = Entry(kind: .open, stack: spot, from: nearest(spot), name: quarters != nil ? "CONTAIN THE BARRACKS" : site.road.count > 1 ? "COVER THE GATE" : "COVER THE BACK", job: .contain, watch: watch)
-        func plan(_ name: String, _ a: Entry, _ b: Entry?) -> Gambit { Gambit(name: name, entries: (0..<squads).map { $0 == 0 ? a : $0 == 1 ? b ?? hold : $0 == 2 ? contain : $0 == 3 && b != nil ? hold : reserve }, cut: cut) }
+        func plan(_ name: String, _ a: Entry, _ b: Entry?) -> Gambit {
+            let entries = (0..<squads).map { $0 == 0 ? a : $0 == 1 ? b ?? hold : $0 == 2 ? contain : $0 == 3 && b != nil ? hold : reserve }
+            return Gambit(name: name, entries: entries, cut: dark(entries))
+        }
         var out = [plan("ONE DOOR", by(door: first), nil)]
         if far != first, squads > 1 { out.append(plan("TWO DOORS", by(door: first), by(door: far))) }
         if let wall = by(.wall, within: 1) { out.append(plan("THE WALL", wall, squads > 1 ? by(door: first) : nil)) }

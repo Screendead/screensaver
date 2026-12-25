@@ -44,7 +44,7 @@ final class Works: Layer {
         command.works.isEmpty ? Paths(lab, command.field, homes: command.homes) : Paths(lab, Command.ground(command.field, command.works, roads: command.surveys.known), homes: command.homes)
     }
     private func make(_ c: Command, _ roads: [Int]) {
-        let made = Made(), done = DispatchGroup(), (lab, field, works, homes) = (lab, c.field, c.works, c.homes)
+        let made = Made(), done = DispatchGroup(), (lab, field, works, homes) = (lab, c.field.cleared, c.works, c.homes)
         making = (done, made)
         DispatchQueue.global(qos: .userInitiated).async(group: done) { made.paths = Paths(lab, Command.ground(field, works, roads: roads), homes: homes) }
     }
