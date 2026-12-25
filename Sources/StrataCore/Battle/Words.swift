@@ -50,7 +50,7 @@ enum Word {
     // Trenches: why an attack is made as it is, how it is ordered, and how it ended.
     case wind, dark, theirs(Spot), wire(Spot), shells(Spot), gas(Spot), tanks(Spot), across(Spot), retake, over(Spot), won(Spot), regained(Spot), thrownBack(Spot), nobody
     // News that needs no answer. `wings`: what flies, against whom, and where.
-    case taken(Spot), gone(Spot), straw(Spot), mine(Spot), powder, general, marshal(Spot), lead, camp, cut(Spot), victory, wings(Craft, Arm, Spot)
+    case taken(Spot), gone(Spot), straw, mine(Spot), powder, general, marshal(Spot), lead, camp, cut(Spot), victory, wings(Craft, Arm, Spot)
 
     /// As its age would put it: a herald, or whoever ran with it; a staff officer; a man at a field telephone; an operator at a wireless.
     func said(_ era: Era) -> String {
@@ -84,8 +84,9 @@ enum Word {
             case .counter: return say("Let \(them) come. Then strike back.", "Let \(them) come. Then strike back.", "Let \(them) come. Then hit back.", "Let \(them) come. Then hit back.")
             case .storm: return foe.map { "All of us, at \($0)." } ?? say("All of us, forward.", "The whole line, forward.", "Over the top, all of us.", "Everybody goes at once.")
             }
-        case .odds(let n): return n <= 0 ? "never wins" : "wins \(n) in 10"
-        case .chance: return "our best chance"
+        // It is what he believes: both may.
+        case .odds(let n): return n <= 0 ? "We never win that." : "We win that \(n) times in 10."
+        case .chance: return "It is our best chance."
         case .open(let p): return say("They do not guard \(p.name).", "They are not watching \(p.name).", "They are not watching \(p.name).", "They're not watching \(p.name).")
         case .ends: return say("They guard neither end of their line.", "They are watching neither end.", "They are watching neither flank.", "They're watching neither flank.")
         case .thin(let p): return say("They are few \(p.at).", "They are thin \(p.at).", "They are thin \(p.at).", "They're thin \(p.at).")
@@ -156,7 +157,7 @@ enum Word {
 
         case .taken(let p): return say("\(p.start) is ours.", "\(p.start) is ours.", "We have taken \(p.name).", "We've got \(p.name).")
         case .gone(let p): return say("\(p.start) is lost.", "We have lost \(p.name).", "We have lost \(p.name).", "We've lost \(p.name).")
-        case .straw(let p): return say("Nobody is \(p.at). Only men of straw.", "Nobody is \(p.at). Only dummies.", "Nobody is \(p.at). Only dummies.", "Nobody's \(p.at). Just decoys.")
+        case .straw: return say("Those are men of straw.", "Those are only dummies.", "Those are only dummies.", "Those are decoys. Nobody's there.")
         case .mine(let p): return say("The ground opened under them \(p.at).", "Our mine went up under them \(p.at).", "Our mine went up under them \(p.at).", "They ran onto our mines \(p.at).")
         case .powder: return say("Our men burnt their engines.", "We have blown up their powder.", "We have blown up their shells.", "We blew up their ammunition.")
         case .general: return "Our \(chief) is dead."
@@ -188,14 +189,19 @@ struct Gazetteer {
             case .pass: return Gazetteer.pass(field, p.at)
             }
         }
-        // Several of one kind are told apart by where they lie among themselves.
-        let at = at
+        // Several of one kind are told apart by where they lie on the picture; if that does not tell them apart, by where they lie among themselves.
+        let at = at, size = SIMD2<Float>(field.size)
+        func zone(_ v: Float, _ low: String, _ high: String) -> String { v < 0.42 ? low : v > 0.58 ? high : "" }
         names = plain.indices.map { i in
             let same = plain.indices.filter { plain[$0].name == plain[i].name }
             var which = ""
             if same.count > 1 {
                 let low = same.reduce(SIMD2(repeating: Float.infinity)) { simd_min($0, at[$1]) }, high = same.reduce(SIMD2(repeating: -Float.infinity)) { simd_max($0, at[$1]) }, wide = high - low
-                if same.count <= 3 {
+                let spots = same.map { at[$0] / size }, me = same.firstIndex(of: i)!
+                let across = spots.map { zone($0.x, "west", "east") }, down = spots.map { zone($0.y, "north", "south") }
+                if let told = (wide.x > wide.y ? [across, down] : [down, across]).appending(zip(down, across).map { $0 + $1 }).first(where: { Set($0).count == same.count }) {
+                    which = told[me].isEmpty ? "middle" : told[me]
+                } else if same.count <= 3 {
                     let axis = wide.x > wide.y ? 0 : 1, rank = same.sorted { at[$0][axis] < at[$1][axis] }.firstIndex(of: i)!
                     which = same.count == 3 && rank == 1 ? "middle" : axis == 0 ? (rank == 0 ? "west" : "east") : (rank == 0 ? "north" : "south")
                 } else {
@@ -237,4 +243,8 @@ struct Gazetteer {
     func name(_ place: Int) -> Spot { names[place] }
     /// The place near by, if there is one.
     func near(_ p: SIMD2<Float>, _ reach: Float) -> Spot? { at.indices.filter { simd_distance(at[$0], p) < reach }.min { simd_distance(at[$0], p) < simd_distance(at[$1], p) }.map(name) }
+}
+
+private extension Array {
+    func appending(_ last: Element) -> [Element] { self + [last] }
 }
