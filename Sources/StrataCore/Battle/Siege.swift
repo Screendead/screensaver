@@ -225,13 +225,15 @@ extension Command {
         for k in stride(from: Float(-1.15), to: 1.15, by: step) { dig(.parapet, before(far, k), before(far, k + step), 3, 0.02 + 0.15 * abs(k), 0.15 + 0.25 * abs(k)) }
         besieging = siege
     }
+    /// How far from the middle of the place the wall is that he goes for: a city's corners lie further out than its sides, and the trenches with them.
+    func front(_ site: Int) -> Float { min(max(simd_distance(hold.stretches[site].mid, hold.at), hold.reach), hold.reach + 45) }
     /// Stands the engines in their pits, turned to what they batter.
     func emplace() {
         guard var siege = besieging else { return }
         let reach = hold.reach, s = hold.stretches[siege.storm.site], about = round(s.mid), n = siege.engines.count
         for e in siege.engines.indices {
             let a = about + (Float(e) - Float(n - 1) / 2) * 0.085, light = siege.engines[e].craft == .ballista || siege.engines[e].craft == .mortar
-            var p = before(reach + (light ? 118 : 196) + Float(e % 2) * 16, a)
+            var p = before((reach + front(siege.storm.site)) / 2 + (light ? 118 : 196) + Float(e % 2) * 16, a)
             if !firmly(p) { p = field.ways.stand[field.ways.footing(p)] }
             (siege.engines[e].at, siege.engines[e].head) = (p, simd_normalize(s.mid - p))
             put(siege.engines[e].crew, p - siege.engines[e].head * 7, siege.engines[e].head, .block)
@@ -243,12 +245,12 @@ extension Command {
     /// for the engines, a mine under the corner, and fascines over the ditch.
     func entrench() {
         guard var siege = besieging else { return }
-        let reach = hold.reach, plan = siege.storm, s = hold.stretches[plan.site], about = round(s.mid)
+        let plan = siege.storm, s = hold.stretches[plan.site], about = round(s.mid)
         func dig(_ kind: Work.Kind, _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ width: Float, _ from: Float, _ to: Float) {
             guard firmly(a), firmly(b), firmly((a + b) / 2) else { return }
             siege.digs.append(Siege.Dig(work: raise(Work(kind, from: a, to: b, width: width, side: 0, stands: 0)), from: from * Siege.day, to: to * Siege.day))
         }
-        let first = reach + 150, second = reach + 64
+        let first = front(plan.site) + 150, second = front(plan.site) + 64
         for k in stride(from: Float(-0.52), to: 0.52, by: 28 / first) { dig(.trench, before(first, about + k), before(first, about + k + 28 / first), 5, 1.02 + 0.3 * abs(k), 1.3 + 0.4 * abs(k)) }
         // Two saps, each in zigzags so that nobody on the wall can shoot along it.
         for e in [Float(-1), 1] {

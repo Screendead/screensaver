@@ -292,7 +292,7 @@ extension Command {
     /// The next division makes ready where it is to go in: once it lies in the trench there, it goes.
     func again(_ next: Siege.Storm) {
         guard var siege = besieging else { return }
-        let k = siege.storms.count, there = before(hold.reach + 66, round(hold.stretches[next.site].mid))
+        let k = siege.storms.count, there = before(front(next.site) + 66, round(hold.stretches[next.site].mid))
         (siege.storm, siege.due, siege.verdict) = (next, nil, nil)
         var far: Float = 0, n: Float = 0
         for i in units.indices where units[i].side == 0 {
@@ -354,7 +354,7 @@ extension Command {
         guard var siege = besieging else { return }
         let was = time - dt
         func due(_ every: Float, _ phase: Int) -> Bool { let p = Float(phase) * 0.618; return ((time / every + p).rounded(.down)) != ((was / every + p).rounded(.down)) }
-        let reach = hold.reach, plan = siege.storm, site = hold.stretches[plan.site], start = siege.storms.last?.from ?? Siege.dawn, since = siege.began == nil ? -1 : time - start
+        let reach = hold.reach, lines = front(siege.storm.site), plan = siege.storm, site = hold.stretches[plan.site], start = siege.storms.last?.from ?? Siege.dawn, since = siege.began == nil ? -1 : time - start
         // Before where he means to get in: the middle of the stretch, or the corner the mine is under.
         let about = round(plan.way == .mine ? (hold.towers[plan.site] ?? hold.towers[(plan.site + 1) % hold.towers.count]).map { works[$0].a } ?? site.mid : site.mid)
         // Where there is a way in, that is the way: the one the plan made, or any other.
@@ -370,7 +370,7 @@ extension Command {
             defer {
                 siege.tasks[i] = t
                 // A column that turns about waits for its own tail.
-                if t.role == .sally, units[i].shape == .column { units[i].shape = .wedge }
+                if s.side == 1, units[i].shape == .column { units[i].shape = t.role == .sally ? .wedge : .block }
                 // The garrison holds the edge of its walls: only those who sally go beyond it.
                 if s.side == 1, t.role != .sally, let to = units[i].way.last, !inside(to) { units[i].way = []; units[i].charges = false }
             }
@@ -390,8 +390,8 @@ extension Command {
             // Without.
             case .shot:
                 // From the camp to the first parallel when it is dug, and to the second under the walls.
-                let n = shot - 1, x = Float((n + 1) / 2) * (n % 2 == 0 ? 1 : -1), far = time > 2.55 * Siege.day ? reach + 64 : reach + 150
-                if time > 1.3 * Siege.day { send(i, before(far + 4, about + x * (far > reach + 100 ? 62 : 58) / far), look: -turned(hold.out, about + x * 60 / far)) }
+                let n = shot - 1, x = Float((n + 1) / 2) * (n % 2 == 0 ? 1 : -1), far = time > 2.55 * Siege.day ? lines + 64 : lines + 150
+                if time > 1.3 * Siege.day { send(i, before(far + 4, about + x * (far > lines + 100 ? 62 : 58) / far), look: -turned(hold.out, about + x * 60 / far)) }
             case .storm:
                 let n = column[t.site] - 1, x = Float((n + 1) / 2) * (n % 2 == 0 ? 1 : -1)
                 if u.report.men < 0.5 * Float(u.men) || t.step == 9 {
@@ -399,7 +399,7 @@ extension Command {
                     let runs = siege.storms.last?.over.map { time - $0 < 9 } ?? false
                     t.step = 9
                     units[i].gait = runs ? u.drill.rush : 0
-                    send(i, before(reach + (runs ? 72 + Float(n / 3) * 24 : 270), about + x * (runs ? 0.16 : 0.1)), runs ? .block : nil)
+                    send(i, before(lines + (runs ? 72 + Float(n / 3) * 24 : 270), about + x * (runs ? 0.16 : 0.1)), runs ? .block : nil)
                     break
                 }
                 guard time > Siege.dawn - 30 else { break }
@@ -409,8 +409,8 @@ extension Command {
                     // Nobody stands in the open under the walls. Those who go first lie in the second parallel, the rest of their division in the first; the other
                     // divisions stay in their camps, out of bowshot, until they are called.
                     if t.step < 2, t.site == turn {
-                        if n < 3 { send(i, before(reach + 66, about + Float(n - 1) * 60 / (reach + 66)), look: -turned(hold.out, about), .line) }
-                        else { send(i, before(reach + 152, about + x * 70 / (reach + 152)), look: -turned(hold.out, about), .line) }
+                        if n < 3 { send(i, before(lines + 66, about + Float(n - 1) * 60 / (lines + 66)), look: -turned(hold.out, about), .line) }
+                        else { send(i, before(lines + 152, about + x * 70 / (lines + 152)), look: -turned(hold.out, about), .line) }
                     }
                     break
                 }
@@ -436,7 +436,7 @@ extension Command {
                 switch t.step {
                 case 0:
                     // In the dark as far as the second parallel, and from there at a run, so that the ladders touch the wall as the day breaks.
-                    send(i, before(reach + (hour == .infinity ? 190 : belfry ? 96 : 65), round(foot(piece, 0))), .block)
+                    send(i, before(lines + (hour == .infinity ? 190 : belfry ? 96 : 65), round(foot(piece, 0))), .block)
                     if time > start + hour - 3 { t.step = 1 }
                 case 1:
                     // By the ways of the field: round a ravelin, over the fascines.
@@ -449,10 +449,10 @@ extension Command {
                         siege.ladders.append(SIMD2(raise(Work(.bridge, from: foot(piece, half + 3), to: foot(piece, -half - 4), width: belfry ? 9 : 5, side: 0, stands: belfry ? 1 : 0)), piece))
                         t.since = Float(siege.ladders.count - 1)
                     }
-                case 9: send(i, before(reach + 190, round(foot(piece, 0))), .block)
+                case 9: send(i, before(lines + 190, round(foot(piece, 0))), .block)
                 default:
                     let l = siege.ladders[Int(t.since)].x
-                    if siege.thrown { t.step = belfry ? 9 : 0; send(i, before(reach + 190, round(foot(piece, 0))), .block) }
+                    if siege.thrown { t.step = belfry ? 9 : 0; send(i, before(lines + 190, round(foot(piece, 0))), .block) }
                     // Thrown down, it is picked up and set to the wall again.
                     else if siege.dropped[Int(t.since)] >= 0, time - siege.dropped[Int(t.since)] < 3 { units[i].way = [] }
                     else if !works[l].carries { siege.dropped[Int(t.since)] = -1; works[l].stands = min(works[l].stands + 0.5 * min(u.report.men / 40, 1), 1); units[i].way = [] }
@@ -461,9 +461,9 @@ extension Command {
             case .ram:
                 // To the gate, when the storm begins; where the gate is the plan, with it.
                 guard let g = hold.stretches.filter({ $0.gate != nil }).max(by: { simd_dot($0.out, hold.out) < simd_dot($1.out, hold.out) })?.gate, t.step < 9 else { break }
-                if siege.thrown || u.report.men < 0.3 * Float(u.men) { t.step = siege.thrown ? 0 : 9; if t.step == 9 { burn(i, &siege) }; send(i, before(reach + 190, round(foot(g, 0))), .block); break }
+                if siege.thrown || u.report.men < 0.3 * Float(u.men) { t.step = siege.thrown ? 0 : 9; if t.step == 9 { burn(i, &siege) }; send(i, before(lines + 190, round(foot(g, 0))), .block); break }
                 // In the dark as far as the ladders would lie, and from there to the gate as the day breaks.
-                if plan.way == .ram, time > Siege.dawn - 50, time <= start - 4 { send(i, before(reach + 90, round(foot(g, 0))), .block); break }
+                if plan.way == .ram, time > Siege.dawn - 50, time <= start - 4 { send(i, before(lines + 90, round(foot(g, 0))), .block); break }
                 guard plan.way == .ram && time > start - 4 || siege.lodged && (!hold.moat || !works[g].bars) else { break }
                 t.step = 1
                 // With the outer wall won, it is brought to the gate of the inner ward.
