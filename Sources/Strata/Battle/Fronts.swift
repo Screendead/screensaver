@@ -5,7 +5,7 @@ import StrataCore
 /// What a front or a city is made of, as it is seen (Shaders/Battle/Fronts.metal): what lies flat goes under the trees, the houses with their shadows over them.
 final class Fronts: Layer {
     struct Span { var a: SIMD2<Float>, b: SIMD2<Float>, width: Float, from: Float = 0, stands: Float = 1, since: Float = -9, kind: UInt32, side: UInt32 = 4 | 4 << 8 }
-    struct House { var at: SIMD2<Float>, way: SIMD2<Float>, half: SIMD2<Float>, height: Float, tone: Float, stands: Float, since: Float = -9, roof: UInt32, side: UInt32 = 4 | 4 << 8 }
+    struct House { var at: SIMD2<Float>, way: SIMD2<Float>, half: SIMD2<Float>, height: Float, tone: Float, stands: Float, since: Float = -9, roof: UInt32, side: UInt32 = 4 | 4 << 8, light: Float = 0, spare: Float = 0 }
     struct Spot { var at: SIMD2<Float>, kind: UInt32, tone: Float }
     struct Coat { var units: Float, points: Float, layer: UInt32, spare: UInt32 = 0 }
 
@@ -66,6 +66,17 @@ final class Fronts: Layer {
         let short = setting.trace.isEmpty ? [] : dug.filter { field.works[$0].kind == .trench && field.works[$0].width < 4.5 }.map { span(field.works[$0]) }
         ways = (filled(short), short.count)
     }
+    /// The block that is fought for is lit, and a house that has just changed hands more than any; of all the others there is only the outline.
+    private func glow(_ c: Command, _ now: Float, _ pace: Float) {
+        for (b, block) in setting.blocks.enumerated() {
+            let light = c.lit(b)
+            for h in block.houses where h < roofs.count {
+                let aim = now - roofs[h].since < 1.2 ? 3 : light
+                roofs[h].light += (aim - roofs[h].light) * min((aim > roofs[h].light ? 5 : 1.6) / pace, 1)
+            }
+        }
+        made.roofs = roofs.withUnsafeBytes { gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
+    }
     /// Follows the war: the trench an attack starts from and the one it is after stand out, the other foremost ones less, what lies behind them hardly.
     private func trace(_ c: Campaign, _ now: Float, _ pace: Float) {
         let a = c.attack.flatMap { $0.over == nil ? $0 : nil }, each = fronts.count / 6
@@ -90,7 +101,7 @@ final class Fronts: Layer {
     /// Takes over what has changed of the works.
     func tick(_ p: Pass, _ battle: Battle) {
         let works = battle.command.works, now = battle.seconds
-        if let c = battle.command.campaign { trace(c, now, battle.pace) }
+        if let c = battle.command.campaign { if city { glow(battle.command, now, battle.pace) } else { trace(c, now, battle.pace) } }
         func follow<T>(_ list: [Int], _ to: inout [T], _ buffer: inout MTLBuffer?, _ stands: WritableKeyPath<T, Float>, _ side: WritableKeyPath<T, UInt32>, _ since: WritableKeyPath<T, Float>) {
             var changed = false
             for (k, i) in list.enumerated() where i < works.count {
@@ -139,14 +150,19 @@ final class Fronts: Layer {
         // On the map of a front there is one thing to look at, and it is not the ground.
         let bare = look.optic == 0 && !city
         if !bare { bind(e, "holeVertex", "holeFragment", holes, look, inks); strips(e, setting.craters.count) }
-        func coat(_ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ n: Int, _ c: Coat) {
+        func coat(_ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ n: Int, _ c: Coat, from: Int = 0) {
             var c = c
             bind(e, vertex, fragment, b, look, inks)
+            e.setVertexBufferOffset(from, index: 0)
             e.setVertexBytes(&c, length: 16, index: 3)
             e.setFragmentBytes(&c, length: 16, index: 1)
             strips(e, n)
         }
-        coat("spanVertex", "spanFragment", lines, lineCount, Coat(units: 0, points: 0, layer: 0))
+        // Of a city's streets the map shows none but the railway and the trams: the houses say where the others are.
+        if look.optic != 0 || !city { coat("spanVertex", "spanFragment", lines, lineCount, Coat(units: 0, points: 0, layer: 0)) } else {
+            let from = setting.lines.filter { $0.kind.rawValue < 2 }.count
+            coat("spanVertex", "spanFragment", lines, lineCount - from, Coat(units: 0, points: 0, layer: 0), from: from * MemoryLayout<Span>.stride)
+        }
         if bare { return coat("spanVertex", "digFragment", ways.0, ways.1, Coat(units: -1.4, points: 0, layer: 3)) }
         coat("spanVertex", "wireFragment", made.wire, strung.count, Coat(units: 0, points: 0, layer: 0))
         coat("spanVertex", "digFragment", made.dug, spans.count, look.optic == 0 ? Coat(units: 0, points: 0.55, layer: 1) : Coat(units: 5, points: 0, layer: 0))
@@ -161,7 +177,7 @@ final class Fronts: Layer {
             e.setVertexBytes(&shades, length: 4, index: 3)
             strips(e, n)
         }
-        if let cars { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu, cars, runs, look, inks, shadows: false) } }
+        if let cars, look.optic != 0 { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu, cars, runs, look, inks, shadows: false) } }
         if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
         if let snags, look.optic != 0 { draw("snagVertex", shadow ? "snagShade" : "snagFragment", snags, setting.snags.count) }
         if look.optic != 0 || city { draw("houseVertex", shadow ? "houseShade" : "houseFragment", made.roofs, roofs.count) }
@@ -255,5 +271,30 @@ final class Flares: Layer {
             lay(all, "flareVertex", "flareLight", 0, .veil)
             lay(all, "flareVertex", "flareStar", 1)
         }
+    }
+}
+
+/// A city is seen whole to begin with, and then from nearer: the block that is fought for and what lies round it. From one block to the next one's eye goes while it is quiet.
+struct Gaze {
+    private let whole: SIMD2<Double>
+    /// The middle and how near, before and after it last set out, and when that was.
+    private var from: SIMD3<Double>, to: SIMD3<Double>, since: Float, count = 0
+    private static let near = 0.52, takes: Float = 3
+    init(field: SIMD2<Int>, now: Float) {
+        whole = SIMD2<Double>(SIMD2<Float>(field))
+        from = SIMD3(whole / 2, 1)
+        (to, since) = (from, now)
+    }
+    func toward(_ p: SIMD2<Float>, _ n: Int, now: Float) -> Gaze {
+        guard n != count else { return self }
+        var g = self
+        (g.from, g.to, g.since, g.count) = (here(now), SIMD3(SIMD2<Double>(p), Gaze.near), now, n)
+        return g
+    }
+    private func here(_ now: Float) -> SIMD3<Double> { let x = Double(simd_smoothstep(0, Gaze.takes, now - since)); return from + (to - from) * x }
+    /// The middle and the width of the picture.
+    func at(_ now: Float, _ shape: Double) -> (SIMD2<Double>, Double) {
+        let h = here(now), across = min(whole.x, whole.y * shape) * 0.985 * h.z, half = SIMD2(across, across / shape) / 2
+        return (simd_clamp(SIMD2(h.x, h.y), half, simd_max(whole - half, half)), across)
     }
 }

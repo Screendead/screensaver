@@ -102,7 +102,7 @@ final class Atlas {
         let minded = c.minded
         for (i, u) in c.units.enumerated() {
             if c.campaign != nil { stir[i] += (SIMD2(c.stirs(i), 1) - stir[i]) * 0.12; continue }
-            let busy: Float = c.time < 0 && minded.contains(i) ? 1 : u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : c.over(i) ? 0.7 : 0
+            let busy: Float = c.time < 0 && minded.contains(i) ? 1 : u.report.engaged > 0.02 ? 1 : u.charges ? 0.8 : u.target != nil ? 0.45 : 0
             stir[i].x += (busy - stir[i].x) * (busy > stir[i].x ? 0.15 : 0.04)
             stir[i].y += ((minded.contains(i) ? 1 : c.time < 0 ? 0.8 : 0.6) - stir[i].y) * min(2.5 / pace, 1)
         }

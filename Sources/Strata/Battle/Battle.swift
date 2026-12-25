@@ -35,6 +35,8 @@ package final class Battle: Fight {
     let count: Int, ground: Ground, havoc: Havoc, reek: Reek, rigs: Rigs
     /// What else there is to see, lowest first.
     private(set) var layers: [any Layer] = []
+    /// Where one looks in a city.
+    var gaze: Gaze?
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
     private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer
@@ -256,6 +258,7 @@ package final class Battle: Fight {
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self)
         for l in layers { l.tick(p, self) }
+        if let c = command.campaign, let to = command.quarter { gaze = (gaze ?? Gaze(field: command.field.size, now: seconds)).toward(to, c.count, now: seconds) }
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         reek.tick(cb, self)

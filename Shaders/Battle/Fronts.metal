@@ -3,7 +3,7 @@
 // Something long and thin that lies on the ground, or is dug into it. `side`: whose it is, 4 for nobody's, and from bit 8 whose it was until `since`.
 struct FrontSpan { float2 a, b; float width, from, stands, since; uint kind, side; };
 // A house, by its roof. `side` likewise.
-struct FrontHouse { float2 at, way, half_; float height, tone, stands, since; uint roof, side; };
+struct FrontHouse { float2 at, way, half_; float height, tone, stands, since; uint roof, side; float light, spare; };
 struct FrontPlot { float2 at; uint kind; float tone; };
 constant uint F_STREET = 0, F_KERB = 1, F_RAIL = 2, F_TRAM = 3, F_TRENCH = 6, F_PIT = 7, F_WIRE = 8;
 constant uint R_GABLE = 0, R_HIP = 1, R_FLAT = 2, R_SAW = 3, R_TOWER = 4, R_CHURCH = 5, R_CELLAR = 6;
@@ -68,8 +68,8 @@ fragment float4 spanFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(
     }
     if (in.kind == F_KERB) return float4(seen(v, float3(0.050, 0.054, 0.072), float3(0.17, 0.165, 0.155) * day, 0.24), 1) * inked(y * in.px, v.optic == STRATEGIC ? v.line * 0.16 : max(0.3 * in.px, 0.5));
     if (in.kind == F_RAIL || in.kind == F_TRAM) {
-        const float gauge = in.kind == F_RAIL ? 1.8 : 0.8, rail = inked((abs(y) - gauge) * in.px, max(0.18 * in.px, v.line * 0.13)), sleeper = in.kind == F_TRAM && v.optic == STRATEGIC ? 0 : smoothstep(0.38, 0.30, abs(fract(x / 1.7) - 0.5)) * step(abs(y), gauge * 1.7) * saturate(in.px - 0.7);
-        const float3 iron = seen(v, float3(0.10, 0.10, 0.125), float3(0.30, 0.27, 0.24) * day, 0.32), wood = seen(v, float3(0.03, 0.03, 0.04), float3(0.075, 0.06, 0.05) * day, 0.2);
+        const float gauge = in.kind == F_RAIL ? 1.8 : 0.8, rail = inked((abs(y) - gauge) * in.px, max(0.18 * in.px, v.line * 0.13)), sleeper = v.optic == STRATEGIC ? 0 : smoothstep(0.38, 0.30, abs(fract(x / 1.7) - 0.5)) * step(abs(y), gauge * 1.7) * saturate(in.px - 0.7);
+        const float3 iron = seen(v, float3(0.045, 0.045, 0.058), float3(0.30, 0.27, 0.24) * day, 0.32), wood = seen(v, float3(0.03, 0.03, 0.04), float3(0.075, 0.06, 0.05) * day, 0.2);
         return float4(mix(wood * sleeper, iron, rail), max(sleeper, rail)) * ends;
     }
     return 0;
@@ -127,14 +127,14 @@ fragment float4 holeFragment(HoleOut in [[stage_in]], constant Look& v [[buffer(
     return float4(seen(v, 0, pond ? float3(0.075, 0.085, 0.085) * daylight(v, 0.9) : mud * daylight(v, dot(n, frontSun(v))), pond ? 0.12 : 0.17 + 0.17 * saturate(v.sun)), 1) * a * 0.85 * saturate(in.r * in.px - 0.5);
 }
 
-struct HouseOut { float4 at [[position]]; float2 on; float2 half_ [[flat]]; float2 way [[flat]]; float2 cast [[flat]]; float px [[flat]]; float tone [[flat]]; float stands [[flat]]; float seed [[flat]]; uint roof [[flat]]; float4 ink [[flat]]; };
+struct HouseOut { float4 at [[position]]; float2 on; float2 half_ [[flat]]; float2 way [[flat]]; float2 cast [[flat]]; float px [[flat]]; float tone [[flat]]; float stands [[flat]]; float seed [[flat]]; uint roof [[flat]]; float4 ink [[flat]]; float light [[flat]]; };
 vertex HouseOut houseVertex(const device FrontHouse* houses [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant uint& shadow [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FrontHouse h = houses[i];
     const float2 side = float2(-h.way.y, h.way.x), fall = shadowOf(v) * h.height * mix(0.25, 1.0, h.stands), cast = float2(dot(fall, h.way), dot(fall, side));
     const float px = pixelsPerUnit(v), over = 1 / px;
     float2 on = float2(corner & 2 ? 1 : -1, corner & 1 ? 1 : -1) * (h.half_ + over);
     if (shadow) on = float2(corner & 2 ? h.half_.x + over + max(cast.x, 0.0) : -h.half_.x - over + min(cast.x, 0.0), corner & 1 ? h.half_.y + over + max(cast.y, 0.0) : -h.half_.y - over + min(cast.y, 0.0));
-    return { float4(onScreen(h.at + h.way * on.x + side * on.y, v), 0, 1), on, h.half_, h.way, cast, px, h.tone, h.stands, h.tone * 977 + i, h.roof, frontInk(h.side, h.since, inks, v) };
+    return { float4(onScreen(h.at + h.way * on.x + side * on.y, v), 0, 1), on, h.half_, h.way, cast, px, h.tone, h.stands, h.tone * 977 + i, h.roof, frontInk(h.side, h.since, inks, v), h.light };
 }
 // Where the light does not come: somewhere between a place and the sun there is the house.
 fragment float4 houseShade(HouseOut in [[stage_in]]) {
@@ -189,12 +189,12 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
         ridge = min(abs(max(box.x, box.y)), abs(edge - 1.6));
     }
     if (v.optic == STRATEGIC) {
-        const float3 stone = float3(0.165, 0.150, 0.165) * (0.85 + 0.3 * in.tone), own = in.ink.rgb, line = mix(stone, own * 0.72, in.ink.a);
+        const float3 stone = float3(0.165, 0.150, 0.165) * (0.85 + 0.3 * in.tone), own = in.ink.rgb, line = mix(stone * 0.5, own * 0.72, in.ink.a) * (0.26 + 0.9 * min(in.light, 2.0));
         const float inner = inked(ridge * px, v.line * 0.13) * (1 - open) * 0.45 * smoothstep(1.5, 3.0, min(h.x, h.y) * px / v.line);
         // Rubble: specks where the floor was.
         const float2 cell = floor(on / 2.1), jit = rand3(uint3(uint2(int2(cell) + 512), uint(in.seed))).xy - 0.5;
         const float speck = open * saturate(v.line * 0.32 + 0.5 - length((fract(on / 2.1) - 0.5 - 0.6 * jit) * 2.1) * px) * step(0.45, frontGrain(cell, 44));
-        float3 c = own * 0.038 * in.ink.a * (1 - open);
+        float3 c = own * 0.11 * in.light * in.ink.a * (1 - 0.7 * open);
         c = max(c, line * max(inner, speck * 0.5));
         c = mix(c, line, rim * (1 - broken * (roof == R_CELLAR ? 0.9 : 1)));
         return float4(c, 1) * inside;

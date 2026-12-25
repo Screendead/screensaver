@@ -124,6 +124,8 @@ extension Maker {
         for b in seen {
             let lot = blocks[b], m = lot.middle, open = seats.contains(b), park = open || b != church && b != mill && dice.uniform() < 0.05
             setting!.plots.append(Setting.Plot(corners: lot.corners, kind: park ? .park : .yard))
+            let from = setting!.buildings.count
+            defer { if setting!.buildings.count > from { setting!.blocks.append(Setting.Block(middle: m, corners: lot.corners, houses: from..<setting!.buildings.count)) } }
             for i in lot.corners.indices { setting!.lines.append(Setting.Line(a: lot.corners[i], b: lot.corners[(i + 1) % lot.corners.count], width: 1, kind: .kerb)) }
             if park { each(lot) { c in self.cover[c] = open ? 0.12 : 0.5 }; continue }
             each(lot) { c in self.cover[c] = max(self.cover[c], 0.10) }
