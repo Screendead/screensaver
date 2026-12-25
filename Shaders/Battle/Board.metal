@@ -183,7 +183,13 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
             case ARROW: if (wake) return noStroke(); return strokeAt(aloft(s, max(t - 3.4 * px / far, 0.0)), aloft(s, t), v.line * 0.42, v.line * 0.2, seen(v, pale * 1.5, float3(0.02), 0.1), corner, v);
             case STONE: if (wake) return noStroke(); return strokeAt(mix(s.from, s.to, max(t - 1.2 * px / far, 0.0)), mix(s.from, s.to, t), v.line * 0.6, v.line * 0.5, seen(v, pale * 1.1, float3(0.05), 0.15), corner, v);
             case BOLT: if (wake) return noStroke(); return strokeAt(mix(s.from, s.to, max(t - 9 / far, 0.0)), mix(s.from, s.to, t), v.line * 0.8, v.line * 0.3, seen(v, c * 3.4, float3(0.03), 0.15), corner, v);
-            case BOULDER: { if (wake) return noStroke(); const float wide = max(v.line * 1.6, 2.2 * pixelsPerUnit(v)) * (1 + 0.8 * up); return strokeAt(aloft(s, max(t - 0.7 * px / far, 0.0)), aloft(s, t), wide, wide, seen(v, pale * 2.6, float3(0.12) * daylight(v, 0.8), 0.2), corner, v); }
+            case BOULDER: {
+                if (wake) return noStroke();
+                const float wide = max(v.line * 1.6, 2.2 * pixelsPerUnit(v)) * (1 + 0.8 * up);
+                // On the map one sees whose stone it is and where it comes from.
+                if (v.optic == STRATEGIC) return strokeAt(aloft(s, max(t - 13 * px / far, 0.0)), aloft(s, t), wide * 0.6, v.line * 0.12, c * 3.0, corner, v);
+                return strokeAt(aloft(s, max(t - 0.7 * px / far, 0.0)), aloft(s, t), wide, wide, seen(v, pale * 2.6, float3(0.12) * daylight(v, 0.8), 0.2), corner, v);
+            }
             case BULLET: return strokeAt(mix(s.from, s.to, max(t - (wake ? 30 : 13) / far, 0.0)), mix(s.from, s.to, t), v.line * (wake ? 0.3 : 0.5), v.line * 0.1, wake ? seen(v, c * 0.10, float3(0), 0) : seen(v, c * 3.4, float3(1.2, 0.8, 0.4), 1.2), corner, v);
             case GUN: return strokeAt(mix(s.from, s.to, max(t - (wake ? 90 : 40) / far, 0.0)), mix(s.from, s.to, t), v.line * (wake ? 0.5 : 1.0), v.line * 0.15, wake ? seen(v, c * 0.35, float3(0), 0) : seen(v, mix(c * 4, float3(4.0, 3.4, 2.4), 0.5), float3(3, 2.2, 1.2), 2.5), corner, v);
             case SHELL: return strokeAt(aloft(s, back), aloft(s, t), v.line * (wake ? 0.42 : 0.6 + 0.8 * up), v.line * 0.3, wake ? seen(v, c * 0.16, float3(0), 0) : seen(v, c * 3.2, float3(0.03), 0.7), corner, v);

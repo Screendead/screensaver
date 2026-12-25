@@ -63,7 +63,7 @@ extension Command {
             return "\(houses[s.side].name) \(c)\(k.horse ? " horse" : "")\(k.deep ? " deep" : ""): [\(legs)]\(k.mail.isEmpty ? "" : ", mail") at \(Int(k.at.x)),\(Int(k.at.y)) standard \(Int(k.standard.x)),\(Int(k.standard.y))\(k.there ? " there" : "")\(pours(k) ? " pours" : ""), \(Int(100 * k.strength / max(k.whole, 0.01)))%, engaged \(Int(100 * k.engaged))%, \(made)" + (each ? "; each " + k.units.filter { units[$0].report.men >= 1 }.map(step).joined(separator: " ") : "")
         } }
     }
-    /// A unit as tools/battle/pace.py reads it: where it is, where it is going, how far its men are behind, the nearest enemy, whether it aims, its shape, how the ground goes in hundredths and its pace.
+    /// A unit as tools/perf/pace.py reads it: where it is, where it is going, how far its men are behind, the nearest enemy, whether it aims, its shape, how the ground goes in hundredths and its pace.
     private func step(_ i: Int) -> String {
         let u = units[i], to = u.way.last ?? u.at
         return "\(i)\("\(u.arm)".prefix(2)):\(Int(u.at.x)),\(Int(u.at.y)):\(Int(to.x)),\(Int(to.y)):\(Int(simd_distance(u.report.at, u.middle))):\(Int(min(u.foe, 9999))):\(u.target == nil ? 0 : 1):\(u.shape):\(Int(100 * field.going[field.index(u.at)])):\(Int(pace(u)))"

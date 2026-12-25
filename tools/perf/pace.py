@@ -2,7 +2,7 @@
 """How much of its pace each arm makes good in a battle, and how far each corps comes: tells an army that marches from one that dithers.
 
     tools/vrgpu -- build/battle/battle play --era worldWar --armies 2 --eve 0 --secs 26 --every 1 --corps 2 > trace.txt
-    tools/battle/pace.py trace.txt [unit,unit ...]      with units named, their steps second by second as well
+    tools/perf/pace.py trace.txt [unit,unit ...]      with units named, their steps second by second as well
 """
 import collections, math, re, sys
 

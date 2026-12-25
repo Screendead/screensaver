@@ -19,7 +19,7 @@ let usage = """
   map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
                                    --marks 1: and how many men are astray, or tremble, stand where it burns, or sit in vehicles hull against hull
-        --corps 1                  and what each corps has been told and how far it has come; in trenches and in a city, how the attack goes (2: and every unit, for tools/battle/pace.py)
+        --corps 1                  and what each corps has been told and how far it has come; in trenches and in a city, how the attack goes (2: and every unit, for tools/perf/pace.py)
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
   live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs late frames, and the CPU ms of each kind of frame
