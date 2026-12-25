@@ -329,6 +329,8 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
         if (!sat) skin = mix(skin, skin * float3(0.60, 0.62, 0.66), smoothstep(0.55, 0.72, 0.6 * lattice(at / 170, 219) + 0.4 * lattice(at / 21, 220)) * (1 - swims));
         // Its hills are swells of the ground to it, not ranges: or their lee sides lie over the picture like stains.
         if (sat) slope *= 0.4;
+        // A moat is no pond: weed along its banks, silt where the bridge stands, and no two stretches of it of one depth.
+        if (sat && swims > 0) skin = mix(skin, mix(mix(float3(0.030, 0.042, 0.026), float3(0.060, 0.058, 0.044), lattice(at / 14, 222)), skin, smoothstep(0.30, 0.70, 0.5 * lattice(at / 31, 223) + 0.5 * lattice(at / 5, 224) + 0.08 * shore)), swims * smoothstep(40.0, 30.0, shore));
         if (sat && swims < 0.5) {
             const SiegeEarth earth = { c.soil.rgb, c.sand.rgb, c.dry.rgb, c.lush.rgb, c.leaf.rgb, c.turn, c.ripple > 0 || c.dust > 0.7 };
             siegeLand(at, environs, earth, v, (1 - swims) * smoothstep(0.3, 0.1, woods) * smoothstep(0.34, 0.22, steep) * smoothstep(-3.0, -8.0, shore), wild, up.g, skin, shade, slope, lumps);

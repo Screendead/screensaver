@@ -12,7 +12,9 @@ final class Camera {
         let lab = battle.lab, gpu = lab.gpu.through(look), size = out.size, havoc = battle.havoc, reek = battle.reek, ground = battle.ground, atlas = havoc.atlas!, part = look.part
         let inks = battle.command.houses.map(\.ink), shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
         // Where men are few they are drawn larger than life for the camera, or nobody would find them.
-        var larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
+        let larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
+        // Men who have lain three days before a place, or held it, do not stand as on parade.
+        var seen = SIMD2(larger, look.optic == Optic.satellite.number && battle.command.besieging != nil ? 2.2 : 1)
         var tale = havoc.tale, wind = havoc.wind, rules = battle.rules, look = look
         if look.optic == Optic.satellite.number, battle.engagement.action == .streets, let b = battle.command.field.setting?.buildings.min(by: { simd_distance($0.at, look.center) < simd_distance($1.at, look.center) }) { look.turn(along: b.way) }
         if picture?.size != size { (umbra, picture) = (lab.texture(.r8Unorm, size, drawn: true), lab.texture(Board.light, size, drawn: true)) }
@@ -52,7 +54,7 @@ final class Camera {
             bind(e, "trooperShadeVertex", "trooperShadeFragment", [battle.men], .most, into: .r8Unorm)
             e.setVertexBuffer(battle.latest, offset: 0, index: 3)
             e.setVertexBuffer(battle.drills, offset: 0, index: 4)
-            e.setVertexBytes(&larger, length: 4, index: 6)
+            e.setVertexBytes(&seen, length: 8, index: 6)
             strips(e, battle.count)
             for l in battle.layers { l.shade(e, gpu, look, battle) }
         }
@@ -78,7 +80,7 @@ final class Camera {
         e.setVertexBuffer(battle.latest, offset: 0, index: 3)
         e.setVertexBuffer(battle.drills, offset: 0, index: 4)
         e.setVertexBytes(&wind, length: 8, index: 5)
-        e.setVertexBytes(&larger, length: 4, index: 6)
+        e.setVertexBytes(&seen, length: 8, index: 6)
         e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
         if battle.command.era.troops.contains(where: { $0.drill.pole > 0 }) {
             bind(e, "poleVertex", "strokeFragment", [battle.men])
