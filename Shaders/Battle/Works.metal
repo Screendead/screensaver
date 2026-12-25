@@ -473,6 +473,19 @@ fragment float4 breachFragment(BreachStrip in [[stage_in]], constant Look& v [[b
         cloud += smoothstep(r, r * 0.4, distance(q, c)) * (0.5 + 0.5 * w.z);
     }
     cloud = saturate(cloud * 0.75) * hangs;
+    float swell = 1;
+    if (FED) {
+        // For the camera it is one cloud, torn at its edges and in lumps, that thins from within.
+        const float2 r = q + 30 * (float2(lattice(q / 31 + 0.12 * t, in.seed), lattice(q / 31 + 19, in.seed)) - 0.5) + 13 * (float2(lattice(q / 11 - 0.2 * t, in.seed + 1), lattice(q / 11 + 7, in.seed + 1)) - 0.5);
+        float all = 0;
+        for (uint k = 0; k < 14; k++) {
+            const float3 u = rand3(uint3(k, in.seed, 7)), w = rand3(uint3(k, in.seed, 8));
+            const float turn = (u.y - 0.5) * round_, wide = (13 + 26 * w.y) * big * (0.25 + 0.75 * grown);
+            all += smoothstep(wide, 0.0, distance(r, float2((u.x * 2 - 1) * in.half_, 0) + float2(sin(turn), cos(turn)) * (6 + 52 * w.x) * big * grown)) * (0.5 + 0.5 * w.z);
+        }
+        swell = saturate(0.30 + 0.75 * abs(2 * lattice(r / 15, in.seed + 2) - 1) + 0.45 * abs(2 * lattice(r / 6.3, in.seed + 3) - 1));
+        cloud = (1 - exp(-1.5 * all * (0.35 + swell))) * hangs;
+    }
     // A mine is fire for a moment.
     const float flame = 30 * big * saturate(t / 0.15 + 0.2), fire = mine && t < 0.5 ? (v.optic == STRATEGIC ? saturate(0.5 + (flame * (1 - t / 0.5) - length(q)) * in.px) : smoothstep(flame, 0.0, length(q)) * saturate(1 - t / 0.5)) : 0;
     if (v.optic == STRATEGIC) {
@@ -486,7 +499,7 @@ fragment float4 breachFragment(BreachStrip in [[stage_in]], constant Look& v [[b
     }
     const float3 light = daylight(v, flatOf(v));
     const float a = max(max(stone, cloud * 0.9), fire);
-    const float3 skin = fire > max(stone, cloud) ? float3(3.0, 1.7, 0.5) : stone > cloud * 0.9 ? 0.22 * light : float3(0.46, 0.42, 0.36) * light;
+    const float3 skin = fire > max(stone, cloud) ? float3(3.0, 1.7, 0.5) : stone > cloud * 0.9 ? 0.22 * light : (FED ? float3(0.36, 0.33, 0.29) * (0.55 + 0.6 * swell) : float3(0.46, 0.42, 0.36)) * light;
     const float warmth = fire > max(stone, cloud) ? BRIGHTEST : stone > cloud * 0.9 ? 0.3 : 0.44;
     return float4(seen(v, 0, skin, warmth) * a, a);
 }

@@ -279,6 +279,8 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     // What men have laid on it, worn into it, and blown out of it.
     const float road = on.g, track = smoothstep(0.03, 0.30, road + 0.35 * (n2.r - 0.5)) * (1 - 0.35 * smoothstep(0.55, 0.85, road) * step(0.42, n2.g));
     skin = mix(skin, mix(c.soil.rgb, c.sand.rgb, 0.55) * (1.0 + 0.7 * fine - 0.22 * smoothstep(0.16, 0.0, abs(road - 0.46))), 0.86 * track);
+    // Its verges, uncut and dark: without them a road is lost in a ripe field.
+    if (FED) skin = mix(skin, mix(c.lush.rgb, c.soil.rgb, 0.4) * (0.55 + 0.5 * fine), 0.75 * smoothstep(0.01, 0.08, road) * (1 - smoothstep(0.16, 0.34, road + 0.2 * (n2.r - 0.5))));
     holds = mix(holds, 0.9, track);
     lumps *= 1 - 0.7 * track;
     const float ruins = smoothstep(0.18, 0.55, on.b + 0.8 * (n2.b - 0.45));
