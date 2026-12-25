@@ -120,10 +120,11 @@ final class BattleTests: XCTestCase {
             for n in t.battle.n..<t.battle.n + 12 {
                 let ends = seen(at: Double(n)), begins = seen(at: Double(n) + 1e-3)
                 jumps += apart(ends, begins)
-                goes += apart(begins, seen(at: Double(n) + 0.5))
+                goes += apart(begins, seen(at: Double(n) + Double(t.battle.pace) / 120))
             }
             XCTAssertGreaterThan(goes, 0)
-            XCTAssertLessThan(Double(jumps) / Double(goes), 0.1, view.rawValue)
+            // Beside what a frame of a hundred and twenty a second changes: a sixth of that as it is, two thirds when they jumped.
+            XCTAssertLessThan(Double(jumps) / Double(goes), 0.35, view.rawValue)
         }
     }
 
