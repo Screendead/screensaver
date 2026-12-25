@@ -47,8 +47,9 @@ enum Word {
     // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
     case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, thrown, keep, drawOff, nightfall
-    // A city: what a building is worth, how it is to be taken, and how that goes: it is cut off, or not quite; they are in, by the wall or the door; they lose a room again; and the end.
-    case house(String), storm(Campaign.How), cutOff, gap, inside(Campaign.How), room, held(String), thrownOut, keptOut
+    // A city: what a building is worth, how it is to be taken, and how that goes: it is cut off, or not quite; they are in, by the wall or the door; they lose a room again; and the end. Why a building is brought down
+    // instead, that it is, and that it was; that nobody was in it any more, or that they were lying in wait.
+    case house(String), storm(Campaign.How), cutOff, gap, inside(Campaign.How), room, held(String), thrownOut, keptOut, hard, fell, felled, slipped, lurking
     // Trenches: why an attack is made as it is, how it is ordered, and how it ended.
     case wind, dark, theirs(Spot), wire(Spot), shells(Spot), gas(Spot), tanks(Spot), across(Spot), retake, over(Spot), won(Spot), regained(Spot), thrownBack(Spot), nobody
     // News that needs no answer. `wings`: what flies, against whom, and where.
@@ -143,10 +144,22 @@ enum Word {
         case .nightfall: return "It is getting dark. Give it up."
 
         case .house(let what): return "Whoever has that house has \(what)."
-        case .storm(let how): return how == .wall ? "Cut it off. Go in from next door." : how == .side ? "Cut it off. Blow in the side wall." : "Cut it off. Then in by the front door."
+        case .storm(let how):
+            switch how {
+            case .wall: return "Cut it off. Go in from next door."
+            case .side: return "Cut it off. Blow in the side wall."
+            case .roof: return "Cut it off. Then down ropes, onto the roof."
+            case .window: return "Look in at every window. Go in where nobody is."
+            default: return "Cut it off. Then in by the front door."
+            }
+        case .hard: return "They threw us out of that house."
+        case .fell: return "Then nobody shall have it. Bring it down."
+        case .felled: return "The house is down. Nobody has it now."
+        case .slipped: return "Nobody is in here. They slipped away."
+        case .lurking: return "We are in. They were waiting for us."
         case .cutOff: return "Nobody gets in or out now."
         case .gap: return "We have not closed the back."
-        case .inside(let how): return how == .door ? "We are in, by the door." : "We are in, through the wall."
+        case .inside(let how): return how == .door ? "We are in, by the door." : how == .roof ? "We are in, by the roof." : how == .window ? "We are in, by the window." : "We are in, through the wall."
         case .room: return "They have thrown us out of a room."
         case .held(let what): return "The house is ours, and \(what) with it."
         case .thrownOut: return "They threw us out again."
