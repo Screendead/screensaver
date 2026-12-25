@@ -54,9 +54,9 @@ enum Word {
     case go(Party, Spot), after(Party, Spot), round(Party, Spot), seize(Party), back(Party), home(Spot), stand, again
     // How a day ends: no further; away, behind a rearguard; that they are going, and after them; and to whoever went round and found them waiting.
     case counterstroke, halt, lost, half, retreat, fleeing, pursue, advance, screen, relieve(Party)
-    // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
+    // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; where they come, and who goes there; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
-    case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally(String), repulsed(Siege.Way, Siege.Try.End), retry(Siege.Why, Siege.Way, String), leave(Siege.Why), keep, drawOff, nightfall, kept, stormed
+    case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, press(String), dud, sally(String), repulsed(Siege.Way, Siege.Try.End), retry(Siege.Why, Siege.Way, String), leave(Siege.Why), keep, drawOff, nightfall, kept, stormed
     // A city: what a building is worth, how it is to be taken, and how that goes: it is cut off, or not quite; they are in, by the wall or the door; they lose a room again; and the end. Why a building is brought down
     // instead, that it is, and that it was; that nobody was in it any more, or that they were lying in wait.
     case house(String, String), storm(Campaign.How), cutOff, gap, inside(Campaign.How), room, held(String), thrownOut, keptOut, hard(String), fell, felled(String), slipped, lurking
@@ -171,7 +171,8 @@ enum Word {
             }
         case .defence(let s): return s.sally == 1 ? "By night we go out and burn their engines." : s.yield > 0.25 ? "Hold the walls. Then hold the keep." : "Hold the walls to the last man."
         case .dawn: return "It is light. Go in."
-        case .walls: return "They are coming. Everyone to the walls."
+        case .walls: return "They are coming. Every man to his post."
+        case .press(let wall): return "They are at the \(wall). A company there, now."
         case .dud: return "The mine has failed. Bring ladders."
         case .sally(let gate): return "Open the \(gate). Burn their engines."
         case .repulsed(let way, let end):

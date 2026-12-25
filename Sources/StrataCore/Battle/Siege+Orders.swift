@@ -4,17 +4,8 @@ import simd
 /// What everybody in a siege does, second by second. Nothing here knows which plan is wise: it carries out the one the council chose (Siege+Council.swift),
 /// on the field and on the staff's table alike.
 extension Command {
-    private var hold: Stronghold { field.stronghold! }
-    private func turned(_ way: SIMD2<Float>, _ a: Float) -> SIMD2<Float> { SIMD2(way.x * cos(a) - way.y * sin(a), way.x * sin(a) + way.y * cos(a)) }
-    private func before(_ far: Float, _ round: Float) -> SIMD2<Float> { simd_clamp(hold.at + turned(hold.out, round) * far, SIMD2(12, 12), SIMD2<Float>(field.size) - 12) }
-    private func round(_ p: SIMD2<Float>) -> Float { let o = p - hold.at; return atan2(simd_dot(o, SIMD2(-hold.out.y, hold.out.x)), simd_dot(o, hold.out)) }
-    private func foot(_ piece: Int, _ far: Float) -> SIMD2<Float> {
-        let w = works[piece], way = simd_normalize(w.b - w.a + SIMD2(1e-4, 0))
-        return (w.a + w.b) / 2 + SIMD2(-way.y, way.x) * far
-    }
-    private func middle(_ s: Stronghold.Stretch) -> Int { s.gate ?? s.works.lowerBound + s.works.count / 2 }
     /// Whether a place lies within a ring of wall: behind the stretch it is nearest to.
-    private func within(_ p: SIMD2<Float>, _ ring: [Stronghold.Stretch]) -> Bool {
+    func within(_ p: SIMD2<Float>, _ ring: [Stronghold.Stretch]) -> Bool {
         let s = ring.min { simd_distance_squared($0.mid, p) < simd_distance_squared($1.mid, p) }!
         return simd_dot(p - s.mid, s.out) < -6
     }
@@ -29,7 +20,7 @@ extension Command {
         for u in units where u.side == side && u.fights && simd_distance_squared(u.report.at, p) < far * far { sum += u.strength }
         return sum
     }
-    private func nearest(_ s: Staff, _ p: SIMD2<Float>, within far: Float, where ok: (Known) -> Bool = { _ in true }) -> Known? {
+    func nearest(_ s: Staff, _ p: SIMD2<Float>, within far: Float, where ok: (Known) -> Bool = { _ in true }) -> Known? {
         s.known.filter { time - $0.time < 6 && simd_distance($0.at, p) < far && ok($0) }.min { simd_distance_squared($0.at, p) < simd_distance_squared($1.at, p) }
     }
     /// Sends a unit to a place by the straight way, to look one way there.
@@ -42,7 +33,7 @@ extension Command {
     }
     /// And by the ways of the field to where its corps is bound.
     /// `straight`: where the ways know none, as at the foot of a wall, straight there.
-    private func march(_ s: Staff, _ c: Int, _ i: Int, to goal: SIMD2<Float>, aside: SIMD2<Float> = .zero, straight: Bool = false) {
+    func march(_ s: Staff, _ c: Int, _ i: Int, to goal: SIMD2<Float>, aside: SIMD2<Float> = .zero, straight: Bool = false) {
         if simd_distance(s.corps[c].objective, goal) > 3 || found[s.side * 64 + c] != turnings { s.corps[c].objective = goal; found[s.side * 64 + c] = turnings; router.distances(to: goal, into: s.far[c]) }
         let far = s.far[c][field.ways.footing(units[i].at)]
         guard far < .infinity else { units[i].way = straight ? [goal] : []; return }
@@ -50,12 +41,23 @@ extension Command {
         units[i].shape = far > 150 ? .column : .block
         units[i].charges = false
     }
-    private func fall(on i: Int, _ foe: Known) {
+    func fall(on i: Int, _ foe: Known) {
         let far = simd_distance(foe.at, units[i].report.at)
         units[i].way = units[i].report.engaged > 0.04 ? [] : [foe.at]
         (units[i].look, units[i].charges, units[i].shape) = (simd_normalize(foe.at - units[i].report.at + SIMD2(1e-3, 0)), far < 110, units[i].arm == .horse ? .wedge : .block)
     }
 
+    /// Whom it shoots at. Nobody sees over a wall whoever stands behind it, but those on its walk see and are seen.
+    private func shoot(_ s: Staff, _ i: Int, _ siege: Siege) {
+        let u = units[i], here = u.report.at, range = u.drill.range, within = inside(here)
+        func up(_ k: Int) -> Bool { siege.tasks[k].role == .wall && siege.tasks[k].step == 0 || siege.tasks[k].role == .keep && siege.tasks[k].site > 0 }
+        var best: Float = 0
+        units[i].target = nil
+        for g in s.known where time - g.time < 2 {
+            let far = simd_distance(g.at, here), worth = (g.strength + 0.1) * (1.25 - far / range) * (g.unit == u.target ? 1.3 : 1)
+            if far < range, worth > best, up(i) || up(g.unit) || inside(g.at) == within, field.clear(here, g.at) { (best, units[i].target) = (worth, g.unit) }
+        }
+    }
     /// A word from whoever commands a side to each of his marshals, and what is told of it, if anything is.
     func bid(_ side: Int, _ word: Word? = nil, weight: Int = 7) {
         guard !imagined, let chief = officers.first(where: { $0.side == side && $0.rank == 0 && $0.alive }) else { return }
@@ -109,7 +111,7 @@ extension Command {
                     }
                 }
             }
-            if to == nil, let foe = nearest(staffs[0], g.at, within: 330, where: { [self] in units[$0.unit].report.engaged < 0.3 && siege.tasks[$0.unit].role != .reserve && clear($0.at) && (siege.began == nil || simd_distance($0.at, hold.at) < hold.reach + 12) }) { (g.aim, to) = (-1, foe.at) }
+            if to == nil, let foe = nearest(staffs[0], g.at, within: 330, where: { [self] in units[$0.unit].report.engaged < 0.3 && siege.tasks[$0.unit].role != .reserve && siege.tasks[$0.unit].role != .work && clear($0.at) && (siege.began == nil || simd_distance($0.at, hold.at) < hold.reach + 12) }) { (g.aim, to) = (-1, foe.at) }
             if let to {
                 // By day, before the storm, only now and then at the men on the wall.
                 if siege.began == nil, g.aim < 0 { g.next = time + 2.5 * g.every }
@@ -183,8 +185,8 @@ extension Command {
             }
             // The inner gate stands open for the garrison's own until the enemy is before it, or the last of them are in.
             if let g = hold.inner.compactMap(\.gate).first, !works[g].fallen {
-                let near = strength(0, near: foot(g, 0), 40) > 0.05, left = units.contains { $0.side == 1 && $0.fights && !within($0.report.at, hold.inner) && simd_distance($0.report.at, hold.ward) < hold.close + 90 }
-                works[g].open = !near && (siege.yielded.map { left && time - $0 < 9 } ?? true)
+                let near = strength(0, near: foot(g, 0), 40) > 0.05, left = units.indices.contains { siege.tasks[$0].step == 2 && units[$0].side == 1 && units[$0].fights }
+                works[g].open = !near && (siege.yielded.map { left && time - $0 < 30 || time - $0 < 2 } ?? true)
             }
             // The besieged give up the outer wall when too few are left on it, or too many are over it.
             if siege.yielded == nil, siege.began != nil {
@@ -370,9 +372,8 @@ extension Command {
         // Up ladders they do not wait until one stands: they are at the foot of the wall when it does.
         let foremost = plan.way == .escalade && since > 0 && !siege.thrown ? siege.ladders.indices.last { siege.dropped[$0] < 0 && site.works.contains(siege.ladders[$0].y) }.map { siege.ladders[$0].y } : nil
         let open = way(through: site) ?? foremost, entry = open ?? (siege.lodged || plan.way == .escalade && siege.storms.count < 2 ? hold.stretches.lazy.compactMap { self.way(through: $0) }.first : nil), inner = hold.inner.compactMap { way(through: $0) }.first
-        // How much comes at each stretch, for the besieged to tell where they are wanted.
-        let alarm: [Float] = s.side == 0 ? [] : hold.stretches.map { k in strength(0, near: k.mid + k.out * 30, 85) * (way(through: k) != nil ? 4 : 1) }
-        var ladder = 0, party = 0, column = [0, 0, 0], shot = 0, spare = 0
+        if s.side == 1, Int(time) != Int(was) { dispose(&siege) }
+        var ladder = 0, party = 0, column = [0, 0, 0], shot = 0
         for i in units.indices where units[i].side == s.side {
             var t = siege.tasks[i]
             let u = units[i], c = u.corps
@@ -388,11 +389,10 @@ extension Command {
             case .belfry, .ram: party += 1
             case .storm: column[t.site] += 1
             case .shot: shot += 1
-            case .reserve: spare += 1
             default: break
             }
             guard u.report.men >= 1 else { continue }
-            if u.drill.range > 0, due(0.5, i) { aim(s, i) }
+            if u.drill.range > 0, due(0.5, i) { shoot(s, i, siege) }
             guard due(1, i) else { continue }
             // He gives it up: out of the lines and away, the way they came, and nobody is left standing.
             if s.side == 0, siege.leaving != nil {
@@ -501,23 +501,7 @@ extension Command {
             case .crew: break
 
             // Within.
-            case .wall:
-                guard siege.yielded != nil else { break }
-                if within(here, hold.inner) { units[i].way = []; units[i].look = simd_normalize(here - hold.ward + SIMD2(1e-3, 0)) } else { march(s, c, i, to: hold.keep, aside: turned(SIMD2(hold.close * 0.4, 0), Float(i))) }
-            case .reserve:
-                if siege.yielded != nil {
-                    if within(here, hold.inner) { if let foe, within(foe.at, hold.inner) { fall(on: i, foe) } else { units[i].way = [] } } else { march(s, c, i, to: hold.keep, aside: turned(SIMD2(hold.close * 0.3, 0), Float(i))) }
-                    break
-                }
-                if let foe, inside(foe.at), inside(here) { fall(on: i, foe); break }
-                // All of them to the stretch most threatened; with nothing coming, behind the stretch the plan names.
-                let most = alarm.indices.max { alarm[$0] < alarm[$1] }!, k = alarm[most] > 0.3 ? most : siege.stand.behind, near = alarm[k] > 0.3
-                let to = hold.stretches[k].mid - hold.stretches[k].out * (near ? 34 : 0.42 * reach), along = SIMD2(-hold.stretches[k].out.y, hold.stretches[k].out.x) * (Float((spare - 1) % 3) - 1) * (near ? 34 : 46)
-                // Three abreast, and three behind them; closer together where there is no room.
-                let spot = to - hold.stretches[k].out * (spare > 3 ? 32 : 0), room = field.wall(between: to, spot + along) == 0 && inside(spot + along), aside = room ? spot + along - to : along * 0.3
-                // Once there they stand.
-                if simd_distance(here, to + aside) < 22 { units[i].way = []; units[i].shape = .block } else { march(s, c, i, to: to, aside: aside) }
-                units[i].look = hold.stretches[k].out
+            case .wall, .reserve, .work: serve(s, i, &t, siege, foe)
             case .keep:
                 if t.site == 0, let foe, within(foe.at, hold.inner) { fall(on: i, foe) } else if t.site == 0, simd_distance(here, hold.keep) > 20 { send(i, hold.keep, look: simd_normalize(hold.at - hold.ward + SIMD2(1e-3, 0)), .block) }
             case .sally:
@@ -581,8 +565,9 @@ extension Command {
         schemes[0].bodies = beaten[0] ? [] : his
         var theirs: [Scheme.Body] = []
         if siege.yielded == nil {
-            let k = hold.stretches[siege.stand.behind], at = k.mid - k.out * 0.42 * hold.reach
-            theirs.append(Scheme.Body(kind: .reserve, great: false, key: 3, way: [at], weight: 3, sets: 0, made: schemes[1].made, spots: []))
+            // Whoever is still to be called, and nearest to where they come.
+            let waits = units.indices.filter { siege.tasks[$0].role == .reserve && siege.tasks[$0].step == 0 && units[$0].fights }.compactMap { siege.tasks[$0].to }.min { simd_distance_squared($0, site.mid) < simd_distance_squared($1, site.mid) }
+            if let at = waits { theirs.append(Scheme.Body(kind: .reserve, great: false, key: 3, way: [at], weight: 3, sets: 0, made: schemes[1].made, spots: [])) }
             theirs.append(Scheme.Body(kind: .hold, great: false, key: 4, way: [site.mid - site.out * 16, site.mid + site.out * 8], weight: 4, sets: 0, made: schemes[1].made, spots: []))
         } else { theirs.append(Scheme.Body(kind: .hold, great: false, key: 5, way: [hold.keep, hold.keep + simd_normalize(hold.at - hold.ward + SIMD2(1e-3, 0)) * 24], weight: 4, sets: 0, made: schemes[1].made, spots: [])) }
         if siege.out != nil, let i = units.indices.first(where: { siege.tasks[$0].role == .sally }), let e = siege.engines.min(by: { simd_distance_squared($0.at, units[i].report.at) < simd_distance_squared($1.at, units[i].report.at) }), siege.tasks[i].step == 1,
@@ -596,6 +581,10 @@ extension Command {
 }
 
 extension Command {
+    /// Where each unit that holds the place has been sent, if it has been sent anywhere, and whether it is a company that waits to be sent: for the workbench.
+    package var garrison: [(unit: Int, role: String, company: Bool, to: SIMD2<Float>?)] {
+        units.indices.filter { units[$0].side == 1 }.map { let t = besieging!.tasks[$0]; return ($0, "\(t.role)", t.role == .reserve, t.to) }
+    }
     /// How a siege went, storm by storm: from when to when, how it ended, and what it cost the division; and what both sides had left.
     package var chronicle: String {
         guard let s = besieging else { return "" }
