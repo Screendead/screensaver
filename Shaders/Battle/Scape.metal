@@ -325,7 +325,7 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
         skin = mix(skin, mix(c.dry.rgb, c.leaf.rgb, 0.55) * (0.5 + near), 0.5 * much * smoothstep(0.52, 0.70, 0.45 * lattice(at / 61, 216) + 0.35 * lattice(at / 15, 217) + 0.20 * lattice(at / 3.1, 218)) * (1 - max(track, swims)));
         skin = mix(skin, skin * float3(0.60, 0.62, 0.66), smoothstep(0.55, 0.72, 0.6 * lattice(at / 170, 219) + 0.4 * lattice(at / 21, 220)) * (1 - swims));
     }
-    const float e = max(0.45, 1 / pixelsPerUnit(v)), rough = (roughOf(at + SUNWARD * e, lumps, grain) - roughOf(at, lumps, grain)) / e + (c.ripple > 0 ? c.ripple * (1 - swims) * (1 - rocky) * 0.09 * smoothstep(0.35, 0.6, n1.g + 0.4 * (n2.r - 0.5)) * cos((dot(at, float2(cos(c.turn), sin(c.turn))) + 16 * (n1.r - 0.5) + 5 * (n2.g - 0.5)) * 2.9) : 0);
+    const float e = max(0.45, 1 / pixelsPerUnit(v)), rough = (roughOf(at + SUNWARD * e, lumps, grain) - roughOf(at, lumps, grain)) / e + (!FED && c.ripple > 0 ? c.ripple * (1 - swims) * (1 - rocky) * 0.09 * smoothstep(0.35, 0.6, n1.g + 0.4 * (n2.r - 0.5)) * cos((dot(at, float2(cos(c.turn), sin(c.turn))) + 16 * (n1.r - 0.5) + 5 * (n2.g - 0.5)) * 2.9) : 0);
     slope += SUNWARD * clamp(rough, -1.2, 1.2) * 0.75;
     // Hedges are walls of leaves, with a shadow of their own.
     if (hedge > 0) skin = mix(skin, c.leaf.rgb * (0.8 + 1.2 * fine), hedge);

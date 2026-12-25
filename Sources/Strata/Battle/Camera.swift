@@ -99,6 +99,8 @@ final class Camera {
         e.setVertexBytes(&wind, length: 8, index: 3)
         e.setVertexBytes(&cells, length: 4, index: 4)
         e.drawPrimitives(type: .triangleStrip, indirectBuffer: havoc.lit, indirectBufferOffset: 0)
+        // Before a place that has been trodden for three days it hangs thin and low, and nothing in it burns unless there is powder.
+        if battle.command.besieging != nil { dust.w = battle.engagement.era == .powder ? 0.5 : 0 }
         e.setFragmentBytes(&dust, length: 16, index: 3)
         whole(e, "reekFragment", [reek.before, reek.now, ground.grain])
         bind(e, "blastVertex", "craterFragment", [battle.bursts])
@@ -108,7 +110,7 @@ final class Camera {
         strips(e, Havoc.cinders)
         lay(.air, e)
 
-        defer { feed.take(cb, lab, picture, look, air: battle.engagement.action == .battle ? SIMD2(0.5, 0) : SIMD2(1, battle.engagement.action == .streets ? 0.5 : 1), into: out) }
+        defer { feed.take(cb, lab, picture, look, air: Camera.air(battle.engagement.action), into: out) }
         // The camera sees the field and nothing else.
         guard look.optic != Optic.satellite.number else { e.endEncoding(); return }
         inks.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
@@ -119,6 +121,13 @@ final class Camera {
         list(e, "bannerVertex", "bannerFragment", havoc.officers(part))
         lay(.chart, e)
         e.endEncoding()
+    }
+}
+
+extension Camera {
+    /// The weather over each sort of fight (Feed.take). Over a siege one bank of cloud at the most, far broader than the place: its edge is all the picture ever has of it.
+    static func air(_ action: Action) -> SIMD3<Float> {
+        switch action { case .battle: SIMD3(0.5, 0, 520); case .siege: SIMD3(0.8, 1, 3400); case .streets: SIMD3(1, 0.5, 520); default: SIMD3(1, 1, 520) }
     }
 }
 

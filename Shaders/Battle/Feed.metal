@@ -11,15 +11,15 @@ static inline float bankOf(float2 p, uint seed) {
 }
 
 // How deep each place is in the shadow of a cloud, and in haze. Neither has an edge, so a small map of them does for the whole picture.
-kernel void overcast(texture2d<float, access::write> sky [[texture(0)]], constant Look& v [[buffer(0)]], constant float2& air [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
+kernel void overcast(texture2d<float, access::write> sky [[texture(0)]], constant Look& v [[buffer(0)]], constant float3& air [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
     const float2 where = v.center + ((float2(id) + 0.5) / float2(sky.get_width(), sky.get_height()) - 0.5) * v.span, drift = float2(0.8, -0.35) * v.time;
-    sky.write(float4(air.x * smoothstep(-0.02, 0.2, v.sun) * smoothstep(0.44, 0.64, bankOf((where - drift * 7) / 520, 401)), air.y > 0 ? air.y * smoothstep(0.42, 0.75, bankOf((where - drift * 10) / 340 + 40, 402)) : 0, 0, 0), id);
+    sky.write(float4(air.x * smoothstep(-0.02, 0.2, v.sun) * smoothstep(0.44, 0.64, bankOf((where - drift * 7) / air.z, 401)), air.y > 0 ? air.y * smoothstep(0.42, 0.75, bankOf((where - drift * 10) / 340 + 40, 402)) : 0, 0, 0), id);
 }
 
-// `air`: how dark the shadows of clouds are, and how thick the mist lies.
+// `air`: how dark the shadows of clouds are, how thick the mist lies, and how many units across a bank of cloud is.
 // `across`: how many of the screen's pixels one of the sensor's is across. rgb: the signal, 0 to 1 as a screen takes it. a: how far the light was past what the sensor can hold.
 kernel void sense(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> signal [[texture(1)]], texture2d<float> sky [[texture(2)]], constant Look& v [[buffer(0)]], constant float& across [[buffer(1)]],
-                  constant float2& air [[buffer(2)]], uint2 id [[thread_position_in_grid]]) {
+                  constant float3& air [[buffer(2)]], uint2 id [[thread_position_in_grid]]) {
     const float2 size = v.out, at = (float2(id) + 0.5) * across, off = at / size - 0.5;
     // No lens is quite sharp, and less so towards its corners.
     const float far = 4 * dot(off, off), soft = 0.80 * (1 + 0.3 * far) * across;
