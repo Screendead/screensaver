@@ -19,6 +19,10 @@ enum Voice: Int32, CaseIterable {
     // Crickets (Chirp).
     case crickets
 }
+extension Voice {
+    /// What is big enough to be seen from far above and heard by itself: a gun, a burst.
+    var big: Bool { rawValue >= Voice.catapult.rawValue && rawValue <= Voice.splash.rawValue && self != .musket && self != .rifle && self != .round && self != .suppressed }
+}
 
 /// A recipe's own dice, so that no two shots are the same shot.
 struct Luck {
@@ -556,12 +560,18 @@ extension Synth {
                     if !clips[k].on { i = k; break }
                     if clips[k].end - clips[k].at < least { (least, i) = (clips[k].end - clips[k].at, k) }
                 }
-                (clips[i].on, clips[i].at, clips[i].part, clips[i].end, clips[i].step, clips[i].scale) = (true, t.first, 0, t.first + t.frames, c.pitch, t.scale)
+                (clips[i].on, clips[i].at, clips[i].part, clips[i].end, clips[i].step, clips[i].scale) = (true, t.first + Int(bank.onsets[Int(c.take)]), 0, t.first + t.frames, c.pitch, t.scale)
+                (clips[i].loud, clips[i].fall) = (1, 0)
+                // Tails do not pile up: when a gun or a burst begins, those still ringing give way to it in a tenth of a second.
+                if c.voice.big { for k in 0..<Synth.clipCount where k != i && clips[k].on && Voice(rawValue: clips[k].place.voice)?.big ?? false { clips[k].fall = 1 / (0.1 * Synth.rate) } }
                 // The place answers it as it would the synthesizer's own.
                 var m = Manner(wet: c.voice == .radio ? 0.15 : 0.8)
                 if v < Voice.horn.rawValue { scratch.pointee.clear(c.seed); m = scratch.pointee.make(c.voice, era: era, power: c.power, &l); scratch.pointee.on = false }
-                place(c, wet: m.wet, crack: m.echo, over: m.over, into: &clips[i].place)
-                settle(m, c)
+                // A burst is the biggest thing there is to hear: nothing ducks it, and for a quarter of a second it makes room for itself among the rest.
+                let burst = c.voice == .blast || c.voice == .bomb || c.voice == .magazine || c.voice == .breach
+                place(c, wet: m.wet, crack: m.echo, over: burst, into: &clips[i].place)
+                if burst { duck(to: c.voice == .blast ? 0.6 : 0.35, for: 0.25) }
+                if m.stun > 0 { stun(m.stun * min(c.gain * 3, 1)) }
             } else {
                 guard let i = bed(c, Synth.reelCount, { reels[$0].bed }) else { return }
                 if !reels[i].bed.on {
