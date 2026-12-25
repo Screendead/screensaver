@@ -45,11 +45,11 @@ package struct Campaign: Codable {
 }
 
 /// A council that sits while the battle goes on; its verdict is heard at a set moment.
-final class Moot {
+final class Moot<Plan>: @unchecked Sendable {
     private let made = DispatchGroup()
-    nonisolated(unsafe) private var found: Campaign.Plan?
-    init(_ sit: @escaping () -> Campaign.Plan) { DispatchQueue.global(qos: .userInitiated).async(group: made) { self.found = sit() } }
-    var verdict: Campaign.Plan { made.wait(); return found! }
+    private var found: Plan?
+    init(_ sit: @escaping () -> Plan) { nonisolated(unsafe) let sit = sit; DispatchQueue.global(qos: .userInitiated).async(group: made) { self.found = sit() } }
+    var verdict: Plan { made.wait(); return found! }
 }
 
 extension Campaign {

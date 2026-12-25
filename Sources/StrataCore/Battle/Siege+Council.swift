@@ -26,7 +26,8 @@ extension Command {
     /// All they might: the reserve behind this stretch or that, a sally by night, into the storm or not at all, and the outer wall held long or given up early.
     func stands() -> [Siege.Stand] {
         let behind = Array(Set([open.first ?? 0, gated ?? 0])).sorted()
-        return behind.enumerated().flatMap { n, k in [Siege.Stand(behind: k, sally: n % 2 == 0 ? 0 : 2, yield: 0.3), Siege.Stand(behind: k, sally: 1, yield: 0.5)] }
+        let engines = besieging?.engines.contains { $0.weight > 1.5 } ?? false
+        return behind.enumerated().flatMap { n, k in [Siege.Stand(behind: k, sally: n % 2 == 0 ? 0 : 2, yield: 0.3), Siege.Stand(behind: k, sally: engines ? 1 : 0, yield: 0.5)] }
     }
 
     /// The siege from now to its end by these two plans, on the table: what each side has made of it, 1 for the place and a little for every man saved.
@@ -37,6 +38,11 @@ extension Command {
         c.emplace()
         let r = Reckoning(c)
         while c.victor == nil, c.time < Siege.dawn + Siege.last + 3 { r.tick() }
+        return c.fared
+    }
+    /// What each side has made of it, 1 for the place and a little for every man saved.
+    private var fared: SIMD2<Float> {
+        let c = self
         return SIMD2((c.victor == 0 ? 1 : 0) + 0.25 * c.standing(0), (c.victor == 0 ? 0 : 1) + 0.25 * c.standing(1))
     }
 
@@ -94,6 +100,48 @@ extension Command {
         bid(0)
         bid(1)
         outline()
+    }
+
+    /// What he could do now that he has been thrown back: the same way again with a fresh division, as long as it is open, or ladders where the plan has them.
+    private func retries() -> [Siege.Storm] {
+        guard let s = besieging, s.storms.count < 3, let last = s.storms.last else { return [] }
+        let bearers = units.indices.contains { units[$0].side == 0 && s.tasks[$0].role == .ladder && units[$0].report.men > 25 }, rams = units.indices.contains { s.tasks[$0].role == .ram && s.tasks[$0].step < 9 && units[$0].report.men > 30 }
+        var all: [Siege.Storm] = []
+        let site = hold.stretches[last.storm.site], gap = site.works.contains { works[$0].fallen || works[$0].kind == .gate && works[$0].open }
+        if gap || last.storm.way == .ram && rams { all.append(Siege.Storm(site: last.storm.site, way: last.storm.way == .escalade ? .breach : last.storm.way)) }
+        if bearers { for k in [last.storm.again ?? s.storms[0].storm.again, gap ? nil : last.storm.site].compactMap({ $0 }) where !all.contains(where: { $0.site == k && $0.way == .escalade }) { all.append(Siege.Storm(site: k, way: .escalade)) } }
+        return all
+    }
+    /// Why he does it, from what can be seen: they are few, they are all where he was, or the way is open; or nobody is fresh, no way is open, or it costs too many.
+    private func why(_ storm: Siege.Storm?) -> Siege.Why {
+        let s = besieging!, site = s.storms.last!.storm.site
+        guard let storm else { return s.storms.count > 2 ? .noMen : retries().isEmpty ? .noWay : .odds }
+        var left: Float = 0, all: Float = 0, here: Float = 0, held: Float = 0
+        for (i, u) in units.enumerated() where u.side == 1 { left += u.report.men; all += Float(u.men); if s.tasks[i].role == .reserve { held += u.report.men; if simd_distance(u.report.at, hold.stretches[site].mid) < 110 { here += u.report.men } } }
+        return left < 0.5 * all ? .few : storm.site != site && here > 0.6 * held ? .drawn : .open
+    }
+    /// He thinks it over: each of these fought out on the table four times from how things stand, and none of them if not even one in four of the best comes off.
+    func reconsider() -> () -> Siege.Verdict {
+        let all = retries(), k = snapshot(thoughts: false), (field, minds, lie) = (field, staffs.map(\.minds), lie), luck = seed &* 2_654_435_761 &+ UInt32(time * 10), reasons = all.map(why), none = why(nil)
+        guard !all.isEmpty else { return { Siege.Verdict(storm: nil, why: none) } }
+        return {
+            let n = all.count * 4, came = UnsafeMutablePointer<SIMD2<Float>>.allocate(capacity: n)
+            defer { came.deallocate() }
+            DispatchQueue.concurrentPerform(iterations: 4) { t in for h in stride(from: t, to: n, by: 4) {
+                let c = Command(field: field, imagined: k, of: 0, orders: [], luck: luck &+ UInt32(h), minds: minds, lie: lie, atlas: nil), r = Reckoning(c)
+                c.again(all[h / 4])
+                while c.victor == nil, c.time < Siege.dawn + Siege.last + 3 { r.tick() }
+                came[h] = c.fared
+            } }
+            let worth = all.indices.map { a in (0..<4).reduce(Float(0)) { $0 + came[4 * a + $1].x } / 4 }, best = worth.indices.max { worth[$0] < worth[$1] }!
+            let wins = (0..<4).filter { came[4 * best + $0].x >= 1 }.count
+            return wins == 0 ? Siege.Verdict(storm: nil, why: none == .noMen ? .noMen : .odds) : Siege.Verdict(storm: all[best], why: reasons[best])
+        }
+    }
+    /// And at the table, where there is no time for that: as the plan says, or the same way again.
+    func offhand() -> Siege.Verdict {
+        let all = retries(), next = all.first { $0.way == .escalade && $0.site != besieging!.storms.last!.storm.site } ?? all.first
+        return Siege.Verdict(storm: next, why: why(next))
     }
 
     func compass(_ k: Int) -> String {

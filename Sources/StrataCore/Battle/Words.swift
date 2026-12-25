@@ -46,7 +46,7 @@ enum Word {
     case go(Party, Spot), after(Party, Spot), round(Party, Spot), seize(Party), back(Party), home(Spot), stand, again
     // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
-    case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, thrown, keep, drawOff, nightfall
+    case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, repulsed(Siege.Way, Siege.Try.End), retry(Siege.Why, Siege.Way, String), leave(Siege.Why), keep, drawOff, nightfall
     // Trenches: why an attack is made as it is, how it is ordered, and how it ended.
     case wind, dark, theirs(Spot), wire(Spot), shells(Spot), gas(Spot), tanks(Spot), across(Spot), retake, over(Spot), won(Spot), regained(Spot), thrownBack(Spot), nobody
     // News that needs no answer. `wings`: what flies, against whom, and where.
@@ -135,7 +135,25 @@ enum Word {
         case .walls: return "They are coming. Everyone to the walls."
         case .dud: return "The mine has failed. Bring ladders."
         case .sally: return "Open the gate. Burn their engines."
-        case .thrown: return "Thrown back. Try the other wall."
+        case .repulsed(let way, let end):
+            switch way {
+            case .escalade: return end == .shut ? "They threw our ladders down." : "They threw us off the wall."
+            case .ram: return end == .shut ? "They burnt our ram." : "They threw us back from the gate."
+            case .breach, .mine: return "They threw us back out of the breach."
+            }
+        case .retry(let why, let way, let wall):
+            let how = way == .escalade ? "Ladders, to the \(wall) wall." : why == .few ? "Fresh men, at once." : "Fresh men, in again."
+            switch why {
+            case .few: return "They are few now. " + how
+            case .drawn: return "They are all here. " + how
+            default: return (way == .escalade ? "" : way == .ram ? "The gate again. " : "The wall is still open. ") + how
+            }
+        case .leave(let why):
+            switch why {
+            case .noWay: return "There is no way in. We leave it."
+            case .noMen: return "We have no fresh men left. We leave it."
+            default: return "It would cost us too many. We leave it."
+            }
         case .keep: return "The wall is lost. Back to the keep."
         case .drawOff: return "Too many are dead. Give it up."
         case .nightfall: return "It is getting dark. Give it up."

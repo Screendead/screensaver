@@ -48,7 +48,7 @@ package final class Command {
     package var era: Era { field.engagement.era }
     /// The war of the trenches, where there is one (Campaign.swift): then every unit has its orders from there. And the council that sits over the next attack.
     package internal(set) var campaign: Campaign?
-    var muse: Moot?
+    var muse: Moot<Campaign.Plan>?, rethinks: Moot<Siege.Verdict>?
     /// Gas on the wind.
     package internal(set) var clouds: [Cloud] = []
     /// Ticks since the first of the fight, its night among them.
@@ -198,7 +198,7 @@ package final class Command {
     func snapshot(thoughts: Bool) -> Kept {
         Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
              staffs: staffs.map { $0.kept(thoughts: thoughts, worked: thoughts && !works.isEmpty) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: thoughts ? dispatches : [], surveys: surveys, clouds: clouds, heard: heard, tempo: tempo,
-             night: night, eve: eve, campaign: campaign.map { c in var c = c; if thoughts, let muse { c.next = muse.verdict }; return c }, besieging: besieging, clock: clock, telling: telling, skies: skies?.s)
+             night: night, eve: eve, campaign: campaign.map { c in var c = c; if thoughts, let muse { c.next = muse.verdict }; return c }, besieging: besieging.map { b in var b = b; if thoughts, let rethinks { b.verdict = rethinks.verdict }; return b }, clock: clock, telling: telling, skies: skies?.s)
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.

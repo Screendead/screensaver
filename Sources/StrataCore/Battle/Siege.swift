@@ -14,6 +14,8 @@ package struct Siege: Codable {
         package var craft: Craft, at: SIMD2<Float>, head: SIMD2<Float>, crew: Int, aim = -1, loosed: Float = -100, next: Float = 0, shots = 0, lands: Float = -1
         /// Seconds between shots, how wide its shot bursts, and how many shells of a field gun it is worth to a wall.
         var every: Float, burst: Float, weight: Float
+        /// Set alight by those who came out for it.
+        package var burnt = false
     }
     /// How he means to get in: through a breach his engines make, over a mine sprung under a tower, by ladders everywhere at once, or through the gate behind a ram.
     package enum Way: Int, Codable, CaseIterable { case breach, mine, escalade, ram }
@@ -22,6 +24,15 @@ package struct Siege: Codable {
     /// The besieged's: behind which stretch the reserve waits, whether and when to sally (1 by night, 2 into the storm), and how much of the outer wall's men
     /// must be left for him to stay on it.
     package struct Stand: Codable, Equatable { package var behind: Int, sally: Int, yield: Float }
+    /// One try at getting in, which one division makes: how, from when, and with how many men; and how it ended, and when. Lodged: they are in to stay, and the others
+    /// follow them. Broken: too many of them are gone. Shut: there is no way in, or nobody has come through it.
+    package struct Try: Codable {
+        package enum End: Int, Codable { case lodged, broken, shut }
+        package var storm: Storm, from: Float, men: Float, over: Float? = nil, end: End? = nil, left: Float = 0
+    }
+    /// What he makes of being thrown back: another try, or none; and why.
+    struct Verdict: Codable { var storm: Storm?, why: Why }
+    enum Why: Int, Codable { case few, drawn, open, noWay, noMen, odds }
 
     /// Seconds of battle in a day, and days before the storm.
     package static let day: Float = 36, days: Float = 3
@@ -40,19 +51,30 @@ package struct Siege: Codable {
     /// `quiet`: it is part of something greater, a mine, that is seen and heard for it.
     package struct Fall: Codable { package var at: SIMD2<Float>, way: SIMD2<Float>, half: Float, tick: Int, mine: Bool, quiet: Bool }
     package var falls: [Fall] = []
-    /// When the storm began, how often he has come on, and when he was last thrown back.
-    package var began: Float?, tries = 0, thrown: Float?
+    /// When the first storm began, and all of them; and, once he has been thrown back, when he is heard, and what he will say if his council is done.
+    package var began: Float?, storms: [Try] = []
+    var due: Float?, verdict: Verdict?
+    /// Whether they are in, whether he has been thrown back and nobody is on his way yet, and which of his divisions has its turn.
+    package var lodged: Bool { storms.last?.end == .lodged }
+    var thrown: Bool { storms.last?.over != nil && !lodged }
+    var turn: Int { min(max(storms.count - 1, 0), 2) }
     /// The mine: the work that shows it, and the tower it is under.
     var gallery: Int?, sprung = false
     /// What a mine has undermined, and the tick each piece of it goes in.
     var doomed: [SIMD2<Int>] = []
+    /// How much of a division must be left for it to go on, and of those who were fresh when the wall was won for them to go on against the keep.
+    static let bears: Float = 0.64, spent: Float = 0.5
     /// How hard the towers hit whoever comes up between them: 1 is two shots a second into each ladder's foot from either hand, each as often as not.
     package var walls: Float = 1
     /// The barricade the besieged have thrown up behind where he batters.
     var barred: Int?
 
     /// Ticks in a second of whoever looks on: the days go by fast, the storm at the pace of men, and a sally by night near enough to it to be followed.
-    package func pace(_ t: Float) -> Float { out != nil ? 12 : 8 + 52 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t)) }
+    package func pace(_ t: Float) -> Float {
+        if out != nil, began == nil { return 14 }
+        if let last = storms.last, storms.count > 1 || thrown, thrown || t < last.from - 1 { return 18 }
+        return 8 + 52 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t))
+    }
     /// How high the sun stands: three days and their nights, then the day of the storm, which ends with it.
     package func sun(_ t: Float) -> Float {
         if t >= Siege.dawn - 2 { let x = (t - Siege.dawn + 2) / (Siege.last + 2); return 0.06 + 0.94 * sin(.pi * min(x, 1)) - (x > 1 ? (x - 1) * 4 : 0) }
@@ -60,7 +82,7 @@ package struct Siege: Codable {
         return x < 0.78 ? 0.08 + 0.92 * sin(.pi * x / 0.78) : -0.5 * sin(.pi * (x - 0.78) / 0.22)
     }
     /// Seconds from the dawn of the storm to nightfall, when whoever still holds the keep has held it.
-    package static let last: Float = 95
+    package static let last: Float = 80
 }
 
 extension Siege {
@@ -258,7 +280,7 @@ extension Siege {
     package func craft(of unit: Int) -> Craft? {
         guard tasks.indices.contains(unit) else { return nil }
         switch tasks[unit].role {
-        case .ram: return .ram
+        case .ram: return tasks[unit].step < 9 ? .ram : nil
         case .belfry: return tasks[unit].step < 2 ? .siegeTower : nil
         case .ladder: return tasks[unit].step < 2 ? .ladder : nil
         default: return nil
