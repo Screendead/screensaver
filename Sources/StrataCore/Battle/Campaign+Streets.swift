@@ -188,7 +188,7 @@ extension Command {
             if simd_distance(here, to) < 16 { face(k.at); shoot(foe(135, [.help, .bolts])) }
         case .gun:
             go(ap.gun, 9)
-            if simd_distance(here, ap.gun) < 16 { face(k.at); if s > blast - 7, s < blast + 3 { shoot(foe(190, [.windows], hidden: false)) } }
+            if simd_distance(here, ap.gun) < 16 { face(k.at); if s > blast - 7 { shoot(foe(190, [.windows], hidden: false)) } }
         case .tank: break
         case .sapper:
             let off = ap.breach - k.at, wall: SIMD2<Float> = ap.breach + off / max(simd_length(off), 1) * 4
@@ -205,6 +205,8 @@ extension Command {
             let home = part == .windows ? lodging(t) : k.room(k.rooms + k.rooms / 2)
             // They fire on whoever they see in the street; and when he is in the house, at him.
             if let j = foe(30, [.first, .second], hidden: false), k.holds(units[j].report.at, 2) { if part == .inside || simd_distance(units[j].report.at, here) < 17 { storm(j) } else { go(home); shoot(j) }; return }
+            // He leaves his window when more than one room is lost, and meets them.
+            if part == .windows, a.rooms.filter({ $0 == a.plan.side }).count > 1, let j = foe(200, [.first, .second], hidden: false), k.holds(units[j].report.at, 2) { storm(j); return }
             go(home)
             if part == .inside, let r = a.rooms.indices.first(where: { a.rooms[$0] == a.plan.side }), s > blast + 5 { go(k.room(r)); return }
             shoot(foe(150, [.first, .second, .sapper]))
@@ -220,8 +222,8 @@ extension Command {
     /// Quickly from house to house, not at a run where nobody shoots; and in haste to be where one is wanted.
     func cityGait(_ i: Int, _ a: Campaign.Attack) {
         let u = units[i], part = campaign!.tasks[i].part, live = a.over == nil && time >= a.opens
-        units[i].level = live && part != nil && campaign!.tasks[i].sector == a.plan.sector && u.side == a.plan.side
-        units[i].gait = u.arm == .horse ? { let far = simd_distance(u.report.at, u.station); return far > 320 ? 90 : far > 190 ? 64 : far > 60 ? 46 : 22 }() : u.charges ? max(u.drill.rush, 44) : !live ? 110 : part == .first || part == .second || part == .sapper || part == .help ? 58 : 50
+        units[i].level = live && part != nil && campaign!.tasks[i].sector == a.plan.sector && (u.side == a.plan.side || part == .bolts || part == .help && simd_distance(u.report.at, u.station) > 1 && !u.way.isEmpty)
+        units[i].gait = u.arm == .horse ? { let far = simd_distance(u.report.at, u.station); return part == .tank && u.way.isEmpty ? 1 : far > 320 ? 90 : far > 190 ? 64 : far > 60 ? 46 : 22 }() : u.charges ? max(u.drill.rush, 44) : !live ? 110 : part == .first || part == .second || part == .sapper || part == .help || part == .bolts ? 58 : part == .ring ? 66 : 50
     }
 
     /// What is heard and seen of it from afar: a few shells on the street behind it, a few of the tank's at the windows, smoke, and one sharp blast.
@@ -244,9 +246,11 @@ extension Command {
             // And no wall is blown before the engineers are at it.
             campaign!.attack!.lifts = a.lifts + dt
         }
-        for x in [10.5, 12, 13.5] as [Float] where at(x) {
-            let from: SIMD2<Float> = ap.behind - k.front * 260 + k.way * 40, to: SIMD2<Float> = ap.behind + k.way * dice.uniform(-34, 34) - k.front * dice.uniform(-6, 12)
-            strike(from, to, 0.5, 8)
+        // Mortars, straight from above, at whoever is on his way to help and still in the open.
+        for x in [10.5, 12, 13.5, 24, 30, 36] as [Float] where at(x) {
+            guard let i = units.indices.first(where: { units[$0].side != a.plan.side && campaign!.tasks[$0].part == .help && units[$0].fights && units[$0].level }) else { continue }
+            let there = units[i].report.at, to: SIMD2<Float> = there + SIMD2(dice.uniform(-13, 13), dice.uniform(-13, 13))
+            if !k.holds(to, 26) { strike(to, to, 0.3, 8) }
         }
         if let i = a.tanks.first, units[i].report.men >= 1, simd_distance(units[i].report.at, ap.tank) < 64 {
             for (n, x) in ([blast - 5.5, blast - 3.8, blast - 2.1] as [Float]).enumerated() where at(x) {
@@ -282,12 +286,12 @@ extension Command {
             // A grenade first.
             if to != ap.door { strikes.append(Strike(from: units[i].report.at, to: k.room(to), delay: 0.12, size: 3.6, side: side, kind: .shell)) }
         }
-        let won = rooms.filter { $0 == side }.count, inside = hold.filter { k.holds(units[$0].report.at, 3) }.reduce(Float(0)) { $0 + units[$1].report.men }, coming = storm.reduce(Float(0)) { $0 + units[$1].report.men }, gone = (time - a.lifts) / second
+        let won = rooms.filter { $0 == side }.count, inside = units.indices.filter { units[$0].side != side && units[$0].fights && campaign!.tasks[$0].sector == a.plan.sector && [.windows, .inside, .bolts].contains(campaign!.tasks[$0].part) && k.holds(units[$0].report.at, 24) }.reduce(Float(0)) { $0 + units[$1].report.men }, coming = storm.reduce(Float(0)) { $0 + units[$1].report.men }, gone = (time - a.lifts) / second
         // Those who are left look for the way out at the back.
         if won * 2 > rooms.count, inside < 0.5 * coming { for i in hold where units[i].report.men < 5 { campaign!.tasks[i].part = .bolts } }
         // Thrown out: nobody is in it any more, or hardly anybody is left who could go.
         let in_ = storm.filter { k.holds(units[$0].report.at, 3) }.reduce(Float(0)) { $0 + units[$1].report.men }
-        if gone > 2, coming < 0.12 * a.men || gone > 24 && in_ < 1 { cityFinish(a, ap, taken: false) } else if won == rooms.count || won * 5 >= rooms.count * 4 && inside < 1 { cityFinish(a, ap, taken: true) } else if gone > 40 { cityFinish(a, ap, taken: won * 3 > rooms.count * 2) }
+        if gone > 2, coming < 0.12 * a.men || gone > 24 && in_ < 1 { cityFinish(a, ap, taken: false) } else if won == rooms.count && inside < 1 || won * 5 >= rooms.count * 4 && inside < 1 { cityFinish(a, ap, taken: true) } else if gone > 40 { cityFinish(a, ap, taken: won * 3 > rooms.count * 2) }
     }
     private func cityFinish(_ a: Campaign.Attack, _ ap: Premises, taken: Bool) {
         let side = a.plan.side, foe = 1 - side, winner = taken ? side : foe

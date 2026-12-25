@@ -105,7 +105,7 @@ final class Fronts: Layer {
                 for t in 0..<8 { func p(_ t: Int) -> SIMD2<Float> { let x = (a + (b - a) * Float(t) / 8) / 180 * .pi; return o.at + w * cos(x) * (o.half.x + 26) + n * sin(x) * (o.half.y + 24) }; line(p(t), p(t + 1), 0.9 * hold, him, dashed: true) }
             }
         }
-        if let b = o.breach, o.over == nil { let along = abs(simd_dot(b - o.at, w)) > o.half.x - 1 ? n : w; line(b - along * 4, b + along * 4, 4, him, wide: 2.4) }
+        if let b = o.breach, o.over == nil { let along = abs(simd_dot(b - o.at, w)) > o.half.x - 1 ? n : w; line(b - along * 4, b + along * 4, 4, him, wide: 1.5) }
         drawn = rooms.withUnsafeBytes { gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }
     }
     /// Follows the war: the trench an attack starts from and the one it is after stand out, the other foremost ones less, what lies behind them hardly.
