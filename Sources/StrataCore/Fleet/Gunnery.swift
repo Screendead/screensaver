@@ -377,22 +377,34 @@ extension Armada {
         // When nothing has changed for long enough, whoever is worse off draws the conclusion.
         let now = left[0] + left[1]
         if now < bled - 0.02 || met == nil && clock < 170 { (bled, still) = (now, clock) }
-        if clock - still > 55, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
+        if clock - still > (era == .worldWar || era == .jets ? 36 : 55), admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
+        // Two fleets that have no aircraft left to send, and are out of each other's reach, are done with each other.
+        if era == .worldWar || era == .jets, admirals.allSatisfy({ $0.broken == nil }) {
+            if (0..<2).allSatisfy({ planes($0) < 6 }), gap > 420, !runners.contains(where: { $0.kind == .missile || $0.kind == .torpedo || $0.kind.rawValue >= Runner.Kind.fighter.rawValue && $0.kind != .spy && $0.kind != .helicopter && $0.phase != .returns && $0.phase != .circles }) { spent = spent ?? clock } else { spent = nil }
+            if let since = spent, clock - since > 12 { breaks(left[0] < left[1] ? 0 : 1, sea) }
+        }
         // Nor does anybody fight on for ever.
         if time > 340, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
         // It is over once they can be seen to run, and not before.
         for s in 0..<2 where victor == nil { if let b = admirals[s].broken, clock - b > (dream ? 5 : 14), dream || clock - b > 30 || clear(s) { conclude(1 - s, sea) } }
     }
-    mutating func breaks(_ s: Int, _ sea: Sea) {
+    /// What a side can still send up: on decks that can be flown from, and in the air.
+    func planes(_ s: Int) -> Int {
+        let decks = ships.indices.filter { Int(ships[$0].side) == s && fights($0) && rig($0).wing > 0 && ships[$0].fire < 0.6 && ships[$0].hull > 0.3 * rig($0).hull }
+        return decks.isEmpty ? 0 : decks.reduce(0) { $0 + Int(ships[$1].wing) } + runners.filter { Int($0.side) == s && [.fighter, .bomber, .torpedoBomber, .jet].contains($0.kind) }.count
+    }
+    /// `said`: he has said so already.
+    mutating func breaks(_ s: Int, _ sea: Sea, said: Bool = false) {
         admirals[s].broken = clock
         held.removeAll { $0.side == s }
-        let all = ships.indices.filter { Int(ships[$0].side) == s && fights($0) }
+        // What bursts on the enemy is thrown at him to the last.
+        let all = ships.indices.filter { Int(ships[$0].side) == s && fights($0) && (dream || rig($0).bomb == 0) }
         if dream { for i in all { ships[i].quits = clock } } else {
             // Those who are free go first, the flagship when she has seen it, and last those who are in the thick of it.
             let free = all.map { i -> (Int, Float) in (i, nearest(i, 9999).map { simd_distance(ships[$0].at, ships[i].at) } ?? 9999) }.sorted { ($1.1, $0.0) < ($0.1, $1.0) }
             for (k, x) in free.enumerated() { ships[x.0].quits = clock + 1 + 7 * Float(k) / Float(max(free.count, 1)) + (ships[x.0].held >= 0 ? dice.uniform(1, 5) : 0) }
             if let f = admirals[s].flag, fights(f) { ships[f].quits = clock + 3.4 }
-            proclaim(s, sea)
+            if !said { proclaim(s, sea) }
         }
         // Whoever has the sea goes after them; those who fight from afar follow at their own distance.
         for q in squads.indices where squads[q].side != s && squads[q].left > 0 && [.line, .wing, .reserve].contains(squads[q].duty) && era != .drones {
