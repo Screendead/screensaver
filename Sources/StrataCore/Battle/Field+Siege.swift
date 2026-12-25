@@ -13,9 +13,10 @@ package struct Stronghold {
     /// The middle of the inner ward and how far its wall is from it; and the open ground before the keep, which whoever holds it fights to keep.
     package var ward: SIMD2<Float>, close: Float, keep: SIMD2<Float>
     /// Open ground within, where a company can stand ready without a house or a wall in its ranks, and the way it looks there: behind each gate and each part of the wall, and before the gate of the
-    /// inner ward (`square`, the number of that one). Those he is likeliest to come at are first, and behind those there is room for another, `rear`.
+    /// inner ward (`square`, the first of them). Then those he is likeliest to come at, and behind those there is room for another, `rear`.
     package struct Yard { package var at: SIMD2<Float>, out: SIMD2<Float>, rear: SIMD2<Float>? = nil }
-    package var yards: [Yard] = [], square = 0
+    package var yards: [Yard] = []
+    package var square: Yard { yards[0] }
     /// Where stones and arrows are kept.
     package var store = SIMD2<Float>()
     /// The tower at the corner where each stretch begins, the drawbridge, and whether water lies before the walls.
@@ -196,16 +197,15 @@ extension Maker {
             hold.yards.append(Stronghold.Yard(at: at, out: out))
         }
         let byHim = hold.stretches.indices.sorted { simd_dot(hold.stretches[$0].out, out) > simd_dot(hold.stretches[$1].out, out) }
+        let before = hold.inner[door]
+        hold.yards = [Stronghold.Yard(at: before.mid + before.out * 40, out: before.out)]
         if let s = byHim.first(where: { hold.stretches[$0].gate != nil }) { yard(hold.stretches[s].mid, hold.stretches[s].out, [72, 60, 48]) }
         if let s = byHim.first(where: { hold.stretches[$0].gate == nil }) { yard(hold.stretches[s].mid, hold.stretches[s].out, [50, 60, 44, 72]) }
-        hold.square = hold.yards.count
-        let before = hold.inner[door]
-        hold.yards.append(Stronghold.Yard(at: before.mid + before.out * 40, out: before.out))
         for s in byHim {
             let w = hold.stretches[s], along = SIMD2(-w.out.y, w.out.x), n = max(Int((w.long / 115).rounded()), 1)
             for k in 0..<n { yard(w.mid + along * ((Float(k) + 0.5) / Float(n) - 0.5) * w.long, w.out, w.gate == nil ? [50, 60, 44, 72] : [72, 50, 44]) }
         }
-        for k in 0..<min(hold.square, hold.yards.count) {
+        for k in 1..<min(3, hold.yards.count) {
             let y = hold.yards[k], along = SIMD2(-y.out.y, y.out.x)
             let spots = [y.at - y.out * 48, y.at + along * 78, y.at - along * 78, y.at - y.out * 44 + along * 56, y.at - y.out * 44 - along * 56]
             hold.yards[k].rear = spots.first { p in clear(p) && hold.yards.indices.allSatisfy { simd_distance(hold.yards[$0].at, p) > ($0 == k ? 40 : 62) } }

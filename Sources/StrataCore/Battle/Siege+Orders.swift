@@ -503,7 +503,7 @@ extension Command {
             // Within.
             case .wall, .reserve, .work: serve(s, i, &t, siege, foe)
             case .keep:
-                if t.site == 0, let foe, within(foe.at, hold.inner) { fall(on: i, foe) } else if t.site == 0, simd_distance(here, hold.keep) > 20 { send(i, hold.keep, look: simd_normalize(hold.at - hold.ward + SIMD2(1e-3, 0)), .block) }
+                if t.site == 0, let foe, within(foe.at, hold.inner) { fall(on: i, foe) } else if t.site == 0, simd_distance(here, hold.keep) > 20 { send(i, hold.keep, look: hold.square.out, .block) }
             case .sally:
                 // Horse does not wait for foot to make way.
                 units[i].foe = 0
