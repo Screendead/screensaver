@@ -14,7 +14,7 @@ final class Camera {
         // From where the camera hangs a man is a speck: he is drawn larger than life, and the more so where men are few, or nobody would find them.
         // The thermal sight is near enough for them to be nearly their own size.
         let few = [.worldWar, .jets, .drones].contains(battle.engagement.era)
-        let above = look.optic == Optic.satellite.number, larger = lab.number("larger", above ? (battle.engagement.action == .streets ? 3 : few ? 2.4 : 1.5) : few ? 1.7 : 1.3)
+        let above = look.optic == Optic.satellite.number, larger = lab.number("larger", above ? (battle.engagement.action == .streets ? 3 : few ? 2.4 : 1.5) : few ? 1.9 : 1.3)
         // Men who have lain three days before a place, or held it, do not stand as on parade.
         var seen = SIMD2(larger, battle.command.besieging != nil ? 2.2 : 1)
         var tale = havoc.tale, wind = havoc.wind, rules = battle.rules, look = look

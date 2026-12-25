@@ -13,7 +13,7 @@ package struct Gunner: Codable {
     }
     package static let ahead: Float = 15
     /// How long it stays at the least, unless nothing is left to see; how often it asks itself; and how fast it may go, in its own widths a second.
-    private static let stays: Float = 19, asks: Float = 0.5, pan: Float = 0.035
+    private static let stays: Float = 18, asks: Float = 0.5, pan: Float = 0.035
 
     /// How wide the picture is, in units, and the field; and half of the picture either way.
     package let across: Float, field: SIMD2<Float>
@@ -77,7 +77,7 @@ package struct Gunner: Codable {
         }
         let here = worth(at, heats), stood = came.map { seconds - $0 } ?? .infinity, off = abs(best - at) / half
         // Another place has to be so many times worth it; the longer it has been here, the less.
-        let need: Float = stood < Gunner.stays ? 20 : max(2.2 - (stood - Gunner.stays) / 25, 1.25)
+        let need: Float = stood < Gunner.stays ? 10 : max(2.2 - (stood - Gunner.stays) / 25, 1.25)
         if came == nil || most > here * need && stood > 3 && max(off.x, off.y) > 0.55 {
             left = came == nil ? nil : at
             if came != nil { cuts += 1 }

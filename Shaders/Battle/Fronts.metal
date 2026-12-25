@@ -54,7 +54,7 @@ static float3 frontPaved(float2 at, float px) {
 fragment float4 cityFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& size [[buffer(1)]], texture2d<float> wet [[texture(0)]], texture2d<float> umbra [[texture(6)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float dry = saturate(0.5 - smoothAt(wet, at, size).x * pixelsPerUnit(v)), grain = frontGrain(at * 0.09, 3) * 0.5 + frontGrain(at * 0.8, 4) * 0.3 + frontGrain(at * 0.013, 5) * 0.2;
-    return float4(seen(v, 0, float3(0.135, 0.132, 0.128) * (FED ? frontPaved(at, pixelsPerUnit(v)) * 0.92 : float3(mix(0.72, 1.2, grain))) * frontLight(v, umbra, in.at.xy), (0.12 + 0.09 * saturate(v.sun)) * (0.55 + 0.9 * grain)), 1) * dry;
+    return float4(seen(v, 0, float3(0.135, 0.132, 0.128) * (FED ? frontPaved(at, pixelsPerUnit(v)) * 0.92 : float3(mix(0.72, 1.2, grain))) * frontLight(v, umbra, in.at.xy), (0.17 + 0.09 * saturate(v.sun)) * (0.55 + 0.9 * grain)), 1) * dry;
 }
 struct PlotOut { float4 at [[position]]; float2 on; uint kind [[flat]]; float tone [[flat]]; };
 vertex PlotOut plotVertex(const device FrontPlot* plots [[buffer(0)]], constant Look& v [[buffer(1)]], uint i [[vertex_id]]) {
@@ -380,7 +380,7 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
     if (in.ink.a > 0.5 && open < 0.5) { const float2 cloth = (FED ? float2(1.5, 1.0) : float2(2.6, 1.5)) - abs(lengthwise - float2(hl.x * 0.3, hl.y * 0.45)); lit = mix(lit, (FED ? coatOf(v, in.ink.rgb) * 1.1 : in.ink.rgb * 0.5) * daylight(v, sun.z), saturate((min(cloth.x, cloth.y) - (FED ? 0.5 : 0.0)) * px + 0.5)); }
     const float warm = mix(0.19 + 0.12 * saturate(v.sun) * (0.6 + 0.4 * dot(n, sun)) + 0.03 * stain, 0.23 + 0.05 * fine, open) + 0.05 * saturate(1 - edge * 0.6);
     // Where a roof has come down the camera sees in.
-    return float4(v.optic == THERMAL ? felt(v, lit, warm) : seen(v, 0, lit, warm), 1) * inside * (FED ? 1 - 0.8 * open * (1 - rim) : 1.0);
+    return float4(v.optic == THERMAL ? felt(v, lit, 1.25 * warm) : seen(v, 0, lit, warm), 1) * inside * (FED ? 1 - 0.8 * open * (1 - rim) : 1.0);
 }
 
 // A star shell under its parachute: what it lights, with an edge to it, and itself. `lit`: 0 as it bursts to 1 as it goes out.

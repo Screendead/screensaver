@@ -18,7 +18,8 @@ extension Command {
             // Whoever falls or strikes just now, and whoever is shot at.
             let now = u.drill.worth * (u.report.men * u.report.engaged + 3 * gunner.marks[i].y)
             if now > 0 { heats.append(Gunner.Heat(u.report.at, now: now)) }
-            if u.report.men >= 1 { there.append((i, u.report.at, u.way.isEmpty ? 4 : pace(u), u.arm == .guns ? 30 : max(34, u.drill.range * 0.55))) }
+            // Two lines that face each other from their trenches, or out of windows, are not about to meet.
+            if u.report.men >= 1, campaign == nil || !u.way.isEmpty { there.append((i, u.report.at, u.way.isEmpty ? 4 : pace(u), u.arm == .guns ? 30 : max(34, u.drill.range * 0.55))) }
         }
         // Whose way leads him to the enemy, and how soon he will be at grips with him.
         for a in there {
@@ -38,7 +39,7 @@ extension Command {
     private func stage(_ ahead: Float) -> [Gunner.Heat] {
         if let a = campaign?.attack {
             // More and more as it comes on; but as long as there is fighting where the last one was it is not left for a trench where nothing stirs yet. Once it is on, the men tell where.
-            let from = streets ? a.lifts : a.opens, soon = (a.over != nil ? 20 : time > a.lifts + 2 * ahead ? 80 : 400 * exp(-max(from - time, 0) / (0.4 * ahead))) + 4
+            let from = streets ? a.lifts : a.opens, soon = (a.over != nil ? 20 : time > a.lifts + 2 * ahead ? 80 : 400 * exp(-max(from - time, 0) / (0.2 * ahead))) + 4
             if let scene { return [Gunner.Heat(scene, soon: soon)] }
             // From before its first shell: the trench it is after, and what lies before that.
             let goal = a.plan.how == .counter ? a.plan.side : 1 - a.plan.side, y = middle(a.plan.sector), p = place(goal, 0, y), q = place(1 - goal, 0, y)
@@ -54,7 +55,7 @@ extension Command {
         if time > Siege.dawn - 4 * ahead, siege.leaving == nil {
             // Until he is there that is what matters; from then on it is told from the men.
             let last = siege.storms.last, s = hold.stretches[(last?.storm ?? siege.storm).site], comes = last.map { $0.over == nil && time < $0.from + 2 * ahead } ?? true
-            heats.append(Gunner.Heat(s.mid + s.out * 12, soon: comes ? 900 : 60))
+            heats.append(Gunner.Heat(s.mid + s.out * 12, soon: comes ? 250 : 60))
         }
         return heats
     }
