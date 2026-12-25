@@ -318,8 +318,8 @@ package final class Council {
     }
 
     /// A new plan in the midst of it, for whoever has beaten the enemy his last one was against.
-    func anew(_ side: Int, _ all: [Counter], _ temper: Temper, at time: Float, _ dice: inout Dice, fight: (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> Choice? {
-        let list = Array(ideas(side, all, &dice).prefix(10)), luck = dice.bits32()
+    func anew(_ side: Int, _ all: [Counter], _ temper: Temper, at time: Float, only: Int? = nil, _ dice: inout Dice, fight: (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> Choice? {
+        let list = Array(ideas(side, all, &dice).filter { only == nil || $0.foe == only }.prefix(10)), luck = dice.bits32()
         guard !list.isEmpty else { return nil }
         var hand = (0..<atlas.sides).map { $0 == side ? [] : onward($0, all, against: side) }
         let plans = list.map { orders($0, side, all, now: time) }, v = list.indices.map { i in hand[side] = plans[i]; return fight(hand, luck)[side] + temper.fancy(list[i]) }, i = v.indices.max { v[$0] < v[$1] }!

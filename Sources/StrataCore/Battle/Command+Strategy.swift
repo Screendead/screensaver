@@ -149,7 +149,7 @@ extension Command {
         let to = simd_length(look) > 0.15 ? look : (ahead ?? s.foesAt) - spot, face = simd_length(to) > 1e-3 ? simd_normalize(to) : k.face
         if pours(k) {
             (s.corps[c].objective, s.corps[c].face, s.corps[c].there, s.corps[c].wary) = (spot, face, false, leg.kind == .flank)
-            if leg.kind == .flank { stealthily(s, to: spot, into: s.far[c]) } else { s.far[c].update(from: atlas!.far[Int(leg.spot)], count: field.ways.stand.count) }
+            if leg.kind == .flank { stealthily(s, to: spot, into: s.far[c], mounted: mortal && k.horse) } else { s.far[c].update(from: atlas!.far[Int(leg.spot)], count: field.ways.stand.count) }
             pass(s, c, sounded: leg.kind == .strike)
             return
         }
@@ -170,7 +170,8 @@ extension Command {
     }
 
     /// The ways to a place that keep out of the enemy's sight, as far as anyone knows where he is.
-    func stealthily(_ s: Staff, to at: SIMD2<Float>, into far: UnsafeMutablePointer<Float>) {
+    /// `mounted`: for whoever rides or drives, to whom a wood is no way.
+    func stealthily(_ s: Staff, to at: SIMD2<Float>, into far: UnsafeMutablePointer<Float>, mounted: Bool = false) {
         let n = field.ways.stand.count
         withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { dread in
             // Where there are more armies than two, nobody's way to one of them leads over another's ground.
@@ -179,7 +180,7 @@ extension Command {
             let others = mortal && sides > 2 ? s.idea.map { i in (0..<sides).filter { $0 != s.side && $0 != i.foe }.map { field.camps[$0] } } ?? [] : []
             for q in 0..<n {
                 let p = SIMD2(Float(q % lie.squares.x) + 0.5, Float(q / lie.squares.x) + 0.5) * Float(Field.square), v = s.chart.read(p)
-                dread[q] = others.contains { $0.off(p) < 220 } || mortal && (any(p .< brim) || any(p .> SIMD2<Float>(field.size) - brim)) ? 4 : min(1.2 * v[3] / 4 + 1.5 * v[2], 4) * (1 - 0.6 * lie.cover[q])
+                dread[q] = others.contains { $0.off(p) < 220 } || mortal && (any(p .< brim) || any(p .> SIMD2<Float>(field.size) - brim)) ? 4 : min(1.2 * v[3] / 4 + 1.5 * v[2], 4) * (1 - (mounted ? 0 : 0.6) * lie.cover[q]) + (mounted ? 1.5 * lie.cover[q] : 0)
             }
             router.distances(to: at, into: far, dread: dread.baseAddress!)
         }
@@ -189,7 +190,7 @@ extension Command {
     func march(_ s: Staff, _ c: Int, to at: SIMD2<Float>, face: SIMD2<Float>, most: Float = .infinity, reach: Float, wary: Bool = false) {
         let wide = footprint(s, c, most: most).x, f = front(s, c, at, face, wide, reach: reach)
         (s.corps[c].objective, s.corps[c].face, s.corps[c].wide, s.corps[c].there, s.corps[c].wary) = (at, face, wide, false, wary)
-        if wary { stealthily(s, to: at, into: s.far[c]) } else { router.distances(to: at, into: s.far[c]) }
+        if wary { stealthily(s, to: at, into: s.far[c], mounted: mortal && s.corps[c].horse) } else { router.distances(to: at, into: s.far[c]) }
         // How far back it can stand there before it comes to the edge of the field.
         var room: Float = 0
         while case let p = at - face * room, p.x > 14, p.y > 14, p.x < Float(field.size.x) - 14, p.y < Float(field.size.y) - 14 { room += 10 }
@@ -248,11 +249,14 @@ extension Command {
         }
         guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
         let (all, now) = belief(s), going = s.corps.map(bidden) + (skies.map { [[Leg]](repeating: [], count: Skies.row - s.corps.count) + [$0.s.orders[s.side]] } ?? []), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
+        // Whoever has another enemy on his hands than the one his plan is against makes a new plan, against that one.
+        let locked = mortal && fortunes[side].lockedFor >= 4 ? fortunes[side].locked : nil
         let done = idea.map { beaten[$0.foe] } ?? true, barred = mortal ? fortunes[side].failed : []
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
         let turning = at > s.turned + 25
         s.thought = Thought(due: at + 3) {
             func fight(_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float> { Command(field: field, imagined: now, of: side, orders: orders, luck: luck, minds: minds, lie: lie, atlas: atlas).outcome(after: 40) }
+            if let locked, var turn = council.anew(side, all, temper, at: at, only: locked, &dice, fight: fight) { turn.why = .turn; return turn }
             return done ? council.anew(side, all, temper, at: at, &dice, fight: fight) : council.again(side, all, going: going, idea: idea, at: at, turning: turning, barred: barred, &dice, fight: fight)
         }
     }

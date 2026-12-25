@@ -45,7 +45,7 @@ enum Word {
     // What he answers.
     case go(Party, Spot), after(Party, Spot), round(Party, Spot), seize(Party), back(Party), home(Spot), stand, again
     // How a day ends: no further; away, behind a rearguard; that they are going, and after them; and to whoever went round and found them waiting.
-    case halt, lost, retreat, fleeing, pursue, screen, relieve(Party)
+    case halt, lost, retreat, fleeing, pursue, advance, screen, relieve(Party)
     // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
     case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally(String), repulsed(Siege.Way, Siege.Try.End), retry(Siege.Why, Siege.Way, String), leave(Siege.Why), keep, drawOff, nightfall, kept, stormed
@@ -138,6 +138,7 @@ enum Word {
         case .lost: return say("The day is lost.", "The day is lost.", "We cannot win this.", "We can't win this.")
         case .retreat: return say("Sound the retreat. The rearguard stands.", "Sound the retreat. The rearguard will cover it.", "General retirement. Rearguard to cover.", "All units pull out. Rearguard, hold them off.")
         case .fleeing: return say("They are leaving the field.", "They are leaving the field.", "They are pulling out.", "They're pulling out.")
+        case .advance: return say("Forward, all of you, into their camp.", "The whole line will advance.", "General advance.", "Everyone, forward.")
         case .pursue: return "\(whom(.horse)), after them. " + say("The rest, into their camp.", "The line will advance.", "General advance.", "Everyone else, forward.")
         case .screen: return say("Hold them there. We go another way.", "Hold them there. We go another way.", "Hold them there. We go another way.", "Pin them there. We go another way.")
 
