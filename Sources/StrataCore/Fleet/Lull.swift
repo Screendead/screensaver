@@ -19,7 +19,7 @@ extension Armada {
     private func calm(_ rigs: [Rig], _ secs: Float) -> Bool {
         // Two of a fleet that touch, or a scout who is shot at, are not missed.
         let trifles = [Bang.Kind.ram, .splash, .flak, .plume, .hit].map(\.rawValue)
-        guard bangs.allSatisfy({ trifles.contains($0.kind) }), !admirals.contains(where: { $0.fires > clock && $0.fires < clock + secs }),
+        guard bangs.allSatisfy({ trifles.contains($0.kind) }), !(era == .jets || era == .drones) || !admirals.contains(where: { $0.fires > clock && $0.fires < clock + secs }),
               !sorties.contains(where: { $0.fighters + $0.bombers + $0.torpedoes > 0 && $0.next < clock + secs }) else { return false }
         for r in runners where r.kind != .none {
             switch r.phase {
