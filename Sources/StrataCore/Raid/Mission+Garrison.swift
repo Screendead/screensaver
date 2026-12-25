@@ -51,7 +51,22 @@ extension Mission {
         case .fights, .holds:
             p.gait = 2.5
             if p.foe >= 0 { (p.dest, p.path, p.crouch) = (p.at, [], p.pinned > 0.6) }
-            else if p.mode == .holds { p.crouch = true; if n - p.wary < 900 { p.look = p.threat } }
+            else if p.mode == .holds {
+                p.crouch = true
+                if n - p.wary < 900 { p.look = p.threat }
+                // Whoever holds a room with a window on the side the enemy is on goes to that window, and shoots from it.
+                let room = site.roomAt(p.at)
+                if alarmed, duty != .captor, duty != .gunner, room >= 0, (n + i * 7) % 90 < max(Int(dt * 30 + 0.5), 1), let c = contact, site.roomAt(c) != room {
+                    let b = site.rooms[room].box
+                    var best = Float.infinity
+                    for y in b.y0..<b.y1 { for x in b.x0..<b.x1 where x == b.x0 || y == b.y0 || x == b.x1 - 1 || y == b.y1 - 1 {
+                        let k = y * site.w + x, q = SIMD2(Float(x) + 0.5, Float(y) + 0.5), d = simd_distance(q, p.at)
+                        guard site.free(k), d < best, site.north[k] == Site.Edge.window || site.north[k + site.w] == Site.Edge.window || site.west[k] == Site.Edge.window || site.west[k + 1] == Site.Edge.window,
+                              !people.contains(where: { $0.side == 1 && simd_distance_squared($0.dest, q) < 0.01 }), site.clear(q, c, north, west) else { continue }
+                        (best, p.dest, p.look) = (d, q, c)
+                    } }
+                }
+            }
             else if n - p.wary < 900 {
                 // Some go for where the enemy was; the others wait for him to show himself.
                 if i % 5 < 2 || duty == .patrol, simd_distance(p.at, p.threat) > 4 { p.dest = site.near(p.threat, room: site.roomAt(p.threat)); p.crouch = false } else { (p.look, p.dest) = (p.threat, p.at) }
@@ -77,14 +92,16 @@ extension Mission {
             case .captor: p.look = key?.at
             case .gunner: if let post { p.dest = post.round[0]; p.look = p.dest + post.face * 12 }
             case .patrol: p.mode = .fights
-            case .sentry, .radioman: break
+            case .radioman: break
+            // A sentry at his post stays at it; of the others who stand guard two in five go for where the enemy is.
+            case .sentry: if i % 5 < 2, contact != nil { p.mode = .fights }
             default:
                 let own = post?.room ?? -1
                 if let key, own >= 0, site.rooms[own].house == site.rooms[site.goal].house, i % 2 == 0, fallen < 4 {
                     fallen += 1
                     let out = key.through * (key.b == site.goal ? -1 : 1), spot = site.near(key.at + out * (2 + Float(i % 3)) + SIMD2(out.y, out.x) * (Float(i % 5) - 2), room: key.other(site.goal))
                     (p.dest, p.look) = (spot, spot + (spot - key.at) * 4)
-                } else if own >= 0, let d = site.rooms[own].doors.first { p.look = site.doors[d].at }
+                } else if i % 5 < 2, contact != nil { p.mode = .fights } else if own >= 0, let d = site.rooms[own].doors.first { p.look = site.doors[d].at }
             }
             people[i] = p
         }
@@ -153,9 +170,12 @@ extension Mission {
     /// Whether the alarm goes, help comes, the charges go up; and whether it is over.
     mutating func umpire(_ site: Site) {
         if let a = alarm, !alarmed, n >= a { if crier >= 0, !people[crier].able { (alarm, crier) = (nil, -1) } else { rouse(site) } }
-        if let h = help, n >= h { help = nil; craft.append(Vehicle(role: .lorry, craft: (era == .worldWar ? Craft.halftrack : .truck).rawValue, side: 1, at: site.road[0], path: Array(site.road.dropFirst()), speed: 9)) }
+        if let h = help, n >= h { help = nil; tell("Help is coming for the guards.", weight: 8); craft.append(Vehicle(role: .lorry, craft: (era == .worldWar ? Craft.halftrack : .truck).rawValue, side: 1, at: site.road[0], path: Array(site.road.dropFirst()), speed: 9)) }
         if let f = fuse, n >= f {
             fuse = nil
+            tell(gone(site), weight: 9, about: prize)
+            // That brings them out of their rooms.
+            for i in people.indices where people[i].side == 1 && people[i].mode == .holds && i % 2 == 0 && people[i].duty != Site.Post.Duty.captor.rawValue { (people[i].mode, people[i].threat, people[i].wary, people[i].crouch) = (.fights, prize, n, false) }
             bangs.append(Bang(at: prize, born: n, kind: .blast))
             traces.append(Trace(at: prize, born: n, kind: 2))
             noise(site, .blast, at: prize, reach: 400, loud: true)
@@ -167,6 +187,7 @@ extension Mission {
             (people[captor].mode, people[captor].dest, people[captor].wary, people[captor].leg) = (.fights, site.road[0], -100_000, -7)
             for j in people.indices where people[j].side == 2 && people[j].mode == .bound { (people[j].mode, people[j].unit) = (.led, captor) }
             say("MOVE THEM", from: site.radio, to: prize, rank: 1, side: 1)
+            tell(aim == .hostages ? "They are taking the hostages away." : "They are taking him away.", weight: 9, about: prize)
         }
         if fled, victor == nil {
             for j in people.indices where people[j].side == 2 && people[j].mode == .led && people[people[j].unit].side == 1 {

@@ -7,7 +7,7 @@ struct EveFate { float left, torch, light; };
 
 // How far the day has come at a place, 0 to 1: the light comes over the field from the upper left, as the sun does, in the last seconds of the night.
 static inline float eveDay(float2 at, constant EveHour& h) {
-    return smoothstep(0.0, 0.3, (h.now + 5) / 5 * 1.3 - dot(at / h.size - 0.5, SUNWARD) / (SUNWARD.x + SUNWARD.y) - 0.5);
+    return smoothstep(0.0, 0.3, (h.now + 5) / 5 * 1.3 - dot(at / h.size - 0.5, SUNRISE) / (SUNRISE.x + SUNRISE.y) - 0.5);
 }
 
 // The dark, on the strategist's map: what is drawn of the ground is this many times as bright, and what no scout of either side has seen is darker still.
