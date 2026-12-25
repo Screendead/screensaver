@@ -113,7 +113,7 @@ package struct Armada: Codable {
     @Packed package var wrecks: [Wreck] = []
     package internal(set) var squads: [Squad] = [], admirals: [Admiral]
     package internal(set) var dispatches: [Dispatch] = [], telling = Telling()
-    /// Ticks; seconds of the fight; the same a tick ago; and how many of them go by in one of the onlooker's (Navy.life), or while it is only thought of.
+    /// Ticks; seconds of the fight; the same a tick ago; and how many of them go by in one of the onlooker's (Navy.life; more where nobody looks).
     package internal(set) var n = 0, clock: Float = 0, clocked: Float = 0, haste: Float
     /// How near the two fleets are, and when they first met.
     package internal(set) var gap: Float = 9999, met: Float?
@@ -128,13 +128,16 @@ package struct Armada: Codable {
     var sorties: [Sortie] = [], pending: [Pending] = [], held: [Held] = []
     /// What the councils are at work on just now, side by side; it is put away as what they found.
     var musings: [Musing?] = [nil, nil]
+    /// How dark the picture is kept, 0 to 1, a tick ago and now; and since when there has been light and nobody has spoken (Lull.swift).
+    package internal(set) var dim = SIMD2<Float>()
+    var lit: Float = 0, cuts = 0
     /// Seconds of the last tick, for what fires oftener than an imagined fight ticks.
     var beat: Float = 0
     /// Fought in somebody's head: nothing is made for the eye.
     var dream = false
     package var din = Din()
 
-    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, telling, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending, held, bled, still, spent }
+    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, telling, n, clock, clocked, haste, dim, lit, cuts, gap, met, victor, dice, puff, sketches, sorties, pending, held, bled, still, spent }
 
     package var navy: Navy { Navy.of[age] }
     /// Seconds of whoever looks on.
@@ -248,7 +251,10 @@ package struct Armada: Codable {
         fly(sea, rigs, dt)
         damage(sea, rigs, dt)
         judge(sea)
-        if !dream { show(sea, rigs, dt) }
+        if !dream {
+            show(sea, rigs, dt)
+            lull(rigs)
+        }
     }
 
     // What is made for the eye.

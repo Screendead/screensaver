@@ -84,6 +84,8 @@ func fleets() {
         for k in 0..<a.count {
             let seed = a.seed + UInt32(k), sea = Sea(seed: seed, size: grid, era: era), start = CACurrentMediaTime()
             var f = Armada(sea, era: era, seed: seed, houses: ["A", "B"]), sense = Sense(), met = -1.0, slow = 0.0, over = -1.0
+            // As whoever looks on has it, who sees nothing of what is left out.
+            var seen: Float = 0, opened: Float?, cuts: [String] = []
             while f.n < 30 * 60 * 30, over < 0 {
                 // On the screen a council has its seconds; here it is waited for, and its time is not the tick's.
                 f.hush()
@@ -91,7 +93,11 @@ func fleets() {
                 f.step(sea)
                 slow = max(slow, CACurrentMediaTime() - t)
                 if met < 0, f.met != nil { met = Double(f.time) }
-                if f.victor != nil { over = Double(f.time) }
+                seen += f.dim.x >= 1 && f.haste != f.navy.life ? 1 / 480 : 1 / 30
+                if opened == nil, let b = f.bangs.first(where: { ![.ram, .splash, .flak, .plume, .hit].contains(Armada.Bang.Kind(rawValue: $0.kind)!) }) { opened = seen; if a.marks { print(String(format: "    %.1f s  the first there is to hear: ", seen) + "\(Armada.Bang.Kind(rawValue: b.kind)!)") } }
+                if f.dim.x == 0, f.dim.y > 0 { cuts.append(String(format: "%.0f", seen)) }
+                if f.dim.x >= 1, f.dim.y < 1 { cuts[cuts.count - 1] += String(format: "-%.0f (%.0f s)", seen, f.time - seen) }
+                if f.victor != nil { over = Double(seen) }
                 sense.look(f, sea, tells: a.marks)
                 if a.marks, f.n % 300 == 0 { print(String(format: "    %4.0f s  haste %.2f gap %5.0f  %.2f %.2f  %@ | %@", f.time, f.haste, f.gap, f.strength(0) / f.admirals[0].began, f.strength(1) / f.admirals[1].began, f.admirals[0].plan, f.admirals[1].plan)); if a.marks, era == .powder || era == .greatWar { print("          " + f.squads.filter { $0.left > 0 }.map { q in String(format: "%d %@ %@ %.1f", q.side, String(q.name.prefix(6)), "\(q.order.act)", q.ships.filter { f.ships[$0].state == .fights }.reduce(Float(0)) { $0 + f.ships[$1].speed } / Float(q.left)) }.joined(separator: ", ")) } }
             }
@@ -100,6 +106,7 @@ func fleets() {
             print(String(format: "%@ seed %3d %@: met %.0f s, over %.0f s (won by %@), %@ | %@; %@ against %@; %.2f ms a tick, worst %.1f", era.rawValue, seed, "\(sea.lie)", met, over, f.victor.map { "\($0)" } ?? "nobody", lost(0), lost(1), f.admirals[0].plan, f.admirals[1].plan,
                          (CACurrentMediaTime() - start) * 1000 / Double(f.n), slow * 1000))
             print("      " + sense.said)
+            print("      first shots at \(opened.map { "\(Int($0))" } ?? "-") s, dark at " + (cuts.isEmpty ? "no time" : cuts.joined(separator: ", ")))
             if let v = f.victor { wins[v] += 1; if f.ships.first(where: { Int($0.first) == v })?.rig == 0 { first += 1 }; for s in 0..<2 { plans[f.admirals[s].plan, default: (0, 0)].0 += s == v ? 1 : 0; plans[f.admirals[s].plan, default: (0, 0)].1 += 1 } }
             lengths.append(over)
         }

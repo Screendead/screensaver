@@ -16,7 +16,11 @@ final class Fleet: Fight {
     static let waves = 256
 
     var n: Int { armada.n }
-    var pace: Float { 30 }
+    /// In the dark, as many ticks as a picture has time for.
+    var pace: Float { armada.dim.x >= 1 && armada.haste != navy.life ? 480 : 30 }
+    var seconds: Float { Float(n - 1) / 30 }
+    func dark(_ part: Float) -> Float { armada.dim.x + (armada.dim.y - armada.dim.x) * part }
+    private(set) var ahead = ""
     var victor: Int? { armada.victor }
     private(set) var won: Int?
     var leader: Int { let s = (0..<2).map { armada.strength($0) / max(armada.admirals[$0].began, 0.01) }; return s[1] > s[0] ? 1 : 0 }
@@ -79,9 +83,12 @@ final class Fleet: Fight {
         armada.step(sea)
         if won == nil, victor != nil { won = n }
         plans.tick(armada, at: time)
-        let asks = gunner.asks(at: time)
+        if armada.dim.x == 0, armada.dim.y > 0 { ahead = ahead.isEmpty ? "An hour later" : "Later" }
+        // As the light comes back he is where it is wanted, and nobody has seen him go there.
+        let unseen = armada.dim.x >= 1 && armada.haste == navy.life, asks = unseen || gunner.asks(at: time)
+        if unseen { gunner.forget() }
         if asks { heats = armada.heats(ahead: Gunner.ahead) }
-        gunner.tick(asks ? heats : nil, at: time, dt: 1 / pace)
+        gunner.tick(asks ? heats : nil, at: time, dt: 1 / 30)
     }
     func award(to side: Int) { armada.award(to: side, sea) }
     func easel() -> any Easel { FleetChart(self) }
