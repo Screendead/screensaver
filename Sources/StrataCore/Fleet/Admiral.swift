@@ -13,7 +13,9 @@ package struct Admiral: Codable {
     /// The plan he goes by, what it is called, and what he made of each he weighed.
     package internal(set) var plan = "", weighed: [String] = []
     /// When, in ticks, he is next to think again, and whether he has seen them.
-    var ponders = 0, sighted = false, told = 0
+    var ponders = 0, sighted = false
+    /// How many torpedoes have struck, and what has been said of how things go: each is said once.
+    var hits = 0, said: Set<String> = []
     package internal(set) var flag: Int?
 }
 

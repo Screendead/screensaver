@@ -41,7 +41,7 @@ package final class Sea {
         let gates = lines ? [(at: SIMD2(0, s.y * (0.5 + tilt)), face: SIMD2(1, 0)), (at: SIMD2(s.x, s.y * (0.5 - tilt)), face: SIMD2(-1, 0))] : [(at: SIMD2(0, s.y * (0.5 + tilt)), face: simd_normalize(SIMD2(s.x, -2 * tilt * s.y))), (at: SIMD2(s.x, s.y * (0.5 - tilt)), face: simd_normalize(SIMD2(-s.x, 2 * tilt * s.y)))]
         // A sea that no fleet could cross is made again.
         for k in 0..<12 {
-            let lie = k > 8 ? .open : lies[dice.below(lies.count)], (depth, isles) = Sea.make(lie, size, cells, lines, &dice)
+            let lie = k > 8 ? .open : lies[dice.below(lies.count)], (depth, isles) = Sea.make(lie, size, cells, lines, ranks: [.bronze, .antiquity, .medieval].contains(era), &dice)
             let free = Sea.open(depth, cells, squares, draught)
             made = (lie, depth, isles)
             if Sea.reaches(free, squares, gates.map(\.at)) { break }
@@ -54,7 +54,7 @@ package final class Sea {
         wind = SIMD2(cos(a), sin(a)) * dice.uniform(5, 9)
     }
 
-    private static func make(_ lie: Lie, _ size: SIMD2<Float>, _ cells: SIMD2<Int>, _ lines: Bool, _ dice: inout Dice) -> ([Float], [(SIMD2<Float>, Float)]) {
+    private static func make(_ lie: Lie, _ size: SIMD2<Float>, _ cells: SIMD2<Int>, _ lines: Bool, ranks: Bool, _ dice: inout Dice) -> ([Float], [(SIMD2<Float>, Float)]) {
         let salt = UInt32(truncatingIfNeeded: dice.bits()), rough = Noise(seed: salt), wide = Noise(seed: salt &+ 1), banks = Noise(seed: salt &+ 2)
         var shores: [(edge: Int, out: Float)] = [], isles: [(at: SIMD2<Float>, half: SIMD2<Float>, turn: Float)] = []
         let first = dice.uniform() < 0.5 ? 0 : 1
@@ -66,9 +66,10 @@ package final class Sea {
         }
         let many = lie == .islands ? 3 + dice.below(3) : lie == .open ? 1 + dice.below(2) : 1
         for _ in 0..<(many * 12) where isles.count < many {
-            let r = dice.uniform(34, lie == .islands ? 95 : 60), at = SIMD2(dice.uniform(0.24, 0.76) * size.x, dice.uniform(0.1, 0.9) * size.y)
+            // Ranks as wide as the sea neither muster round an island nor row over one: there they lie half way, and to the sides.
+            let r = dice.uniform(34, lie == .islands ? (ranks ? 70 : 95) : 60), at = SIMD2((ranks ? dice.uniform(0.36, 0.64) : dice.uniform(0.24, 0.76)) * size.x, dice.uniform(0.1, 0.9) * size.y)
             // The middle is left to those who fight for it.
-            guard abs(at.y / size.y - 0.5) > (lines ? 0.36 : lie == .islands ? 0.16 : 0.24), isles.allSatisfy({ simd_distance($0.at, at) > ($0.half.x + r) * 1.5 + 90 }) else { continue }
+            guard abs(at.y / size.y - 0.5) > (lines ? 0.36 : ranks ? 0.3 : lie == .islands ? 0.16 : 0.24), isles.allSatisfy({ simd_distance($0.at, at) > ($0.half.x + r) * 1.5 + 90 }) else { continue }
             isles.append((at, SIMD2(r, r * dice.uniform(0.45, 0.85)), dice.uniform(0, .pi)))
         }
         var depth = [Float](repeating: 0, count: cells.x * cells.y)

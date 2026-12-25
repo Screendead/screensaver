@@ -30,7 +30,9 @@ final class Fleet: Fight {
             guard let data = put.parts.first, let a = try? PropertyListDecoder().decode(Armada.self, from: data), a.n == put.n else { return nil }
             armada = a
         } else { armada = Armada(sea, era: e.era, seed: lab.seed, houses: houses.map(\.name)) }
-        teller = Teller(lab.gpu.device, e.era, inks: houses.map(\.ink), names: houses.map(\.name), size: sea.size, seats: sea.gates.map(\.at), busy: [])
+        teller = Teller(lab.gpu.device, e.era, inks: houses.map(\.ink), names: houses.map(\.name), size: sea.size, seats: sea.gates.map(\.at),
+                        // Where the fleets lie when they are spoken of most.
+                        busy: sea.gates.flatMap { g in (0..<5).flatMap { x in (-2...2).map { y in let p = g.at + g.face * Float(40 + 70 * x) + SIMD2(-g.face.y, g.face.x) * Float(y) * 60; return SIMD3(p.x, p.y, 4) } } })
         func filled(_ format: MTLPixelFormat, _ size: SIMD2<Int>, _ bytes: Int, _ values: UnsafeRawBufferPointer) -> MTLTexture {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size.x, height: size.y, mipmapped: false)
             d.storageMode = .shared
@@ -108,11 +110,6 @@ final class FleetPlans {
         arrows.sort { ($0.sweep.great, $0.key) < ($1.sweep.great, $1.key) }
     }
     private static func line(_ s: Sketch) -> [SIMD2<Float>]? {
-        if s.kind == .hold {
-            guard s.way.count > 1 else { return nil }
-            let ahead = simd_normalize(s.way[1] - s.way[0] + SIMD2(1e-3, 0)), across = SIMD2(ahead.y, -ahead.x), half: Float = 110
-            return (0..<joints).map { let x = 2 * Float($0) / Float(joints - 1) - 1; return s.way[0] + ahead * (46 - x * x * half * 0.2) + across * x * half }
-        }
         guard var road = Atlas.smooth(s.way) else { return nil }
         // It starts ahead of the ships it stands for and ends short of those they go for.
         road.removeFirst(min(4, road.count / 5))

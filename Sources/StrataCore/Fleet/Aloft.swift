@@ -8,6 +8,8 @@ struct Sortie: Codable {
     /// How many are still on deck, of which kinds; when the next goes, and when those aloft set out.
     var fighters: Int, bombers: Int, torpedoes: Int, next: Float, leaves: Float
     var to: SIMD2<Float>, target = -1, sent = 0
+    /// The bend of the way they are to go by, until they are round it.
+    var via: SIMD2<Float>?
 }
 
 extension Armada {
@@ -78,6 +80,7 @@ extension Armada {
             ships[i].hull -= 0.5 * dice.uniform(0.6, 1.3)
             ships[i].drive *= 0.6
             bang(.plume, runners[j].at, 21, side: Int(r.side))
+            admirals[Int(r.side)].hits += 1
             hear(.bomb, runners[j].at, sea, 0.9)
             runners[j].kind = .none
             return
@@ -157,6 +160,9 @@ extension Armada {
             if s.errand == .search { searches(j, sea, dt); return }
             if r.kind == .fighter, let e = prey(j, 75) { duel(j, e, sea, dt); return }
             if j == lead || lead < 0 {
+                if let v = s.via {
+                    if simd_distance(v, r.at) < 70 || simd_dot(v - r.at, s.to - v) < 0 { sorties[g].via = nil } else { on(j, bearing(v - r.at), dt, 0.92); return }
+                }
                 // It makes for where they were last seen, and corrects itself as more is known.
                 var to = s.to
                 if s.target >= 0, clock - ships[s.target].heard < 20 { to = ships[s.target].known; sorties[g].to = to }

@@ -116,6 +116,8 @@ package struct Armada: Codable {
     package internal(set) var sketches: [Sketch] = []
     /// What both had left when it last changed, and when that was.
     var bled: Float = 9, still: Float = 0
+    /// Since when neither side has had anything left to strike with.
+    var spent: Float?
     var sorties: [Sortie] = [], pending: [Pending] = [], held: [Held] = []
     /// What the councils are at work on just now, side by side; it is put away as what they found.
     var musings: [Musing?] = [nil, nil]
@@ -125,7 +127,7 @@ package struct Armada: Codable {
     var dream = false
     package var din = Din()
 
-    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, telling, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending, held, bled, still }
+    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, telling, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending, held, bled, still, spent }
 
     package var navy: Navy { Navy.of[age] }
     /// Seconds of whoever looks on.
@@ -151,7 +153,7 @@ package struct Armada: Codable {
                 let rig = navy.rigs[m.rig], q = squads.count, first = ships.count, long = m.form == .ahead ? Float(m.count) * rig.long * m.gap : rig.long * 2 * Float(m.ranks)
                 var at = gate.at + gate.face * 40, face = gate.face
                 switch m.duty {
-                case .line where m.form == .ahead: at = gate.at + gate.face * (270 - ahead); ahead += Float(m.count) * rig.long * m.gap
+                case .line where m.form == .ahead: at = gate.at + gate.face * ((era == .drones ? 160 : 270) - ahead); ahead += Float(m.count) * rig.long * m.gap
                 case .line, .carriers: at = gate.at + gate.face * (90 - ahead); ahead += long + 26
                 case .wing: at = gate.at + gate.face * 100 + left * wing * (navy.radio ? 130 : 250); wing = -wing
                 case .scouts: at = gate.at + gate.face * 210

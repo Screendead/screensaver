@@ -152,7 +152,7 @@ final class FleetChart: Easel {
             e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
             e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: x.line.count * 2)
-            guard x.filled > 0, x.sweep.kind != Scheme.Kind.hold.rawValue else { continue }
+            guard x.filled > 0 else { continue }
             var filled = x.filled
             bind(e, "planVertex", "fleetFillFragment", [points])
             e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
