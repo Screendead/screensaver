@@ -266,6 +266,12 @@ static float4 workBuilt(WorkStrip in, constant Look& v, uint era, float2 o, floa
         facing = max(facingOf(v, slope), 0.0);
         skin = mix(skin, float3(0.050, 0.062, 0.030), 0.5 * smoothstep(0.5, 0.2, facing / max(flatOf(v), 0.05)) * smoothstep(0.45, 0.7, lattice(in.p / 2.1, in.seed + 3)));
         skin *= 1 - 0.3 * saturate((0.35 - abs(y)) * in.px + 0.5) * step(u.x < 0.4 ? half_ : 0.0, ex);
+        if (era == 0) {
+            // In the oldest age a flat roof of beaten earth behind a low kerb, with what the household keeps up there.
+            skin = W_STONE[0] * (0.50 + 0.2 * u.z + 0.14 * mid + 0.12 * fine) * (1 - 0.25 * step(min(d, ex), 0.8));
+            skin = mix(skin, W_STONE[0] * 0.3, step(0.6, lattice(in.p / 2.4, in.seed + 4)) * step(1.5, min(d, ex)) * 0.6);
+            facing = flatOf(v);
+        }
         // Where the smoke comes out.
         const float2 hole = float2(x - in.long_ * (0.3 + 0.4 * u.z), y - half_ * 0.25);
         skin = mix(skin, float3(0.018), saturate((0.55 - length(hole)) * in.px + 0.5));
@@ -333,20 +339,11 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
                 const float merlon = step(0.5, fract(x / 4.2)) * smoothstep(half_ * 0.55, half_ * 0.62, kind == W_TOWER ? far : y);
                 const bool door = kind == W_GATE && x > half_ * 0.5 && x < in.long_ - half_ * 0.5;
                 skin = (door ? timber * (open ? 0.35 : 1.0) * (0.8 + 0.2 * step(0.5, fract(y / 2.2))) : stone * (kind != W_TOWER && y < -0.1 * half_ ? 0.72 : 1.0) * (1 - 0.22 * merlon)) * day;
-                if (wall) {
-                    // Mended with other stone where it was breached once, darker where rain runs; along part of it a gallery of planks; one tower in three lost its top and has a roof of boards.
-                    const float bay = floor(x / 23 + u.y), mend = rand3(uint3(uint(bay + 64), in.seed, 9)).x;
-                    if (kind == W_WALL && mend > 0.72) skin = mix(skin, float3(0.27, 0.215, 0.165) * (0.6 + 0.7 * lattice(in.p / 1.8, in.seed + 22)) * day, smoothstep(0.30, 0.42, lattice(in.p / 5, in.seed + 23)));
-                    if (kind == W_WALL && mend < 0.30 && y > 0.15 * half_) skin = timber * (0.45 + 0.5 * rand3(uint3(uint(x / 1.1 + 512), in.seed, 10)).x) * day;
-                    if (kind == W_TOWER && u.z > 0.66) skin = timber * 0.8 * (0.7 + 0.4 * step(0.5, fract(y / 1.6))) * (y > 0 ? 0.7 : 1.15) * day;
-                    skin *= mix(0.55, 1.12, smoothstep(0.25, 0.65, lattice(float2(x / 2.2, y / 9), in.seed + 24)));
-                }
                 a = body * (door && open ? 0.5 : 1.0); warmth = door ? 0.38 : mix(0.24, 0.43, sunny); break;
             }
             case W_HOUSE: {
                 // A ridged roof: one slope to the sun, the other away from it.
                 float3 roof = u.y < 0.4 ? float3(0.42, 0.21, 0.13) : u.y < 0.75 ? float3(0.40, 0.34, 0.21) : float3(0.22, 0.24, 0.27);
-                if (FED) roof = mix(float3(dot(roof, float3(0.3, 0.6, 0.1))), roof, 0.32) * (0.26 + 0.55 * lattice(in.p / 2.7, in.seed) + 0.25 * lattice(in.p / 0.8, in.seed + 1));
                 skin = roof * (0.9 + 0.2 * u.z) * daylight(v, saturate(v.sun + 0.35 * sign(y) * dot(left, -SUNWARD)));
                 a = body; warmth = mix(0.3, 0.46, sunny); break;
             }

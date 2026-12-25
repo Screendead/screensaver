@@ -330,7 +330,7 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
         // Its hills are swells of the ground to it, not ranges: or their lee sides lie over the picture like stains.
         if (sat) slope *= 0.4;
         // And it keeps the colour it has: the camera's sun stands higher here, and whitens what it shines on.
-        if (sat) skin = max(mix(float3(dot(skin, float3(0.3, 0.6, 0.1))), skin, 1.45) * float3(0.90, 0.82, 0.76), 0.004);
+        if (sat) skin = max(mix(float3(dot(skin, float3(0.3, 0.6, 0.1))), skin, c.ripple > 0 ? 1.45 : 1.10) * (c.ripple > 0 ? float3(0.90, 0.82, 0.76) : float3(0.90, 0.86, 0.80)), 0.004);
         // A moat is no pond: weed along its banks, silt where the bridge stands, and no two stretches of it of one depth.
         if (sat && swims > 0) skin = mix(skin, mix(mix(float3(0.030, 0.042, 0.026), float3(0.060, 0.058, 0.044), lattice(at / 14, 222)), skin, smoothstep(0.30, 0.70, 0.5 * lattice(at / 31, 223) + 0.5 * lattice(at / 5, 224) + 0.08 * shore)), swims * smoothstep(40.0, 30.0, shore));
         if (sat && swims < 0.5) {
