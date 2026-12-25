@@ -130,7 +130,7 @@ package final class Battle: Fight {
 
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         if let f = Flares(field) { layers.append(f) }
-        if command.besieging != nil { layers.append(Leaguer()) }
+        if command.besieging != nil { layers.append(Leaguer()); layers.append(Breaches()) }
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
         rigs.harness(self)
