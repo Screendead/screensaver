@@ -174,8 +174,13 @@ package final class Battle: Fight {
         let slot = (n - Battle.late) % posts.count
         if let f = flying[slot] {
             if f.status != .completed { f.waitUntilCompleted() }
-            // Work the GPU gave up on counted nobody. That is no news of anybody.
-            if let e = f.error { BugLog.note("battle: the tick \(n - Battle.late) failed on the GPU: \(e.localizedDescription)"); return }
+            // Work the GPU gave up on counted nobody. That is no news of anybody; and the battle is no longer the one its seed makes, which whoever compares it has to know.
+            if let e = f.error {
+                let what = "battle: the tick \(n - Battle.late) failed on the GPU: \(e.localizedDescription)"
+                BugLog.note(what)
+                fputs(what + "\n", stderr)
+                return
+            }
         }
         let m = musters[slot].contents().bindMemory(to: SIMD8<Int32>.self, capacity: reports.count), p = posts[slot].contents().bindMemory(to: Post.self, capacity: reports.count)
         for i in reports.indices {
