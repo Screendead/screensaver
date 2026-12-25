@@ -62,6 +62,16 @@ func raids() {
                     // --marks 1: what every element does, whenever one of them does something else.
                     let now = m.elements.map { "\($0.name) \($0.task) \($0.at)/\($0.rooms.count) \($0.men.filter { m.people[$0].able }.count)" }.joined(separator: ", ")
                     if a.marks, now != was { was = now; print(String(format: "%6.1f s  ", Double(m.n) / 30) + now) }
+                    // --set who=250: at that second, every one of the team still there and whoever he leads: where, where to, and what holds him.
+                    if a.marks, let who = a.set["who"], m.n == Int(who * 30) {
+                        for (i, p) in m.people.enumerated() where p.side == 0 && p.able || p.side == 2 && p.mode == .led {
+                            print(String(format: "         %@ %d %@ at %.1f %.1f to %.1f %.1f, %d corners, room %d, %@, foe %d, pinned %.1f, stun %d, leads or follows %d", p.side == 0 ? "man" : "led", i, "\(p.mode)", p.at.x, p.at.y, p.dest.x, p.dest.y, p.path.count, site.roomAt(p.at), site.free(site.cell(p.at)) ? "free" : "blocked", p.foe, p.pinned, max(p.stun - m.n, 0), p.unit))
+                            if p.side == 2 {
+                                let k = site.cell(p.at), l = m.people[p.unit].at
+                                print("           ways: to dest \(site.way(from: p.at, to: p.dest, m.north, m.west, door: 3, over: 8).count), to him \(site.way(from: p.at, to: l, m.north, m.west, door: 3, over: 8).count), dest free \(site.free(site.cell(p.dest))) room \(site.roomAt(p.dest)); edges n \(m.north[k]) s \(m.north[k + site.w]) w \(m.west[k]) e \(m.west[k + 1]); site's n \(site.north[k]) s \(site.north[k + site.w]) w \(site.west[k]) e \(site.west[k + 1])")
+                            }
+                        }
+                    }
                     // And what is told of it, as it is written.
                     if a.marks { for l in m.telling.lines.sorted(by: { ($0.born, $0.row) < ($1.born, $1.row) }) where l.born > read { read = l.born; print(String(format: "%6.1f s  told from %.1f to %.1f%@: %@", Double(m.n) / 30, l.born, l.gone, l.struck == nil ? "" : ", struck out", l.words)) } }
                 }

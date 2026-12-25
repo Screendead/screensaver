@@ -64,7 +64,7 @@ extension Mission {
                 if n - p.wary < 900 { p.look = p.threat }
                 // Nobody stands by his bed while his comrades die: once he has had his ten or fifteen seconds, whoever does not hold what the enemy has come for, or a gun, or a window
                 // he can see them from, goes out after them. Whoever is shot at on his way out thinks again, and tries a little later.
-                if alarmed, n >= p.wait, duty != .captor, duty != .gunner, duty != .radioman, !(duty == .sentry && site.roomAt(p.at) < 0), let c = contact, !site.clear(p.at, c, north, west),
+                if alarmed, n >= p.wait, p.shy != 2, duty != .captor, duty != .gunner, duty != .radioman, !(duty == .sentry && site.roomAt(p.at) < 0), let c = contact, !site.clear(p.at, c, north, west),
                    !(site.goal >= 0 && secured == nil && simd_distance(p.at, site.prize) < 9) {
                     (p.mode, p.threat, p.wary, p.crouch) = (.fights, c, n, false)
                 }
@@ -83,13 +83,54 @@ extension Mission {
             }
             else if n - p.wary < 900 {
                 // Some go for where the enemy was; the others wait for him to show himself.
+                if p.shy == 1 { if simd_distance(p.at, p.dest) < 2 || p.path.isEmpty { p.shy = 0 }; break }
                 if let c = contact, (n + i * 11) % 60 < max(Int(dt * 30 + 0.5), 1) { (p.threat, p.wary) = (c, n) }
+                // Nobody runs into fire. Where two of his own lie before him he goes no farther that way: most step into the nearest doorway and shoot from there at
+                // whoever comes past, and every fourth goes round by a way on which nobody lies.
+                if (n + i * 5) % 15 < max(Int(dt * 30 + 0.5), 1),
+                   people.reduce(0, { $0 + ($1.side == 1 && $1.mode == .down && simd_distance($1.at, p.at) < 11 && simd_dot($1.at - p.at, p.threat - p.at) > 0 && site.clear(p.at, $1.at, north, west) ? 1 : 0) }) >= 2 {
+                    p.shy = 2
+                    if i % 4 == 0 {
+                        var deadly = [Float](repeating: 0, count: site.w * site.h)
+                        for q in people where q.side == 1 && q.mode == .down {
+                            let c = SIMD2(Int(q.at.x), Int(q.at.y))
+                            for y in max(c.y - 6, 0)...min(c.y + 6, site.h - 1) { for x in max(c.x - 6, 0)...min(c.x + 6, site.w - 1) { deadly[y * site.w + x] += 40 } }
+                        }
+                        let way = site.way(from: p.at, to: site.near(p.threat, room: site.roomAt(p.threat)), north, west, dear: deadly, door: 3)
+                        if let end = way.last, way.count > 1 { (p.shy, p.dest, p.path, p.crouch) = (1, end, way, false); break }
+                    }
+                    // The nearest door into another room, and a step inside it, out of the line of fire.
+                    let here = site.roomAt(p.at)
+                    var best = Float.infinity, spot = p.at
+                    for d in site.doors where simd_distance(d.at, p.at) < best {
+                        for (r, side) in [(d.a, Float(-1.2)), (d.b, Float(1.2))] where r >= 0 && r != here {
+                            let q = site.near(d.at + d.through * side, room: r)
+                            if !site.clear(q, p.threat, north, west), !people.contains(where: { $0.side == 1 && simd_distance_squared($0.dest, q) < 0.3 }) { (best, spot) = (simd_distance(d.at, p.at), q) }
+                        }
+                    }
+                    (p.mode, p.dest, p.look, p.crouch) = (.holds, spot, p.at, true)
+                    break
+                }
                 // Kept in: a man who is shot at before he is out of his door goes back in, to a window if there is one, and comes again in ten seconds.
                 if p.pinned > 0.5, site.roomAt(p.at) >= 0, duty != .patrol { (p.mode, p.wait, p.dest) = (.holds, n + 300, p.at) }
                 else if simd_distance(p.at, p.threat) > 4 { p.dest = site.near(p.threat, room: site.roomAt(p.threat)); p.crouch = false } else { (p.look, p.dest) = (p.threat, p.at) }
             }
         default: break
         }
+    }
+
+    /// Where a small drone hovers to look into a room: out of doors, before the window of it nearest to `from`.
+    func window(_ site: Site, of r: Int, nearest from: SIMD2<Float>) -> SIMD2<Float>? {
+        let b = site.rooms[r].box
+        var best: (far: Float, at: SIMD2<Float>)?
+        for y in b.y0..<b.y1 { for x in b.x0..<b.x1 where x == b.x0 || y == b.y0 || x == b.x1 - 1 || y == b.y1 - 1 {
+            let k = y * site.w + x, q = SIMD2(Float(x) + 0.5, Float(y) + 0.5)
+            for (edge, out) in [(site.north[k], SIMD2<Float>(0, -1)), (site.north[k + site.w], SIMD2(0, 1)), (site.west[k], SIMD2(-1, 0)), (site.west[k + 1], SIMD2(1, 0))] where edge == Site.Edge.window {
+                let spot = q + out * 1.5, far = simd_distance(spot, from)
+                if site.roomAt(spot) < 0, best.map({ far < $0.far }) ?? true { best = (far, spot) }
+            }
+        } }
+        return best?.at
     }
 
     /// The alarm: the house wakes, and every man goes to his place. Those who hold what the team has come for stay with it, others fall back on them.
@@ -146,15 +187,18 @@ extension Mission {
                 guard v.unit < elements.count, let lead = elements[v.unit].men.first(where: { people[$0].able }), phase < .out else { v.state = 9; craft[k] = v; continue }
                 // It flies ahead of them to the room they are to take next and looks in at its window; it goes in only once they have.
                 let e = elements[v.unit], inside = e.task == .enters || e.task == .clears, r = e.rooms.isEmpty ? -1 : e.rooms[min(e.at, e.rooms.count - 1)]
-                let next = r >= 0 ? site.rooms[r].box.mid : people[lead].at + people[lead].face * 3
-                var to = r >= 0 && e.task != .lands && (inside || site.roomAt(v.at) < 0) && simd_distance(people[lead].at, next) < 45 ? next : people[lead].at + people[lead].face * 1.5
-                if !inside, r >= 0 { let way = to - v.at, far = simd_length(way); for s in stride(from: Float(0), to: far, by: 0.5) where site.roomAt(v.at + way / far * (s + 1.2)) >= 0 { to = v.at + way / far * s; break } }
+                var to = people[lead].at + people[lead].face * 1.5
+                if r >= 0, e.task != .lands, simd_distance(people[lead].at, site.rooms[r].box.mid) < 45 {
+                    if inside { to = site.rooms[r].box.mid } else if let w = window(site, of: r, nearest: people[lead].at) {
+                        to = w
+                        if !peeked, phase == .approach, !alarmed, simd_distance(v.at, w) < 1 { peeked = true; tell("A drone looks in at the window.", weight: 7, about: w) }
+                    }
+                }
                 let d = to - v.at, far = simd_length(d)
                 if far > 0.3 { v.head = d / far; v.at += v.head * min(7 * dt, far) }
                 if n % 15 < 4 {
                     for j in people.indices where people[j].side == 1 && !people[j].known && people[j].mode != .gone && simd_distance(people[j].at, v.at) < 12 && site.clear(v.at, people[j].at, north, west) {
                         people[j].known = true
-                        if !peeked, site.roomAt(people[j].at) >= 0, phase == .approach { peeked = true; tell("A drone looks in at the windows.", weight: 6, about: v.at) }
                     }
                 }
                 din.add(.drone, at: v.at / site.size, power: 0.2)
