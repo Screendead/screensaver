@@ -233,6 +233,8 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         drift = busy > 0.02 ? 0 : drift * min(1.0, p.pace / max(length(drift), 0.01));
         const float gait = length(drift), haste = saturate(gait / d.rush), loose = arm == GUNS || rides ? 0 : haste * mix(0.22, 1.0, smoothstep(0.7, 0.95, haste)) * (p.shape == RING ? 0.6 : 1);
         if (p.shape != RING && p.shape != LOOSE && arm != GUNS) o.y *= 1 + 0.3 * smoothstep(0.1, 0.5, haste);
+        // Whoever goes over the top keeps his place in the line.
+        if (RICH && p.flags & LEVEL) o += ragged(o, self, a.unit, p.gap, r) * 0.42; else
         if (loose > 0.02) o += ragged(o, self, a.unit, p.gap, r) * loose * (p.shape == COLUMN ? float2(0.6, 1) : 1);
         const Stand stand = standOf(o, p, trails + a.unit * TRAIL);
         const float2 from = stand.from;

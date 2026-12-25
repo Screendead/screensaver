@@ -17,7 +17,7 @@ final class Board: Easel {
     /// Who holds the ground, for each of the frames that may be on their way.
     private var sways: [MTLTexture] = [], frame = 0
     /// In place of all of these while the battle is seen through a camera.
-    private var camera: Camera?
+    private var camera: Camera?, gaze = Gaze()
 
     init(_ battle: Battle) { self.battle = battle }
 
@@ -37,13 +37,14 @@ final class Board: Easel {
         }
         frame += 1
         let sway = sways[frame % sways.count]
-        zip(atlas.before, atlas.held).map { simd_mix($0, $1, SIMD4(repeating: part)) }.withUnsafeBytes {
+        // Where there are trenches they are the front.
+        zip(atlas.before, atlas.held).map { battle.command.campaign != nil ? .zero : simd_mix($0, $1, SIMD4(repeating: part)) }.withUnsafeBytes {
             sway.replace(region: MTLRegionMake2D(0, 0, sway.width, sway.height), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: sway.width * 16)
         }
         // `gone`: thirtieths of the onlooker's seconds since the last picture.
         let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4), gone = Float(ticks) * 30 / battle.pace
         drawn = now
-        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed ?? battle.framed(part, shape: Double(out.width) / Double(out.height))), inks = battle.lit(look)
+        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed ?? (optic == .satellite ? battle.gazed(&gaze, shape: Double(out.width) / Double(out.height), now: battle.seconds) : battle.framed(part, shape: Double(out.width) / Double(out.height)))), inks = battle.lit(look)
         guard optic == .strategic else {
             (picture, camera) = (nil, camera ?? Camera())
             camera!.draw(cb, look, battle, sway: sway, into: out)
@@ -133,6 +134,8 @@ final class Board: Easel {
         lay(.ground, e)
         atlas.draw(e, gpu, look, inks: inks, great: battle.command.time < 0 ? false : nil)
         bind(e, "graveVertex", "soldierFragment", [battle.graves], points: true)
+        var shown: Float = battle.command.campaign == nil ? 1 : 6
+        e.setVertexBytes(&shown, length: 4, index: 3)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)
         bind(e, "wholeVertex", "trailFragment", [])
         e.setFragmentTexture(trail, index: 0)

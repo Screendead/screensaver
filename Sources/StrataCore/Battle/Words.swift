@@ -35,10 +35,10 @@ enum Party { case horse, reserve, men(Spot) }
 enum Word {
     // By night. What a general means to do, `end`: the end of their line that he goes round, `show`: where he makes his show, `foe`: whom it is against, if there are several; and
     // how often that wins, in ten.
-    case plan(Idea.Kind, Spot, end: Spot, show: Spot, foe: String?), odds(Int)
+    case plan(Idea.Kind, Spot, end: Spot, show: Spot, foe: String?), odds(Int), chance
     // What his scouts have found: nobody at a place, or at either end of their line; few of them, or most, in one place; more of an arm than he has; more of them, or fewer; a place that
-    // nobody holds; what lies between them; that they are awake. And why he does not take the best plan there is.
-    case open(Spot), ends, thin(Spot), strong(Spot), more(Arm), outnumbered, few, free(Spot), between(String), awake, expected, unlike
+    // nobody holds; what lies between them; that they are awake. And why he does not take the best plan there is; or that this is the one.
+    case open(Spot), ends, thin(Spot), strong(Spot), more(Arm), outnumbered, few, free(Spot), between(String), awake, expected, unlike, agreed
     // What he hears by day: how it goes somewhere; that nobody guards their camp; that they are behind him; that his men are spent, or too few; that a plan does not come off; that a
     // house is beaten; that he has had no word from his men.
     case losing(Spot), giving(Spot), bare, behind, spent(Spot), weak, costly(Spot), solid(Spot), stuck(Spot), finished(String), silence(Spot)
@@ -47,6 +47,8 @@ enum Word {
     // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
     case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, thrown, keep, drawOff, nightfall
+    // Trenches: why an attack is made as it is, how it is ordered, and how it ended.
+    case wind, dark, theirs(Spot), wire(Spot), shells(Spot), gas(Spot), tanks(Spot), across(Spot), retake, over(Spot), won(Spot), regained(Spot), thrownBack(Spot), nobody
     // News that needs no answer. `wings`: what flies, against whom, and where.
     case taken(Spot), gone(Spot), straw(Spot), mine(Spot), powder, general, marshal(Spot), lead, camp, cut(Spot), victory, wings(Craft, Arm, Spot)
 
@@ -83,8 +85,9 @@ enum Word {
             case .storm: return foe.map { "All of us, at \($0)." } ?? say("All of us, forward.", "The whole line, forward.", "Over the top, all of us.", "Everybody goes at once.")
             }
         case .odds(let n): return n <= 0 ? "never wins" : "wins \(n) in 10"
-        case .open(let p): return say("Nobody guards \(p.name).", "Nobody is watching \(p.name).", "\(p.start) is not held.", "\(p.start) is wide open.")
-        case .ends: return say("Nobody guards the ends of their line.", "Both ends of their line hang loose.", "Neither flank is covered.", "Both flanks are wide open.")
+        case .chance: return "our best chance"
+        case .open(let p): return say("They do not guard \(p.name).", "They are not watching \(p.name).", "They are not watching \(p.name).", "They're not watching \(p.name).")
+        case .ends: return say("They guard neither end of their line.", "They are watching neither end.", "They are watching neither flank.", "They're watching neither flank.")
         case .thin(let p): return say("They are few \(p.at).", "They are thin \(p.at).", "They are thin \(p.at).", "They're thin \(p.at).")
         case .strong(let p): return say("Most of them lie \(p.at).", "Most of them are \(p.at).", "Most of them are \(p.at).", "Most of them are \(p.at).")
         case .more(let arm): return say("They have more \(era.calls(arm)) than we.", "They have more \(era.calls(arm)) than we have.", "They have more \(era.calls(arm)) than us.", "They have more \(era.calls(arm)) than us.")
@@ -92,6 +95,7 @@ enum Word {
         case .few: return say("They are fewer than we are.", "There are fewer of them than of us.", "We outnumber them.", "We outnumber them.")
         case .free(let p): return say("Nobody holds \(p.name).", "Nobody holds \(p.name).", "Nobody holds \(p.name).", "Nobody's holding \(p.name).")
         case .unlike: return say("But that is not our way.", "But that is not our way.", "But that is not our way.", "But that's not how we fight.")
+        case .agreed: return say("So it shall be.", "That is what we do.", "That is what we do.", "That's the plan. Go.")
         case .between(let what): return say("Between us lies only \(what).", "There is only \(what) between us.", "There is only \(what) between us.", "There's only \(what) between us.")
         case .awake: return say("They are awake, and waiting.", "They are awake, and waiting for us.", "They know we are here.", "They know we're here.")
         case .expected: return say("But they expect that.", "But they expect that of us.", "But they expect that.", "But that's what they expect.")
@@ -135,9 +139,24 @@ enum Word {
         case .drawOff: return "Too many are dead. Give it up."
         case .nightfall: return "It is getting dark. Give it up."
 
+        case .wind: return "The wind is blowing their way."
+        case .dark: return "It is dark enough."
+        case .theirs(let p): return "They are in our trench \(p.at)."
+        case .wire(let p): return "Their wire \(p.at) is not cut."
+        case .shells(let p): return "Shell it. Then over the top \(p.at)."
+        case .gas(let p): return "Gas. Then over the top \(p.at)."
+        case .tanks(let p): return "Tanks first \(p.at). Then over the top."
+        case .across(let p): return "A few of you, across \(p.at). Quietly."
+        case .retake: return "Take it back, before they settle in."
+        case .over(let p): return "Over the top \(p.at)."
+        case .won(let p): return "Their trench \(p.at) is ours."
+        case .regained(let p): return "We have our trench \(p.at) again."
+        case .thrownBack(let p): return "They threw us back \(p.at)."
+        case .nobody: return "Hardly anybody came back."
+
         case .taken(let p): return say("\(p.start) is ours.", "\(p.start) is ours.", "We have taken \(p.name).", "We've got \(p.name).")
         case .gone(let p): return say("\(p.start) is lost.", "We have lost \(p.name).", "We have lost \(p.name).", "We've lost \(p.name).")
-        case .straw(let p): return say("Those \(p.at) are men of straw.", "Those \(p.at) are straw men.", "Those \(p.at) are dummies.", "Those \(p.at) are decoys.")
+        case .straw(let p): return say("Nobody is \(p.at). Only men of straw.", "Nobody is \(p.at). Only dummies.", "Nobody is \(p.at). Only dummies.", "Nobody's \(p.at). Just decoys.")
         case .mine(let p): return say("The ground opened under them \(p.at).", "Our mine went up under them \(p.at).", "Our mine went up under them \(p.at).", "They ran onto our mines \(p.at).")
         case .powder: return say("Our men burnt their engines.", "We have blown up their powder.", "We have blown up their shells.", "We blew up their ammunition.")
         case .general: return "Our \(chief) is dead."

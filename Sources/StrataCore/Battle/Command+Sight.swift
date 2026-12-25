@@ -35,7 +35,7 @@ extension Command {
                 near = min(near, far)
                 guard !seen, !secret else { continue }
                 // Light troops are the ones who find what hides; their sight is the longest.
-                let sight = seeing * (hidden ? (o.sight > 300 ? close * 1.6 : close) : o.sight)
+                let sight = hidden ? (o.sight > 300 ? close * 1.6 : close) : o.sight
                 if far < sight * sight, far < 2500 || view(o.at, there) { seen = true }
             }
             // From above no hill is in the way, only leaves.

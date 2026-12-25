@@ -33,8 +33,8 @@ package struct Telling: Codable {
     /// where that is: then it is told with the answer.
     struct Open: Codable { var side: Int, until: Float, place: Spot, late: String?, at: SIMD2<Float> }
     var open: Open?
-    /// News that has to wait until there is room for it, and for how long it is worth telling.
-    struct News: Codable { var side: Int, words: String, at: SIMD2<Float>, weight: Int, stale: Float }
+    /// News that has to wait until there is room for it, and for how long it is worth telling. `says`: what the general answers, if he does. `ringed`: whether the place is marked.
+    struct News: Codable { var side: Int, words: String, says: String? = nil, at: SIMD2<Float>, weight: Int, after: Float = 0, stale: Float, ringed = true }
     var news: [News] = []
 
     /// Whether something that matters so much may be told now. One thing at a time, and then silence for a while: only what ends a battle, or turns one, does not wait.
@@ -46,6 +46,25 @@ package struct Telling: Codable {
         for i in marks.indices { marks[i].gone = min(marks[i].gone, now) }
         for i in passages.indices { passages[i].gone = min(passages[i].gone, now + 0.5) }
         open = nil
+    }
+    /// News comes to a general at `tent`: now, or once there is room for it, if it matters enough to wait.
+    mutating func tell(_ n: News, to tent: (Int) -> SIMD2<Float>, now: Float) {
+        if n.weight > 8 || open == nil && room(n.weight, at: now) && now >= n.after { announce(n, tent(n.side), now) } else if n.weight > 5 { news.append(n) }
+    }
+    private mutating func announce(_ n: News, _ tent: SIMD2<Float>, _ now: Float) {
+        hush(now)
+        let comes = now + (simd_distance(n.at, tent) < 30 || !n.ringed ? 0 : 1), until = comes + Telling.stands(n.words + (n.says ?? ""))
+        if comes > now { passages.append(Passage(side: n.side, way: [n.at, tent], sent: now, comes: comes, gone: comes + 1.5)) }
+        if n.ringed { mark(n.side, at: n.at, reach: 46, born: now, gone: comes + 3) }
+        write(n.side, n.says == nil ? .news : .hears, n.words, row: 0, from: comes, until: until)
+        if let says = n.says { write(n.side, .says, says, row: 1, from: comes + 1.6, until: until) }
+        over = until
+    }
+    /// Every tick: what has been read is forgotten, and news that had to wait is told once there is room.
+    mutating func tend(to tent: (Int) -> SIMD2<Float>, now: Float) {
+        forget(before: now)
+        if let o = open, now > o.until { open = nil }
+        if open == nil, let i = news.indices.filter({ now >= news[$0].after }).max(by: { news[$0].weight < news[$1].weight }), room(news[i].weight, at: now) { let n = news.remove(at: i); announce(n, tent(n.side), now) }
     }
     /// How long words stand that somebody is to read twice.
     static func stands(_ words: String) -> Float { 5.2 + 0.03 * Float(words.count) }
@@ -60,6 +79,7 @@ package struct Telling: Codable {
     mutating func write(_ side: Int, _ voice: Line.Voice, _ words: String, row: Int, from: Float, until: Float, struck: Float? = nil) {
         lines.append(Line(side: side, voice: voice, words: words, row: row, born: from, gone: until, struck: struck))
     }
+    mutating func mark(_ side: Int, at: SIMD2<Float>, reach: Float, born: Float, gone: Float) { marks.append(Mark(side: side, at: at, reach: reach, born: born, gone: gone)) }
     /// What has been read is forgotten.
     mutating func forget(before now: Float) {
         lines.removeAll { $0.gone < now - 2 }

@@ -14,7 +14,7 @@ package struct Admiral: Codable {
     package internal(set) var plan = "", weighed: [String] = []
     /// When, in ticks, he is next to think again, and whether he has seen them.
     var ponders = 0, sighted = false, told = 0
-    var flag: Int?
+    package internal(set) var flag: Int?
 }
 
 /// A plan as it lies on the chart: as a sketch while it is weighed, and as the great arrow once it is what will be done. Seconds of the onlooker's.

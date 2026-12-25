@@ -2,6 +2,14 @@
 #include <metal_stdlib>
 using namespace metal;
 
+// This file is compiled twice (Makefile): BattleCamera.metallib with CAMERA defined, for the satellite's picture, and Battle.metallib for all else. What only a camera sees hangs on FED,
+// never on v.optic alone: a compiler that finds one more term beside a sum takes the sum in another order, and the map and the thermal picture are to stay what they are to the last bit.
+#ifdef CAMERA
+constant bool FED = true;
+#else
+constant bool FED = false;
+#endif
+
 #include "../Common/Color.metal"
 #include "../Common/Light.metal"
 #include "../Common/Random.metal"
@@ -22,6 +30,7 @@ using namespace metal;
 #include "Blaze.metal"
 #include "Blast.metal"
 #include "Scape.metal"
+#include "Feed.metal"
 #include "Troop.metal"
 #include "Reek.metal"
 #include "Banner.metal"

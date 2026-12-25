@@ -7,7 +7,8 @@ struct Man { float4 at [[position]]; float box [[point_size]]; float reach [[fla
 static inline Man noMan() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0 }; }
 
 // The fallen lie as they fell, small and dark, in their own colour.
-vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint i [[vertex_id]]) {
+// `shown`: how much is to be seen of them; 1, but more where it is they who say what an attack has cost.
+vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& shown_ [[buffer(3)]], uint i [[vertex_id]]) {
     const Grave g = graves[i];
     const float3 u = rand3(uint3(i, g.born, 2));
     if ((v.dusk > 0 && 0.35 + 0.6 * u.x < v.dusk) || 0.5 + 0.5 * u.x > v.dawn) return noMan();
@@ -15,7 +16,7 @@ vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& 
     if (age < 0) return noMan();
     const float2 bar = max(float2(0.62, 0.24) * v.line, 0.5);
     return { float4(onScreen(g.at, v), 0, 1), 2 * length(bar) + 2, length(bar) + 1, turned(6.2831853 * u.y), float4(bar, 0, 0), 0,
-             float4(inkOf(g.side, inks) * mix(0.065 + 0.05 * u.z, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)), 0 };
+             float4(inkOf(g.side, inks) * mix((0.065 + 0.05 * u.z) * shown_, 0.8, exp(-max(age, 0.0) * 1.2)), 0.62 * 0.24 * v.line * v.line / (bar.x * bar.y)), 0 };
 }
 
 vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
@@ -54,6 +55,8 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
         if (w.row > 0 && (p.shape == RING || (file > 0 && file + 1 < w.full && w.start + w.full < p.men * (1 - lostOf(p.orders))))) return noMan();
         light *= 0.8;
     }
+    // Over the top: for as long as they are out there nothing is brighter.
+    if (p.flags & LEVEL && !broken) { light *= 1.6; bar *= 1.45; }
     // Hit; striking; firing, with fire at the muzzle.
     const float sore = hurt ? (6 - float(hurt) + v.part - own.y) / v.rate : -1;
     if (sore >= 0) light = max(light, 3.6 * exp(-9 * sore));
@@ -155,9 +158,17 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
     // No camera is quick enough for a bullet.
     if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s) || (v.optic != STRATEGIC && s.burst == 0)) return noStroke();
     const bool wake = tail > 1;
-    const float back = max(t - tail / lasts, 0.0);
+    // What comes from guns that nobody sees is seen the longer on its way.
+    const float back = max(t - (s.side >> 26 == STRIKES ? max(tail, 2.6) : tail) / lasts, 0.0);
     const float3 c = inkOf(s.side & 3, inks);
     const uint what = s.side >> 26;
+    if (FED && !cools && (what == BALL || what == STRIKES || what == BULLET || what == GUN || what == SHELL || what == STEERED)) {
+        // Whatever burns on its way burns itself into the picture; a round shot is a grey streak, and either is broad enough to be followed.
+        const float far = max(distance(s.from, s.to), 0.1), up = 4 * t * (1 - t);
+        const bool arcs = what == BALL || what == STRIKES || what == SHELL;
+        const float gone = max(t - (what == GUN ? 46.0 : what == BULLET ? 16.0 : what == STEERED ? 12.0 : what == BALL ? 7.0 : 9.0) / far, 0.0), wide = v.line * (what == BULLET ? 0.8 : what == BALL ? 0.8 + 0.6 * up : 1.1 + 0.6 * up);
+        return strokeAt(arcs ? aloft(s, gone) : mix(s.from, s.to, gone), arcs ? aloft(s, t) : mix(s.from, s.to, t), wide, wide * 0.12, what == BALL && blastOf(s.burst) != 3 ? float3(0.42) * daylight(v, flatOf(v)) : float3(3.2, 2.5, 1.5) / exposureOf(v), corner, v);
+    }
     if (what != BALL && what != STRIKES && blastOf(s.burst) != 3) {
         // Drawn among the trails, to cool there, or as it flies.
         const bool wake = cools;

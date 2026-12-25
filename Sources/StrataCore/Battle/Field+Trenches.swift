@@ -6,25 +6,25 @@ extension Maker {
     /// Two systems of trenches with a waste between them, from one edge of the field to the other. `thin`: as they are dug where drones look on, in pieces under the trees, a few
     /// men to each.
     func trenches(thin: Bool) {
-        let u = extent.x / 1728, n = noise, high = extent.y / 2, gap = (thin ? dice.uniform(400, 470) : dice.uniform(290, 350)) * u
+        let u = extent.x / 1728, n = noise, high = extent.y / 2, gap = dice.uniform(610, 650) * u
         (plan.mid, plan.axis, plan.gap, plan.bars, plan.rounds) = (extent / 2, SIMD2(dice.uniform() < 0.5 ? 1 : -1, 0), gap, [], [])
-        // The front leans, wanders, and somewhere one side has kept a salient.
-        let lean = dice.uniform(-0.16, 0.16), out = dice.uniform(60, 105) * u * (dice.uniform() < 0.5 ? 1 : -1), at = dice.uniform(-0.28, 0.28) * extent.y, wide = dice.uniform(120, 170) * u, own = dice.uniform(0, 99)
-        func middle(_ y: Float) -> Float { lean * y + 44 * u * n.at(SIMD2(y / (300 * u), own)) + out * exp(-(y - at) * (y - at) / (wide * wide)) }
-        func half(_ y: Float, _ e: Float) -> Float { gap / 2 + 30 * u * n.at(SIMD2(y / (170 * u), own + 7 * e)) }
+        // The front leans and wanders a little.
+        let lean = dice.uniform(-0.05, 0.05), out = dice.uniform(14, 30) * u * (dice.uniform() < 0.5 ? 1 : -1), at = dice.uniform(-0.28, 0.28) * extent.y, wide = dice.uniform(120, 170) * u, own = dice.uniform(0, 99)
+        func middle(_ y: Float) -> Float { lean * y + 16 * u * n.at(SIMD2(y / (300 * u), own)) + out * exp(-(y - at) * (y - at) / (wide * wide)) }
+        func half(_ y: Float, _ e: Float) -> Float { gap / 2 + 14 * u * n.at(SIMD2(y / (170 * u), own + 7 * e)) }
         /// `deep` units behind a side's foremost trench; `e`: -1 for the first side.
         func place(_ e: Float, _ deep: Float, _ y: Float) -> SIMD2<Float> {
             let loose = 1 - 0.5 * swell(0, 300 * u, deep)
             return plan.world(SIMD2(middle(y) * loose + e * (half(y, e) + deep), y))
         }
-        let depths: [Float] = [0, dice.uniform(88, 104), dice.uniform(196, 222)].map { $0 * u }, far = extent.x / 2
+        let depths: [Float] = [0, dice.uniform(84, 92), dice.uniform(168, 184)].map { $0 * u }, far = extent.x / 2
 
         begin { p in 26 + 30 * n.fractal(p / (560 * u), 3) + 9 * n.fractal(p / (150 * u) + 40, 2) }
         finer()
         finer()
         settle(2)
         plan.camps = [-1, 1].map { (e: Float) in
-            Field.Camp(at: place(e, 120 * u, 0), face: plan.axis * -e, width: extent.y * 0.96, depth: 290 * u, seat: plan.world(SIMD2(e * (far - dice.uniform(92, 108) * u), dice.uniform(-0.2, 0.2) * extent.y)))
+            Field.Camp(at: place(e, 100 * u, 0), face: plan.axis * -e, width: extent.y * 0.96, depth: 290 * u, seat: plan.world(SIMD2(e * (far - dice.uniform(92, 108) * u), dice.uniform(-0.2, 0.2) * extent.y)))
         }
         plan.camps += plan.camps
         tame()
@@ -43,7 +43,6 @@ extension Maker {
 
         for (s, e) in [Float(-1), 1].enumerated() {
             if thin { thinly(s, e, u, place) } else { deeply(s, e, u, depths, place) }
-            batteries(s, e, u, place)
             // The light railway that feeds them, and the road beside it.
             let seat = plan.camps[s].seat, y = plan.local(seat).y, side: Float = dice.uniform() < 0.5 ? -1 : 1
             var way = stride(from: Float(0), through: 1, by: 0.05).map { t in place(e, (far - half(y, e)) * (1 - t) + 128 * u * t, y + side * (30 + 150 * swell(0.2, 0.9, t)) * u) }
@@ -74,7 +73,7 @@ extension Maker {
         }
         for c in 0..<cover.count where churned[c] > 0 && works[c] == Work.none { cover[c] *= 1 - 0.72 * swell(0.2, 0.5, churned[c]) }
         setting!.churn = (0..<(grid.x / 4 * (grid.y / 4))).map { i in churned[(i / (grid.x / 4) * 4 + 2) * grid.x + i % (grid.x / 4) * 4 + 2] }
-        for c in 0..<going.count where going[c] > 0 { going[c] *= 1 - 0.3 * churned[c]; if churned[c] > 0.3 { works[c] = max(works[c], Work.ruin) } }
+        for c in 0..<going.count where going[c] > 0 { going[c] *= 1 - 0.12 * churned[c]; if churned[c] > 0.3 { works[c] = max(works[c], Work.ruin) } }
 
         for t in [-0.3, 0, 0.3] as [Float] { for e: Float in [-1, 1] { places.append(Field.Place(at: place(e, depths[1], t * extent.y), kind: .pass, worth: 0.5, name: ("REDOUBT", "AT"))) } }
         places.append(Field.Place(at: town, kind: .town, worth: 0.8, name: ("VILLAGE", "IN")))
@@ -142,7 +141,7 @@ extension Maker {
             y = -half + dice.uniform(20, 80) * u
             while y < half - 16 { dig([place(e, d, y - 5 * u), place(e, d, y + 5 * u)], s, width: 7, .pit); y += apart * dice.uniform(0.7, 1.3) * u }
         }
-        for (d, whole) in [(Float(-27), Float(0.9)), (-46, 0.8), (depths[1] / u - 24, 0.7)] {
+        for (d, whole) in [(Float(-34), Float(0.94)), (-52, 0.9)] {
             y = -half - 10
             while y < half + 10 {
                 let long = dice.uniform(26, 38) * u
@@ -183,16 +182,6 @@ extension Maker {
         }
         var y = -half - 10
         while y < half + 10 { let long = dice.uniform(40, 60) * u; if dice.uniform() < 0.6 { dig([place(e, -34 * u, y), place(e, -34 * u, y + long)], s, width: 6, .wire) }; y += long }
-    }
-    /// The guns, far back, each in its pit.
-    private func batteries(_ s: Int, _ e: Float, _ u: Float, _ place: (Float, Float, Float) -> SIMD2<Float>) {
-        for k in 0..<8 {
-            let y = ((Float(k) + 0.5) / 8 - 0.5) * extent.y * 0.9 + dice.uniform(-14, 14) * u, d = (k % 2 == 0 ? dice.uniform(290, 330) : dice.uniform(370, 420)) * u, slant = dice.uniform(-0.25, 0.25)
-            for i in 0..<Setting.battery {
-                let x = (Float(i) - 1.5) * 24 * u, p = place(e, d + slant * x, y + x)
-                dig([p - plan.axis * (4.5 * u), p + plan.axis * (4.5 * u)], s, width: 12, .pit)
-            }
-        }
     }
     /// Houses with no roofs, along two streets.
     private func village(_ at: SIMD2<Float>, _ u: Float, thin: Bool) {

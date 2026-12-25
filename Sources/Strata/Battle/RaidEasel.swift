@@ -16,6 +16,7 @@ final class RaidEasel: Easel {
 
     private unowned let raid: Raid
     private var picture: MTLTexture!
+    private let feed = Feed()
     private let plan: MTLBuffer, planned: Int, still: MTLTexture, lettering: Lettering
     /// What is told of it, in the one place it has for words; and for each team's number, since when it has been on the picture, since when off it, and where.
     private let teller: Teller
@@ -43,8 +44,16 @@ final class RaidEasel: Easel {
     }
 
     func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
-        let m = raid.mission, site = raid.site, gpu = raid.lab.gpu, size = out.size, inks = raid.inks
+        let m = raid.mission, site = raid.site, gpu = optic == .satellite ? raid.lab.gpu.camera : raid.lab.gpu, size = out.size, inks = raid.inks
         if picture?.size != size { picture = raid.lab.texture(Board.light, size, drawn: true) }
+        var fixed = fixed
+        if fixed == nil, optic == .satellite {
+            // The buildings, and as much round them as whoever comes at them needs.
+            let shape = Double(out.width) / Double(out.height), whole = min(Double(site.size.x), Double(site.size.y) * shape) * 0.985, boxes = site.rooms.map(\.box)
+            let low = SIMD2<Double>(Double(boxes.map(\.x0).min()!), Double(boxes.map(\.y0).min()!)) - 11, high = SIMD2<Double>(Double(boxes.map(\.x1).max()!), Double(boxes.map(\.y1).max()!)) + 11
+            let across = min(max(high.x - low.x, (high.y - low.y) * shape, whole * 0.6), whole), half = SIMD2(across, across / shape) / 2, all = SIMD2<Double>(site.size)
+            fixed = (simd_clamp((low + high) / 2, simd_min(half, all / 2), simd_max(all - half, all / 2)), across)
+        }
         let look = Look(raid, field: site.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: 1, fixed: fixed)
         let now = Float(m.n - 1) + part, map = optic == .strategic, far = simd_length(site.size)
         var view = View(size: site.size, survey: min(now / Float(Mission.survey), 1.2), power: m.power ? 1 : 0, goal: UInt32(site.goal + 1), prize: m.prize)
@@ -53,7 +62,7 @@ final class RaidEasel: Easel {
         // What is drawn under the people: doors where they hang, rounds, ways in, marks; and what is hatched.
         var under: [Line] = [], over: [Line] = [], hatch: [Point] = []
         // What the leader drew goes from the picture in the second after the mark: `found` is then the tick at which it begins to.
-        let quiet = m.phase < .assault, gone: Float = quiet ? -1 : Float(m.mark ?? 0), chart = quiet || now < gone + 36
+        let quiet = m.phase < .assault, gone: Float = quiet ? -1 : Float(m.mark ?? 0), chart = optic != .satellite && (quiet || now < gone + 36)
         func ring(_ c: SIMD2<Float>, _ r: Float, kind: UInt32, ink: UInt32, born: Float, steps: Int = 16, into list: inout [Line]) {
             for k in 0..<steps { let a = Float(k) / Float(steps) * 2 * .pi, b = Float(k + 1) / Float(steps) * 2 * .pi; list.append(Line(a: c + SIMD2(cos(a), sin(a)) * r, b: c + SIMD2(cos(b), sin(b)) * r, found: gone, born: born, kind: kind, ink: ink)) }
         }
@@ -77,7 +86,7 @@ final class RaidEasel: Easel {
             }
         }
         // What it is all about, the one thing that stands out from the first moment: the room hatched and drawn round, or a ring about the thing; brighter still while it is spoken of.
-        if m.secured.map({ now < Float($0) + 30 }) ?? true {
+        if optic != .satellite, m.secured.map({ now < Float($0) + 30 }) ?? true {
             let left = m.secured.map { max(1 - (now - Float($0)) / 30, 0) } ?? 1, f = min(now / 45, 1) * left * (now / 30 < m.roomUntil ? 2.2 : 1)
             if site.goal >= 0 {
                 let b = site.rooms[site.goal].box, c = [SIMD2(Float(b.x0), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y1)), SIMD2(Float(b.x0), Float(b.y1))]
@@ -89,7 +98,7 @@ final class RaidEasel: Easel {
         // The council: each way in is laid over the plan in its turn, and then only the one the leader has settled on, until the team sets out.
         let first = Mission.survey + 20, each = (Mission.sets - 240 - first) / max(m.schemes.count, 1), turn = (m.n - first) / max(each, 1), settled = turn >= m.schemes.count
         let born = Float(settled ? first + m.schemes.count * each : first + turn * each)
-        if !m.schemes.isEmpty, m.n > Mission.survey {
+        if !m.schemes.isEmpty, m.n > Mission.survey, optic != .satellite {
             if m.n < Mission.sets {
                 // Each drawn once, from where the team comes to what it is after.
                 for (k, way) in raid.routes[settled ? m.chosen : turn].enumerated() {
@@ -112,7 +121,7 @@ final class RaidEasel: Easel {
             }
         }
         // Once it has set out, each team's way is what is still before it: what has been walked is gone from the picture.
-        if m.phase >= .approach, m.phase < .out {
+        if m.phase >= .approach, m.phase < .out, optic != .satellite {
             for (k, e) in m.elements.enumerated() {
                 var way: [SIMD2<Float>] = []
                 let lead = e.men.first { m.people[$0].able }.map { m.people[$0].at - m.people[$0].step * (1 - part) }
@@ -132,7 +141,7 @@ final class RaidEasel: Easel {
             }
         }
         // Where it is fetched, once it has sent for that.
-        if let called = m.called, m.kit.air, !site.afloat, m.victor == nil { ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: Float(called), into: &under) }
+        if let called = m.called, m.kit.air, !site.afloat, m.victor == nil, optic != .satellite { ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: Float(called), into: &under) }
         // What every guard who is up can see, as far as the walls let him: arcs a pace apart, all but dark unless he makes somebody out.
         if map {
             let ink = inks[1]
@@ -211,15 +220,19 @@ final class RaidEasel: Easel {
         Pieces.draw(e, gpu, pieces, look, inks)
         strips(e, "raidLineVertex", "raidStrokeFragment", over, each: 2)
         strips(e, "blastVertex", "blastFragment", bursts)
-        numbers(now, part)
-        lettering.draw(e, gpu, look)
-        teller.draw(m.telling, [], standards: [m.people.first { $0.side == 0 && $0.duty == Mission.Person.leader && $0.able }.map { $0.at - $0.step * (1 - part) }], e, gpu, look)
+        // Words and numbers are on the map and on the picture by warmth; the camera's own has nothing on it but what was there.
+        if optic != .satellite {
+            numbers(now, part)
+            lettering.draw(e, gpu, look)
+            teller.draw(m.telling, [], standards: [m.people.first { $0.side == 0 && $0.duty == Mission.Person.leader && $0.able }.map { $0.at - $0.step * (1 - part) }], e, gpu, look)
+        }
         e.endEncoding()
 
-        // The map as it is; a photograph and a picture by warmth through the camera, which exposes them.
+        // The map as it is; the others through the camera.
+        guard map else { feed.take(cb, raid.lab, picture, look, into: out); return }
         let last = cb.makeComputeCommandEncoder()!
-        last.setComputePipelineState(gpu.pipeline(map ? "present" : "expose")!)
-        last.setTextures(map ? [picture, out, still] : [picture, out], range: 0..<(map ? 3 : 2))
+        last.setComputePipelineState(gpu.pipeline("present")!)
+        last.setTextures([picture, out, still], range: 0..<3)
         withUnsafeBytes(of: look) { last.setBytes($0.baseAddress!, length: $0.count, index: 0) }
         last.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
         last.endEncoding()

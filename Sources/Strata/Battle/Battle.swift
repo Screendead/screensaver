@@ -174,8 +174,13 @@ package final class Battle: Fight {
         let slot = (n - Battle.late) % posts.count
         if let f = flying[slot] {
             if f.status != .completed { f.waitUntilCompleted() }
-            // Work the GPU gave up on counted nobody. That is no news of anybody.
-            if let e = f.error { BugLog.note("battle: the tick \(n - Battle.late) failed on the GPU: \(e.localizedDescription)"); return }
+            // Work the GPU gave up on counted nobody. That is no news of anybody; and the battle is no longer the one its seed makes, which whoever compares it has to know.
+            if let e = f.error {
+                let what = "battle: the tick \(n - Battle.late) failed on the GPU: \(e.localizedDescription)"
+                BugLog.note(what)
+                fputs(what + "\n", stderr)
+                return
+            }
         }
         let m = musters[slot].contents().bindMemory(to: SIMD8<Int32>.self, capacity: reports.count), p = posts[slot].contents().bindMemory(to: Post.self, capacity: reports.count)
         for i in reports.indices {
@@ -315,7 +320,7 @@ extension Battle {
         let field = Field(seed: lab.seed, size: lab.grid, landform: e.terrain ?? (old && Landform(drawnBy: lab.seed) == .fortress ? .mesas : nil), sides: sides, for: e)
         guard let put else {
             // On a front the night before is part of the battle, and in a city both sides are still feeling their way in.
-            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides) * (e.action == .trenches ? 1.4 : 1))) / sides, seed: lab.seed,
+            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides))) / sides, seed: lab.seed,
                                    wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)], eve: field.setting == nil && lab.number("eve", 1) > 0), e)
             return
         }
