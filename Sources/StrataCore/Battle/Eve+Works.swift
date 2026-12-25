@@ -38,7 +38,7 @@ extension Command {
         for c in s.corps.indices where !s.corps[c].units.isEmpty && !s.corps[c].phantom {
             let k = s.corps[c]
             // Where the day's battle was passed as it is, whoever goes round lies up half way. Elsewhere he begins behind his own line, and goes when the others are busy.
-            if k.legs.first?.kind == .flank { if !afield { lurk(s, c) }; continue }
+            if k.legs.first?.kind == .flank { if era.passed { lurk(s, c) }; continue }
             // Bowmen who stand before the line plant their stakes, whatever the army is to do; and bombards stay beside them.
             if era == .medieval, afield { for i in k.units where units[i].arm == .rifles && !k.deep { dig(.stakes, i, at: units[i].station + units[i].front * 9, half: units[i].extent.y + 2, width: 4) } }
             for i in k.units where units[i].arm == .guns {

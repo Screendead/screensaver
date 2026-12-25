@@ -165,7 +165,9 @@ extension Command {
                 } }
                 var clash: Float = 0
                 for t in taken { let d = abs(t.at - q), r = t.half + half + 14; clash += max(0, 1 - d.x / r.x) * max(0, 1 - d.y / r.y) }
-                let want: Float = s.corps[c].horse ? (n % 2 == 0 ? -330 : 330) : 0, v = 5 * open - 9 * clash - abs(x - want) / 450 - abs(back - 0.55)
+                // Whoever is to go round stands behind the end he goes round.
+                let round = !era.passed && s.corps[c].legs.first?.kind == .flank ? berth(s, c).map { $0.across * 440 } : nil
+                let want: Float = round ?? (s.corps[c].horse ? (n % 2 == 0 ? -330 : 330) : 0), v = 5 * open - 9 * clash - abs(x - want) / (round == nil ? 450 : 150) - abs(back - 0.55)
                 if v > best.0 { best = (v, p, q) }
             } }
             taken.append((best.2, half))

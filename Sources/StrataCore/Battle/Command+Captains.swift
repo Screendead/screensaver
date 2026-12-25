@@ -11,6 +11,7 @@ extension Drill {
 /// which are lost as soon as they stand. The others are in Command+Minds.swift.
 extension Command {
     /// Whether two armies meet in the open country, in another age than that of powder, whose battle stays as it is.
+    package var sting: Float { afield ? era.age.sting : 1 }
     package var afield: Bool { era != .powder && field.setting == nil && field.stronghold == nil && campaign == nil && besieging == nil }
 
     /// The nearest of its own, whom a unit keeps clear of.
@@ -23,7 +24,7 @@ extension Command {
         units[i].beside = beside
     }
     /// Whether what is left of a unit has had enough.
-    func broken(_ j: Int) -> Bool { let r = units[j].report; return r.nerve < 0.45 || r.broken > r.men || r.men < 0.3 * Float(units[j].men) }
+    func broken(_ j: Int) -> Bool { let r = units[j].report; return runs(j) || r.nerve < 0.45 || r.broken > r.men || r.men < 0.3 * Float(units[j].men) }
     /// On towards its place in the line, or where its corps is going.
     private func onward(_ s: Staff, _ c: Int, _ i: Int) -> Route {
         let u = units[i], away = simd_distance(u.at, u.station)

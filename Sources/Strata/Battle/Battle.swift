@@ -115,7 +115,7 @@ package final class Battle: Fight {
         lab.write([0, 0, 0, 1, 0, 0] as [UInt32], to: heads)
         let device = lab.gpu.device
         func filled<T>(_ values: [T]) -> MTLBuffer { values.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: max($0.count, 16))! } }
-        drills = filled(command.era.troops.map(\.drill))
+        drills = filled(command.afield ? command.era.age.fielded : command.era.troops.map(\.drill))
         versus = filled(command.era.age.versus)
         flights = filled(paths.flights)
         unitOf = filled(command.units.enumerated().flatMap { i, u in repeatElement(UInt32(i), count: u.men) })

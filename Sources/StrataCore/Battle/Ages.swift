@@ -16,9 +16,15 @@ package struct Age {
     let usual: [(arm: Arm, share: Float, price: Float)]
     /// Units of phantoms and of saboteurs a side brings to a field of the full size.
     var phantoms = 5, raiders = 5
+    /// In the open field, what part of what a hit does elsewhere it does there, so that a battle lasts as long as one likes to watch; and how much wider a gun that is
+    /// laid by eye at hundreds of metres scatters.
+    var sting: Float = 1, wild: Float = 1
+    /// Its drills there, for the soldiers; the staff's table reckons with the same (Reckoning.swift).
+    package var fielded: [Drill] { troops.map { t in var d = t.drill; d.health /= sting; if d.missile == Missile.gun.rawValue { d.stray *= wild }; return d } }
 
     /// Every sort as good against any other, but for what `beats` says: who, on whom, how much better.
-    init(_ era: Era, _ troops: [Sort], beats: [(Int, Int, Float)], usual: [(arm: Arm, share: Float, price: Float)], phantoms: Int = 5, raiders: Int = 5) {
+    init(_ era: Era, _ troops: [Sort], beats: [(Int, Int, Float)], usual: [(arm: Arm, share: Float, price: Float)], phantoms: Int = 5, raiders: Int = 5, sting: Float = 1, wild: Float = 1) {
+        (self.sting, self.wild) = (sting, wild)
         var v = [Float](repeating: 1, count: 256)
         for (a, b, x) in beats { v[16 * a + b] = x }
         (self.troops, versus, odds, self.usual, self.phantoms, self.raiders) = (troops, v, Age.fitted[era] ?? v + Age.square([]), usual, phantoms, raiders)

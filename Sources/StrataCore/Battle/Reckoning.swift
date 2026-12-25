@@ -35,11 +35,11 @@ package final class Reckoning {
     /// Half a second of battle.
     package func tick() {
         command.advance(by: Reckoning.step, reports)
-        let units = command.units, dt = Reckoning.step, n = units.count, field = command.field
+        let units = command.units, sting = command.sting, dt = Reckoning.step, n = units.count, field = command.field
         let body = units.map { u -> Body in
             let e = u.extent, d = u.drill
             return Body(side: u.side, guise: u.charges ? u.side : u.colours, kind: u.troop.slot, arm: u.arm, shape: u.shape, phantom: u.phantom, face: u.face, wide: 2 * e.y, deep: e.x, reach: (e.y * e.y + 0.25 * e.x * e.x).squareRoot(),
-                        edge: 30 * d.blow / d.beat, health: d.health, heads: d.heads, fierce: u.charges)
+                        edge: 30 * d.blow / d.beat, health: d.health / sting, heads: d.heads, fierce: u.charges)
         }
         let split = foes
         for i in 0..<n { foes[i] = 0 }
@@ -141,7 +141,7 @@ package final class Reckoning {
                         for i in 0..<n where r[i].men >= 1 {
                             let half = 0.25 * (body[i].deep + body[i].wide), plate = units[i].drill.armour - k.kind.pierce - (units[i].drill.long > 0 ? 0.8 : 0)
                             guard simd_distance(r[i].at, k.to) < k.size + half else { continue }
-                            shelled[i] += (1 - exp(-1.3 * area / (4 * half * half))) * r[i].men * (body[i].phantom ? 9 : 1) * field.bared(r[i].at) * (plate > 1.6 ? 0 : plate > 0 ? exp2(-1.7 * plate) : 1)
+                            shelled[i] += sting * (1 - exp(-1.3 * area / (4 * half * half))) * r[i].men * (body[i].phantom ? 9 : 1) * field.bared(r[i].at) * (plate > 1.6 ? 0 : plate > 0 ? exp2(-1.7 * plate) : 1)
                         }
                     }
 
@@ -154,12 +154,12 @@ package final class Reckoning {
                             // Most of those who run come back, if there is anything to come back to.
                             let gone = min(r[i].broken * 0.05 * dt, r[i].broken)
                             r[i].broken -= gone
-                            if r[i].men >= 1, !command.beaten[u.side] { r[i].men += 0.75 * gone }
+                            if r[i].men >= 1, !command.runs(i) { r[i].men += 0.75 * gone }
                             if r[i].broken * body[i].heads < 1 { r[i].broken = 0 }
                         }
                         guard r[i].men >= 1 else { r[i].men = 0; continue }
                         // A beaten army is gone from the field.
-                        if command.beaten[u.side] { if !u.phantom { r[i].broken += r[i].men }; r[i].men = 0; continue }
+                        if command.runs(i) { if !u.phantom { r[i].broken += r[i].men }; r[i].men = 0; continue }
                         let had = r[i].men, scale = min(1, had / max(all, 1e-6))
                         r[i].men -= min(all, had)
                         if u.phantom, all > 0 { r[i].men = 0; continue }
