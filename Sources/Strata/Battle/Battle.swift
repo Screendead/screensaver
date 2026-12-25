@@ -70,7 +70,8 @@ package final class Battle: Fight {
     /// How dark the picture was kept a tick ago, and is now.
     private var dim: (was: Float, now: Float) = (0, 0)
     package func dark(_ part: Float) -> Float { dim.was + (dim.now - dim.was) * part }
-    package var ahead: String { command.ahead }
+    /// (Chosen as the light goes.)
+    package private(set) var ahead = ""
     /// Flags command does not give yet, by unit, for trials.
     package var also: [Int: UInt32] = [:]
     /// Strikes of a trial's own, by side 0, for the next tick.
@@ -245,6 +246,7 @@ package final class Battle: Fight {
         n += 1
         // What there is nothing to see in is left out: the light goes, the fight goes on behind it as fast as it can, and the light comes back.
         let idle = command.idle, dark = dim.now
+        if idle, dark == 0 { ahead = command.ahead }
         if idle, dark >= 1 { pace = Battle.rush }
         // In the light the pace changes within about half a second of the onlooker's, never at once.
         else if pace == Battle.rush { pace = wanted } else { pace += (wanted - pace) * min(2 / pace, 1) }

@@ -40,9 +40,11 @@ package final class Theatre {
     package private(set) var age = 0
     /// How far on from the last tick but one, in ticks.
     private(set) var part: Float = 1
-    private var last: CFTimeInterval?, easels: [any Easel] = [], legends: [Legend] = []
+    private var last: CFTimeInterval?, easels: [any Easel] = [], legends: [Legend] = [], captions: [Caption] = []
     /// What each side had left when it was last counted, which is twice a second of the onlooker's: oftener nobody could read it.
     package private(set) var tally: Tally, counted = -1
+    /// Whether the last tick was made for a picture that somebody waits for, and not by the clock.
+    private var waits = false
     /// What everybody looks through, and who listens.
     package var optic = Optic.strategic, ears: (any Ears)?
 
@@ -102,7 +104,7 @@ package final class Theatre {
         late = []
         pupils = self.bout.fight.plans == nil ? [] : self.bout.contenders.filter { $0 != league.champion }
         (self.bout, self.league, self.next, easels) = (bout, league, nil, [])
-        (tally, legends) = (bout.fight.tally, [])
+        (tally, legends, captions) = (bout.fight.tally, [], [])
         settled?(league)
         study?.stop()
         study = nil
@@ -136,6 +138,7 @@ package final class Theatre {
         if let won = bout.won, Float(bout.fight.n - won.n) >= (Theatre.aftermath + Theatre.dark) * bout.fight.pace { change(waiting: waiting) }
         let cb = queue.makeCommandBuffer()!
         bout.fight.patient = waiting
+        waits = waiting
         bout.fight.tick(cb)
         cb.commit()
         age += 1
@@ -162,11 +165,11 @@ package final class Theatre {
     }
 
     package func draw(_ cb: MTLCommandBuffer, display i: Int, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
-        while easels.count <= i { easels.append(bout.fight.easel()); legends.append(legend()) }
+        while easels.count <= i { easels.append(bout.fight.easel()); legends.append(legend()); captions.append(Caption(gpu.device, bout.fight.engagement.era)) }
         easels[i].draw(cb, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed)
         let dark = bout.fight.dark(part)
-        legends[i].draw(cb, gpu, tally, into: out, headroom: headroom, optic: optic, light: dawn * (1 - dusk) * (1 - dark))
-        legends[i].say(cb, gpu, bout.fight.ahead, into: out, headroom: headroom, light: max(2 * dark - 1, 0))
+        legends[i].draw(cb, gpu, tally, into: out, headroom: headroom, optic: optic, light: dawn * (1 - dusk) * (1 - dark), waiting: waits)
+        captions[i].draw(cb, gpu, bout.fight.ahead, into: out, headroom: headroom, light: max(2 * dark - 1, 0))
     }
 
     private func legend() -> Legend { Legend(gpu.device, bout.fight.engagement.era, bout.contenders.map { league.houses[$0] }, tally) }
@@ -175,7 +178,7 @@ package final class Theatre {
     package func warm() {
         let small = bout.fight.lab.texture(.rgba16Float, SIMD2(432, 272)), easel = bout.fight.easel(), legend = legend(), cb = queue.makeCommandBuffer()!
         for o in Optic.ready { easel.draw(cb, part: 1, into: small, headroom: 1, optic: o, dawn: 1, dusk: 0, fixed: nil) }
-        legend.draw(cb, gpu, tally, into: small, headroom: 1, optic: .strategic, light: 1)
+        legend.draw(cb, gpu, tally, into: small, headroom: 1, optic: .strategic, light: 1, waiting: true)
         cb.commit()
     }
 
