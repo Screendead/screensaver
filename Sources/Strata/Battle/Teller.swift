@@ -131,7 +131,10 @@ final class Told: Layer {
     let depth = Depth.chart, teller: Teller
 
     init(_ battle: Battle) {
-        let c = battle.command, camps = (c.eve?.bivouacs.map(\.at) ?? c.units.map(\.at)).map { SIMD3($0, 0.1) }
+        let c = battle.command
+        var camps = (c.eve?.bivouacs.map(\.at) ?? c.units.map(\.at)).map { SIMD3($0, 0.1) }
+        // A garrison stands where it stands for days.
+        if c.besieging != nil { camps += c.units.filter { $0.side == 1 }.flatMap { u in (-2...2).map { SIMD3(u.at - u.look * u.extent.x / 2 + SIMD2(-u.look.y, u.look.x) * u.extent.y * Float($0) / 2, 2) } } }
         teller = Teller(battle.lab.gpu.device, battle.engagement.era, inks: c.houses.map(\.ink), names: c.houses.map(\.name), size: SIMD2<Float>(c.field.size), seats: c.seats.map(\.at), busy: camps + c.thoroughfares.map { SIMD3($0, 1) } + c.battlegrounds.map { SIMD3($0, 3) }, wide: c.scenes.isEmpty ? 470 : 900, labels: c.labels) { [unowned battle] shape in
             // A siege is seen whole and then from near; a city house by house.
             let field = SIMD2<Double>(SIMD2<Float>(battle.command.field.size)), whole = (field / 2, min(field.x, field.y * shape) * 0.985)
