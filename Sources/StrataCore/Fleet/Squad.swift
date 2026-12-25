@@ -218,6 +218,8 @@ extension Armada {
                     (ships[i].course, ships[i].pace) = (bearing(to - squads[q].at), 0.95)
                     continue
                 }
+                // Hove to beside the line they lie as it does.
+                if lined, s.duty == .scouts, s.done != nil, let b = s.back, abs(ships[i].speed) < 3 { ships[i].head += turn(ships[i].head, bearing(b)) * min(dt * 0.3, 1) }
                 if i == lead, ward == nil {
                     if let aim { ships[i].course = bearing(aim - me); ships[i].pace = pace } else { ships[i].pace = 0; if let e = enemy, waits || s.order.act == .stand { ships[i].course = bearing(squads[e].at - me) } }
                     continue
@@ -272,6 +274,7 @@ extension Armada {
         for i in ships.indices where (afloat(i) || prize(i)) && ships[i].held < 0 && ships[i].back <= 0 {
             let a = ships[i], rig = rigs[Int(a.rig)], way = heading(a.head), reach = rig.long * 1.5 + a.speed * 1.2
             var shy: Float = 0, slow: Float = 1
+            let hot = loose[Int(a.squad)] && rig.bomb == 0 && a.target >= 0 && simd_distance(ships[Int(a.target)].at, a.at) < 150
             mesh.near(a.at, reach, &by)
             for j in by {
                 guard j != i, ships[j].side == a.side || !afloat(j) || ships[j].held >= 0 && ships[j].side != a.side && a.target != Int32(j) else { continue }
@@ -282,7 +285,7 @@ extension Armada {
                 let near = 1 - far / reach, clear = (rig.wide + rigs[Int(ships[j].rig)].wide) * 0.6
                 // Ranks row side by side, and nobody rows into a scrum where there is no water.
                 if ships[j].squad == a.squad, !loose[Int(a.squad)], !inLine[Int(a.squad)], abs(y) > clear, abs(turn(a.head, ships[j].head)) < 0.4 { continue }
-                if loose[Int(a.squad)], afloat(i), rig.bomb == 0, j != Int(a.target), abs(y) < clear, x < (rig.long + rigs[Int(ships[j].rig)].long) * 0.62 { slow = 0 }
+                if hot, afloat(i), j != Int(a.target), abs(y) < clear, x < (rig.long + rigs[Int(ships[j].rig)].long) * 0.62 { slow = 0 }
                 shy += (y > 0 ? -1 : 1) * near * (1 - abs(y) / room) * (inLine[Int(a.squad)] && ships[j].squad == a.squad ? 0.3 : afloat(j) ? 1 : 1.8)
                 // Nobody stops for a wreck, or for one who lies still: he goes round.
                 if far < rig.long * 1.25, simd_dot(heading(ships[j].head), way) > 0.2 || !afloat(j) { slow = min(slow, max((far - rig.long * 0.75) / (rig.long * 0.5), !afloat(j) || leaves[Int(a.squad)] ? 0.6 : great[Int(a.squad)] || group ? 0 : 0.1)) }

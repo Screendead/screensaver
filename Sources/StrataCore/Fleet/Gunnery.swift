@@ -384,7 +384,7 @@ extension Armada {
             if let since = spent, clock - since > 12 { breaks(left[0] < left[1] ? 0 : 1, sea) }
         }
         // Nor does anybody fight on for ever.
-        if time > 340, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
+        if time > 260, admirals.allSatisfy({ $0.broken == nil }) { breaks(left[0] < left[1] ? 0 : 1, sea) }
         // It is over once they can be seen to run, and not before.
         for s in 0..<2 where victor == nil { if let b = admirals[s].broken, clock - b > (dream ? 5 : 14), dream || clock - b > 30 || clear(s) { conclude(1 - s, sea) } }
     }
