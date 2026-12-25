@@ -46,11 +46,13 @@ package struct Siege: Codable {
     var gallery: Int?, sprung = false
     /// What a mine has undermined, and the tick each piece of it goes in.
     var doomed: [SIMD2<Int>] = []
+    /// How hard the towers hit whoever comes up between them: 1 is two shots a second into each ladder's foot from either hand, each as often as not.
+    package var walls: Float = 1
     /// The barricade the besieged have thrown up behind where he batters.
     var barred: Int?
 
     /// Ticks in a second of whoever looks on: the days go by fast, the storm at the pace of men, and a sally by night near enough to it to be followed.
-    package func pace(_ t: Float) -> Float { out != nil ? 12 : 8 + 37 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t)) }
+    package func pace(_ t: Float) -> Float { out != nil ? 12 : 8 + 52 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t)) }
     /// How high the sun stands: three days and their nights, then the day of the storm, which ends with it.
     package func sun(_ t: Float) -> Float {
         if t >= Siege.dawn - 2 { let x = (t - Siege.dawn + 2) / (Siege.last + 2); return 0.06 + 0.94 * sin(.pi * min(x, 1)) - (x > 1 ? (x - 1) * 4 : 0) }

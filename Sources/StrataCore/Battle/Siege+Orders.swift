@@ -159,6 +159,19 @@ extension Command {
                 let to = u.report.at + simd_normalize(foe.report.at - u.report.at) * min(simd_distance(foe.report.at, u.report.at), 15) + SIMD2(dice.normal(), dice.normal()) * 3
                 strikes.append(Strike(from: u.report.at, to: to, delay: 0.3, size: 4.2, side: 1, kind: .shell))
             }
+            // What towers are for: whoever comes up a ladder, over a belfry's bridge or into a breach is shot at from both sides, for as long as the walls on
+            // either hand of it are manned; and has oil and stones on his head at its foot.
+            if !siege.yielded, siege.began != nil {
+                let ups = siege.ladders.filter { works[$0.x].stands > 0 }.map(\.y) + siege.down.filter { k in hold.stretches.contains { $0.works.contains(k) } }
+                for piece in ups {
+                    let manned = strength(1, near: foot(piece, -6), 70)
+                    guard manned > 0.02, strength(0, near: foot(piece, 10), 40) > 0.01 else { continue }
+                    let along = simd_normalize(works[piece].b - works[piece].a + SIMD2(1e-3, 0))
+                    for hand in [Float(-1), 1] where dice.uniform() < min(siege.walls * 0.5, 1) {
+                        strikes.append(Strike(from: foot(piece, -2) + along * hand * 30, to: foot(piece, 9) + SIMD2(dice.normal(), dice.normal()) * 5, delay: 0.35, size: 5.5, side: 1, kind: .shell))
+                    }
+                }
+            }
             // The inner gate stands open for the garrison's own until the enemy is before it, or the last of them are in.
             if let g = hold.inner.compactMap(\.gate).first, !works[g].fallen {
                 let near = strength(0, near: foot(g, 0), 40) > 0.05, left = units.contains { $0.side == 1 && $0.fights && !within($0.report.at, hold.inner) && simd_distance($0.report.at, hold.ward) < hold.close + 90 }
@@ -203,6 +216,8 @@ extension Command {
     private func sun(_ s: Siege) -> Float { s.sun(time) }
 
     /// One side's orders.
+    /// A trial may say how hard the walls hit back.
+    package func fortify(_ walls: Float) { besieging?.walls = walls }
     /// What a siege adds to the din of a tick, beside what its men and the bursts say for themselves: an engine let go, a wall or a mine going, and the cheer at
     /// it, the ram on the gate. Loud and few.
     package func besieged(_ d: inout Din) {
@@ -255,7 +270,11 @@ extension Command {
         for i in units.indices where units[i].side == s.side {
             var t = siege.tasks[i]
             let u = units[i], c = u.corps
-            defer { siege.tasks[i] = t }
+            defer {
+                siege.tasks[i] = t
+                // The garrison holds the edge of its walls: only those who sally go beyond it.
+                if s.side == 1, t.role != .sally, let to = units[i].way.last, !inside(to) { units[i].way = []; units[i].charges = false }
+            }
             switch t.role {
             case .ladder: ladder += 1
             case .storm: column[t.site] += 1
