@@ -151,9 +151,10 @@ extension Siege {
         let walls = hold.stretches.count
         raise(.rifles, walls, min(max(within * 0.3 / Float(walls), 30), 170), .wall, side: 1) { $0 }; close()
         raise(.foot, 6, within * 0.07, .reserve, side: 1); close()
-        // No unit has more than 1023 men: a rank has ten bits (Ranks.metal), and beyond them the GPU's threads would say who stands where.
+        // No unit has more than 1023 men, for a rank has ten bits, nor more than 255 chariots, for a body has eight (Ranks.metal, Rigs.metal): beyond them the GPU's threads
+        // would say who stands where.
         raise(.foot, 1, min(within * 0.14, 1000), .keep, side: 1); raise(.rifles, hold.inner.count, min(within * 0.06 / Float(hold.inner.count), 60), .keep, side: 1) { $0 + 1 }; close()
-        raise(.horse, 1, max(within * 0.04, 40), .sally, side: 1); close(horse: true)
+        raise(.horse, 1, min(max(within * 0.04, 40), 200), .sally, side: 1); close(horse: true)
         out.append((units, parts))
         (siege.walls, siege.bears) = (odds(era).walls, odds(era).bears)
         return (siege, out)
