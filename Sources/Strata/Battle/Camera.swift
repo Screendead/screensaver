@@ -156,7 +156,7 @@ extension Battle {
         if engagement.action == .streets { return g.cuts(to: command.scene, across: across * Double(lab.number("house", 0.74)), field: field, shape: shape) }
         if engagement.action == .trenches, let a = command.campaign?.attack {
             // A front is too long to be seen from near: the camera has the sector of the attack there is, from before its first shell.
-            let y = (Float(a.plan.sector) + 0.5) / Float(Campaign.sectors) * field.y, sector = [-0.12, 0, 0.12].map { (at: SIMD2(field.x / 2, y + $0 * field.y), much: Float(1)) }
+            let y = Campaign.middle(a.plan.sector, command.field), sector = [-0.12, 0, 0.12].map { (at: SIMD2(field.x / 2, y + $0 * field.y), much: Float(1)) }
             return g.rests(on: sector[1].at, across: across, field: field, shape: shape, fight: sector, now: now, patience: 0.2)
         }
         let fight = command.units.filter { !$0.phantom && $0.report.engaged > 0.02 }.map { (at: $0.report.at, much: $0.report.men * $0.report.engaged) }

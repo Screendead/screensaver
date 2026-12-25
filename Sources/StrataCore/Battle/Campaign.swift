@@ -27,6 +27,8 @@ package struct Campaign: Codable {
         package var taken = false
         /// Of a building: whose each room is, when the last changed hands, and when the ring round it was closed.
         package var rooms: [Int] = [], moved: Float = 0, closed: Float?
+        /// Seconds of the onlooker's that it has been put off: for its word to be read, or for its tanks.
+        var put: Float = 0
         /// The room to get into, if that is only found out on the spot.
         var door: Int?
     }
@@ -50,6 +52,12 @@ package struct Campaign: Codable {
     var next: Plan?, due: Float = .infinity
 
     package static let sectors = 3, parts = 24
+    /// How much of the length of the front is fought for: what lies at either end of it runs out of the picture.
+    package static let inset: Float = 0.86
+    /// The middle of a sector, down the field.
+    package static func middle(_ sector: Int, _ field: Field) -> Float { (0.5 + ((Float(sector) + 0.5) / Float(sectors) - 0.5) * inset) * Float(field.size.y) }
+    /// Which part of the front a place lies in.
+    package static func part(_ y: Float, _ field: Field) -> Int { min(max(Int(((y / Float(field.size.y) - 0.5) / inset + 0.5) * Float(parts)), 0), parts - 1) }
     /// Ticks a second whoever looks on sees, and seconds of battle in a second of his.
     static let cadence: Float = 16, second = cadence / 30, life: Float = 8
     /// How fast a wave goes, in units a second of battle, on good ground.
@@ -71,8 +79,8 @@ extension Campaign {
     /// Both armies: those who hold the lines, the machine guns between the sectors, and those who wait behind for their turn to go over.
     static func muster(_ field: Field, _ sides: Int, seed: UInt32) -> (Campaign, [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])]) {
         if field.setting!.trace.isEmpty { return quarters(field, sides, seed: seed) }
-        var d = Dice(seed, 83), c = Campaign(held: (0..<sides).map { s in field.setting!.trace[s].map { _ in Array(repeating: s, count: parts) } }, most: 7 + d.below(2)), out: [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])] = []
-        let era = field.engagement.era, wide = Float(field.size.y) / Float(sectors) * 0.96, foot = era.troop(.foot)!, gap = foot.drill.gap * (foot.drill.knows(.line) ? 1 : 1.7)
+        var d = Dice(seed, 83), c = Campaign(held: (0..<sides).map { s in field.setting!.trace[s].map { _ in Array(repeating: s, count: parts) } }, most: 5 + d.below(2)), out: [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])] = []
+        let era = field.engagement.era, wide = Float(field.size.y) * inset / Float(sectors) * 0.96, foot = era.troop(.foot)!, gap = foot.drill.gap * (foot.drill.knows(.line) ? 1 : 1.7)
         func many(_ width: Float, _ ranks: Float) -> Int { max(Int(width / gap * ranks), 3) }
         for s in 0..<sides {
             var units: [Unit] = [], parts: [(units: Range<Int>, horse: Bool, phantom: Bool)] = []
@@ -142,7 +150,7 @@ extension Command {
         for s in staffs where !streets { for c in s.corps.indices { officers[s.corps[c].marshal].at = place(s.side, c == 0 ? 1 : 2, c == 0 ? 60 : -60) }; officers[s.corps[0].marshal - 1].at = place(s.side, 2, 0) - field.camps[s.side].face * 170 }
         guard !imagined else { return }
         campaign!.next = weigh(dice.below(2), after: snapshot(thoughts: false))()
-        form(opens: (streets ? 4 : 5) * second)
+        form(opens: (streets ? 4 : 6) * second)
         for i in campaign!.attack!.waves.joined() + campaign!.attack!.tanks { settle(i, streets ? gather(i) : units[i].station) }
         if streets { for i in campaign!.attack!.tanks { units[i].station = approach(campaign!.attack!.plan).tank } }
     }
@@ -160,9 +168,11 @@ extension Command {
         if streets { return cityOptions(side) }
         let c = campaign!, camp = field.camps[side], night = (light ?? 1) < 0.02
         let tanks = c.tasks.indices.filter { units[$0].side == side && units[$0].arm == .horse && c.tasks[$0].role == .reserve && units[$0].fights }.count, scouts = c.tasks.indices.filter { units[$0].side == side && units[$0].arm == .rangers && c.tasks[$0].role == .reserve && units[$0].fights }.count
+        // Whoever has lost a stretch of his trench wants that one back before anything else, and gives it up only once he has been thrown back from it.
+        let lost = (0..<Campaign.sectors).filter { c.has(1 - side, $0) && !c.repelled[side].contains($0) }
+        if !lost.isEmpty { return lost.map { Campaign.Plan(side: side, sector: $0, how: .counter) } }
         let all = (0..<Campaign.sectors).flatMap { k -> [Campaign.Plan] in
-            if c.has(side, k) { return [] }
-            if c.has(1 - side, k) { return c.tried.suffix(3).contains { $0.how == .counter } ? [] : [Campaign.Plan(side: side, sector: k, how: .counter)] }
+            if c.has(side, k) || c.has(1 - side, k) { return [] }
             return Campaign.How.allCases.filter { h in
                 switch h {
                 case .short, .long: return !night
@@ -182,7 +192,7 @@ extension Command {
         let plans = options(side), answers = streets ? Campaign.Stand.allCases : [.windows], tried = campaign!.tried, (field, lie, minds) = (field, lie, staffs.map(\.minds))
         let all = plans.flatMap { p in answers.map { a in var q = p; q.stand = a; return q } }, twice = streets ? 1 : 2, rows = answers.count
         var d = Dice(seed &+ UInt32(side) &* 977, UInt32(max(time, 0) * 10) + 5)
-        let luck = d.bits32(), whim = all.map { p in streets ? 0.4 * d.uniform() + (p.stand == .away ? 0.15 : 0) : 0 }, fancy = plans.map { p in 0.25 * d.uniform() - (tried.contains { $0.how == p.how } ? 0.35 : 0) - (tried.last { $0.side == side }?.sector == p.sector ? 0.3 : 0) - (p.how == .counter ? 0.5 : 0) }
+        let luck = d.bits32(), whim = all.map { p in streets ? 0.4 * d.uniform() + (p.stand == .away ? 0.15 : 0) : 0 }, fancy = plans.map { p in 0.25 * d.uniform() - (tried.contains { $0.how == p.how } ? 0.35 : 0) - (tried.last { $0.side == side }?.sector == p.sector ? 0.3 : 0) }
         return {
             let worth = UnsafeMutablePointer<Float>.allocate(capacity: all.count * twice)
             defer { worth.deallocate() }
@@ -211,13 +221,13 @@ extension Command {
     private func form(opens: Float) {
         guard let p = campaign!.next else { return }
         if streets { let (waves, tanks) = cityForm(p); return ordered(p, opens, waves, tanks) }
-        let c = campaign!, start = from(p), at = place(start.of, start.line, middle(p.sector)), wide = Float(field.size.y) / Float(Campaign.sectors) * 0.96
+        let c = campaign!, start = from(p), at = place(start.of, start.line, middle(p.sector)), wide = Float(field.size.y) * Campaign.inset / Float(Campaign.sectors) * 0.96
         func ready(_ arm: Arm, _ least: Float) -> [Int] {
             units.indices.filter { units[$0].side == p.side && units[$0].arm == arm && [.reserve, .spent].contains(c.tasks[$0].role) && units[$0].report.men > least * Float(units[$0].men) }
                 .sorted { simd_distance_squared(units[$0].report.at, at) < simd_distance_squared(units[$1].report.at, at) }
         }
         var waves: [[Int]] = [], foot = ready(p.how == .raid ? .rangers : .foot, 0.5)[...]
-        let rows = p.how == .raid ? 1 : p.how == .counter ? 2 : c.count == 0 ? 4 : 3, each = p.how == .raid ? 3 : 4
+        let rows = p.how == .raid ? 1 : p.how == .counter ? 2 : 4, each = p.how == .raid ? 3 : 4
         for w in 0..<rows where foot.count >= each {
             // Each keeps to the side it is on, so that no two cross on the way up.
             let row = foot.prefix(each).sorted { units[$0].report.at.y < units[$1].report.at.y }, up = place(start.of, start.line, middle(p.sector) + 50).y > at.y
@@ -245,6 +255,20 @@ extension Command {
 
     // MARK: From one tick to the next
 
+    /// An attack begins when it has been said why it is made and what is to be done, and not before what was said of the last one has been read; and nobody climbs out before
+    /// the tanks that are to go with him are there.
+    private func hold(_ dt: Float) {
+        guard !imagined, let a = campaign!.attack, a.over == nil, a.put < 9 else { return }
+        let reads: Bool
+        if streets { reads = time < a.opens && time >= a.opens - 3 * second - dt && (clock < telling.over || telling.news.contains { $0.weight > 6 }) }
+        else { reads = time < a.opens && time >= a.opens - dt && (clock < telling.over - 2.4 || telling.news.contains { $0.side == a.plan.side }) }
+        let waits = !streets && time < a.lifts && time >= a.lifts - dt && a.tanks.contains { units[$0].fights && simd_distance(units[$0].report.at, units[$0].station) > 40 }
+        guard reads || waits else { return }
+        if reads { campaign!.attack!.opens += dt }
+        campaign!.attack!.lifts += dt
+        campaign!.attack!.put += dt / second
+    }
+
     func wage(_ dt: Float) {
         guard campaign != nil, victor == nil else { return }
         if let t = campaign!.attack?.over, !imagined {
@@ -252,6 +276,7 @@ extension Command {
             if muse == nil, campaign!.next == nil, campaign!.due == .infinity { campaign!.due = t + (streets ? 0.8 : 1.5); muse = Moot(weigh(1 - campaign!.attack!.plan.side, after: snapshot(thoughts: false))) }
             if time >= campaign!.due { campaign!.next = campaign!.next ?? muse!.verdict; (muse, campaign!.due) = (nil, .infinity); form(opens: t + (streets ? 12 : Campaign.quiet) * second) }
         }
+        hold(dt)
         guard let a = campaign!.attack else { return }
         let ap = streets ? approach(a.plan) : nil
         if let ap { if a.over == nil, time >= a.opens { cityShell(a, ap, dt) } } else { shell(a, dt) }
@@ -265,10 +290,11 @@ extension Command {
             units[i].spread = campaign!.tasks[i].role == .storm && a.over == nil && units[i].shape == .line && units[i].arm == .foot
             units[i].level = campaign!.tasks[i].role == .storm && a.over == nil && time >= a.lifts
             if streets { cityGait(i, a); continue }
-            units[i].gait = units[i].charges ? max(units[i].drill.rush, 40) : units[i].level ? (streets ? 52 : Campaign.stride) : a.over == nil && campaign!.tasks[i].role == .storm ? min(max(1.3 * simd_distance(units[i].at, units[i].station) / max(a.lifts - time, 0.5), 48), streets ? 140 : 100) : 48
+            units[i].gait = units[i].charges ? max(units[i].drill.rush, 40) : units[i].level ? (streets ? 52 : a.tanks.isEmpty ? Campaign.stride : units[i].arm == .horse ? 58 : 48) : a.over == nil && campaign!.tasks[i].role == .storm ? min(max(1.3 * simd_distance(units[i].at, units[i].station) / max(a.lifts - time, 0.5), 48), streets ? 140 : 100) : 48
         }
+        if streets, !imagined, Int(time / second) != Int((time - dt) / second) { settleStreets() }
         if a.over == nil, time > a.lifts, Int(time * 4) != Int((time - dt) * 4) { if let ap { cityJudge(a, ap) } else { judge(a) } }
-        for s in staffs { let o = s.corps[1].marshal, to = s.side == a.plan.side && a.over == nil ? streets ? units[a.waves[1].first ?? 0].report.at : place(from(a.plan).of, 1, middle(a.plan.sector)) : officers[o].at, d = to - officers[o].at, far = simd_length(d); if far > 1 { officers[o].at += d / far * min(70 * dt, far) } }
+        for s in staffs { let o = s.corps[1].marshal, to = s.side == a.plan.side && a.over == nil ? streets ? units[a.waves[1].first ?? a.waves[3].first ?? a.waves[4].first ?? 0].report.at : place(from(a.plan).of, 1, middle(a.plan.sector)) : officers[o].at, d = to - officers[o].at, far = simd_length(d); if far > 1 { officers[o].at += d / far * min(70 * dt, far) } }
     }
 
     /// The officer's whistle, a second of the onlooker's before his men climb out: but those who creep over by night go without a sound.
@@ -323,7 +349,7 @@ extension Command {
     /// Shells from guns that stand miles behind: they come in over the edge of the field, on what is to be stormed and nowhere else; and when the men go over, on what lies behind it.
     private func shell(_ a: Campaign.Attack, _ dt: Float) {
         guard a.over == nil, time >= a.opens else { return }
-        let goal = goal(a.plan), camp = field.camps[a.plan.side], wide = Float(field.size.y) / Float(Campaign.sectors), y = middle(a.plan.sector), after = (time - a.lifts) / second
+        let goal = goal(a.plan), camp = field.camps[a.plan.side], wide = Float(field.size.y) * Campaign.inset / Float(Campaign.sectors), y = middle(a.plan.sector), after = (time - a.lifts) / second
         if a.plan.how == .gas, time - dt < a.opens { for k in -5...5 { clouds.append(Cloud(at: place(a.plan.side, 0, y + Float(k) * wide / 11) + camp.face * 30, wide: 26, born: time)) } }
         // As soon as they are out, his guns, as far away behind him, lay a curtain across their path.
         if after > 1.2, a.plan.how != .counter, let first = a.waves.first(where: { $0.contains { units[$0].fights } }) {
@@ -352,13 +378,13 @@ extension Command {
 
     /// Whose each part of the trench is that is being fought for, and whether it is decided.
     private func judge(_ a: Campaign.Attack) {
-        let goal = goal(a.plan), foe = 1 - a.plan.side, reach = Float(field.size.y) / Float(Campaign.parts)
+        let goal = goal(a.plan), foe = 1 - a.plan.side, tall = Float(field.size.y) * Campaign.inset, reach = tall / Float(Campaign.parts)
         var ours = [Float](repeating: 0, count: Campaign.parts), theirs = ours, coming: Float = 0, against: Float = 0
         for i in units.indices where units[i].fights && campaign!.tasks[i].sector == a.plan.sector && units[i].arm != .rifles {
             let t = campaign!.tasks[i], here = units[i].report.at, y = middle(t.sector) + t.x, off = abs(simd_dot(here - place(goal.of, goal.line, y), field.camps[foe].face))
             if units[i].side == a.plan.side { if t.role == .storm { coming += units[i].report.men } } else if defends(i, a.plan) { against += units[i].report.men }
             guard off < 24 else { continue }
-            for k in 0..<Campaign.parts { let m = (Float(k) + 0.5) * reach - Float(field.size.y) / 2; if abs(m - y) < units[i].extent.y + reach / 2 { if units[i].side == foe { theirs[k] += units[i].report.men } else { ours[k] += units[i].report.men } } }
+            for k in 0..<Campaign.parts { let m = (Float(k) + 0.5) * reach - tall / 2; if abs(m - y) < units[i].extent.y + reach / 2 { if units[i].side == foe { theirs[k] += units[i].report.men } else { ours[k] += units[i].report.men } } }
         }
         let span = Campaign.span(a.plan.sector)
         for k in span { if ours[k] > 1.5 * theirs[k], ours[k] > 0.5 { campaign!.held[goal.of][goal.line][k] = a.plan.side } else if theirs[k] > ours[k] { campaign!.held[goal.of][goal.line][k] = foe } }
@@ -367,18 +393,21 @@ extension Command {
     }
     /// It is decided. Whoever has the trench stays in it; the others go back to theirs.
     private func finish(_ a: Campaign.Attack, taken: Bool) {
-        let goal = goal(a.plan), foe = 1 - a.plan.side, wide = Float(field.size.y) / Float(Campaign.sectors) * 0.96
+        let goal = goal(a.plan), foe = 1 - a.plan.side, wide = Float(field.size.y) * Campaign.inset / Float(Campaign.sectors) * 0.96
         for k in Campaign.span(a.plan.sector) { campaign!.held[goal.of][goal.line][k] = taken ? a.plan.side : foe }
         (campaign!.attack!.over, campaign!.attack!.taken) = (time, taken)
         if !imagined { decided(a, taken: taken, left: a.waves.joined().reduce(0) { $0 + units[$1].report.men }) }
         let left = a.waves.joined().filter { units[$0].fights }.sorted { units[$0].report.men > units[$1].report.men }
         for (n, i) in left.enumerated() {
-            // The strongest hold what has been won; the rest are done for today, or till they are wanted again.
-            if taken, n < 8 { campaign!.tasks[i] = Campaign.Task(role: .front, sector: a.plan.sector, of: goal.of, line: goal.line, x: (Float(n % 4) - 1.5) * wide / 4, back: n < 4 ? 0 : -8) } else {
+            // All of them hold what has been won, for it will be wanted back; those who were thrown back are done for today, or till they are wanted again.
+            if taken { campaign!.tasks[i] = Campaign.Task(role: .front, sector: a.plan.sector, of: goal.of, line: goal.line, x: (Float(n % 4) - 1.5) * wide / 4, back: Float(n / 4) * -8) } else {
                 campaign!.tasks[i] = Campaign.Task(role: .spent, sector: a.plan.sector, of: a.plan.side, line: 2, x: Float(n % 5 - 2) * wide / 5, back: 30 + Float(n / 5) * 24)
             }
         }
-        for i in a.tanks { campaign!.tasks[i] = Campaign.Task(role: .spent, sector: a.plan.sector, of: a.plan.side, line: 2, x: campaign!.tasks[i].x, back: 90) }
+        // Its tanks stay by the men in the trench that was taken, on their own side of it; from one that is lost they go home.
+        for i in a.tanks { campaign!.tasks[i] = Campaign.Task(role: .spent, sector: a.plan.sector, of: taken ? goal.of : a.plan.side, line: taken ? goal.line : 2, x: campaign!.tasks[i].x, back: taken ? a.plan.how == .counter ? 40 : -36 : 90) }
+        if taken { for i in units.indices where units[i].side == foe && units[i].arm == .horse && campaign!.tasks[i].sector == a.plan.sector && campaign!.tasks[i].of == a.plan.side { campaign!.tasks[i] = Campaign.Task(role: .spent, sector: a.plan.sector, of: foe, line: 2, x: campaign!.tasks[i].x, back: 90) } }
+        if a.plan.how == .counter, !taken { campaign!.repelled[a.plan.side].append(a.plan.sector) } else if taken { campaign!.repelled[foe].removeAll { $0 == a.plan.sector } }
         for i in units.indices where units[i].side == foe && campaign!.tasks[i].sector == a.plan.sector && campaign!.tasks[i].role == .front {
             if taken { (campaign!.tasks[i].of, campaign!.tasks[i].line) = (foe, goal.of == foe ? 1 : 0) }
         }
@@ -413,6 +442,8 @@ extension Command {
         guard let c = campaign, let a = c.attack else { return 0 }
         let t = c.tasks[i]
         if streets, t.part == .back { return 1 }
+        // Whoever next door has somebody to fire on, and a tank that goes back with its men.
+        if streets, t.part == .leave || t.part == nil && units[i].target != nil { return 0.3 }
         if streets { return t.part == nil || t.sector != a.plan.sector || time < a.opens ? -0.92 : a.over == nil ? (units[i].side == a.plan.side ? 1.6 : 1.1) : 0.5 }
         switch t.role {
         case .storm: return a.over == nil && time >= a.lifts ? 1.9 : a.over == nil && time >= a.opens - 2 ? 0.4 : -0.4
@@ -429,7 +460,7 @@ extension Command {
         guard let a = campaign?.attack, a.over == nil, time >= a.opens, !beaten[a.plan.side] else { return }
         schemes[a.plan.side].made = a.opens
         if streets { let way = cityPoint(a); if way.isEmpty { return }; schemes[a.plan.side].bodies = [Scheme.Body(kind: .strike, great: true, key: campaign!.count, way: way, weight: 9, sets: a.lifts, made: a.opens, slim: true, spots: [])]; return }
-        let y = middle(a.plan.sector), f = from(a.plan), g = goal(a.plan), b = place(g.of, g.line, y), from = place(f.of, f.line, y), face = simd_normalize(b - from), long = simd_distance(from, b)
+        let y = middle(a.plan.sector), f = from(a.plan), g = goal(a.plan), b = place(g.of, g.line, y), from = a.plan.how == .counter ? place(f.of, 2, y) - field.camps[f.of].face * 60 : place(f.of, f.line, y), face = simd_normalize(b - from), long = simd_distance(from, b)
         schemes[a.plan.side].bodies = [Scheme.Body(kind: .strike, great: true, key: campaign!.count, way: stride(from: Float(0), through: 1, by: 0.05).map { from + face * (14 + (long - 40) * $0) }, weight: 9, sets: a.lifts, made: a.opens, spots: [])]
     }
 }

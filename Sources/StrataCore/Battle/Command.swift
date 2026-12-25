@@ -253,7 +253,7 @@ package final class Command {
         }
         // What a general imagines he imagines on the ground as it is; a battle taken up again lays its works on the ground its seed made.
         if imagined { laid = works.map(\.told) } else { relay(); (turnings, found) = (k.turnings, k.found) }
-        if streets, !imagined, let a = campaign?.attack { steer(a.plan) }
+        if streets, !imagined { steer() }
         if campaign == nil { for (s, was) in zip(staffs, k.staffs) { for c in s.corps.indices where was.ways[c].isEmpty { router.distances(to: s.corps[c].objective, into: s.far[c]) } } }
         for i in units.indices { post(i) }
         if besieging == nil { sway.count(units); sway.shift(1) }

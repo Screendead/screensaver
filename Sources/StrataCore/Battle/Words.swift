@@ -53,7 +53,7 @@ enum Word {
     // instead, that it is, and that it was; that nobody was in it any more, or that they were lying in wait.
     case house(String), storm(Campaign.How), cutOff, gap, inside(Campaign.How), room, held(String), thrownOut, keptOut, hard, fell, felled, slipped, lurking
     // Trenches: why an attack is made as it is, how it is ordered, and how it ended.
-    case wind, dark, theirs(Spot), wire(Spot), shells(Spot), gas(Spot), tanks(Spot), across(Spot), retake, over(Spot), won(Spot), regained(Spot), thrownBack(Spot), nobody
+    case wind, dark, brief, alone, fewest(Spot), theirs(Spot), wire(Spot), shells(Spot), gas(Spot), tanks(Spot), across(Spot), retake, over(Spot), won(Spot), regained(Spot), thrownBack(Spot), nobody
     // News that needs no answer. `wings`: what flies, against whom, and where.
     case taken(Spot), gone(Spot), straw, mine(Spot), powder, general, marshal(Spot), lead, camp, cut(Spot), victory, wings(Craft, Arm, Spot)
 
@@ -200,7 +200,10 @@ enum Word {
         case .gas(let p): return "Gas. Then over the top \(p.at)."
         case .tanks(let p): return "Tanks first \(p.at). Then over the top."
         case .across(let p): return "A few of you, across \(p.at). Quietly."
-        case .retake: return "Take it back, before they settle in."
+        case .brief: return "Keep it short. They must not see it coming."
+        case .alone: return "Men alone do not get through their wire."
+        case .fewest(let p): return "They have the fewest men \(p.at)."
+        case .retake: return "Throw them out, before they settle in."
         case .over(let p): return "Over the top \(p.at)."
         case .won(let p): return "Their trench \(p.at) is ours."
         case .regained(let p): return "We have our trench \(p.at) again."
