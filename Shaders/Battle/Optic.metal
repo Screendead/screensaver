@@ -24,9 +24,9 @@ static inline float2 shadowOf(constant Look& v) { const float s = heightOf(v); r
 static inline float flatOf(constant Look& v) { return heightOf(v); }
 static inline float facingOf(constant Look& v, float2 slope) { const float s = heightOf(v); return (dot(slope, SUNWARD) * sqrt(1 - s * s) + s) / sqrt(1 + dot(slope, slope)); }
 // The light of the hour: what comes from the whole sky, and what the sun or the moon adds on a face square to it.
-static inline float3 skylight(constant Look& v) { return mix(float3(0.006, 0.009, 0.020), float3(0.092, 0.114, 0.152), smoothstep(-0.12, 0.35, v.sun)); }
+static inline float3 skylight(constant Look& v) { return mix(float3(0.006, 0.009, 0.020), float3(0.135, 0.158, 0.195), smoothstep(-0.12, 0.42, v.sun)); }
 static inline float3 sunlight(constant Look& v) {
-    return mix(float3(1.0, 0.42, 0.16), float3(1.0, 0.95, 0.86), smoothstep(0.0, 0.5, v.sun)) * smoothstep(-0.02, 0.32, v.sun) * 0.95 + float3(0.030, 0.042, 0.066) * smoothstep(-0.02, -0.16, v.sun);
+    return mix(float3(1.0, 0.42, 0.16), float3(1.0, 0.95, 0.86), smoothstep(0.0, 0.5, v.sun)) * smoothstep(-0.02, 0.15, v.sun) * 0.95 + float3(0.030, 0.042, 0.066) * smoothstep(-0.02, -0.16, v.sun);
 }
 static inline float3 daylight(constant Look& v, float facing) { return skylight(v) + sunlight(v) * max(facing, 0.0); }
 static inline float exposureOf(constant Look& v) { return v.optic == SATELLITE ? 1.5 * pow(max(dot(daylight(v, flatOf(v)), float3(0.3, 0.6, 0.1)), 1e-3), -0.80) * mix(0.6, 1.0, smoothstep(-0.1, 0.15, v.sun)) : 1; }

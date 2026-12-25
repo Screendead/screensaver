@@ -12,7 +12,7 @@ final class Camera {
         let lab = battle.lab, gpu = lab.gpu, size = out.size, havoc = battle.havoc, reek = battle.reek, ground = battle.ground, atlas = havoc.atlas!, part = look.part
         let inks = battle.command.houses.map(\.ink), shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
         // Where men are few they are drawn larger than life for the camera, or nobody would find them.
-        var larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", battle.count < 30_000 ? 1.7 : 1.1)
+        var larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
         var tale = havoc.tale, wind = havoc.wind, rules = battle.rules, look = look
         if picture?.size != size { (umbra, picture) = (lab.texture(.r8Unorm, size, drawn: true), lab.texture(Board.light, size, drawn: true)) }
         scape.develop(cb, lab, look, ground, rules, blaze: havoc.blaze, wear: reek.wear)
@@ -68,7 +68,8 @@ final class Camera {
         e.setFragmentBytes(&wind, length: 8, index: 2)
         e.setFragmentTexture(ground.grain, index: 0)
         let seats = atlas.citadels.map { var c = $0; c.beat -= (1 - part) * c.haste / battle.pace; return c }
-        list(e, "redoubtVertex", "redoubtFragment", seats)
+        // A stronghold is a seat of its own.
+        if look.optic != Optic.satellite.number || battle.command.besieging == nil { list(e, "redoubtVertex", "redoubtFragment", seats) }
         lay(.ground, e)
         bind(e, "fallenVertex", "fallenFragment", [battle.graves], points: true)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)

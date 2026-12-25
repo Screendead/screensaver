@@ -84,7 +84,9 @@ fragment float4 digFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0
         // Chalk and clay, piled higher towards the enemy, lit on the side of the sun.
         const float edge = in.half_ * mix(0.62, 1.0, rough), a = saturate((edge - d) * in.px + 0.5);
         const float2 out = at / max(length(at), 0.1);
-        return float4(seen(v, 0, mix(float3(0.21, 0.175, 0.125), float3(0.34, 0.30, 0.235), rough) * daylight(v, normalize(float3(side * sign(in.on.y) * 0.45 + out * 0.05, 1)).x * frontSun(v).x + normalize(float3(side * sign(in.on.y) * 0.45, 1)).y * frontSun(v).y + 0.88 * frontSun(v).z), 0.20 + 0.13 * saturate(v.sun)), 1) * a;
+        // The spoil has been rained on and trodden down since, more in one place than in the next.
+        const float old = v.optic == SATELLITE ? 0.42 + 0.50 * frontGrain(in.at.xy / in.px * 0.16, 22) * frontGrain(in.at.xy / in.px * 1.3, 23) * 2 : 1;
+        return float4(seen(v, 0, old * mix(float3(0.21, 0.175, 0.125), float3(0.34, 0.30, 0.235), rough) * daylight(v, normalize(float3(side * sign(in.on.y) * 0.45 + out * 0.05, 1)).x * frontSun(v).x + normalize(float3(side * sign(in.on.y) * 0.45, 1)).y * frontSun(v).y + 0.88 * frontSun(v).z), 0.20 + 0.13 * saturate(v.sun)), 1) * a;
     }
     const float a = saturate((in.half_ - d) * in.px + 0.5);
     if (coat.layer == 1) return float4(seen(v, mix(float3(0.15, 0.15, 0.16), in.ink.rgb * 0.30, in.ink.a) * mix(0.35, 1.0, in.stands), 0, 0), 1) * a;
@@ -122,7 +124,7 @@ fragment float4 holeFragment(HoleOut in [[stage_in]], constant Look& v [[buffer(
     const float slope = x < 1 ? 0.75 * x : -0.5 * saturate((1.45 - x) / 0.45), a = x < 1 ? 1 : saturate((1.45 - x) / 0.45);
     const float3 n = normalize(float3(-way * slope, 1));
     const bool pond = in.tone > 0.72 && x < 0.5;
-    const float3 mud = mix(float3(0.10, 0.08, 0.055), float3(0.235, 0.20, 0.15), smoothstep(0.55, 1.05, x) * (0.6 + 0.4 * in.tone));
+    const float3 mud = mix(float3(0.10, 0.08, 0.055), float3(0.235, 0.20, 0.15), smoothstep(0.55, 1.05, x) * (0.6 + 0.4 * in.tone)) * (v.optic == SATELLITE ? 0.45 + 0.7 * frontGrain(in.on * 0.45 + in.tone * 50, 24) : 1.0);
     return float4(seen(v, 0, pond ? float3(0.075, 0.085, 0.085) * daylight(v, 0.9) : mud * daylight(v, dot(n, frontSun(v))), pond ? 0.12 : 0.17 + 0.17 * saturate(v.sun)), 1) * a * 0.85 * saturate(in.r * in.px - 0.5);
 }
 
@@ -242,7 +244,7 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
     const float3 dust = mix(float3(0.10, 0.085, 0.072), float3(0.30, 0.26, 0.22), fine * 0.6 + stain * 0.4), rubble = dust * daylight(v, sun.z) * (edge < 1.5 && !broken ? 1.25 : mix(0.35, 0.95, frontGrain(on * 0.5 + in.seed, 47)));
     lit = mix(lit, rubble, open);
     // Whose it is shows in a cloth hung from the ridge.
-    if (in.ink.a > 0.5 && open < 0.5) { const float2 cloth = float2(2.6, 1.5) - abs(lengthwise - float2(hl.x * 0.3, hl.y * 0.45)); lit = mix(lit, in.ink.rgb * 0.5 * daylight(v, sun.z), saturate(min(cloth.x, cloth.y) * px + 0.5)); }
+    if (in.ink.a > 0.5 && open < 0.5) { const float2 cloth = float2(2.6, 1.5) - abs(lengthwise - float2(hl.x * 0.3, hl.y * 0.45)); lit = mix(lit, (v.optic == SATELLITE ? coatOf(v, in.ink.rgb) * 1.1 : in.ink.rgb * 0.5) * daylight(v, sun.z), saturate((min(cloth.x, cloth.y) - (v.optic == SATELLITE ? 0.5 : 0.0)) * px + 0.5)); }
     const float warm = mix(0.19 + 0.12 * saturate(v.sun) * (0.6 + 0.4 * dot(n, sun)) + 0.03 * stain, 0.23 + 0.05 * fine, open) + 0.05 * saturate(1 - edge * 0.6);
     return float4(seen(v, 0, lit, warm), 1) * inside;
 }
@@ -318,7 +320,9 @@ fragment float4 wasteFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
     // Lumps, lit from the side.
     const float2 e = float2(1.6, 0);
     const float2 slope = float2(frontGrain((at + e.xy) * 0.17 + broad * 3, 84) - frontGrain((at - e.xy) * 0.17 + broad * 3, 84), frontGrain((at + e.yx) * 0.17 + broad * 3, 84) - frontGrain((at - e.yx) * 0.17 + broad * 3, 84)) * 0.42;
-    const float3 mud = mix(float3(0.070, 0.053, 0.036), float3(0.165, 0.130, 0.090), broad * 0.7 + 0.3 * fine);
+    float3 mud = mix(float3(0.070, 0.053, 0.036), float3(0.165, 0.130, 0.090), broad * 0.7 + 0.3 * fine);
+    // Wet in the hollows, dry and pale where it drains, with what grass is left: patches of every size.
+    if (v.optic == SATELLITE) mud = mix(mud * mix(0.55, 1.35, frontGrain(at * 0.011, 85) * 0.6 + frontGrain(at * 0.06, 86) * 0.4), float3(0.088, 0.092, 0.050), 0.55 * smoothstep(0.58, 0.75, frontGrain(at * 0.022, 87) * 0.7 + frontGrain(at * 0.31, 88) * 0.3));
     return float4(seen(v, 0, mud * (skylight(v) + sunlight(v) * facingOf(v, slope) * (1 - umbra.read(uint2(in.at.xy)).r)), 0.15 + 0.17 * saturate(v.sun) + 0.03 * broad), 1) * a;
 }
 // What is left of a tree: a trunk seen from its end, and its shadow, which is all one notices.
