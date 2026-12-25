@@ -8,6 +8,7 @@ final class Fleet: Fight {
     let lab: Lab, engagement: Engagement, sea: Sea, houses: [House], navy: Navy
     private(set) var armada: Armada
     var telling: Telling? { armada.telling }
+    var tally: Tally { armada.tally }
     let plans = FleetPlans(), teller: Teller
     /// How deep it is, once for all; and the waves of a wind at rest, from which any moment of them follows.
     let depth: MTLTexture, swells: [MTLTexture]

@@ -65,7 +65,7 @@ final class Battlefield: NSObject, Show {
     /// A PNG has no room above white, so the same moment is drawn again for one.
     private func save(_ cb: MTLCommandBuffer, path: String) {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: Int(pixels.width), height: Int(pixels.height), mipmapped: false)
-        d.usage = [.shaderRead, .shaderWrite]
+        d.usage = [.shaderRead, .shaderWrite, .renderTarget]
         d.storageMode = .shared
         guard let shot = cb.device.makeTexture(descriptor: d) else { return }
         theatre.draw(cb, display: index, into: shot)
@@ -133,7 +133,7 @@ extension Snapshot {
         }
         theatre.optic = settings.optic ?? .strategic
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: false)
-        d.usage = [.shaderRead, .shaderWrite]
+        d.usage = [.shaderRead, .shaderWrite, .renderTarget]
         d.storageMode = .shared
         let out = device.makeTexture(descriptor: d)!
         var ok = true

@@ -32,7 +32,7 @@ final class Lettering {
 
     private let device: MTLDevice, face: Face, sizes: [Float], lock = NSLock()
     private var cases: [Int: Case] = [:], measures: [String: SIMD2<Float>] = [:], out = SIMD2<Float>()
-    private struct Line { let words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float, much: Float, hang: SIMD2<Float> }
+    private struct Line { let words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float, much: Float, hang: SIMD2<Float>, figures: Bool }
     private var lines: [Line] = []
 
     /// `sizes`: those that will be asked for.
@@ -48,10 +48,10 @@ final class Lettering {
 
     /// These words, here on the field, in this ink, so high in points of a 1728-point screen, and this much of them: from 0 to 1 they are written letter by letter, and from 1 to 2
     /// they go dark again, all at once. `light`: how many times the ink's own. `hang`: which part of them is at `at`: 0 the middle, -1 the left or the upper end, 1 the other.
-    /// A "\n" begins a new line.
-    func write(_ words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float = 11, much: Float = 1, light: Float = 2.2, hang: SIMD2<Float> = .zero) {
+    /// A "\n" begins a new line. `figures`: a number, whose digits are all as wide as each other, so that nothing moves when it changes.
+    func write(_ words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float = 11, much: Float = 1, light: Float = 2.2, hang: SIMD2<Float> = .zero, figures: Bool = false) {
         guard much > 0, much < 2, light > 0, !words.isEmpty else { return }
-        lines.append(Line(words: words, at: at, ink: SIMD4(ink.x, ink.y, ink.z, light), size: size, much: much, hang: hang))
+        lines.append(Line(words: words, at: at, ink: SIMD4(ink.x, ink.y, ink.z, light), size: size, much: much, hang: hang, figures: figures))
     }
     /// How wide and how high words come out, in points of a 1728-point screen, which are units of a field that fills it.
     func room(_ words: String, size: Float = 11) -> SIMD2<Float> {
@@ -64,6 +64,25 @@ final class Lettering {
     }
     /// From one line to the next, of the size.
     private static let leading: Float = 1.4
+
+    /// How wide a number comes out, likewise.
+    func room(figures: String, size: Float) -> Float { (line(figures: figures, CTFontCreateWithName(face.name as CFString, CGFloat(100 * face.scale), nil)).last?.end ?? 0) * size / 100 }
+    private func line(figures: String, _ font: CTFont) -> [(letter: Int, at: Float, end: Float)] {
+        let wide = figureWidths(font), all = wide.max() ?? 0
+        var x: Float = 0
+        return figures.utf16.map { u in
+            // What sets off the thousands takes no more room than it needs.
+            let digit = u >= 48 && u <= 57, own = digit ? wide[Int(u) - 48] : all * 0.42, room = digit ? all * 1.06 : own
+            defer { x += room }
+            return (Lettering.place[u] ?? 0, x + (room - own) / 2, x + room)
+        }
+    }
+    private func figureWidths(_ font: CTFont) -> [Float] {
+        var u = Array("0123456789".utf16), g = [CGGlyph](repeating: 0, count: 10), a = [CGSize](repeating: .zero, count: 10)
+        CTFontGetGlyphsForCharacters(font, &u, &g, 10)
+        CTFontGetAdvancesForGlyphs(font, .horizontal, &g, &a, 10)
+        return a.map { Float($0.width) }
+    }
 
     /// Where each letter begins and the next one would, and which it is.
     private func set(_ words: String, _ font: CTFont, _ size: Float) -> [(letter: Int, at: Float, end: Float)] {
@@ -120,7 +139,7 @@ final class Lettering {
         e.setRenderPipelineState(gpu.shape("letterVertex", "letterFragment", format))
         e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
         for l in lines {
-            let pixels = Lettering.pixels(l.size, look), c = cut(pixels), size = Float(pixels), rows = l.words.split(separator: "\n", omittingEmptySubsequences: false).map { set(String($0), c.font, size) }
+            let pixels = Lettering.pixels(l.size, look), c = cut(pixels), size = Float(pixels), rows = l.words.split(separator: "\n", omittingEmptySubsequences: false).map { l.figures ? line(figures: String($0), c.font) : set(String($0), c.font, size) }
             let count = Float(rows.reduce(0) { $0 + $1.count }), box = SIMD2(rows.map { $0.last?.end ?? 0 }.max() ?? 0, Float(rows.count) * Lettering.leading * size)
             let corner = -box * (l.hang + 1) / 2
             var out: [Letter] = [], n: Float = 0
