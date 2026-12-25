@@ -282,6 +282,7 @@ extension Armada {
                 ships[j].drive = max(ships[j].drive - p * 0.8 * dice.uniform(), 0)
                 if dice.uniform() < 0.004 { ships[j].fire = max(ships[j].fire, 0.1) }
                 bang(.hit, s.to, 5, side: Int(s.side), way: simd_normalize(s.to - s.from))
+                hear(.crash, s.to, sea, 0.35)
             default:
                 ships[j].hull -= p
                 ships[j].drive = max(ships[j].drive - p * 0.6 * dice.uniform(), 0.15)
