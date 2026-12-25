@@ -3,7 +3,9 @@
 
 For each: loudness (EBU R 128, integrated, range, true peak), crest factor, what a laptop's speakers keep of it (the level lost with everything under 120 Hz
 taken away), where its energy lies, the largest step between two samples (a click is a step far above the rest), how periodic its loudness is at the
-battle's eight ticks a second and at any rate from 2 to 40 a second, and how far its spectrum changes from one second to the next (0: a loop or a drone).
+battle's eight ticks a second and at any rate from 2 to 40 a second, how far its spectrum changes from one second to the next (0: a loop or a drone); and
+its character: where the middle of its spectrum lies, how many sounds begin in a second, how far the quietest second is under the loudest, each also with
+everything under 180 Hz taken away, as a laptop's speakers give it.
 With --pictures, a spectrogram over a waveform beside each WAV, as <name>.png; with --sheet, all of them one under another in one picture, smaller.
 A spectrogram runs from 40 Hz at the bottom to 20 kHz at the top, an octave every tenth of its height or so, with lines at 100 Hz, 1 kHz and 10 kHz and a
 tick every second; black is 90 dB under full scale.
@@ -33,6 +35,30 @@ def loudness(path):
         m = re.search(label + r":\s+(-?[\d.]+|-inf)", tail)
         return float(m.group(1)) if m and m.group(1) != "-inf" else float("-inf")
     return number("I"), number("LRA"), number("Peak")
+
+def character(mono, rate):
+    """Where the middle of its spectrum lies, in Hz; how many sounds begin in a second; and how many dB the quietest second is under the loudest."""
+    power = np.abs(np.fft.rfft(mono)) ** 2
+    f = np.fft.rfftfreq(len(mono), 1 / rate)
+    centroid = float((f * power).sum() / (power.sum() + 1e-30))
+    # A sound begins where what there is above 1.5 kHz, a shot's crack or a blow's edge, stands 7 dB over the loudest of the 30 ms before it in a stretch
+    # of 5 ms, is no fainter than 35 dB under the loudest of all, and the last one began at least 40 ms ago.
+    size, hop = 256, 128
+    frames = np.lib.stride_tricks.sliding_window_view(mono, size)[::hop] * np.hanning(size)
+    spectrum = np.abs(np.fft.rfft(frames, axis=1)) ** 2
+    edge = int(1500 / (rate / size))
+    high = 10 * np.log10(spectrum[:, edge:].sum(axis=1) + 1e-12)
+    floor, onsets, last = high.max() - 35, 0, -100
+    for i in range(12, len(high)):
+        if high[i] > floor and high[i] > high[i - 12:i - 1].max() + 7 and i - last > 15:
+            onsets, last = onsets + 1, i
+    # Seconds that begin every tenth of a second, the first and the last half second left out: they fade.
+    step = rate // 10
+    squares = np.concatenate([[0], np.cumsum(mono ** 2)])
+    starts = range(rate // 2, len(mono) - rate - rate // 2, step)
+    seconds = [10 * np.log10((squares[k + rate] - squares[k]) / rate + 1e-12) for k in starts]
+    return centroid, onsets / (len(mono) / rate), (max(seconds) - min(seconds)) if seconds else 0
+
 
 def judge(path, pictures):
     x, rate = read(path)
@@ -69,6 +95,12 @@ def judge(path, pictures):
     print(f"  {len(mono) / rate:.1f} s   {i:.1f} LUFS   range {lra:.1f} LU   true peak {tp:.1f} dB   crest {db(peak / (rms + 1e-12)):.1f} dB   first {db(np.abs(x[0]).max()):.0f} dB   last {db(np.abs(x[-1]).max()):.0f} dB")
     print(f"  under 60 Hz {share[0]:.0f}%   60-250 {share[1]:.0f}%   250-2k {share[2]:.0f}%   2k-8k {share[3]:.0f}%   over 8k {share[4]:.0f}%   without what is under 120 Hz: {kept:.1f} dB")
     print(f"  largest step {db(step):.1f} dB   loudness like itself 125 ms on: {tick:.2f}; most at {worst * 5} ms: {like(worst):.2f}   spectrum moves {moves:.1f} dB a second")
+    c, o, d = character(mono, rate)
+    # As a laptop's speakers give it: nothing under 180 Hz.
+    high = np.fft.rfft(mono)
+    high[np.fft.rfftfreq(len(mono), 1 / rate) < 180] = 0
+    lc, lo, ld = character(np.fft.irfft(high, len(mono)), rate)
+    print(f"  middle of the spectrum {c:.0f} Hz   {o:.1f} sounds begin a second   the quietest second {d:.1f} dB under the loudest   |   without what is under 180 Hz: {lc:.0f} Hz, {lo:.1f} a second, {ld:.1f} dB")
     if pictures:
         png(picture(x, rate), re.sub(r"\.wav$", "", path) + ".png")
 
