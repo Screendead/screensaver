@@ -169,7 +169,7 @@ fragment float4 houseShade(HouseOut in [[stage_in]]) {
 struct CityCrown { float4 at [[position]]; float2 on; float r [[flat]]; float px [[flat]]; float tone [[flat]]; };
 vertex CityCrown cityCrownVertex(const device Tree* trees [[buffer(0)]], constant Look& v [[buffer(1)]], constant uint& shadow [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const Tree t = trees[i];
-    const float px = pixelsPerUnit(v), r = 2.6 + 2.4 * t.size, reach = r + 1 / px;
+    const float px = pixelsPerUnit(v), r = FED ? (2.6 + 2.4 * t.size) * (0.55 + 0.75 * fract(t.shade * 61)) : 2.6 + 2.4 * t.size, reach = r + 1 / px;
     const float2 on = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
     float2 at = t.at + on + (shadow ? shadowOf(v) * r * 1.6 : 0);
     if (FED && !shadow) at += leanOf(v, t.at, r * 2.6);
@@ -195,6 +195,8 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
     const float2 h = in.half_, on = in.on, e = h - abs(on), side = float2(-in.way.y, in.way.x);
     float edge = min(e.x, e.y);
     const uint roof = in.roof;
+    // Nobody's eaves are straight any more.
+    if (FED) edge -= 0.7 * frontGrain(on * 0.35 + in.seed, 50) + 0.4 * frontGrain(on * 1.7 + in.seed, 51) - 0.3;
     const float2 lengthwise = h.x >= h.y ? on : on.yx, hl = h.x >= h.y ? h : h.yx;
     if (roof == R_CHURCH) {
         // A nave with its transept, and a tower at one end.
@@ -251,6 +253,19 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
         // Years of rain and soot: no two alike, and hardly a colour left; here and there a patch that was mended.
         const float worn = frontGrain(on * float2(0.33, 0.33) + in.seed * 3, 48), patch_ = step(0.80, frontGrain(floor(on / 4.5) + in.seed, 49));
         c = mix(float3(dot(c, float3(0.3, 0.6, 0.1))), c, 0.42) * float3(1.06, 1.0, 0.94) * (0.62 + 0.75 * fract(in.tone * 23)) * mix(0.62, 1.25, worn) * (1 + 0.35 * patch_);
+    }
+    if (FED && (roof == R_GABLE || roof == R_HIP)) {
+        // Dormers, chimneys, skylights and leaning sheds, each with its shadow down the tiles; and tiles that sag, so that no slope is one tone.
+        n = normalize(n + float3(0.28 * (float2(frontGrain(on * 0.21 + in.seed, 52), frontGrain(on * 0.21 + in.seed, 53)) - 0.5), 0));
+        const float2 fall = float2(dot(SUNWARD, in.way), dot(SUNWARD, side)), cell = floor(on / 4.4);
+        for (int k = 0; k < 4; k++) {
+            const float2 q = cell + float2(k & 1, k >> 1) - step(fract(on / 4.4), 0.5), u = rand3(uint3(uint2(int2(q) + 512), uint(in.seed) + 7)).xy, mid = (q + 0.5 + 0.5 * (u - 0.5)) * 4.4, o = on - mid;
+            if (u.x > 0.62 || any(abs(mid) > h - 1.0)) continue;
+            const float2 half_ = u.x < 0.28 ? float2(0.55, 0.45) : u.x < 0.5 ? float2(1.25, 0.95) : float2(0.7, 0.9);
+            const float2 b = half_ - abs(o), f = half_ - abs(o - fall * (u.x < 0.28 ? 1.7 : 1.1));
+            if (min(b.x, b.y) > 0) c = u.x < 0.28 ? float3(0.20, 0.13, 0.10) * (min(b.x, b.y) > 0.2 ? 0.35 : 1.4) : u.x < 0.5 ? c * (dot(o, fall) < 0 ? 1.45 : 0.6) : float3(0.05, 0.065, 0.08);
+            else if (min(f.x, f.y) > 0) c *= 0.38;
+        }
     }
     float3 lit = c * daylight(v, dot(n, sun));
     // Chimneys, and the ridge itself.

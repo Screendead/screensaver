@@ -6,7 +6,7 @@ import StrataCore
 struct Look {
     var center: SIMD2<Float>, span: SIMD2<Float>, out: SIMD2<Float>
     var line: Float, part: Float, time: Float, dawn: Float, dusk: Float, headroom: Float
-    var encoded: UInt32, n: UInt32, rate: Float, optic: UInt32, sun: Float, metre: Float
+    var encoded: UInt32, n: UInt32, rate: Float, optic: UInt32, sun: Float, metre: Float, sunward = SIMD2<Float>(0.6, 0.8)
 
 }
 
@@ -21,7 +21,12 @@ extension Look {
         (self.part, self.dawn, self.dusk, self.headroom, self.metre) = (part, dawn, dusk, headroom, metre)
         time = fight.seconds + part / fight.pace
         (encoded, n, rate, self.optic, sun) = (out.pixelFormat == .rgba16Float ? 0 : 1, UInt32(fight.n), fight.pace, optic.number, fight.sun)
-        if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: fight.engagement.action == .streets ? 0.42 : fight.engagement.action == .siege ? 0.28 : 0.34) }
+        if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: fight.engagement.action == .streets ? 0.40 : fight.engagement.action == .siege ? 0.28 : 0.34) }
+    }
+    /// In a city the sun looks along the streets, a little askew: one way of them lies in the light, and the houses' shadows fall into the yards.
+    mutating func turn(along way: SIMD2<Float>) {
+        let ways = [way, -way, SIMD2(-way.y, way.x), SIMD2(way.y, -way.x)], to = ways.max { simd_dot($0, SIMD2(0.6, 0.8)) < simd_dot($1, SIMD2(0.6, 0.8)) }!
+        sunward = simd_normalize(to * 0.955 + SIMD2(-to.y, to.x) * 0.295)
     }
     /// For the camera the sun over the land never climbs far: what is seen from straight above is flat but for its shadows. Low as it is, it stays where it was.
     private static func low(_ sun: Float, under top: Float) -> Float { sun < 0.2 ? sun : 0.2 + (top - 0.2) * (1 - exp((0.2 - sun) / (top - 0.2))) }

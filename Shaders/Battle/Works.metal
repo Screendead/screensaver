@@ -144,6 +144,9 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
     const bool dug = rough;
     const float clods = dug ? 0.6 * lattice(in.p / 3.1, in.seed) + 0.4 * lattice(in.p / 1.2, in.seed + 5) : 0.5;
     if (dug) out += (clods - 0.35) * min(half_, 3.0) * 1.5;
+    // And no wall that has stood for two hundred years is as wide here as there: it has been mended, and has crumbled at its foot.
+    const bool wall = FED && (kind == W_WALL || kind == W_TOWER);
+    if (wall) out += 2.0 * (lattice(in.p / 13, in.seed + 20) - 0.5) + 1.5 * (lattice(in.p / 2.6, in.seed + 21) - 0.4);
     if (any(in.cast != 0)) {
         // The ground its top's shadow passes over, from the work to where it ends.
         const float2 b = in.a + in.way * in.long_, c = in.cast;
@@ -155,7 +158,9 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
             const float on = saturate((half_ - off) * px + 0.5);
             return float4(face * on, on);
         }
-        const float a = saturate((half_ - off) * px + 0.5) * 0.62 * smoothstep(0.0, 0.12, v.sun);
+        float a = saturate((half_ - off) * px + 0.5) * 0.62 * smoothstep(0.0, 0.12, v.sun);
+        // What is low and broken throws a broken shadow.
+        if (dug) a *= 0.75 * smoothstep(0.40, 0.64, 0.55 * lattice(in.p / 14, in.seed + 9) + 0.30 * lattice(in.p / 5, in.seed + 10) + 0.15 * clods);
         return float4(0, 0, 0, a);
     }
     // Dug and set up, a work grows from one end to the other as men make it; built, it wears where it is struck.
@@ -180,6 +185,14 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
                 const float merlon = step(0.5, fract(x / 4.2)) * smoothstep(half_ * 0.55, half_ * 0.62, kind == W_TOWER ? far : y);
                 const bool door = kind == W_GATE && x > half_ * 0.5 && x < in.long_ - half_ * 0.5;
                 skin = (door ? timber * (open ? 0.35 : 1.0) * (0.8 + 0.2 * step(0.5, fract(y / 2.2))) : stone * (kind != W_TOWER && y < -0.1 * half_ ? 0.72 : 1.0) * (1 - 0.22 * merlon)) * day;
+                if (wall) {
+                    // Mended with other stone where it was breached once, darker where rain runs; along part of it a gallery of planks; one tower in three lost its top and has a roof of boards.
+                    const float bay = floor(x / 23 + u.y), mend = rand3(uint3(uint(bay + 64), in.seed, 9)).x;
+                    if (kind == W_WALL && mend > 0.72) skin = mix(skin, float3(0.27, 0.215, 0.165) * (0.6 + 0.7 * lattice(in.p / 1.8, in.seed + 22)) * day, smoothstep(0.30, 0.42, lattice(in.p / 5, in.seed + 23)));
+                    if (kind == W_WALL && mend < 0.30 && y > 0.15 * half_) skin = timber * (0.45 + 0.5 * rand3(uint3(uint(x / 1.1 + 512), in.seed, 10)).x) * day;
+                    if (kind == W_TOWER && u.z > 0.66) skin = timber * 0.8 * (0.7 + 0.4 * step(0.5, fract(y / 1.6))) * (y > 0 ? 0.7 : 1.15) * day;
+                    skin *= mix(0.55, 1.12, smoothstep(0.25, 0.65, lattice(float2(x / 2.2, y / 9), in.seed + 24)));
+                }
                 a = body * (door && open ? 0.5 : 1.0); warmth = door ? 0.38 : mix(0.24, 0.43, sunny); break;
             }
             case W_HOUSE: {
@@ -233,7 +246,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
         const float eaten = 0.55 * lattice(in.p / 14, in.seed + 9) + 0.30 * lattice(in.p / 5, in.seed + 10) + 0.15 * clods, side = dot(left * sign(y), SUNWARD);
         skin = mix(float3(0.150, 0.122, 0.084), float3(0.082, 0.088, 0.046), smoothstep(0.45, 0.62, lattice(in.p / 7, in.seed + 11))) * (0.55 + 0.7 * clods) * daylight(v, saturate(v.sun * (1 - 0.55 * side * saturate(abs(y) / max(half_, 0.5)))));
         if (kind != W_PARAPET) skin *= mix(1.0, 0.45, saturate((half_ * 0.5 - far) / 1.5 + 0.5));
-        a *= 0.8 * smoothstep(0.36, 0.56, eaten);
+        a *= 0.72 * smoothstep(0.42, 0.66, eaten);
     }
     // Stone is pale; earth and timber wear their side's colour, dimly, so that the men stand out against them.
     const float3 ink = (kind >= W_WALL && kind != W_HOUSE ? mix(in.ink, float3(0.62, 0.6, 0.56), 0.6) * 1.1 : in.ink * 0.62) * glow;

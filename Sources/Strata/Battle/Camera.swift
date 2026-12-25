@@ -14,6 +14,7 @@ final class Camera {
         // Where men are few they are drawn larger than life for the camera, or nobody would find them.
         var larger: Float = look.optic != Optic.satellite.number ? 1 : lab.number("larger", [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
         var tale = havoc.tale, wind = havoc.wind, rules = battle.rules, look = look
+        if look.optic == Optic.satellite.number, battle.engagement.action == .streets, let b = battle.command.field.setting?.buildings.min(by: { simd_distance($0.at, look.center) < simd_distance($1.at, look.center) }) { look.turn(along: b.way) }
         if picture?.size != size { (umbra, picture) = (lab.texture(.r8Unorm, size, drawn: true), lab.texture(Board.light, size, drawn: true)) }
         scape.develop(cb, lab, look, ground, rules, blaze: havoc.blaze, wear: reek.wear)
 
@@ -107,7 +108,7 @@ final class Camera {
         strips(e, Havoc.cinders)
         lay(.air, e)
 
-        defer { feed.take(cb, lab, picture, look, air: SIMD2(1, [.siege, .trenches].contains(battle.engagement.action) ? 1 : 0.5), into: out) }
+        defer { feed.take(cb, lab, picture, look, air: battle.engagement.action == .battle ? SIMD2(0.5, 0) : SIMD2(1, battle.engagement.action == .streets ? 0.5 : 1), into: out) }
         // The camera sees the field and nothing else.
         guard look.optic != Optic.satellite.number else { e.endEncoding(); return }
         inks.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
@@ -126,7 +127,7 @@ extension Battle {
     package func gazed(shape: Double) -> (SIMD2<Double>, Double)? { var g = Gaze(); return gazed(&g, shape: shape, now: 0) }
     func gazed(_ g: inout Gaze, shape: Double, now: Float) -> (SIMD2<Double>, Double)? {
         if command.field.stronghold != nil { return framed(0, shape: shape, steady: true) }
-        let field = SIMD2<Float>(command.field.size), camps = command.field.camps.prefix(command.sides), across = min(Double(field.x), Double(field.y) * shape) * 0.985 * Double(lab.number("near", 0.58))
+        let field = SIMD2<Float>(command.field.size), camps = command.field.camps.prefix(command.sides), across = min(Double(field.x), Double(field.y) * shape) * 0.985 * Double(lab.number("near", engagement.action == .streets ? 0.30 : 0.58))
         if engagement.action == .trenches, let a = command.campaign?.attack {
             // A front is too long to be seen from near: the camera has the sector of the attack there is, from before its first shell.
             let y = (Float(a.plan.sector) + 0.5) / Float(Campaign.sectors) * field.y, sector = [-0.12, 0, 0.12].map { (at: SIMD2(field.x / 2, y + $0 * field.y), much: Float(1)) }

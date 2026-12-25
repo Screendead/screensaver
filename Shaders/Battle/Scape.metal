@@ -64,7 +64,7 @@ kernel void horizon(texture2d<float> relief [[texture(0)]], texture2d<float, acc
     const float2 at = (float2(id) + 0.5) / float2(rise.get_width(), rise.get_height()) * size;
     const float h = relief.sample(ground, at / size).r;
     float steep = -1, far = 0, near = 0;
-    for (float d = 2.5; d < 760; d += max(1.5, d * 0.045)) steep = max(steep, (relief.sample(ground, (at - SUNWARD * d) / size).r - h) / d);
+    for (float d = 2.5; d < 760; d += max(1.5, d * 0.045)) steep = max(steep, (relief.sample(ground, (at - SUNRISE * d) / size).r - h) / d);
     for (int k = 0; k < 12; k++) { const float2 o = turned(k * 0.5236); far += relief.sample(ground, (at + o * (k & 1 ? 60 : 34)) / size).r; near += relief.sample(ground, (at + o * (k & 1 ? 14 : 7)) / size).r; }
     rise.write(float4(steep, h - far / 12, h - near / 12, 0), id);
 }
@@ -318,10 +318,11 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     if (FED) {
         // Nothing is of one tone for more than a few paces: dry against damp, worn against overgrown, at 160 metres, 40, 10 and 2; and no ground is as pale or as pure as its name.
         const float wide = 0.5 * lattice(at / 410 + 0.3 * lattice(at / 130, 212), 211) + 0.5 * lattice(at / 97, 213), near = 0.40 * lattice(at / 26, 214) + 0.33 * lattice(at / 6.3, 215) + 0.27 * lattice(at / 1.9, 221);
-        const float grey = dot(skin, float3(0.3, 0.6, 0.1)), pale = max(grey - 0.13, 0.0);
-        skin = mix(float3(grey), skin, 0.72) * (grey - pale * 0.62) / max(grey, 1e-3);
-        skin *= 0.36 + 0.55 * wide + 0.72 * near;
-        skin = mix(skin, mix(c.dry.rgb, c.leaf.rgb, 0.55) * (0.5 + near), 0.62 * smoothstep(0.52, 0.70, 0.45 * lattice(at / 61, 216) + 0.35 * lattice(at / 15, 217) + 0.20 * lattice(at / 3.1, 218)) * (1 - max(track, swims)));
+        // Dry country is the palest, and is tamed the most; where there are fields they keep what they had.
+        const float much = c.ripple > 0 ? 1.0 : 0.4, grey = dot(skin, float3(0.3, 0.6, 0.1)), pale = c.ripple > 0 ? max(grey - 0.13, 0.0) : 0.0;
+        skin = mix(float3(grey), skin, mix(0.96, 0.66, smoothstep(0.0, 0.10, pale))) * (grey - pale * 0.62) / max(grey, 1e-3);
+        skin *= 1 + much * (0.42 * wide + 0.48 * near - 0.45);
+        skin = mix(skin, mix(c.dry.rgb, c.leaf.rgb, 0.55) * (0.5 + near), 0.5 * much * smoothstep(0.52, 0.70, 0.45 * lattice(at / 61, 216) + 0.35 * lattice(at / 15, 217) + 0.20 * lattice(at / 3.1, 218)) * (1 - max(track, swims)));
         skin = mix(skin, skin * float3(0.60, 0.62, 0.66), smoothstep(0.55, 0.72, 0.6 * lattice(at / 170, 219) + 0.4 * lattice(at / 21, 220)) * (1 - swims));
     }
     const float e = max(0.45, 1 / pixelsPerUnit(v)), rough = (roughOf(at + SUNWARD * e, lumps, grain) - roughOf(at, lumps, grain)) / e + (c.ripple > 0 ? c.ripple * (1 - swims) * (1 - rocky) * 0.09 * smoothstep(0.35, 0.6, n1.g + 0.4 * (n2.r - 0.5)) * cos((dot(at, float2(cos(c.turn), sin(c.turn))) + 16 * (n1.r - 0.5) + 5 * (n2.g - 0.5)) * 2.9) : 0);
