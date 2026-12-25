@@ -74,10 +74,13 @@ extension Command {
     func chart() -> [Label] {
         var all: [Label] = []
         if let hold = field.stronghold {
-            // Those he can come at, and wherever there is a gate. Two that look the same way have one name, and it stands between them.
+            // Those he can come at, and wherever there is a gate. Several that look the same way have one name: it stands at the one he is after, or else in the middle of them.
+            let siege = besieging?.storms.first?.storm ?? besieging?.storm, after = [siege?.site, siege?.again, siege?.show]
             let walls = hold.stretches.indices.filter { hold.stretches[$0].gate != nil || simd_dot(hold.stretches[$0].out, hold.out) > 0.3 && hold.stretches[$0].long > 40 }
             for (name, same) in Dictionary(grouping: walls, by: compass).sorted(by: { $0.value[0] < $1.value[0] }) {
-                all.append(Label("the \(name)", at: same.reduce(.zero) { $0 + hold.stretches[$1].mid } / Float(same.count), half: SIMD2(repeating: 14)))
+                let middle = same.reduce(SIMD2<Float>()) { $0 + hold.stretches[$1].mid } / Float(same.count)
+                let k = after.compactMap { $0 }.first(where: same.contains) ?? same.min { simd_distance(hold.stretches[$0].mid, middle) < simd_distance(hold.stretches[$1].mid, middle) }!
+                all.append(Label("the \(name)", at: hold.stretches[k].mid, half: SIMD2(repeating: 14)))
             }
             all.append(Label("the keep", at: hold.keep, half: SIMD2(repeating: 26)))
             all.append(Label("the \(era.camp)", at: field.camps[0].seat, half: SIMD2(repeating: 26), side: 0))

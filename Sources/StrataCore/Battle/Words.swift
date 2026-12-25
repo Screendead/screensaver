@@ -13,7 +13,9 @@ package struct Spot: Codable {
     var by: Spot { var s = Spot(name, "by", loose: true); s.beside = true; return s }
     package var at: String { how + " " + name }
     /// Nothing one could point at.
-    var dull: Bool { loose || name.hasSuffix("plain") || name.hasSuffix("road") }
+    var dull: Bool { loose || name.hasSuffix("plain") }
+    /// A road is there to be fought on, but nobody holds one as he does a hill.
+    var road: Bool { name.hasSuffix("road") }
     /// At the beginning of a sentence.
     package var start: String { name.prefix(1).uppercased() + name.dropFirst() }
 }
@@ -77,7 +79,7 @@ enum Word {
             switch p {
             case .horse: return era.calls(.horse).prefix(1).uppercased() + era.calls(.horse).dropFirst()
             case .reserve: return say("Fresh men", "The reserve", "Reserves", "Reserves")
-            case .men(let at) where at.beside: return say("Men ", "Men ", "Men ", "Everyone ") + at.at
+            case .men(let at) where at.beside || at.road: return say("Men ", "Men ", "Men ", "Everyone ") + at.at
             case .men(let at): return say("Men of ", "Men of ", "Men of ", "Everyone in ") + at.name
             }
         }
@@ -117,7 +119,7 @@ enum Word {
         case .awake: return say("They are awake, and waiting.", "They are awake, and waiting for us.", "They know we are here.", "They know we're here.")
         case .expected: return say("But they expect that.", "But they expect that of us.", "But they expect that.", "But that's what they expect.")
 
-        case .losing(let p) where p.beside: return Word.driven(p).said(era)
+        case .losing(let p) where p.beside || p.road: return Word.driven(p).said(era)
         case .losing(let p): return p.dull ? say("We are being driven back \(p.at).", "We are losing \(p.name).", "We are losing \(p.name).", "We're losing \(p.name).") : say("\(p.start) is falling.", "\(p.start) is falling.", "\(p.start) is going.", "We're losing \(p.name).")
         case .driven(let p): return say("We are being driven back \(p.at).", "We are being driven back \(p.at).", "We are being pushed back \(p.at).", "They're pushing us back \(p.at).")
         case .giving(let p): return say("They are giving way \(p.at).", "They are giving way \(p.at).", "They are falling back \(p.at).", "They're falling back \(p.at).")
@@ -265,15 +267,19 @@ struct Gazetteer {
             if let n = p.name { return Spot(n.0, n.1) }
             let near = field.strokes.filter { s in ([.bridge, .ford] as [Field.Stroke.Kind]).contains(s.kind) && simd_distance((s.a + s.b) / 2, p.at) < 40 + simd_distance(s.a, s.b) / 2 }
             switch p.kind {
-            case .crossing: return Spot(near.contains { $0.kind == .bridge } ? "bridge" : near.contains { $0.kind == .ford } ? "ford" : field.landform == .volcano ? "causeway" : "crossing", "at")
+            case .crossing: return Spot(near.contains { $0.kind == .bridge } ? "bridge" : near.contains { $0.kind == .ford } ? "ford" : field.landform == .volcano ? "causeway" : field.landform == .city ? "crossroads" : "crossing", "at")
             case .height: return Gazetteer.height(field, p.at)
             case .town: return field.landform == .fortress ? Spot("fort", "at") : field.landform == .city ? Spot("square", "on") : Spot("town", "in")
             case .pass: return Gazetteer.pass(field, p.at)
             }
         }
-        var names = Gazetteer.told(plain, at, SIMD2<Float>(field.size))
-        // A name is that of one place: of two that come out the same the lesser has none.
-        for i in names.indices where names.indices.contains(where: { $0 != i && names[$0].name == names[i].name && (field.places[$0].worth, i) > (field.places[i].worth, $0) }) { names[i].loose = true }
+        var names = plain.map { Spot("the " + $0.name, $0.how, loose: true) }
+        // A name is that of one place. Of two hills side by side, or two that would come out the same, the lesser has none.
+        func lesser(_ i: Int, _ same: (Int) -> Bool) -> Bool { plain.indices.contains { $0 != i && same($0) && (field.places[$0].worth, i) > (field.places[i].worth, $0) } }
+        let at = at, own = plain.indices.filter { i in !lesser(i) { plain[$0].name == plain[i].name && simd_distance(at[$0], at[i]) < 220 } }
+        for (i, s) in zip(own, Gazetteer.told(own.map { plain[$0] }, own.map { at[$0] }, SIMD2<Float>(field.size))) { names[i] = s }
+        let told = names
+        for i in own where lesser(i, { told[$0].name == told[i].name && !told[$0].loose }) { names[i].loose = true }
         self.names = names
     }
     /// Several of one kind are told apart by where they lie on the picture; if that does not tell them apart, by where they lie among themselves.

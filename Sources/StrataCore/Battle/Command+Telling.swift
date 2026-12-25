@@ -185,7 +185,7 @@ extension Command {
             guard won >= 0 else { heard.holders[p] = won; continue }
             let sought = staffs[won].corps.contains { k in !k.phantom && k.legs.contains { $0.kind == .strike && simd_distance(atlas?.spots[Int($0.spot)] ?? .zero, at) < 130 } }
             guard s.side == (lost < 0 || beaten[lost] || sought ? won : lost) else { continue }
-            if !spot.dull { news(s.side, s.side == won ? .taken(spot) : .gone(spot), at: at, weight: 5) }
+            if !spot.dull, !spot.road { news(s.side, s.side == won ? .taken(spot) : .gone(spot), at: at, weight: 5) }
             (heard.holders[p], heard.places[p]) = (won, time)
         }
         // Men who are none, seen through; not where one also sees some who are.

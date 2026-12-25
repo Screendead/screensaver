@@ -80,7 +80,12 @@ final class Names {
         let shape = Double(size.x / size.y), puts = laid(shape)
         return views(shape).flatMap { m, across in
             let v = View(SIMD2<Float>(m), SIMD2(Float(across), Float(across / shape)))
-            return labels.indices.flatMap { i -> [SIMD3<Float>] in let b = box(i, puts[i], v); return (0...4).map { k in SIMD3((b.low + (b.high - b.low) * SIMD2(Float(k) / 4, 0.5)) * size.x / 1728, 12) } }
+            return labels.indices.flatMap { i -> [SIMD3<Float>] in
+                let b = box(i, puts[i], v), m = v.points(labels[i].at), h = labels[i].half / v.unit
+                func over(_ b: Box, _ rows: ClosedRange<Int>, _ much: Float) -> [SIMD3<Float>] { rows.flatMap { y in (0...4).map { x in SIMD3((b.low + (b.high - b.low) * SIMD2(Float(x) / 4, Float(y) / 4)) * size.x / 1728, much) } } }
+                // And a house that fills half the picture is what the words are about.
+                return over(b, 2...2, 12) + (h.max() > 100 ? over(Box(m - h, m + h), 0...4, 20) : [])
+            }
         }
     }
 
@@ -117,18 +122,20 @@ final class Names {
             }
             if labels[i].half != .zero { strokes.append(Teller.Stroke(v.units(edge - SIMD2(1.5, 0)), v.units(edge + SIMD2(1.5, 0)), flat(ink, light * there), wide: 2.4)) }
         }
-        strokes += compass(v, light) { ink(shown[$0], 2.8) } flat: { flat($0, $1) } lit: { shown[$0].w }
+        strokes += compass(v, look, light) { ink(shown[$0], 2.8) } flat: { flat($0, $1) } lit: { shown[$0].w }
         teller.lay(strokes, e, gpu, look, into: format)
         letters.draw(e, gpu, look, into: format)
     }
     /// North is the top of the picture.
     private static let rose = SIMD2<Float>(1728 - 62, 76)
     /// A ring, a mark at each of its eight points, and a hand to the north; whichever is spoken of has a broad one.
-    private func compass(_ v: View, _ light: Float, ink: (Int) -> SIMD4<Float>, flat: (SIMD4<Float>, Float) -> SIMD3<Float>, lit: (Int) -> Float) -> [Teller.Stroke] {
+    private func compass(_ v: View, _ look: Look, _ light: Float, ink: (Int) -> SIMD4<Float>, flat: (SIMD4<Float>, Float) -> SIMD3<Float>, lit: (Int) -> Float) -> [Teller.Stroke] {
         let quiet = flat(Names.dim, light), r: Float = 27
         func way(_ k: Float) -> SIMD2<Float> { SIMD2(sin(k * .pi / 4), -cos(k * .pi / 4)) }
         func stroke(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ ink: SIMD3<Float>, _ wide: Float) -> Teller.Stroke { Teller.Stroke(v.units(Names.rose + a), v.units(Names.rose + b), ink, wide: wide) }
-        var out = (0..<48).map { stroke(way(Float($0) / 6) * r, way(Float($0 + 1) / 6) * r, quiet, 1) }
+        // The map is left out behind it, as it is behind words.
+        var out = [stroke(SIMD2(-40, -8), SIMD2(40, -8), .zero, 104 * (look.out.x / 1728) / look.line)]
+        out += (0..<48).map { stroke(way(Float($0) / 6) * r, way(Float($0 + 1) / 6) * r, quiet, 1) }
         for k in 0..<8 { out.append(stroke(way(Float(k)) * (k % 2 == 0 ? r - 7 : r - 4), way(Float(k)) * r, quiet, 1)) }
         out.append(stroke(.zero, way(0) * (r - 7), quiet, 1))
         // Drawn, since not every age's capital can be read by whoever knows another's.

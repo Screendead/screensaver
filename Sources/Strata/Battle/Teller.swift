@@ -24,19 +24,19 @@ final class Teller {
     private static let sizes: [Float] = [21, 25, 27, 30, 40]
     private static let rows: [Float] = [48, 88, 130, 171], head: Float = 14, high: Float = 190
 
-    /// `size`: of the field, in units. `seats`: where each house's general has his standard. `busy`: where there is something to see, and how much. `labels`: the places that are named, and
+    /// `size`: of the field, in units. `seats`: where each house's general has his standard. `busy`: where there is something to see, and how much. `wide`: how far the longest words run, in points. `labels`: the places that are named, and
     /// `views`: how the map is seen, on a picture of some shape, when they are to be read.
-    init(_ device: MTLDevice, _ era: Era, inks: [SIMD4<Float>], names: [String], size: SIMD2<Float>, seats: [SIMD2<Float>], busy: [SIMD3<Float>], labels: [Label], views: @escaping (Double) -> [(SIMD2<Double>, Double)]) {
+    init(_ device: MTLDevice, _ era: Era, inks: [SIMD4<Float>], names: [String], size: SIMD2<Float>, seats: [SIMD2<Float>], busy: [SIMD3<Float>], wide: Float = 470, labels: [Label], views: @escaping (Double) -> [(SIMD2<Double>, Double)]) {
         (letters, self.inks, self.names, self.size) = (Lettering(device, era, sizes: Teller.sizes), inks, names, size)
         map = Names(device, era, labels, busy: busy, seats: seats, views: views)
         let busy = busy + map.taken(size)
-        let scale = size.x / 1728, wide = 470 * scale, high = Teller.high * scale
+        let scale = size.x / 1728, wide = wide * scale, high = Teller.high * scale
         places = []
         for (k, s) in seats.enumerated() {
             // Away from the edge he stands at, above his standard or below it: wherever least is covered.
             let x = s.x / size.x, hang: Float = x < 0.36 ? -1 : x > 0.64 ? 1 : 0
             var best = Float.infinity, place = Place(at: s, hang: hang)
-            func hits(_ x: Float, _ y: Float) -> Bool { Names.corners(size.y / scale).contains { $0.overlap(Names.Box(SIMD2(x, y), SIMD2(x + 470, y + Teller.high))) > 0 } }
+            func hits(_ x: Float, _ y: Float) -> Bool { Names.corners(size.y / scale).contains { $0.overlap(Names.Box(SIMD2(x, y), SIMD2(x + wide / scale, y + Teller.high))) > 0 } }
             for off in [46, 80, 120, 165, 215] as [Float] { for y in [s.y - off * scale - high, s.y + off * scale] {
                 let at = SIMD2(hang == 0 ? min(max(s.x, wide / 2 + 20 * scale), size.x - wide / 2 - 20 * scale) : hang < 0 ? max(s.x - 40 * scale, 30 * scale) : min(s.x + 40 * scale, size.x - 30 * scale), min(max(y, 16 * scale), size.y - high - 16 * scale))
                 let left = at.x - wide * (hang + 1) / 2
@@ -132,7 +132,7 @@ final class Told: Layer {
 
     init(_ battle: Battle) {
         let c = battle.command, camps = (c.eve?.bivouacs.map(\.at) ?? c.units.map(\.at)).map { SIMD3($0, 0.1) }
-        teller = Teller(battle.lab.gpu.device, battle.engagement.era, inks: c.houses.map(\.ink), names: c.houses.map(\.name), size: SIMD2<Float>(c.field.size), seats: c.seats.map(\.at), busy: camps + c.thoroughfares.map { SIMD3($0, 1) } + c.battlegrounds.map { SIMD3($0, 1) }, labels: c.labels) { [unowned battle] shape in
+        teller = Teller(battle.lab.gpu.device, battle.engagement.era, inks: c.houses.map(\.ink), names: c.houses.map(\.name), size: SIMD2<Float>(c.field.size), seats: c.seats.map(\.at), busy: camps + c.thoroughfares.map { SIMD3($0, 1) } + c.battlegrounds.map { SIMD3($0, 3) }, wide: c.scenes.isEmpty ? 470 : 900, labels: c.labels) { [unowned battle] shape in
             // A siege is seen whole and then from near; a city house by house.
             let field = SIMD2<Double>(SIMD2<Float>(battle.command.field.size)), whole = (field / 2, min(field.x, field.y * shape) * 0.985)
             if battle.command.besieging != nil { return [battle.framed(1, shape: shape, steady: true)!, whole] }

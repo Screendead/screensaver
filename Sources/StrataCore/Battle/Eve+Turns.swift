@@ -28,8 +28,11 @@ extension Command {
         let ways = atlas.approaches(of: side, to: foe), gates = ways.map { atlas.spots[$0.gate] }, round = [atlas.round(true, of: side, to: foe), atlas.round(false, of: side, to: foe)]
         let d = simd_normalize(atlas.spots[foe] - atlas.spots[side] + SIMD2(1e-3, 0)), right = SIMD2(-d.y, d.x), middle = gates.reduce(.zero, +) / Float(max(gates.count, 1))
         let plain = gates.map(part), names = Set(plain.map(\.name)).count == gates.count ? plain : gates.map { quarter($0, among: gates) }
-        let known = gates.indices.map { let p = whereabouts(gates[$0]); return p.loose ? names[$0] : p }
-        return (names, Set(known.map(\.name)).count == gates.count ? known : names, [-1, 1].map { quarter(middle + right * $0 * 200, among: [middle - right * 200, middle + right * 200]) }, round)
+        // Two that lie by one place are not both called after it: the nearer is.
+        let known = gates.map(whereabouts), called = gates.indices.map { i in
+            known[i].loose && !known[i].beside || gates.indices.contains { $0 != i && known[$0].name == known[i].name && ((known[$0].beside ? 1 : 0), $0) < ((known[i].beside ? 1 : 0), i) } ? names[i] : known[i]
+        }
+        return (names, called, [-1, 1].map { quarter(middle + right * $0 * 200, among: [middle - right * 200, middle + right * 200]) }, round)
     }
     /// Where a plan falls on the enemy as its orders have it, from his left end to his right: a way round that somebody takes, or a sector of the front that is broken through, by the
     /// spot half way. Whoever was to go round where there is no way goes through them there. Nowhere in particular if everybody goes at once.
@@ -96,7 +99,7 @@ extension Command {
         }
         if lies.count > 1, lies[k] < 0.95 * mean { return (.thin(q.ways[k]), here, 110) }
         if idea.kind == .feint, case let f = min(idea.feint, ways.count - 1), f != k, lies[f] > mean { return (.strong(q.ways[f]), at[f] / lies[f], 110) }
-        if let p = places.near(gate, 110), !p.dull, empty(gate) { return (.free(p), gate, 60) }
+        if let p = places.near(gate, 110), !p.dull, !p.road, empty(gate) { return (.free(p), gate, 60) }
         if Float(own) > 1.03 * Float(men) { return (.few, camp.at, 170) }
         if let b = between { return (.between(b.name), b.at, 70) }
         if Float(men) > 1.03 * Float(own) { return (.outnumbered, camp.at, 170) }
