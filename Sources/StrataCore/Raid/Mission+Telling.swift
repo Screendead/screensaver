@@ -8,7 +8,8 @@ extension Mission {
 
     /// One thing told. `then`: what is answered to it, under it, a moment later. `weight`, as Telling.room has it: 9 turns the raid and waits for nothing, 8 waits for what is being
     /// read, 6 for a silence after that. What finds no room is not told at all: it was not worth interrupting for. `about`: the place it is about, which gets a ring.
-    mutating func tell(_ words: String, then answer: String? = nil, weight: Int = 6, about: SIMD2<Float>? = nil, voice: Telling.Line.Voice = .news) {
+    /// `who`: whom it is about, who has all his light while it stands.
+    mutating func tell(_ words: String, then answer: String? = nil, weight: Int = 6, about: SIMD2<Float>? = nil, who: Int? = nil, voice: Telling.Line.Voice = .news) {
         let now = Float(n) / 30
         guard !dreamt, telling.room(weight, at: now) else { return }
         let from = now + (now < telling.over + 0.4 ? 0.5 : 0.1), second = from + 1.5
@@ -17,6 +18,8 @@ extension Mission {
         telling.write(0, answer == nil ? voice : .hears, words, row: 0, from: from, until: until)
         if let answer { telling.write(0, .says, answer, row: 1, from: second, until: until) }
         if let about { telling.marks.append(Telling.Mark(side: 0, at: about, reach: 3.2, born: from, gone: until)) }
+        (spoken, spokenUntil) = (who ?? -1, until)
+        if about == prize { roomUntil = until }
         telling.over = until
         telling.forget(before: now)
     }

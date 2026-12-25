@@ -76,14 +76,15 @@ final class RaidEasel: Easel {
                 under.append(Line(a: at + c * 0.85, b: at + c * 0.85 - SIMD2(0, c.y * 0.35), found: fades, born: born, kind: p.marked ? Kind.chalk : Kind.round, ink: p.marked ? 0 : Ink.white))
             }
         }
-        // What it is all about: the room hatched, or a ring about the thing.
-        if m.n > Mission.survey - 90, m.secured.map({ now < Float($0) + 30 }) ?? true {
-            let born = Float(Mission.survey - 90), left = m.secured.map { max(1 - (now - Float($0)) / 30, 0) } ?? 1
-            if site.goal >= 0, map {
+        // What it is all about, the one thing that stands out from the first moment: the room hatched and drawn round, or a ring about the thing; brighter still while it is spoken of.
+        if m.secured.map({ now < Float($0) + 30 }) ?? true {
+            let left = m.secured.map { max(1 - (now - Float($0)) / 30, 0) } ?? 1, f = min(now / 45, 1) * left * (now / 30 < m.roomUntil ? 2.2 : 1)
+            if site.goal >= 0 {
                 let b = site.rooms[site.goal].box, c = [SIMD2(Float(b.x0), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y1)), SIMD2(Float(b.x0), Float(b.y1))]
-                let f = min((now - born) / 30, 1) * 0.6 * left, ink = SIMD4<Float>(0.5 * f, 0.55 * f, 0.7 * f, 0.7)
+                let ink = SIMD4<Float>(0.8 * f, 0.84 * f, 1.0 * f, 0.7)
                 for k in [0, 1, 2, 0, 2, 3] { hatch.append(Point(at: c[k], uv: SIMD2(c[k].x + c[k].y + 0.7, 0), ink: ink)) }
-            } else if site.goal < 0 { ring(m.prize, 4.5, kind: Kind.chalk, ink: Ink.white, born: born, into: &under) }
+                if left >= 1 { for k in 0..<4 { under.append(Line(a: c[k], b: c[(k + 1) % 4], born: 10, kind: Kind.chalk, ink: Ink.white)) } }
+            } else if left >= 1 { ring(m.prize, 4.5, kind: Kind.chalk, ink: Ink.white, born: 10, into: &under) }
         }
         // The council: each way in is laid over the plan in its turn, and then only the one the leader has settled on, until the team sets out.
         let first = Mission.survey + 20, each = (Mission.sets - 240 - first) / max(m.schemes.count, 1), turn = (m.n - first) / max(each, 1), settled = turn >= m.schemes.count
@@ -154,14 +155,16 @@ final class RaidEasel: Easel {
             for (i, p) in m.people.enumerated() where p.mode != .gone && (p.mode == .down || p.mode == .sleeps) == lying {
                 // On the map nobody is there until the survey has found him; whom it has not found, the team does not know of, and he is drawn faintly.
                 let unknown = map && p.side == 1 && !p.known && quiet
-                if map, m.n < Mission.survey, unknown || (p.side == 2 && m.n < Mission.survey - 90) { continue }
+                if map, m.n < Mission.survey, unknown { continue }
                 let carried = p.mode == .down && m.people.contains { $0.load == i }
-                let pose: UInt32 = p.mode == .down ? 2 : p.mode == .sleeps ? 3 : p.mode == .yields ? 4 : p.mode == .bound || p.mode == .sits ? 5 : p.crouch ? 1 : 0
+                // A marksman lies at his perch.
+                let prone = p.side == 0 && p.duty == Mission.Person.marksman && p.crouch && simd_length_squared(p.step) < 1e-6
+                let pose: UInt32 = p.mode == .down ? 2 : p.mode == .sleeps ? 3 : p.mode == .yields ? 4 : p.mode == .bound || p.mode == .sits ? 5 : prone ? 6 : p.crouch ? 1 : 0
                 let armed = p.side < 2 && p.mode != .yields && p.mode != .sleeps && p.mode != .rises && p.mode != .sits
                 let element = p.side == 0 && p.unit >= 0 && p.unit < m.elements.count ? UInt32(m.elements[p.unit].colour) : 255
                 men.append(Man(at: p.at - p.step * (1 - part) + (carried ? SIMD2(0.3, 0.2) : .zero), face: p.face, stride: p.stride, fired: (now - Float(p.fired)) / 30, lit: m.power ? site.lit[site.cell(p.at)] : 0,
                                notice: p.side == 1 && quiet ? p.notice : p.stun > m.n ? 0.5 : 0, side: UInt32(p.side), element: element, pose: pose,
-                               flags: (armed ? 1 : 0) | (unknown ? 2 : 0) | UInt32(min(max(p.side == 2 ? 1 : p.glow, 0), 1) * 255) << 8))
+                               flags: (armed ? 1 : 0) | (unknown ? 2 : 0) | (i == m.spoken && now / 30 < m.spokenUntil ? 4 : 0) | (p.side == 0 ? 8 : 0) | UInt32(min(max(p.side == 2 ? 1 : p.glow, 0), 1) * 255) << 8))
             }
         }
         var traces = m.traces.map { Trace(at: $0.at, age: (now - Float($0.born)) / 30, size: $0.kind == 0 ? 0.3 : $0.kind == 1 ? 4.5 : 7, kind: UInt32($0.kind), ink: 0) }

@@ -78,6 +78,9 @@ package struct Mission: Codable {
     package var victor: Int?, ended = "", fled = false
     /// What is told of it in words (Mission+Telling.swift); whether it went in because it was found out; whether its end has been told, and that the first of those it came for is out of the house.
     package var telling = Telling(), rushed = false, concluded = false, outside = false
+    /// Whom the line that stands is about, and until when, in the onlooker's seconds: he has all his light meanwhile; likewise the room it is all about. And
+    /// which team has what they came for, and goes out first.
+    package var spoken = -1, spokenUntil: Float = 0, roomUntil: Float = 0, escort = -1
     /// Whether this is not the raid itself but one that its leader plays through in his head.
     package var dreamt = false
     /// Where what the team has come for is just now; where the garrison last knew of the team; how many of the team have got away, and of those they came for.
@@ -88,7 +91,7 @@ package struct Mission: Codable {
     package var din = Din()
     private enum CodingKeys: String, CodingKey {
         case era, aim, n, phase, dice, people, elements, craft, doors, breaks, power, cut, alarm, crier, alarmed, help, mark, secured, called, fuse, cleared, when, schemes, chosen, wonders, choices, answer
-        case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved, telling, rushed, concluded, outside
+        case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved, telling, rushed, concluded, outside, spoken, spokenUntil, roomUntil, escort
     }
 
     package init(_ site: Site, _ e: Engagement, seed: UInt32) {
@@ -145,12 +148,17 @@ package struct Mission: Codable {
     /// Something is heard, `reach` metres off in the open and half as far through walls. What is loud wakes the house; what is not brings somebody to look.
     mutating func noise(_ site: Site, _ sound: Din.Sound, at: SIMD2<Float>, reach: Float, loud: Bool, power: Float = 1) {
         din.add(sound, at: at / site.size, power: power)
+        var curious: [(Float, Int)] = []
         for i in people.indices where people[i].side == 1 {
             let p = people[i], d = simd_distance(p.at, at)
             guard p.mode != .down, p.mode != .gone, p.mode != .yields, d < reach, d < reach * 0.5 || site.clear(p.at, at, north, west) else { continue }
             if p.mode == .sleeps { if loud { people[i].mode = .rises; people[i].wait = n + 100 + dice.below(170) }; continue }
             (people[i].threat, people[i].wary) = (at, n)
-            if loud { contact = at; if alarm == nil { (alarm, crier) = (n + 40, -1) } } else if p.mode == .stands || p.mode == .walks || p.mode == .sits, d > 1.5 { people[i].mode = .seeks; people[i].dest = site.near(at, room: site.roomAt(at)); people[i].wait = 0 }
+            if loud { contact = at; if alarm == nil { (alarm, crier) = (n + 40, -1) } } else if p.mode == .stands || p.mode == .walks || p.mode == .sits, d > 1.5 { curious.append((d, i)) }
+        }
+        // They do not all run: the nearest goes and looks, two if somebody shouted, and the others turn their heads.
+        for (k, c) in curious.sorted(by: { ($0.0, $0.1) < ($1.0, $1.1) }).enumerated() {
+            if k < (sound == .shout ? 2 : 1) { (people[c.1].mode, people[c.1].dest, people[c.1].wait) = (.seeks, site.near(at, room: site.roomAt(at)), 0) } else { people[c.1].look = at }
         }
     }
 
@@ -170,7 +178,9 @@ package struct Mission: Codable {
                     guard front > -0.25 || d < 5, kit.nvg || light(site, q.at) > 0.12 || d < 12 || q.fired > n - 20, site.clear(p.at, q.at, north, west) else { continue }
                     people[j].known = true
                     // Before the mark only those who are about to give it all away, or whom the plan has marked.
-                    if q.hostile, free || q.marked || q.mode == .fights || q.notice > 0.55, d < near { (near, best) = (d, j) }
+                    // Before the mark nobody is shot at who is not about to give it all away, or marked to be taken; and then only if he is alone, or it is the very last moment:
+                    // a man who falls beside his comrade gives it away as surely.
+                    if q.hostile, d < near, free || q.mode == .fights || ((q.marked || q.notice > 0.55) && (q.notice > 0.85 || alone(site, j))) { (near, best) = (d, j) }
                 } else {
                     // A guard who is up and about has a torch, which shows him what is before him in the dark, and not far.
                     let alert = p.mode == .fights || p.mode == .holds || p.mode == .seeks || alarmed, lit = light(site, q.at) > 0.25 || q.fired > n - 15, torch = alert && front > 0.8, range: Float = lit ? 42 : torch ? 17 : alert ? 8 : 6
@@ -195,6 +205,10 @@ package struct Mission: Codable {
         }
     }
 
+    /// Whether no other guard who is up would see this one fall.
+    func alone(_ site: Site, _ j: Int) -> Bool {
+        !people.indices.contains { k in k != j && people[k].side == 1 && people[k].able && simd_distance(people[k].at, people[j].at) < 12 && site.clear(people[k].at, people[j].at, north, west) }
+    }
     /// Whoever has an enemy before him and may shoot, shoots.
     mutating func fire(_ site: Site) {
         for i in people.indices {
@@ -215,7 +229,7 @@ package struct Mission: Codable {
             let r = people[k].at - p.at, along = simd_dot(r, dir)
             if along > 0.5, along < d + 1, abs(r.x * dir.y - r.y * dir.x) < 0.45 { people[i].shot = n + 5; return }
         }
-        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.55) : gunner ? 0.26 : p.mode == .holds ? 0.46 : 0.33) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
+        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.58) : gunner ? 0.24 : p.mode == .holds ? 0.37 : 0.27) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
         if simd_length(p.step) * 30 > 1.5 { chance *= 0.6 }
         if simd_length(q.step) * 30 > 2.5 { chance *= 0.75 }
         // Whoever crouches, or has something between him and the muzzle, is half as easy to hit; and a guard shoots at a flash in the dark.
@@ -223,7 +237,7 @@ package struct Mission: Codable {
         if p.side == 1, light(site, q.at) < 0.25, q.fired < n - 20 { chance *= 0.4 }
         let hit = dice.uniform() < chance, from = p.at + dir * 0.45, wide = SIMD2(-dir.y, dir.x) * dice.uniform(-0.09, 0.09), past = from + (dir + wide) * (d + 40)
         shots.append(Shot(from: from, to: hit ? q.at : from + (past - from) * site.reach(from, past, north, west), born: n, side: p.side, hit: hit))
-        let quiet = p.side == 0 && kit.quiet && !sharp
+        let quiet = p.side == 0 && kit.quiet
         noise(site, gunner ? .automatic : .rifle, at: p.at, reach: quiet ? 13 : 95, loud: !quiet, power: quiet ? 0.2 : 1)
         people[i].fired = n
         people[i].shot = n + (gunner ? 3 : sharp ? 55 : p.side == 0 ? 10 : 11) + dice.below(6)
@@ -238,8 +252,8 @@ package struct Mission: Codable {
         if people[j].side == 0 {
             din.add(.scream, at: people[j].at / site.size, power: 0.5); say("MAN DOWN", from: people[j].at, to: people[j].home, up: true)
             let down = people.reduce(0) { $0 + ($1.side == 0 && $1.mode == .down ? 1 : 0) }
-            tell(down == 1 ? "A man is down." : Mission.capital(Mission.number(down)) + " men down.", weight: 6)
-        } else if people[j].marked, phase == .approach, !alarmed { tell("A sentry was in the way.", then: "He is taken.", weight: 6, about: people[j].at) }
+            tell(down == 1 ? "A man is down." : Mission.capital(Mission.number(down)) + " men down.", weight: 6, who: j)
+        } else if people[j].marked, phase == .approach, !alarmed { tell("A sentry was in the way.", then: "He is taken.", weight: 6, about: people[j].at, who: j) }
     }
 
     /// A step along his way: through doors, which he opens, and for a raider over what is in the way, which takes him a while.
@@ -303,6 +317,7 @@ package struct Mission: Codable {
         if phase >= .approach {
             command(site)
             for e in elements.indices { direct(site, e) }
+            shepherd(site)
             sense(site, step)
             fire(site)
         } else if step > 1 || n % 3 == 0 { for i in people.indices where people[i].side == 1 && people[i].notice > 0 { people[i].notice = 0 } }
