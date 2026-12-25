@@ -158,7 +158,7 @@ case "clip":
     let t = theatre(), out = target(a.size), silent = a.file + ".silent.mp4", film = Film(silent, a.size, fps: a.fps), track = Track(seed: a.seed)
     track.warm(t, until: a.from)
     t.picture(at: a.from, into: out, fixed: fixed)
-    (t.ears, track.speed) = (track, a.speed)
+    (t.ears, track.speed, track.fps) = (track, a.speed, Double(a.fps))
     for _ in 0..<Int(a.secs * Double(a.fps)) { autoreleasepool {
         t.picture(after: a.speed / Double(a.fps), into: out, fixed: fixed)
         if let b = t.fight as? Battle { words(b.command) }

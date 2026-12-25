@@ -102,7 +102,7 @@ package final class Orchestra: Ears {
         // By the square, so that it comes out of the dark after the picture and has gone before it.
         self.light = light * light
         let venue = Venue(fight)
-        synth.set(ground: score.ground(venue), gain: held ?? (playing ? volume * self.light : 0))
+        synth.set(ground: venue.ground, gain: held ?? (playing ? volume * self.light : 0))
         guard let battle = fight as? Battle else { score.hear(fight.din, on: venue); return }
         // A battle's men count what there is to hear on the GPU. The workbench waits for it; the saver is told a moment later, and has each thing heard at
         // its place in the time since this tick was made, which is when it began to be seen.
@@ -121,7 +121,7 @@ package final class Orchestra: Ears {
     package func begin(seed: UInt32, trims: [String: Float] = [:]) { score.reset(seed: seed); score.trims = trims }
     package func hear(_ din: Din, on venue: Venue, air: Bool = true) {
         bank?.prepare(venue.era, wait: patient)
-        synth.set(ground: score.ground(venue))
+        synth.set(ground: venue.ground)
         score.hear(din, on: venue, air: air)
     }
     /// The next `frames` samples, left and right by turns. Not rehearsed, it comes straight from the synth, whatever `volume` is until `fade` is called.
@@ -140,14 +140,19 @@ package final class Orchestra: Ears {
         for i in 0..<frames { (out[i * 2], out[i * 2 + 1]) = (l[i], r[i]) }
         return out
     }
-    /// From here on it is as loud as this, whatever is on and however light it is.
-    /// The synth's clock, in samples; and, once `journal` has been asked for, every big thing given a sound since: the sample it begins at, what it is, where
-    /// on the field, and where among the bank's samples its take begins, for the workbench to hold against the picture and against the take itself.
+    /// The synth's clock, in samples; and, once `journal` has been asked for, every single thing given a sound since: the sample it is heard at, what it
+    /// is, where on the field, where among the bank's samples its take begins, how large it is drawn and how loud its loudest sample is, for the
+    /// workbench to hold against the picture and against the take itself.
     package var clock: Int { synth.now }
-    package var journal: [(when: Int, voice: String, at: SIMD2<Float>, take: Int)]? {
-        get { score.journal?.map { ($0.when, "\($0.voice)", $0.at, $0.take >= 0 ? synth.bank?.takes[$0.take].first ?? -1 : -1) } }
+    /// How many samples after its moment a thing is heard when the fight is heard tick by tick, as the workbench does: what a film's sound is moved by.
+    package static let latency = Score.lead
+    /// For a film of `fps` frames a second whose first frame's time begins now: what is seen is heard from the beginning of the frame that first shows it.
+    package func film(fps: Double) { score.film = (synth.now + Score.lead, Double(Synth.rate) / fps) }
+    package var journal: [(when: Int, voice: String, at: SIMD2<Float>, take: Int, size: Float, level: Float)]? {
+        get { score.journal?.map { ($0.when, "\($0.voice)", $0.at, $0.take >= 0 ? synth.bank?.takes[$0.take].first ?? -1 : -1, $0.size, $0.level) } }
         set { score.journal = newValue.map { _ in [] } }
     }
+    /// From here on it is as loud as this, whatever is on and however light it is.
     package func fade(to gain: Float, quick: Bool = false) { held = gain; synth.set(gain: gain, quick: quick) }
     private var held: Float?
     /// The synth's clock when each of the last ticks of a battle was made.
