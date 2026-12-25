@@ -45,9 +45,12 @@ fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buf
     if (v.optic == STRATEGIC || at.x < 0 || at.y < 0 || at.x >= r.size.x || at.y >= r.size.y) return float4(0, 0, 0, 1);
     float4 c = cells.read(uint2(at));
     if (FED && c.g == 0) {
-        // Out of doors one surface wears into the next.
-        const float2 off = at + 0.7 * (float2(lattice(at * 0.5, 34), lattice(at * 0.5, 35)) - 0.5) + 0.22 * (float2(lattice(at * 3.3, 36), lattice(at * 3.3, 37)) - 0.5);
-        if (all(off >= 0) && all(off < r.size) && !roofedAt(off, r, cells)) c.r = cells.read(uint2(off)).r;
+        // Out of doors sand, grass and scrub wear into one another, with no steps between. What was laid by hand keeps its edge, a little broken.
+        #define GROWN(c) (c.g == 0 && uint(c.r * 255 + 0.5) < 3)
+        const float2 bit = 0.22 * (float2(lattice(at * 3.3, 36), lattice(at * 3.3, 37)) - 0.5), far = at + bit + 5.0 * (float2(lattice(at * 0.13, 34), lattice(at * 0.13, 35)) - 0.5) + 2.0 * (float2(lattice(at * 0.47, 38), lattice(at * 0.47, 39)) - 0.5);
+        const float2 off = GROWN(c) ? far : at + bit;
+        if (all(off >= 0) && all(off < r.size)) { const float4 o = cells.read(uint2(off)); if (o.g == 0 && GROWN(o) == GROWN(c)) c.r = o.r; }
+        #undef GROWN
     }
     uint kind = uint(c.r * 255 + 0.5);
     const uint stands = uint(c.b * 255 + 0.5);
@@ -207,12 +210,15 @@ vertex RaidBody raidManVertex(const device RaidMan* men [[buffer(0)]], constant 
     const float2 q = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * 1.25, across = float2(-m.face.y, m.face.x);
     const float2 at = m.at + (shade ? float2(0.22, 0.3) * raidGrown(v) : float2(0)) + (m.face * q.x + across * q.y) * raidGrown(v);
     if (FED && shade) {
-        // His shadow runs from the nearest lamp, and it is long.
+        // His shadow starts at his feet and runs away from the nearest lamp, or from the moon. One who lies has hardly any.
         const float2 uv = m.at / r.size, e = 1.2 / r.size;
         const float2 up = float2(glow.sample(ground, uv + float2(e.x, 0), level(0)).r - glow.sample(ground, uv - float2(e.x, 0), level(0)).r, glow.sample(ground, uv + float2(0, e.y), level(0)).r - glow.sample(ground, uv - float2(0, e.y), level(0)).r);
         const float2 dir = length(up) > 1e-4 ? -normalize(up) : SUNWARD;
-        const float2 to = m.at + (dir * (q.x * 1.7 + 1.8) + float2(-dir.y, dir.x) * q.y * 0.9) * raidGrown(v) * 0.8;
-        return { float4(onScreen(to, v), 0, 1), float2(q.x * 0.5, q.y), pixelsPerUnit(v) * raidGrown(v), 0, 9, 0, POSE_UP, 0, shade, 0, 0, 0, m.lit, raidFade(v), v.time };
+        const bool lies = m.pose == POSE_DOWN || m.pose == POSE_ASLEEP || m.pose == POSE_PRONE;
+        const float runs = m.pose == POSE_UP ? 2.1 : 1.2;
+        const float2 p = lies ? q : float2((q.x + 1.25) / 2.5 * (runs + 0.7) - 0.35, q.y * 0.4);
+        const float2 to = m.at + (lies ? dir * 0.2 + m.face * q.x + across * q.y : dir * p.x + float2(-dir.y, dir.x) * p.y) * raidGrown(v);
+        return { float4(onScreen(to, v), 0, 1), p, pixelsPerUnit(v) * raidGrown(v), 0, lies ? 0 : runs, 0, m.pose, 0, shade, 0, 0, 0, m.lit, raidFade(v), v.time };
     }
     const float3 ink = m.side == 2 ? float3(0.8, 0.85, 0.9) : inks[m.side].rgb;
     const float3 cloth = m.side == 0 ? float3(0.022, 0.024, 0.026) : m.side == 1 ? float3(0.12, 0.11, 0.07) : float3(0.3, 0.26, 0.22);
@@ -231,7 +237,13 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     if (in.pose == POSE_YIELDS) arm = min(length(p - float2(0.06, 0.36)), length(p - float2(0.06, -0.36))) - 0.07;
     if (flat) feet = 9;
     const float d = min(min(body, head), min(arm, feet));
-    if (in.shade) { const float a = saturate(0.5 - d * in.px) * (FED ? 0.86 : 0.55 * saturate(in.lit * 2)) * in.fade; return float4(0, 0, 0, a); }
+    // A standing man's shadow: as wide as he is, his head at the end of it, and softer the further it is from his feet.
+    if (FED && in.shade) {
+        const float runs = in.fired, on = clamp(p.x, 0.0, max(runs - 0.35, 0.0)), wide = mix(0.17, 0.25, smoothstep(0.0, 0.45 * runs, on)) * (runs > 0 ? 1 - 0.45 * smoothstep(0.78 * runs, 0.86 * runs, p.x) : 1.0);
+        const float off = runs > 0 ? length(p - float2(on, 0)) - wide : min(body, head);
+        return float4(0, 0, 0, saturate(0.5 - off * in.px / (1 + 1.2 * saturate(p.x / 2))) * 0.82 * in.fade);
+    }
+    if (in.shade) { const float a = saturate(0.5 - d * in.px) * 0.55 * saturate(in.lit * 2) * in.fade; return float4(0, 0, 0, a); }
     // A flash at the muzzle for a thirtieth of a second, a hard-edged star; the barrel stays hot.
     const float2 o = p - float2(0.78, -0.13);
     // To a camera a flash has no points.
