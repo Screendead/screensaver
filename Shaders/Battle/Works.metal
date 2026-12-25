@@ -68,6 +68,29 @@ kernel void shieldOf(device Soldier* men [[buffer(0)]], const device uint* start
 template [[host_name("shield")]] kernel decltype(shieldOf<false>) shieldOf<false>;
 template [[host_name("shieldRich")]] kernel decltype(shieldOf<true>) shieldOf<true>;
 
+// After the men have moved, in a siege: whoever has a wall to keep goes no further than its middle, whomever he is after; and who has been carried out over it comes
+// back at a run. `corners`: of the wall, in order round it.
+kernel void hem(device Soldier* men [[buffer(0)]], const device Post* posts [[buffer(1)]], constant float2* corners [[buffer(2)]], constant Rules& r [[buffer(3)]], constant uint& n [[buffer(4)]],
+                uint i [[thread_position_in_grid]]) {
+    Soldier a = men[i];
+    if (!(a.mood & LIVING) || !(posts[a.unit].flags & HEMMED)) return;
+    bool in = false;
+    float near = 1e9;
+    float2 to = 0;
+    for (uint k = 0, j = n - 1; k < n; j = k++) {
+        const float2 p = corners[k], q = corners[j], along = q - p, on = p + along * saturate(dot(a.at - p, along) / dot(along, along));
+        const float far = distance(a.at, on);
+        if (far < near) { near = far; to = on; }
+        if ((p.y > a.at.y) != (q.y > a.at.y) && a.at.x < along.x * (a.at.y - p.y) / along.y + p.x) in = !in;
+    }
+    if (in) return;
+    const float2 back = (to - a.at) / max(near, 0.01);
+    a.at += back * min(near + 0.1, 1.2);
+    a.step += back * min(near + 0.1, 1.2);
+    a.speed -= back * min(dot(a.speed, back), 0.0);
+    men[i] = a;
+}
+
 // A work as the GPU is told of it (Works.Laid). kind: Work.Kind, and from bit 8 that it is open, that it is down, that it carries men over.
 struct Laid { float2 a, b; float half_, stands; uint kind, side; };
 constant uint WORK_OPEN = 256, WORK_FALLEN = 512, WORK_CARRIES = 1024, WORK_ELSEWHERE = 2048, WORK_FLANK = 4096;
