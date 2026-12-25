@@ -127,7 +127,8 @@ extension Command {
                 bid(s, c, legs: [Leg(spot: spot(near: at), kind: .strike)])
                 guard !mute else { return }
                 let who: Party = k.horse ? .horse : k.deep ? .reserve : .men(whereabouts(k.at))
-                if let hears { herald(side, hears, .go(who, place), at: at, weight: 8) }
+                // Whoever is there already is not sent there: he goes forward.
+                if let hears { herald(side, hears, whereabouts(k.at).name == place.name ? .after(.men(place), place) : .go(who, place), at: at, weight: 8) }
             }
             // A wing has given way: the nearest of them goes there. One sees it break, hears it said, and sees who goes.
             for b in s.corps.indices where !f.answered[b] && f.retreat == nil {
