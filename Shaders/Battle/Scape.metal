@@ -315,6 +315,15 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
         }
     }
 
+    if (FED) {
+        // Nothing is of one tone for more than a few paces: dry against damp, worn against overgrown, at 160 metres, 40, 10 and 2; and no ground is as pale or as pure as its name.
+        const float wide = 0.5 * lattice(at / 410 + 0.3 * lattice(at / 130, 212), 211) + 0.5 * lattice(at / 97, 213), near = 0.55 * lattice(at / 26, 214) + 0.45 * lattice(at / 6.3, 215);
+        const float grey = dot(skin, float3(0.3, 0.6, 0.1)), pale = max(grey - 0.13, 0.0);
+        skin = mix(float3(grey), skin, 0.72) * (grey - pale * 0.62) / max(grey, 1e-3);
+        skin *= 0.52 + 0.55 * wide + 0.42 * near;
+        skin = mix(skin, mix(c.dry.rgb, c.leaf.rgb, 0.55) * (0.5 + near), 0.62 * smoothstep(0.52, 0.70, 0.45 * lattice(at / 61, 216) + 0.35 * lattice(at / 15, 217) + 0.20 * lattice(at / 3.1, 218)) * (1 - max(track, swims)));
+        skin = mix(skin, skin * float3(0.60, 0.62, 0.66), smoothstep(0.55, 0.72, 0.6 * lattice(at / 170, 219) + 0.4 * lattice(at / 21, 220)) * (1 - swims));
+    }
     const float e = max(0.45, 1 / pixelsPerUnit(v)), rough = (roughOf(at + SUNWARD * e, lumps, grain) - roughOf(at, lumps, grain)) / e + (c.ripple > 0 ? c.ripple * (1 - swims) * (1 - rocky) * 0.09 * smoothstep(0.35, 0.6, n1.g + 0.4 * (n2.r - 0.5)) * cos((dot(at, float2(cos(c.turn), sin(c.turn))) + 16 * (n1.r - 0.5) + 5 * (n2.g - 0.5)) * 2.9) : 0);
     slope += SUNWARD * clamp(rough, -1.2, 1.2) * 0.75;
     // Hedges are walls of leaves, with a shadow of their own.

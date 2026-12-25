@@ -107,7 +107,7 @@ final class Camera {
         strips(e, Havoc.cinders)
         lay(.air, e)
 
-        defer { feed.take(cb, lab, picture, look, into: out) }
+        defer { feed.take(cb, lab, picture, look, air: SIMD2(1, [.siege, .trenches].contains(battle.engagement.action) ? 1 : 0.5), into: out) }
         // The camera sees the field and nothing else.
         guard look.optic != Optic.satellite.number else { e.endEncoding(); return }
         inks.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }

@@ -6,8 +6,9 @@ import StrataCore
 final class Feed {
     private var signal: MTLTexture?
 
-    func take(_ cb: MTLCommandBuffer, _ lab: Lab, _ picture: MTLTexture, _ look: Look, into out: MTLTexture) {
-        var look = look
+    /// `air`: how dark the shadows of clouds are that pass over the land, and how thick the mist lies on it.
+    func take(_ cb: MTLCommandBuffer, _ lab: Lab, _ picture: MTLTexture, _ look: Look, air: SIMD2<Float> = SIMD2(), into out: MTLTexture) {
+        var look = look, air = air
         let gpu = lab.gpu.through(look), e = cb.makeComputeCommandEncoder()!, group = MTLSize(width: 16, height: 16, depth: 1)
         guard look.optic == Optic.satellite.number else {
             e.setComputePipelineState(gpu.pipeline("expose")!)
@@ -29,6 +30,7 @@ final class Feed {
         e.setTextures([picture, signal], range: 0..<2)
         e.setBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         e.setBytes(&across, length: 4, index: 1)
+        e.setBytes(&air, length: 8, index: 2)
         e.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: group)
         e.endEncoding()
         let b = cb.makeBlitCommandEncoder()!

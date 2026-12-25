@@ -21,5 +21,8 @@ extension Look {
         (self.part, self.dawn, self.dusk, self.headroom, self.metre) = (part, dawn, dusk, headroom, metre)
         time = fight.seconds + part / fight.pace
         (encoded, n, rate, self.optic, sun) = (out.pixelFormat == .rgba16Float ? 0 : 1, UInt32(fight.n), fight.pace, optic.number, fight.sun)
+        if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: fight.engagement.action == .streets ? 0.42 : fight.engagement.action == .siege ? 0.28 : 0.34) }
     }
+    /// For the camera the sun over the land never climbs far: what is seen from straight above is flat but for its shadows. Low as it is, it stays where it was.
+    private static func low(_ sun: Float, under top: Float) -> Float { sun < 0.2 ? sun : 0.2 + (top - 0.2) * (1 - exp((0.2 - sun) / (top - 0.2))) }
 }

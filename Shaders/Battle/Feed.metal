@@ -4,18 +4,31 @@
 constexpr sampler sensed(filter::linear, mip_filter::linear, address::clamp_to_edge);
 constant float3 GREYS = float3(0.30, 0.59, 0.11);
 
+// Something soft without a grain or a direction to it, 0 to 1.
+static inline float bankOf(float2 p, uint seed) {
+    const float2 q = float2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) * 2.1;
+    return 0.55 * lattice(p + 0.35 * lattice(q, seed + 9), seed) + 0.28 * lattice(q, seed + 1) + 0.17 * lattice(p * 4.7, seed + 2);
+}
+
+// `air`: how dark the shadows of clouds are, and how thick the mist lies.
 // `across`: how many of the screen's pixels one of the sensor's is across. rgb: the signal, 0 to 1 as a screen takes it. a: how far the light was past what the sensor can hold.
-kernel void sense(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> signal [[texture(1)]], constant Look& v [[buffer(0)]], constant float& across [[buffer(1)]], uint2 id [[thread_position_in_grid]]) {
+kernel void sense(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> signal [[texture(1)]], constant Look& v [[buffer(0)]], constant float& across [[buffer(1)]],
+                  constant float2& air [[buffer(2)]], uint2 id [[thread_position_in_grid]]) {
     const float2 size = v.out, at = (float2(id) + 0.5) * across, off = at / size - 0.5;
     // No lens is quite sharp, and less so towards its corners.
     const float far = 4 * dot(off, off), soft = 0.80 * (1 + 0.3 * far) * across;
     float3 c = 0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) c += picture.sample(sensed, (at + float2(x, y) * soft) / size, level(0)).rgb * (x ? 1.0 : 2.0) * (y ? 1.0 : 2.0) / 16;
     c *= exposureOf(v) * 1.25;
+    const float2 where = v.center + off * v.span, drift = float2(0.8, -0.35) * v.time;
+    const float up = smoothstep(-0.02, 0.2, v.sun);
+    // The shadows of clouds, hundreds of metres wide, go over all of it, and fires burn on in them.
+    if (air.x > 0) c *= mix(float3(1), float3(0.66, 0.70, 0.77), air.x * up * smoothstep(0.44, 0.64, bankOf((where - drift * 7) / 520, 401)) * saturate(2 - dot(c, GREYS)));
     const float past = max(dot(c, GREYS) - 1.1, 0.0);
     // Thousands of feet of air: it takes some of the light on its way up, and sends up the sky's instead, more so where the camera looks through more of it.
-    const float clear_ = 0.86 + 0.08 * off.y;
-    c = c * clear_ + skylight(v) * float3(1.0, 0.98, 0.92) * exposureOf(v) * 1.25 * (1 - clear_);
+    // It is nowhere even, and towards the sun it shines.
+    const float clear_ = 0.86 + 0.08 * off.y - air.y * 0.07 * smoothstep(0.42, 0.75, bankOf((where - drift * 10) / 340 + 40, 402));
+    c = c * clear_ + (skylight(v) * float3(1.0, 0.98, 0.92) + (air.x > 0 ? sunlight(v) * 0.13 * saturate(0.45 - dot(off, SUNWARD)) : 0)) * exposureOf(v) * 1.25 * (1 - clear_);
     c *= 1 - 0.13 * far;
     const float day = smoothstep(-0.10, 0.12, v.sun), grey = dot(c, GREYS);
     c = mix(float3(grey), c, mix(0.30, 0.78, day));
