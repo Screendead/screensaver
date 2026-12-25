@@ -162,7 +162,7 @@ extension Command {
             let k = s.corps[c], legs = ahead(c)
             guard !k.phantom, fit(c), !homeward(c), let last = legs.last, last.kind == .strike || last.kind == .flank else { continue }
             // By day whoever lets them come has no arrow until he strikes.
-            if time >= 0, let now = legs.first, now.kind == .hold || now.kind == .reserve { continue }
+            if time >= 0, let now = legs.first, now.kind == .hold || now.kind == .reserve || s.idea?.kind == .counter && now.wait > time { continue }
             let kind: Scheme.Kind = (k.mail.contains { $0.legs != nil } ? legs : k.legs).contains { $0.kind == .flank } ? .flank : .strike
             let spots = road(atlas, from: k.at, by: blows(legs)).spots
             if let b = bands.firstIndex(where: { $0.kind == kind && oneRoad($0.spots, spots) }) { bands[b].corps.append(c); bands[b].weight += k.strength }
@@ -208,6 +208,8 @@ extension Command {
             if let old, !out.contains(where: { $0.key == old.key }) { (body.key, body.made) = (old.key, old.made) } else {
                 serial += 1
                 body.key = 1000 + serial
+                // Whoever let them come strikes back.
+                if time > 1, !mute, s.idea?.kind == .counter, was.told == nil, !shut, fresh(s.side, 19, every: 30) { news(s.side, .counterstroke, at: m.at, weight: 7) }
                 // Others take over what the first can carry no further, and the general says so if one sees them go.
                 if mortal, time > 1, !shut, let c = lead.first, greats.contains(where: { $0.kind == b.kind && oneRoad($0.spots, b.spots) && !$0.corps.contains(where: fit) }) { relieved(s, c) }
             }

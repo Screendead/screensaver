@@ -93,6 +93,7 @@ extension Command {
         guard let open = telling.open, open.side == s.side, let why = new.why else { return }
         telling.open = nil
         schemes[s.side].told = why == .turn || why == .next ? nil : c
+        if why == .turn, new.idea?.kind == .counter { heard.said[s.side * 64 + 19] = nil }
         let who = party(s, c), place = open.place
         let words: String
         switch why {
