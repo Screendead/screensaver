@@ -51,14 +51,19 @@ final class Camera {
             e.setVertexBytes(&tale, length: MemoryLayout<Havoc.Tale>.stride, index: 3)
             strips(e, values.count * each)
         }
+        // The men, in the order they are always drawn in: what is seen of them, then what their units and their arms are, and `seen`, for men, their shadows and their pikes alike.
+        func men(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ seen: SIMD2<Float>, points: Bool = false, _ laying: GPU.Laying = .over, into: MTLPixelFormat = Board.light) {
+            var seen = seen
+            bind(e, vertex, fragment, [battle.men, battle.guises.men(battle.n), battle.guises.roll], points: points, laying, into: into)
+            e.setVertexBuffer(battle.latest, offset: 0, index: 5)
+            e.setVertexBuffer(battle.drills, offset: 0, index: 6)
+            e.setVertexBytes(&seen, length: 8, index: 7)
+        }
         func lay(_ depth: Depth, _ e: MTLRenderCommandEncoder) { for l in battle.layers where l.depth == depth { l.draw(e, gpu, look, battle) } }
 
         var e = target(umbra, .clear)
         if look.optic == Optic.satellite.number {
-            bind(e, "trooperShadeVertex", "trooperShadeFragment", [battle.men], .most, into: .r8Unorm)
-            e.setVertexBuffer(battle.latest, offset: 0, index: 3)
-            e.setVertexBuffer(battle.drills, offset: 0, index: 4)
-            e.setVertexBytes(&seen, length: 8, index: 6)
+            men(e, "trooperShadeVertex", "trooperShadeFragment", seen, .most, into: .r8Unorm)
             strips(e, battle.count)
             for l in battle.layers { l.shade(e, gpu, look, battle) }
         }
@@ -79,29 +84,28 @@ final class Camera {
         if look.optic != Optic.satellite.number || battle.command.besieging == nil { list(e, "redoubtVertex", "redoubtFragment", seats) }
         lay(.ground, e)
         bind(e, "fallenVertex", "fallenFragment", [battle.graves], points: true)
+        e.setVertexBuffer(battle.bursts, offset: 0, index: 3)
+        e.setVertexBytes(&rules.bursts, length: 4, index: 4)
         e.drawPrimitives(type: .point, indirectBuffer: battle.heads, indirectBufferOffset: 8)
-        bind(e, "trooperVertex", "trooperFragment", [battle.men], points: true)
-        e.setVertexBuffer(battle.latest, offset: 0, index: 3)
-        e.setVertexBuffer(battle.drills, offset: 0, index: 4)
-        e.setVertexBytes(&wind, length: 8, index: 5)
-        e.setVertexBytes(&seen, length: 8, index: 6)
+        men(e, "trooperVertex", "trooperFragment", seen, points: true)
         e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
         if battle.command.era.troops.contains(where: { $0.drill.pole > 0 }) {
-            bind(e, "poleVertex", "strokeFragment", [battle.men])
-            e.setVertexBuffer(battle.latest, offset: 0, index: 3)
-            zip(atlas.stirred, atlas.stir).map { simd_mix($0, $1, SIMD2(repeating: part)) }.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 5) }
-            e.setVertexBuffer(battle.drills, offset: 0, index: 6)
+            men(e, "pikeVertex", "strokeFragment", seen)
+            zip(atlas.stirred, atlas.stir).map { simd_mix($0, $1, SIMD2(repeating: part)) }.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 8) }
             strips(e, battle.count)
+        }
+        // Cold cloth is nothing to a thermal sight.
+        if look.optic == Optic.satellite.number {
+            bind(e, "flagVertex", "flagFragment", [battle.guises.colours(battle.n)], points: true)
+            e.setVertexBuffer(battle.latest, offset: 0, index: 3)
+            e.setVertexBytes(&wind, length: 8, index: 4)
+            e.setVertexBytes(&seen, length: 8, index: 5)
+            e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.command.units.count)
         }
         if look.optic == Optic.satellite.number, battle.engagement.action == .streets, let fronts = ground.fronts {
             // Roofs and crowns over whoever is under them; and of those the fire at their muzzles, which comes out of the windows.
             fronts.cover(e, look, battle)
-            var fire = SIMD2<Float>(larger, -1)
-            bind(e, "trooperVertex", "trooperFragment", [battle.men], points: true)
-            e.setVertexBuffer(battle.latest, offset: 0, index: 3)
-            e.setVertexBuffer(battle.drills, offset: 0, index: 4)
-            e.setVertexBytes(&wind, length: 8, index: 5)
-            e.setVertexBytes(&fire, length: 8, index: 6)
+            men(e, "trooperVertex", "trooperFragment", SIMD2(larger, -1), points: true)
             e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
             entry.draw(e, gpu, look, battle, larger: larger)
         }

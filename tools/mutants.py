@@ -60,6 +60,8 @@ MUTANTS = [
     ('CommandTests/testTheRouterFindsTheShortestWays', S + 'Battle/Router.swift', 'let e = d + min(c, 4000)', 'let e = d + min(c, 24)'),
     ('BattleTests/testLayoutsMatchTheShader', C + 'Battle/Battle.swift', 'soldier = 48', 'soldier = 64'),
     ('BattleTests/testABattlePutAwayGoesOnAsIfItHadStayed', C + 'Battle/Battle+Kept.swift', 'heads, numbers, ground.relief', 'heads, ground.relief'),
+    ('BattleTests/testNobodyJumpsAsATickEnds', 'Shaders/Battle/Guise.metal', 's.at = s.man.at - s.man.step * (1 - v.part);', 's.at = s.man.at;'),
+    ('BattleTests/testNobodyJumpsAsATickEnds', 'Shaders/Battle/Troop.metal', 'if (arm != GUNS) { at += strayOf(s.at, own.xy, v, seen_);', 'if (arm != GUNS) { at += strayOf(a.at, own.xy, v, seen_);'),
     ('BattleTests/testANewBattleFollowsAWonOne', C + 'Battle/Theatre.swift', '            league.settle(contenders, victor: won.side, seed: seed, plans: plans)\n', ''),
     # Table decoders.
     ('MapTablesTests/testSitesDecodeWithTheirLamps', S + 'World/MapTables.swift', 'code / 32 - 16', 'code / 32 - 15'),

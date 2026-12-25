@@ -59,7 +59,7 @@ final class BattleTests: XCTestCase {
             ("RaidPoint", rp.stride), ("RaidPoint.ink", rp.offset(of: \.ink)!), ("RaidTrace", rt.stride), ("RaidTrace.kind", rt.offset(of: \.kind)!), ("RaidTrace.spare", rt.offset(of: \.spare)!),
             ("Burst", rb.stride), ("Burst.size", rb.offset(of: \.size)!), ("Burst.born", rb.offset(of: \.born)!), ("Burst.kind", rb.offset(of: \.kind)!),
             // Buffers only the shader writes, and what both sides count by.
-            ("Rig", c.stride), ("Crew", Rigs.crew), ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
+            ("Rig", c.stride), ("Crew", Rigs.crew), ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("Guise", Guises.guise), ("Colours", Guises.colours), ("Bearer", Guises.colours), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
             ("DIN_ACROSS", Battle.heardAcross), ("DIN_DOWN", Battle.heardDown), ("DIN_COUNTS", Battle.heardCounts), ("DIN_FIRED", Battle.heardFired), ("DIN_MOVING", Battle.heardMoving),
             ("DIN_SPEED", Battle.heardSpeed), ("DIN_HAND", Battle.heardHand), ("DIN_BURSTS", Battle.heardBursts),
         ]
@@ -72,8 +72,8 @@ final class BattleTests: XCTestCase {
     }
 
     // Two small armies on a quarter of a field, near enough to be fighting within seconds: both go by the drill book, which no schooling changes.
-    private func theatre(_ numbers: [String: Float] = [:], era: Era = .powder, truce: Truce? = nil) throws -> Theatre {
-        let probes = try ShaderProbes.get("BattleProbes"), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2, "eve": 0]
+    private func theatre(_ numbers: [String: Float] = [:], era: Era = .powder, truce: Truce? = nil, shaders: String = "BattleProbes") throws -> Theatre {
+        let probes = try ShaderProbes.get(shaders), small: [String: Float] = ["across": 432, "men": 2400, "wit": 2, "eve": 0]
         var league = League()
         for h in league.houses.indices { league.houses[h].genome = Minds.drilled(7) }
         return try XCTUnwrap(Theatre(gpu: GPU(device: probes.device, library: probes.library), seed: 7, aspect: 1.5, wish: Wish(era: era, action: .battle, armies: 2), league: league, overrides: small.merging(numbers) { $1 }, truce: truce))
@@ -92,6 +92,38 @@ final class BattleTests: XCTestCase {
             for t in [stayed, back] { t.run(to: 14) }
             XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.98 * Float(stayed.battle.count), "nobody fought")
             XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
+        }
+    }
+
+    // A battle goes eight ticks a second, and what is seen as one ends has to be what is seen as the next begins, or every man jumps: so he did (bug report of 2026-12-25), and no still shows it.
+    // Every unit dresses its ranks once in 32 ticks, some in each.
+    func testNobodyJumpsAsATickEnds() throws {
+        for (view, shaders) in [(Optic.satellite, "BattleCameraProbes"), (.thermal, "BattleProbes")] {
+            let t = try theatre(["grain": 0], shaders: shaders), d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 432, height: 288, mipmapped: false)
+            (d.usage, d.storageMode) = ([.shaderRead, .shaderWrite], .shared)
+            let out = try XCTUnwrap(t.queue.device.makeTexture(descriptor: d))
+            t.optic = view
+            func seen(at ticks: Double) -> [UInt8] {
+                t.run(to: ticks / Double(Battle.rate))
+                let cb = t.queue.makeCommandBuffer()!
+                t.draw(cb, display: 0, into: out)
+                cb.commit()
+                cb.waitUntilCompleted()
+                var px = [UInt8](repeating: 0, count: 432 * 288 * 4)
+                out.getBytes(&px, bytesPerRow: 432 * 4, from: MTLRegionMake2D(0, 0, 432, 288), mipmapLevel: 0)
+                return px
+            }
+            // Of the green alone: this runs unoptimised.
+            func apart(_ a: [UInt8], _ b: [UInt8]) -> Int { a.withUnsafeBufferPointer { a in b.withUnsafeBufferPointer { b in stride(from: 1, to: a.count, by: 4).reduce(0) { $0 + abs(Int(a[$1]) - Int(b[$1])) } } } }
+            t.run(to: 6)
+            var jumps = 0, goes = 0
+            for n in t.battle.n..<t.battle.n + 12 {
+                let ends = seen(at: Double(n)), begins = seen(at: Double(n) + 1e-3)
+                jumps += apart(ends, begins)
+                goes += apart(begins, seen(at: Double(n) + 0.5))
+            }
+            XCTAssertGreaterThan(goes, 0)
+            XCTAssertLessThan(Double(jumps) / Double(goes), 0.1, view.rawValue)
         }
     }
 

@@ -7,7 +7,7 @@ vertex Trooper entryManVertex(const device EntryMan* men [[buffer(0)]], constant
     const EntryMan m = men[i];
     const float3 own = rand3(uint3(m.seed, 7, 3));
     const float px = pixelsPerUnit(v) * larger * m.size, reach = 4.4;
-    return { float4(onScreen(m.at + leanOf(v, m.at, m.high), v), 0, 1), 2 * (reach * px + 1), reach + 1 / px, m.along, coatOf(v, inkOf(m.side, inks)) * (0.55 + 0.9 * own.x), own, 0, px, RIFLES, m.there, 0, 12, -1, float3(m.gait) };
+    return { float4(onScreen(m.at + leanOf(v, m.at, m.high), v), 0, 1), 2 * (reach * px + 1), reach + 1 / px, m.along, coatOf(v, inkOf(m.side, inks)) * (0.55 + 0.9 * own.x), own, 0, px, RIFLES, m.there, 12, -1, float3(m.gait) };
 }
 vertex Shade entryShadeVertex(const device EntryMan* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& larger [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const EntryMan m = men[i];

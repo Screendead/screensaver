@@ -19,7 +19,7 @@ kernel void overcast(texture2d<float, access::write> sky [[texture(0)]], constan
 // `air`: how dark the shadows of clouds are, how thick the mist lies, how many units across a bank of cloud is, and how much of the light the air lets through.
 // `across`: how many of the screen's pixels one of the sensor's is across. rgb: the signal, 0 to 1 as a screen takes it. a: how far the light was past what the sensor can hold.
 kernel void sense(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> signal [[texture(1)]], texture2d<float> sky [[texture(2)]], constant Look& v [[buffer(0)]], constant float& across [[buffer(1)]],
-                  constant float4& air [[buffer(2)]], uint2 id [[thread_position_in_grid]]) {
+                  constant float4& air [[buffer(2)]], constant float& grain [[buffer(3)]], uint2 id [[thread_position_in_grid]]) {
     const float2 size = v.out, at = (float2(id) + 0.5) * across, off = at / size - 0.5;
     // No lens is quite sharp, and less so towards its corners.
     const float far = 4 * dot(off, off), soft = 0.80 * (1 + 0.3 * far) * across;
@@ -47,7 +47,7 @@ kernel void sense(texture2d<float> picture [[texture(0)]], texture2d<float, acce
     const uint frame = uint(max(v.time, 0.0) * 30);
     const float dark = 1 - dot(c, GREYS), often = (0.008 + 0.014 * dark * dark) * mix(1.8, 1.0, day) * (air.x < 0 ? 0.45 : 1.0);
     const float2 one = gauss2(uint3(id, frame)), two = gauss2(uint3(id, frame + 0x40000000u));
-    c += often * (0.9 * one.x + 0.45 * float3(one.y, two.x, two.y));
+    c += grain * often * (0.9 * one.x + 0.45 * float3(one.y, two.x, two.y));
     signal.write(float4(saturate(c), min(past, 3.0)), id);
 }
 

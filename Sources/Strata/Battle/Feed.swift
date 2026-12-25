@@ -34,12 +34,13 @@ final class Feed {
             e.setBytes(&air, length: 16, index: 1)
             e.dispatchThreads(MTLSize(width: 192, height: 124, depth: 1), threadsPerThreadgroup: group)
         }
-        var across = Float(step)
+        var across = Float(step), grain = lab.number("grain", 1)
         e.setComputePipelineState(gpu.pipeline("sense")!)
         e.setTextures([picture, signal, sky], range: 0..<3)
         e.setBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         e.setBytes(&across, length: 4, index: 1)
         e.setBytes(&air, length: 16, index: 2)
+        e.setBytes(&grain, length: 4, index: 3)
         e.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: group)
         e.endEncoding()
         let b = cb.makeBlitCommandEncoder()!

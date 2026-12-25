@@ -32,6 +32,8 @@ constant bool FED = false;
 #include "Environs.metal"
 #include "Scape.metal"
 #include "Feed.metal"
+#include "Dress.metal"
+#include "Guise.metal"
 #include "Troop.metal"
 #include "Entry.metal"
 #include "Reek.metal"

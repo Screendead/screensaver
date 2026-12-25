@@ -32,7 +32,7 @@ package final class Battle: Fight {
     package let command: Command
     package internal(set) var n = 0
     private(set) var rules: Rules
-    let count: Int, ground: Ground, havoc: Havoc, reek: Reek, rigs: Rigs
+    let count: Int, ground: Ground, havoc: Havoc, reek: Reek, rigs: Rigs, guises: Guises
     /// What else there is to see, lowest first.
     private(set) var layers: [any Layer] = []
     /// Where one looks in a city.
@@ -84,6 +84,7 @@ package final class Battle: Fight {
         if let siege = command.besieging { command.fortify(lab.number("walls", siege.walls)) }
         paths = Works.paths(lab, command)
         rigs = Rigs(lab, command)
+        guises = Guises(lab, men: count, units: units)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
                       fear: lab.number("fear", 0.035), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.32),
                       shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22) * command.sting, cut: lab.number("cut", 0.028),
@@ -266,6 +267,7 @@ package final class Battle: Fight {
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules, havoc.wind)
         if let wall { p.run("hem", all, buffers: [men, posts[slot], wall], rules, UInt32(wall.length / 8)) }
+        guises.tick(p, self, order: order, start: start, posts: posts[slot])
         p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot], drills], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self, slot)

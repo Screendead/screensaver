@@ -17,6 +17,6 @@ let package = Package(
         .executableTarget(name: "battle", dependencies: ["Strata", "StrataCore"], path: "tools/battle"),
         .testTarget(name: "StrataCoreTests", dependencies: ["StrataCore"], path: "tests/StrataCoreTests"),
         // The shader's contracts with the CPU (built from Shaders/Saver.metal at test time) and the bug report's state.
-        .testTarget(name: "StrataTests", dependencies: ["Strata", "StrataCore"], path: "tests/StrataTests", exclude: ["Shader/ShaderProbes.metal", "Shader/MicroscopeProbes.metal", "Shader/BattleProbes.metal"]),
+        .testTarget(name: "StrataTests", dependencies: ["Strata", "StrataCore"], path: "tests/StrataTests", exclude: ["Shader/ShaderProbes.metal", "Shader/MicroscopeProbes.metal", "Shader/BattleProbes.metal", "Shader/BattleCameraProbes.metal"]),
     ]
 )

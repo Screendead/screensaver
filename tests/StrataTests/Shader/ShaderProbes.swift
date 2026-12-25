@@ -26,8 +26,9 @@ final class ShaderProbes {
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("strata-\(file)-\(getpid()).metallib")
         let xcrun = Process()
         xcrun.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        // The app builds with -O3; -O0 compiles in a second, and every comparison allows float rounding.
-        xcrun.arguments = ["metal", "-O0", "-std=metal3.1", "-w", "-I", shaders.path, here.appendingPathComponent(file + ".metal").path, "-o", out.path]
+        // The app builds with -O3; -O0 compiles in a second, and every comparison allows float rounding. The battle's shaders take no longer with -O2, and without it
+        // the system's compiler falls over those that draw the land.
+        xcrun.arguments = ["metal", file.hasPrefix("Battle") ? "-O2" : "-O0", "-std=metal3.1", "-w", "-I", shaders.path, here.appendingPathComponent(file + ".metal").path, "-o", out.path]
         let errors = Pipe()
         xcrun.standardError = errors
         try xcrun.run()

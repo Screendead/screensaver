@@ -56,6 +56,8 @@ let usage = """
   letters <out.png>                the lettering of every age
   tour  <folder>                   every fight of every age as map, camera and thermal, four moments to a sheet, and what is said in it: for a look at all of it
                                    (--era and --action: those alone; at --size 1296x838 some ten minutes)
+  seams [<worst.png>] --count 40   whether the picture runs on from tick to tick: how far it jumps as one ends and the next begins, in every fight at its busiest or --at so many
+                                   seconds; --whole 1: through every optic; a file: the worst of them, before, after, and four times what differs
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
@@ -286,6 +288,7 @@ case "place": place()
 case "raids": raids()
 case "craft": craftSheet()
 case "tour": tour()
+case "seams": seams()
 default:
     print(usage)
     exit(a.verb == "help" ? 0 : 2)
