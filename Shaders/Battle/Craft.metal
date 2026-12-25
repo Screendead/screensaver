@@ -231,7 +231,8 @@ vertex Whole craftCoverVertex(const device Piece* pieces [[buffer(0)]], const de
     if (p.craft != asked.x || p.scale <= 0) return { float4(0, 0, -9, 1) };
     const float r = reach.x * v.metre * p.scale + 2 / pixelsPerUnit(v) + (v.part < 1 ? distance(before[i].at, p.at) : 0.0);
     const float2 far = shadowOf(v) * (reach.y * v.metre * p.scale + p.lift);
-    return { float4(onScreen(p.at + mix(-r, far + r, float2(corner & 1, corner >> 1)), v), 0, 1) };
+    // A camera may have the sun from any side (Look.sunward).
+    return { float4(onScreen(p.at + mix(min(far, 0.0) - r, max(far, 0.0) + r, float2(corner & 1, corner >> 1)), v), 0, 1) };
 }
 fragment float4 craftUnveiled(Whole in [[stage_in]], float4 under [[color(0)]], constant Look& v [[buffer(0)]]) { return float4(under.rgb / craftVeiling(craftVeil(under.rgb), v), 1); }
 // Where they let no sun through, for a fight that gathers its shadows in a pass of their own.
