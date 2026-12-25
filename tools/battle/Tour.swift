@@ -23,7 +23,7 @@ func tour() {
             var way = Double(t.fight.n) / Double(Battle.rate)
             while way < s, t.fight.victor == nil { way = min(way + 1, s); t.run(to: way); listen() }
             let when = String(format: "%.0f s", t.fight.seconds)
-            for optic in Optic.allCases where optic == .strategic || k % 2 == 1 {
+            for optic in a.optic == .strategic ? Optic.allCases : [a.optic] where optic == .strategic || k % 2 == 1 {
                 t.optic = optic
                 t.picture(at: s, into: out, lead: optic == .strategic ? 30 : 2)
                 shots[optic, default: []].append((when, pixels(out)))
@@ -33,7 +33,7 @@ func tour() {
         let name = "\(a.file)/\(action.rawValue)_\(era.rawValue)"
         for (optic, all) in shots { for page in 0..<(all.count + 3) / 4 { sheet(Array(all[(page * 4)..<min(page * 4 + 4, all.count)]), "\(name)_\(optic.rawValue)\(optic == .strategic ? "_\(page + 1)" : "").png") } }
         try? (["\(era.title), \(action.title), seed \(a.seed)"] + said).joined(separator: "\n").write(toFile: name + ".txt", atomically: true, encoding: .utf8)
-        print("\(action.rawValue) \(era.rawValue): \(shots[.strategic]?.count ?? 0) moments, \(said.count) lines said" + (t.fight.victor.map { ", won by side \($0)" } ?? ""))
+        print("\(action.rawValue) \(era.rawValue): \(shots.values.map(\.count).max() ?? 0) moments, \(said.count) lines said" + (t.fight.victor.map { ", won by side \($0)" } ?? ""))
     } }
 }
 /// Seconds of the fight at which there is something to see.

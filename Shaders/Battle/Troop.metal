@@ -129,7 +129,9 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
         #undef ON
     } else if (in.dress > 0) {
         constant Dress& w = DRESSES[in.dress];
-        const float3 dye = mix(float3(dot(in.cloth, float3(0.33))), in.cloth, 0.80) * 0.62, dyed = mix(w.coat * (0.7 + 0.6 * in.own.y), dye, w.cloth);
+        const float3 dye = FED ? in.cloth : mix(float3(dot(in.cloth, float3(0.33))), in.cloth, 0.80) * 0.62, dyed = mix(w.coat * (0.7 + 0.6 * in.own.y), dye, FED ? max(w.cloth, 0.6) : w.cloth);
+        // From a height a hat is a speck of light or dark on its man, and not half of him.
+        const float3 hat = FED ? mix(w.metal, dye, 0.7) : w.metal;
         if (w.mount > 0) {
             const float3 coat = in.own.y < 0.45 ? float3(0.085, 0.045, 0.024) : in.own.y < 0.75 ? float3(0.045, 0.028, 0.020) : in.own.y < 0.92 ? float3(0.022) : float3(0.30, 0.29, 0.27);
             LAY(ovalOf(q, b.mount, px), w.mount > 1 ? dye : coat, w.mount > 1 ? 0.50 : 0.66);
@@ -145,7 +147,7 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
         if (w.arms.x > 0) LAY(barOf(q - w.grip - float2(in.lies * 0.5, -0.3 * in.lies * w.grip.y), near ? max(w.arms, float2(0, 0.13)) : w.arms, px), in.dress >= 10 ? float3(0.035) : in.dress == 9 ? WOOD : IRON, 0.2 + 0.8 * in.fire.y);
         if (w.bow > 0) { const float2 o = q - float2(0.75 - 0.45 * (q.y / w.bow) * (q.y / w.bow), 0); LAY(barOf(float2(o.x, q.y), float2(0.05, w.bow), px), WOOD * 1.3, 0.2); }
         if (in.dress == 11 || in.dress == 13) { const float2 at = float2(-0.5 - 0.5 * in.own.x, in.own.y < 0.5 ? 1.45 : -1.45); LAY(ovalOf(q - at, float2(0.75, 0.52), px), dyed, 0.58); LAY(ovalOf(q - at - float2(0.4, 0), w.hat * 0.9, px), w.metal, 0.6); }
-        LAY(ovalOf(q - float2(0.06 + 0.85 * in.lies, 0), near ? w.hat * 0.74 : w.hat, px), w.metal * (0.85 + 0.3 * in.own.z) * (near ? 1.7 : 1.0), in.dress >= 10 ? 0.66 : 0.74);
+        LAY(ovalOf(q - float2(0.06 + 0.85 * in.lies, 0), near ? w.hat * 0.74 : w.hat, px), hat * (0.85 + 0.3 * in.own.z) * (near ? 1.7 : 1.0), in.dress >= 10 ? 0.66 : 0.74);
         if (w.shield.x > 0) {
             const float2 o = q - w.held;
             LAY(w.round_ > 0.5 ? ovalOf(o, float2(w.shield.x * 1.5, w.shield.y), px) : barOf(o, w.shield, px), mix(dye, WOOD * 1.6, 0.25 + 0.3 * step(0.7, in.own.y)) * (0.95 + 0.4 * in.own.x), 0.22);
@@ -160,7 +162,7 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
         LAY(ovalOf(q, b.body, px), in.cloth, 0.63);
         // Belts across the shoulders, and a hat.
         if (px > 3) LAY(barOf(float2(q.x, abs(q.y) - 0.36), float2(0.42, 0.07), px), float3(0.55), 0.55);
-        LAY(ovalOf(q - float2(0.06, 0), 0.34, px), in.arm == RANGERS ? float3(0.05, 0.055, 0.03) : float3(0.030, 0.028, 0.028), 0.80);
+        LAY(ovalOf(q - float2(0.06, 0), 0.34, px), FED ? in.cloth * 0.55 : in.arm == RANGERS ? float3(0.05, 0.055, 0.03) : float3(0.030, 0.028, 0.028), 0.80);
     }
     #undef LAY
     // On a roof the sun is on him, whatever the street below lies in (Entry.metal).
@@ -215,7 +217,7 @@ fragment float4 flagFragment(Flag in [[stage_in]], constant Look& v [[buffer(0)]
     const float2 o = (p - 0.5) * 2 * in.reach;
     const float px = in.px, s = dot(o, in.flies) - 0.2, t = dot(o, float2(-in.flies.y, in.flies.x)), beat = s * 1.7 - v.time * 8 + in.own * 30, wave = 0.34 * sin(beat) * saturate(s * 0.4);
     const float a = in.solid * saturate(s * px + 0.5) * saturate((5.6 - s) * px + 0.5) * saturate((1.7 - abs(t - wave)) * px + 0.5);
-    const float3 skin = mix(in.cloth * 1.35, float3(0.40), step(s, 1.2)) * (0.86 + 0.2 * cos(beat));
+    const float3 skin = mix(in.cloth * 1.1, float3(0.30), step(s, 1.2)) * (0.86 + 0.2 * cos(beat));
     return float4(skin * (skylight(v) + sunlight(v) * lie.read(uint2(in.at.xy)).r * (0.35 + 0.65 * flatOf(v))), 1) * a;
 }
 
@@ -233,7 +235,8 @@ vertex Shade trooperShadeVertex(const device Soldier* men [[buffer(0)]], const d
     const float px = pixelsPerUnit(v), wide = (FED ? seen_.x : 1.0) * (arm == HORSE ? 1.5 : arm == GUNS ? 1.4 : FED && seen_.x > 1.4 ? 0.48 : 0.72);
     const float3 own = ownOf(a);
     const float2 along = SUNWARD, side = float2(-along.y, along.x);
-    float2 falls = shadowOf(v) * (FED ? seen_.x : 1.0) * TROOPS[arm].high * (drill.low < 1 ? mix(0.3, 1.0, smoothstep(3.0, 9.0, s.pace)) : 1.0);
+    // From high up what is seen of men is their coats, and not what lies beside them: no shadow of theirs is longer than they are.
+    float2 falls = (FED ? SUNWARD * min(length(shadowOf(v)), 0.75) : shadowOf(v) * 1.0) * TROOPS[arm].high * (drill.low < 1 ? mix(0.3, 1.0, smoothstep(3.0, 9.0, s.pace)) : 1.0);
     // The shadow of a man who is near is a man's: legs, shoulders and a head, as long as he stands high. `man`: units to a metre of his; how he holds himself; how far his
     // feet are apart, and how broad his shoulders are, seen from where the sun is.
     float4 man = 0;
@@ -266,7 +269,7 @@ static inline float manShade(Shade in) {
 fragment float4 trooperShadeFragment(Shade in [[stage_in]]) {
     if (FED && in.man.x > 0) return manShade(in);
     const float x = saturate(in.on.x / in.size.x), wide = in.size.y * mix(1.0, 0.62, smoothstep(0.75, 0.95, x));
-    return saturate((wide - length(float2(in.on.x - clamp(in.on.x, 0.0, in.size.x), in.on.y))) * in.px + 0.5);
+    return (FED ? 0.8 : 1.0) * saturate((wide - length(float2(in.on.x - clamp(in.on.x, 0.0, in.size.x), in.on.y))) * in.px + 0.5);
 }
 
 // How much there is to be seen of one who fell so many seconds ago: he is seen to fall, and then no more until it is over (toll, 0 to 1: Fight.toll).

@@ -21,11 +21,11 @@ extension Look {
         time = fight.seconds + part / fight.pace
         dark = fight.dark(part)
         (encoded, n, rate, self.optic, sun) = (out.pixelFormat == .rgba16Float ? 0 : 1, UInt32(fight.n), fight.pace, optic.number, fight.sun)
-        if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: 0.40) }
+        if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: 0.62) }
         // Not in the open battle of powder, which is as it was passed.
         if optic == .thermal, !(fight.engagement.era.passed && fight.engagement.action == .battle) { warm = simd_smoothstep(0.25, 0.5, sun) }
         // Between houses of five floors a low sun reaches nothing: over a city the camera's stands high enough to light one side of a street.
-        if optic == .satellite, fight is Battle, fight.engagement.action == .streets, sun > 0 { sun = 0.44 + 0.3 * sun }
+        if optic == .satellite, fight is Battle, fight.engagement.action == .streets, sun > 0 { sun = 0.62 + 0.25 * sun }
     }
     /// In a city the sun looks along the streets, a little askew: one way of them lies in the light, and the houses' shadows fall into the yards.
     mutating func turn(along way: SIMD2<Float>) {

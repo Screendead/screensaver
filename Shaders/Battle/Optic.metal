@@ -31,7 +31,7 @@ static inline float3 sunlight(constant Look& v) {
     return mix(float3(1.0, 0.42, 0.16), float3(1.0, 0.95, 0.86), smoothstep(0.0, 0.5, v.sun)) * smoothstep(-0.02, FED ? 0.15 : 0.32, v.sun) * 0.95 + float3(0.030, 0.042, 0.066) * smoothstep(-0.02, -0.16, v.sun);
 }
 static inline float3 daylight(constant Look& v, float facing) { return skylight(v) + sunlight(v) * max(facing, 0.0); }
-static inline float exposureOf(constant Look& v) { return v.optic == SATELLITE ? 1.5 * pow(max(dot(daylight(v, flatOf(v)), float3(0.3, 0.6, 0.1)), 1e-3), -0.80) * mix(0.6, 1.0, smoothstep(-0.1, 0.15, v.sun)) : 1; }
+static inline float exposureOf(constant Look& v) { return v.optic == SATELLITE ? 1.5 * pow(max(dot(daylight(v, flatOf(v)), float3(0.3, 0.6, 0.1)), 1e-3), -0.80) * mix(0.8, 1.0, smoothstep(-0.1, 0.15, v.sun)) : 1; }
 
 // How far the top of a thing `high` units high is moved from its foot in the camera's picture: away from what lies straight under it, so that it shows a side.
 static inline float2 leanOf(constant Look& v, float2 at, float high) { return FED ? (at - v.center) * high / (1.8 * v.span.x) : float2(0); }
@@ -51,11 +51,11 @@ static inline float3 clothOf(float3 ink) {
     const float3 hue = ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3);
     return mix(float3(dot(hue, float3(0.33))), hue, 0.80) * 0.40 + 0.012;
 }
-// The same as the camera sees it: wool and linen that have been out in all weathers.
+// The same as the camera sees it: wool and linen that have been out in all weathers, and still so bright that from a height a body of men has the colour of its coats.
 static inline float3 coatOf(constant Look& v, float3 ink) {
     if (!FED) return clothOf(ink);
     const float3 hue = ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3);
-    return mix(mix(float3(dot(hue, float3(0.33))), hue, 0.40) * 0.25, float3(0.125, 0.105, 0.080), 0.34);
+    return mix(mix(float3(dot(hue, float3(0.33))), hue, 0.66) * 0.34, float3(0.125, 0.105, 0.080), 0.20);
 }
 static inline float3 marked(constant Look& v, float3 ink) {
     if (v.optic == STRATEGIC) return ink;

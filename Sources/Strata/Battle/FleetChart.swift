@@ -42,7 +42,7 @@ final class FleetChart: Easel {
         }
         var fixed = fixed
         // Carriers lie so far apart that neither sight shows more of it than one fleet at a time, from near.
-        let apart = [.worldWar, .jets, .drones].contains(a.era), near = optic == .satellite || optic == .thermal && apart
+        let apart = [.worldWar, .jets, .drones].contains(a.era), near = optic == .thermal && apart
         if fixed == nil, near {
             let shape = Double(out.width) / Double(out.height), size = fleet.sea.size, fight = a.ships.filter { $0.state == .fights }.map { (at: $0.at, much: Float(1)) }
             let middles = (0..<2).map { s in a.ships.filter { Int($0.first) == s }.reduce(SIMD2<Float>()) { $0 + $1.at } / Float(max(a.ships.filter { Int($0.first) == s }.count, 1)) }
@@ -147,7 +147,7 @@ final class FleetChart: Easel {
         let bangs = a.bangs.filter { $0.born <= now }
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.splash, .boil, .plume].map(\.rawValue).contains($0.kind) })
         // An arrow from one fleet to the other has no place in a picture of one.
-        for x in near ? [] : fleet.plans.arrows {
+        for x in near || optic == .satellite ? [] : fleet.plans.arrows {
             guard let points = buffer(Atlas.points(x.line, x.line)) else { continue }
             var sweep = x.sweep
             bind(e, "planVertex", "planFragment", [points])
