@@ -163,7 +163,7 @@ enum Word {
         case .leave(let why):
             switch why {
             case .noWay: return "There is no way in. We leave it."
-            case .late: return "It is getting dark. We leave it."
+            case .late: return "The day is too far gone. We leave it."
             case .noMen: return "We have no fresh men left. We leave it."
             default: return "It would cost us too many. We leave it."
             }

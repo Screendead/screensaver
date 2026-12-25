@@ -104,7 +104,7 @@ extension Command {
 
     /// What he could do now that he has been thrown back: the same way again with a fresh division, as long as it is open, or ladders where the plan has them.
     private func retries() -> [Siege.Storm] {
-        guard let s = besieging, s.storms.count < 3, time < Siege.dawn + 0.65 * Siege.last, let last = s.storms.last else { return [] }
+        guard let s = besieging, s.storms.count < 3, time < Siege.dawn + 0.7 * Siege.last, let last = s.storms.last else { return [] }
         let bearers = units.indices.contains { units[$0].side == 0 && s.tasks[$0].role == .ladder && units[$0].report.men > 25 }, rams = units.indices.contains { s.tasks[$0].role == .ram && s.tasks[$0].step < 9 && units[$0].report.men > 30 }
         var all: [Siege.Storm] = []
         let site = hold.stretches[last.storm.site], gap = site.works.contains { works[$0].fallen || works[$0].kind == .gate && works[$0].open }
@@ -118,7 +118,7 @@ extension Command {
     /// Why he does it, from what can be seen: they are few, they are all where he was, or the way is open; or nobody is fresh, no way is open, or it costs too many.
     private func why(_ storm: Siege.Storm?) -> Siege.Why {
         let s = besieging!, site = s.storms.last!.storm.site
-        guard let storm else { return s.storms.count > 2 ? .noMen : time > Siege.dawn + 0.65 * Siege.last ? .late : retries().isEmpty ? .noWay : .odds }
+        guard let storm else { return s.storms.count > 2 ? .noMen : time > Siege.dawn + 0.7 * Siege.last ? .late : retries().isEmpty ? .noWay : .odds }
         var left: Float = 0, all: Float = 0, here: Float = 0, held: Float = 0
         for (i, u) in units.enumerated() where u.side == 1 { left += u.report.men; all += Float(u.men); if s.tasks[i].role == .reserve { held += u.report.men; if simd_distance(u.report.at, hold.stretches[site].mid) < 110 { here += u.report.men } } }
         return left < 0.62 * all ? .few : storm.site != site && here > 0.6 * held ? .drawn : .open

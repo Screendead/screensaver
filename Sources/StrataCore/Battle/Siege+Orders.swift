@@ -255,7 +255,7 @@ extension Command {
             for (i, u) in units.enumerated() where siege.tasks[i].role == .storm && u.fights && inside(u.report.at) { into += u.strength; at += u.report.at * u.strength }
             let holds = into * 500 > 0.6 * fit(siege, k) && since > 6 && into > 2 * strength(1, near: at / max(into, 0.01), 120)
             if siege.yielded != nil || holds { end = .lodged } else if fit(siege, k) < siege.bears * now.men { end = .broken }
-            else if since > 22, since > 30 || hold.stretches.allSatisfy({ way(through: $0) == nil }) {
+            else if since > (now.storm.way == .escalade ? 22 : 30) {
                 let some = units.enumerated().contains { i, u in u.side == 0 && siege.tasks[i].role == .storm && u.fights && inside(u.report.at) }
                 if !some { end = .shut }
             }
