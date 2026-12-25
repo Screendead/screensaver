@@ -14,7 +14,10 @@ clip, count = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 10
 w, h, rate = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate", "-of", "csv=p=0", clip],
                             capture_output=True, text=True).stdout.strip().split(",")
 w, h, fps = int(w), int(h), eval(rate)
-raw = subprocess.run([FFMPEG, "-v", "error", "-i", clip, "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
+# Half size is enough to see a burst by, and a quarter of the memory.
+if w > 1000:
+    w, h = w // 2, h // 2
+raw = subprocess.run([FFMPEG, "-v", "error", "-i", clip, "-vf", f"scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True).stdout
 frames = np.frombuffer(raw, np.uint8).reshape(-1, h, w)
 heard = [l.split() for l in open(clip + ".heard.txt") if l.strip()]
 late, done = [], 0
