@@ -13,7 +13,7 @@ extension Command {
     }
     private func yard(by p: SIMD2<Float>) -> Int { hold.yards.indices.min { simd_distance_squared(hold.yards[$0].at, p) < simd_distance_squared(hold.yards[$1].at, p) }! }
     /// Where each party of those who carry has its heap.
-    func stack(_ k: Int) -> SIMD2<Float> { let o = hold.yards[hold.square].out; return hold.store + o * (Float(k / 2) - 0.5) * 22 + SIMD2(-o.y, o.x) * (Float(k % 2) - 0.5) * 22 }
+    func stack(_ k: Int) -> SIMD2<Float> { let o = hold.square.out; return hold.store + o * (Float(k / 2) - 0.5) * 22 + SIMD2(-o.y, o.x) * (Float(k % 2) - 0.5) * 22 }
 
     private func presses(_ siege: Siege) -> [Press] {
         func comes(_ i: Int) -> Bool {
@@ -64,7 +64,7 @@ extension Command {
             guard there.isEmpty || there.count < 4 && there.reduce(Float(0), { $0 + units[$1].strength }) < 0.5 * p.foes, let i = nearest(p.at, free) else { continue }
             tell(i, &siege, to: place(p, i, beside: there.map { siege.tasks[$0].to! }), face: p.out)
             (siege.tasks[i].step, siege.tasks[i].site) = (1, -2)
-            if there.isEmpty { news(1, .press("\(compass(p.stretch)) \(p.piece == hold.stretches[p.stretch].gate ? "gate" : "wall")"), at: p.at, weight: 7) }
+            if there.isEmpty { news(1, .press("\(compass(p.stretch)) \(p.piece == hold.stretches[p.stretch].gate ? "gate" : "wall")"), at: p.at, weight: 8) }
             return
         }
         // Enough have gone: the next moves up into the place of whoever went first.
@@ -128,7 +128,7 @@ extension Command {
     }
     /// Those who build are behind the breach for as long as there is something to build there. Those who carry go from the store to the wall that needs it, put down what they have, and go back for more.
     private func labour(_ s: Staff, _ i: Int, _ t: inout Siege.Task, _ siege: Siege) {
-        let here = units[i].report.at, home = stack(t.site), look = hold.yards[hold.square].out
+        let here = units[i].report.at, home = stack(t.site), look = hold.square.out
         if t.site == 0 {
             if let b = siege.barred, siege.digs.contains(where: { $0.work == b && time >= $0.from && time < $0.to }) {
                 let w = works[b], at = (w.a + w.b) / 2, in_ = simd_normalize(hold.at - at + SIMD2(1e-3, 0))

@@ -190,8 +190,12 @@ extension Command {
         put(i, p, out, .block)
         (siege.tasks[i].to, siege.tasks[i].face, siege.tasks[i].since) = (p, out, -1000)
     }
-    /// Where a wall's own men stand on it: the front rank on its walk.
-    private func walk(_ s: Stronghold.Stretch) -> SIMD2<Float> { s.mid - s.out * 2.8 }
+    /// Where a wall's own men stand on it: the front rank on its walk. Not in its gate, nor in a tower, where nobody can stand and none of them would find his place: behind the one, and beside the other.
+    private func walk(_ s: Stronghold.Stretch) -> SIMD2<Float> {
+        if let g = s.gate { return s.mid - s.out * (works[g].half + 3.5) }
+        let p = s.mid - s.out * 2.8
+        return works.contains { $0.kind == .tower && simd_distance($0.a, p) < $0.half + 3 } ? p + SIMD2(-s.out.y, s.out.x) * 30 : p
+    }
     /// The piece in the middle of a stretch, and the place before it.
     func middle(_ s: Stronghold.Stretch) -> Int { s.gate ?? s.works.lowerBound + s.works.count / 2 }
     func foot(_ piece: Int, _ far: Float) -> SIMD2<Float> {
@@ -212,9 +216,9 @@ extension Command {
             switch t.role {
             case .wall: let s = hold.stretches[t.site]; put(i, walk(s) - s.out * units[i].extent.x / 2, s.out)
             case .keep:
-                if t.site == 0 { put(i, hold.keep, simd_normalize(hold.at - hold.ward + SIMD2(1e-3, 0)), .block) } else { let s = hold.inner[t.site - 1]; put(i, walk(s) - s.out * units[i].extent.x / 2, s.out) }
+                if t.site == 0 { put(i, hold.keep, hold.square.out, .block) } else { let s = hold.inner[t.site - 1]; put(i, walk(s) - s.out * units[i].extent.x / 2, s.out) }
             case .sally: put(i, foot(hold.stretches.filter { $0.gate != nil }.max { simd_dot($0.out, hold.out) < simd_dot($1.out, hold.out) }!.gate!, -40), hold.out, .block)
-            case .work: let p = stack(t.site); station(i, p, hold.yards[hold.square].out, &siege)
+            case .work: let p = stack(t.site); station(i, p, hold.square.out, &siege)
             default: if t.site >= 0 { station(i, hold.yards[t.site].at, hold.yards[t.site].out, &siege) } else { let y = second(behind: siege.stand.behind); station(i, y.at, y.out, &siege) }
             }
         }
