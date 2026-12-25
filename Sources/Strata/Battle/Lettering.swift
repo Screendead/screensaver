@@ -30,12 +30,21 @@ final class Lettering {
     private static let letters = Array(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~—–’“”°·×→←↑↓é".utf16)
     private static let place = Dictionary(uniqueKeysWithValues: letters.enumerated().map { ($1, $0) })
 
-    private let device: MTLDevice, face: Face
-    private var cases: [Int: Case] = [:], measures: [String: SIMD2<Float>] = [:]
+    private let device: MTLDevice, face: Face, sizes: [Float], lock = NSLock()
+    private var cases: [Int: Case] = [:], measures: [String: SIMD2<Float>] = [:], out = SIMD2<Float>()
     private struct Line { let words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float, much: Float, hang: SIMD2<Float> }
     private var lines: [Line] = []
 
-    init(_ device: MTLDevice, _ era: Era) { (self.device, face) = (device, Lettering.face(era)) }
+    /// `sizes`: those that will be asked for.
+    init(_ device: MTLDevice, _ era: Era, sizes: [Float] = []) { (self.device, face, self.sizes) = (device, Lettering.face(era), sizes) }
+    /// To be called before there is anything to read: the letters of a size take three pictures' time to cut, so it is done elsewhere.
+    func ready(for look: Look) {
+        guard look.out != out else { return }
+        out = look.out
+        let pixels = Set(sizes.map { Lettering.pixels($0, look) })
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in for p in pixels { _ = self?.cut(p) } }
+    }
+    private static func pixels(_ size: Float, _ look: Look) -> Int { max(Int((size * look.out.x / 1728).rounded()), 6) }
 
     /// These words, here on the field, in this ink, so high in points of a 1728-point screen, and this much of them: from 0 to 1 they are written letter by letter, and from 1 to 2
     /// they go dark again, all at once. `light`: how many times the ink's own. `hang`: which part of them is at `at`: 0 the middle, -1 the left or the upper end, 1 the other.
@@ -65,7 +74,7 @@ final class Lettering {
 
     /// `pixels`: the size it was asked for in, on this display.
     private func cut(_ pixels: Int) -> Case {
-        if let c = cases[pixels] { return c }
+        if let c = lock.withLock({ cases[pixels] }) { return c }
         let high = CGFloat(Float(pixels) * face.scale), font = CTFontCreateWithName(face.name as CFString, high, nil)
         // Dark all round each letter, as on a chart, so that it can be read on whatever it lies on.
         let dark = max(Int((Float(pixels) * 0.17).rounded()), 2)
@@ -98,20 +107,20 @@ final class Lettering {
         let sheet = device.makeTexture(descriptor: d)!
         sheet.replace(region: MTLRegionMake2D(0, 0, wide, tall), mipmapLevel: 0, withBytes: both, bytesPerRow: 2 * wide)
         let c = Case(font: font, sheet: sheet, side: side, row: row, foot: SIMD2(Float(first), Float(side - base)))
-        cases[pixels] = c
+        lock.withLock { cases[pixels] = c }
         return c
     }
 
     /// Draws all that was written since it last did.
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, into format: MTLPixelFormat = Board.light) {
+        ready(for: look)
         defer { lines.removeAll(keepingCapacity: true) }
         guard !lines.isEmpty else { return }
         var look = look
         e.setRenderPipelineState(gpu.shape("letterVertex", "letterFragment", format))
         e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
-        let point = look.out.x / 1728
         for l in lines {
-            let pixels = max(Int((l.size * point).rounded()), 6), c = cut(pixels), size = Float(pixels), rows = l.words.split(separator: "\n", omittingEmptySubsequences: false).map { set(String($0), c.font, size) }
+            let pixels = Lettering.pixels(l.size, look), c = cut(pixels), size = Float(pixels), rows = l.words.split(separator: "\n", omittingEmptySubsequences: false).map { set(String($0), c.font, size) }
             let count = Float(rows.reduce(0) { $0 + $1.count }), box = SIMD2(rows.map { $0.last?.end ?? 0 }.max() ?? 0, Float(rows.count) * Lettering.leading * size)
             let corner = -box * (l.hang + 1) / 2
             var out: [Letter] = [], n: Float = 0

@@ -20,11 +20,12 @@ final class Teller {
     private static func pen(_ v: Telling.Line.Voice) -> (size: Float, light: Float) {
         switch v { case .name: return (40, 3.4); case .men: return (27, 1.5); case .hears: return (25, 1.15); case .says: return (30, 3.2); case .odds: return (30, 2.2); case .but: return (27, 2.6); case .news: return (30, 2.6) }
     }
+    private static let sizes: [Float] = [21, 25, 27, 30, 40]
     private static let rows: [Float] = [48, 88, 130, 171], head: Float = 14, high: Float = 190
 
     /// `size`: of the field, in units. `seats`: where each house's general has his standard. `busy`: where there is something to see, and how much.
     init(_ device: MTLDevice, _ era: Era, inks: [SIMD4<Float>], names: [String], size: SIMD2<Float>, seats: [SIMD2<Float>], busy: [SIMD3<Float>]) {
-        (letters, self.inks, self.names, self.size) = (Lettering(device, era), inks, names, size)
+        (letters, self.inks, self.names, self.size) = (Lettering(device, era, sizes: Teller.sizes), inks, names, size)
         let scale = size.x / 1728, wide = 470 * scale, high = Teller.high * scale
         places = []
         for (k, s) in seats.enumerated() {
@@ -57,6 +58,7 @@ final class Teller {
     /// `now`: the onlooker's seconds. `standards`: where each house's general is.
     func draw(_ told: Telling, _ dispatches: [Dispatch], standards: [SIMD2<Float>?], _ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, into format: MTLPixelFormat = Board.light) {
         let now = look.time, shown = simd_smoothstep(0.35, 0.7, look.dawn) * (1 - simd_smoothstep(0.2, 0.45, look.dusk)), tick = Float(look.n) - 1 + look.part, unit = look.span.x / look.out.x * look.line, scale = look.span.x / 1728
+        letters.ready(for: look)
         guard shown > 0 else { return }
         var out: [Stroke] = [], plates: [Stroke] = [], over: [Stroke] = []
         func ink(_ s: Int, _ light: Float) -> SIMD3<Float> { SIMD3(inks[s].x, inks[s].y, inks[s].z) * light * shown }

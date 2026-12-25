@@ -22,7 +22,7 @@ let usage = """
         --corps 1                  and what each corps has been told and how far it has come; in trenches and in a city, how the attack goes (2: and every unit, for tools/battle/pace.py)
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
-  live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
+  live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs late frames, and the CPU ms of each kind of frame
         --turn 3                   and goes on to the next view every so many seconds, as the V key does
   school <out.genome> --secs 600   schools a genome against itself on the staff's table, from --against or from noise (no GPU)
         --house Rosalind           within that house's leaning among the arms
@@ -216,6 +216,7 @@ case "live":
         let began = CACurrentMediaTime(), n = t.fight.n, making = t.preparing, turns = a.turn.map { f > 0 && f % Int($0 * Double(a.fps)) == 0 } ?? false
         if turns { t.optic = t.optic.next }
         t.advance(to: began)
+        let fight = (CACurrentMediaTime() - began) * 1000
         let cb = t.queue.makeCommandBuffer()!
         t.draw(cb, display: 0, into: out, headroom: a.headroom, fixed: fixed)
         cb.addCompletedHandler { _ in room.signal() }
@@ -223,6 +224,7 @@ case "live":
         let took = (CACurrentMediaTime() - began) * 1000
         let kind = turns ? "a new view" : t.seed != fought ? "the change of battles" : t.fight.n == n ? "no tick" : making ? "a tick, the next battle being made" : t.preparing ? "the verdict" : "a tick"
         kinds[kind, default: []].append(took)
+        if took > slot { print(String(format: "%5.1f s: late, %.1f ms, \(kind), of which the fight %.1f", began - start, took, fight)) }
         if t.seed != fought { fought = t.seed; print(String(format: "%5.1f s: the next battle, seed \(fought)", began - start)) }
     } }
     for _ in 0..<3 { room.wait() }

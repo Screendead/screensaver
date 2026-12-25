@@ -24,7 +24,7 @@ final class RaidEasel: Easel {
 
     init(_ raid: Raid) {
         self.raid = raid
-        lettering = Lettering(raid.lab.gpu.device, raid.engagement.era)
+        lettering = Lettering(raid.lab.gpu.device, raid.engagement.era, sizes: [15])
         // The words stand where least lies under them: in a corner, or at the middle of the upper or the lower edge.
         let site = raid.site, block = SIMD2<Float>(470, 158 + 46) * site.size.x / 1728
         let rooms = site.rooms.flatMap { r in [r.box.mid, SIMD2(Float(r.box.x0), Float(r.box.y0)), SIMD2(Float(r.box.x1), Float(r.box.y0)), SIMD2(Float(r.box.x0), Float(r.box.y1)), SIMD2(Float(r.box.x1), Float(r.box.y1))].map { SIMD3($0, 2) } }
