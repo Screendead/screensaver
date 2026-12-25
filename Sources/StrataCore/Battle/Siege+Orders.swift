@@ -73,6 +73,7 @@ extension Command {
     func leaguer(_ dt: Float) {
         guard var siege = besieging, victor == nil else { return }
         let was = time - dt, whole = Int(time) != Int(was)
+        siege.seen += dt * 30 / siege.pace(time)
         // Men dig by day and by night, as long as nobody is at their throats.
         if time < Siege.dawn + 2 { for d in siege.digs where time > d.from && works[d.work].stands < 1 { works[d.work].stands = max(works[d.work].stands, min((time - d.from) / (d.to - d.from), 1)) } }
         if siege.began == nil, time >= Siege.dawn {

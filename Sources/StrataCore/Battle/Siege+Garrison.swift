@@ -37,7 +37,7 @@ extension Command {
     private func tell(_ i: Int, _ siege: inout Siege, to: SIMD2<Float>, face: SIMD2<Float>) {
         var hears: Float = 1
         if !imagined, let g = chief(1) { hears = min(Float(send(side: 1, rank: 0, from: officers[g].at, to: units[i].report.at).comes - ticks) / 30, 2) }
-        (siege.tasks[i].to, siege.tasks[i].face, siege.tasks[i].since) = (to, face, time + hears)
+        (siege.tasks[i].to, siege.tasks[i].face, siege.tasks[i].since, siege.tasks[i].told) = (to, face, time + hears, siege.seen)
     }
     /// Where a company stands that is sent to where they come over: before it, to either side of that, and behind, wherever there is room and nobody else is.
     private func place(_ p: Press, _ i: Int, beside others: [SIMD2<Float>]) -> SIMD2<Float> {
@@ -52,13 +52,13 @@ extension Command {
     func dispose(_ siege: inout Siege) {
         if siege.yielded != nil { withdraw(&siege); return }
         // Nobody is sent on within twenty of the onlooker's seconds.
-        let patience = 20 * siege.pace(time) / 30, all = units.indices.filter { units[$0].side == 1 && siege.tasks[$0].role == .reserve && units[$0].report.men >= 0.3 * Float(units[$0].men) }
+        let all = units.indices.filter { units[$0].side == 1 && siege.tasks[$0].role == .reserve && units[$0].report.men >= 0.3 * Float(units[$0].men) }
         // He sees where the wall is battered.
         if siege.barred != nil, siege.began == nil, let i = all.first(where: { siege.tasks[$0].site < 0 }), case let y = second(behind: siege.storm.site), siege.tasks[i].to != y.at { tell(i, &siege, to: y.at, face: y.out) }
         // Two in five of them keep their posts, whatever happens elsewhere.
         let at = presses(siege), most = max(all.count * 3 / 5, 2)
         func holds(_ i: Int, _ p: Press) -> Bool { siege.tasks[i].step == 1 && simd_distance(siege.tasks[i].to!, p.at) < 110 }
-        let free = all.filter { i in time > siege.tasks[i].since + patience && !at.contains { holds(i, $0) } }
+        let free = all.filter { i in siege.seen > siege.tasks[i].told + 20 && !at.contains { holds(i, $0) } }
         func nearest(_ p: SIMD2<Float>, _ of: [Int]) -> Int? { of.min { simd_distance_squared(units[$0].report.at, p) < simd_distance_squared(units[$1].report.at, p) } }
         for p in at {
             let there = all.filter { holds($0, p) }

@@ -8,8 +8,8 @@ package struct Siege: Codable {
     /// to keep the walls' heads down. Storm: in, by whatever way is made. Ladder, ram, belfry: to make one. Crew: an engine's. Horse: to ride down whoever sallies.
     enum Role: Int, Codable { case wall, reserve, keep, sally, shot, storm, ladder, ram, belfry, crew, horse, work }
     /// `site`: the stretch it is for, or its engine. `step`: how far along it is in what it does. `mark`: the work it has raised, or the piece it makes for.
-    /// Of those within (Siege+Garrison.swift): `to`: the middle of where it is to stand; `face`: the way it is to look there; `since`: from when on.
-    struct Task: Codable { var role: Role, site = 0, step = 0, mark = -1, since: Float = 0, to: SIMD2<Float>? = nil, face: SIMD2<Float>? = nil }
+    /// Of those within (Siege+Garrison.swift): `to`: the middle of where it is to stand; `face`: the way it is to look there; `since`: from when on; `told`: when it was told so, in the onlooker's seconds.
+    struct Task: Codable { var role: Role, site = 0, step = 0, mark = -1, since: Float = 0, to: SIMD2<Float>? = nil, face: SIMD2<Float>? = nil, told: Float = -100 }
     /// Something that throws: where it stands, what it is, its crew's unit, the piece of wall it batters, and when it last loosed and next will.
     package struct Engine: Codable {
         package var craft: Craft, at: SIMD2<Float>, head: SIMD2<Float>, crew: Int, aim = -1, loosed: Float = -100, next: Float = 0, shots = 0, lands: Float = -1
@@ -61,6 +61,8 @@ package struct Siege: Codable {
     var keepers: Float = 0
     /// When the first storm began, and all of them; and, once he has been thrown back, when he is heard, and what he will say if his council is done.
     package var began: Float?, storms: [Try] = []
+    /// The onlooker's seconds so far.
+    var seen: Float = 0
     var due: Float?, verdict: Verdict?
     /// Since when he is going: he has said that he gives it up, and his men are on their way.
     package var leaving: Float?
@@ -190,7 +192,7 @@ extension Command {
     }
     private func station(_ i: Int, _ p: SIMD2<Float>, _ out: SIMD2<Float>, _ siege: inout Siege) {
         put(i, p, out, .block)
-        (siege.tasks[i].to, siege.tasks[i].face, siege.tasks[i].since) = (p, out, -1000)
+        (siege.tasks[i].to, siege.tasks[i].face) = (p, out)
     }
     /// Where a wall's own men stand on it: the front rank on its walk. Not in its gate, where the others go out, nor in a tower, where nobody can stand and none of them would find his place: beside it.
     private func walk(_ s: Stronghold.Stretch) -> SIMD2<Float> {
