@@ -50,7 +50,7 @@ package final class Command {
     package var era: Era { field.engagement.era }
     /// The war of the trenches, where there is one (Campaign.swift): then every unit has its orders from there. And the council that sits over the next attack.
     package internal(set) var campaign: Campaign?
-    var muse: Moot?
+    var muse: Moot<Campaign.Plan>?, rethinks: Moot<Siege.Verdict>?
     /// The ways for whatever drives in a city.
     lazy var drives = Router(Ways(size: field.size, grid: field.grid, going: zip(field.driven, field.bare.isEmpty ? field.going : field.bare).map { $0 ? $1 : 0 }))
     /// Gas on the wind.
@@ -195,6 +195,8 @@ package final class Command {
     struct Kept: Codable {
         var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
         var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], surveys: Surveys, clouds: [Cloud], heard: Heard, tempo: Float, night: Float, eve: Eve?, campaign: Campaign?, besieging: Siege?, clock: Float, telling: Telling, skies: Skies.State?, burning: [UInt8], fortunes: [Fortune]
+        /// As old as the maps its corps march by (Staff.Kept.ways).
+        var turnings: Int, found: [Int: Int]
     }
     package var kept: Data? {
         let e = PropertyListEncoder()
@@ -205,7 +207,7 @@ package final class Command {
     func snapshot(thoughts: Bool) -> Kept {
         Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
              staffs: staffs.map { $0.kept(thoughts: thoughts, worked: thoughts && (!works.isEmpty || !burning.isEmpty)) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: thoughts ? dispatches : [], surveys: surveys, clouds: clouds, heard: heard, tempo: tempo,
-             night: night, eve: eve, campaign: campaign.map { c in var c = c; if thoughts, let muse { c.next = muse.verdict }; return c }, besieging: besieging, clock: clock, telling: telling, skies: skies?.s, burning: burning, fortunes: fortunes)
+             night: night, eve: eve, campaign: campaign.map { c in var c = c; if thoughts, let muse { c.next = muse.verdict }; return c }, besieging: besieging.map { b in var b = b; if thoughts, let rethinks { b.verdict = rethinks.verdict }; return b }, clock: clock, telling: telling, skies: skies?.s, burning: burning, fortunes: fortunes, turnings: turnings, found: found)
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.
@@ -250,7 +252,7 @@ package final class Command {
             return staff
         }
         // What a general imagines he imagines on the ground as it is; a battle taken up again lays its works on the ground its seed made.
-        if imagined { laid = works.map(\.told) } else { relay() }
+        if imagined { laid = works.map(\.told) } else { relay(); (turnings, found) = (k.turnings, k.found) }
         if streets, !imagined, let a = campaign?.attack { steer(a.plan) }
         if campaign == nil { for (s, was) in zip(staffs, k.staffs) { for c in s.corps.indices where was.ways[c].isEmpty { router.distances(to: s.corps[c].objective, into: s.far[c]) } } }
         for i in units.indices { post(i) }
@@ -284,6 +286,7 @@ package final class Command {
                 for c in s.corps.indices where !s.corps[c].units.isEmpty && time > 0.5 + 0.3 * Float((c * 5 + s.side * 3) % 8) {
                     bear(s, c, dt, look: due(0.7, c + 3 * s.side))
                     if afield, due(3 * slow, c + 3 * s.side) { skirt(s, c) }
+                    if afield, due(2, c + 5 * s.side) { relieve(s, c); bide(s, c) }
                     if due(9, c + 7 * s.side) { general(s, c) }
                     if s.corps[c].legs.isEmpty { if due(6, c + 5 * s.side) { marshal(s, c) } } else if due(1.2, c + 5 * s.side) { direct(s, c) }
                     for i in s.corps[c].units where units[i].report.men >= 1 {
@@ -504,7 +507,7 @@ package final class Command {
         (p.side, p.kind, p.shape, p.men, p.first, p.colours) = (UInt32(u.side), u.kind, u.shape.rawValue, UInt32(u.men), UInt32(u.first), UInt32(u.colours))
         if let b = eve?.lodging(i, at: time) { (p.files, p.gap, p.flags) = (Float(b.row), b.pitch, Post.camped) }
         p.flags |= (u.charges ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0) | (u.seen || !staffed ? 0 : Post.hidden)
-            | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (runs(i) ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0) | (u.aboard ? Post.aboard : 0) | (u.level ? Post.level : 0) | (u.screened ? Post.smoke : 0)
+            | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (runs(i) ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0) | (u.aboard ? Post.aboard : 0) | (u.level ? Post.level : 0) | (u.screened ? Post.smoke : 0) | (hemmed(i) ? Post.hemmed : 0)
         posts[i] = p
     }
 }

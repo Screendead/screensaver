@@ -54,6 +54,8 @@ package final class Battle: Fight {
     let works: Works
     private var paths: Paths
     private let flights: MTLBuffer
+    /// The corners of the wall that a garrison keeps to.
+    private let wall: MTLBuffer?
     /// For each tick not yet reported: what command told the men, what they report, and the work that reports it.
     var posts: [MTLBuffer], trails: [MTLBuffer], musters: [MTLBuffer]
     /// And what there was to hear of it, counted where it happened (Shaders/Battle/Din.metal); the last of these made into what the fight says.
@@ -84,7 +86,7 @@ package final class Battle: Fight {
         rigs = Rigs(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
                       fear: lab.number("fear", 0.035), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.32),
-                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22), cut: lab.number("cut", 0.028),
+                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22) * command.sting, cut: lab.number("cut", 0.028),
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace, kinds: UInt32(command.era.troops.count), rigs: UInt32(rigs.count))
         ground = Ground(lab, field)
         havoc = Havoc(lab, field, minded: command.afield ? Battle.late + 1 : 0)
@@ -117,9 +119,10 @@ package final class Battle: Fight {
         lab.write([0, 0, 0, 1, 0, 0] as [UInt32], to: heads)
         let device = lab.gpu.device
         func filled<T>(_ values: [T]) -> MTLBuffer { values.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: max($0.count, 16))! } }
-        drills = filled(command.era.troops.map(\.drill))
+        drills = filled(command.afield ? command.era.age.fielded : command.era.troops.map(\.drill))
         versus = filled(command.era.age.versus)
         flights = filled(paths.flights)
+        wall = command.field.stronghold.map { filled($0.corners) }
         unitOf = filled(command.units.enumerated().flatMap { i, u in repeatElement(UInt32(i), count: u.men) })
         posts = (0...Battle.late).map { _ in lab.buffer(units * MemoryLayout<Post>.stride, shared: true) }
         trails = (0...Battle.late).map { _ in lab.buffer(units * Command.trail * 8, shared: true) }
@@ -262,6 +265,7 @@ package final class Battle: Fight {
         p.run(rigs.plain ? "move" : command.afield ? "moveField" : "moveRich", all, textures: [ground.land, paths.shore, lodge, lanes ?? paths.shore, havoc.blaze],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
                         was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules, havoc.wind)
+        if let wall { p.run("hem", all, buffers: [men, posts[slot], wall], rules, UInt32(wall.length / 8)) }
         p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot], drills], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self, slot)
@@ -356,6 +360,7 @@ extension Battle {
     package var plans: [Int?]? { command.kinds }
     package var patient: Bool { get { command.patient } set { command.patient = newValue } }
     package func easel() -> any Easel { Board(self) }
+    package var telling: Telling? { command.telling }
     package var story: String { zip(command.houses.indices, command.houses).map { s, h in "\(h.name) \(Int(command.units.reduce(0) { $0 + ($1.side == s && !$1.phantom ? $1.report.men : 0) }))" }.joined(separator: ", ") }
     package var account: [String: Any] {
         ["terrain": command.field.landform.rawValue, "terrainChosen": engagement.terrain != nil, "armies": command.sides, "men": command.soldiers, "houses": command.houses.map(\.name)]

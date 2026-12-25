@@ -188,21 +188,16 @@ vertex RaidBody raidManVertex(const device RaidMan* men [[buffer(0)]], constant 
     const float3 cloth = m.side == 0 ? float3(0.022, 0.024, 0.026) : m.side == 1 ? float3(0.12, 0.11, 0.07) : float3(0.3, 0.26, 0.22);
     return { float4(onScreen(at, v), 0, 1), q, pixelsPerUnit(v) * raidGrown(v), m.stride, m.fired, m.notice, m.pose, m.flags, shade, ink, m.side == 0 && m.element < 8 ? ELEMENT[m.element] : ink, cloth, m.lit, raidFade(v), v.time };
 }
-static inline float raidBox(float2 p, float2 mid, float2 half_, float round_) {
-    const float2 d = abs(p - mid) - half_ + round_;
-    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - round_;
-}
 fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float2 p = in.p;        // metres of his own: x the way he faces, y to his left
     const bool lies = in.pose == POSE_DOWN || in.pose == POSE_ASLEEP, low = in.pose == POSE_CROUCH || in.pose == POSE_SITS || in.pose == POSE_YIELDS;
     // His feet, one before and one behind as he goes; his body; his head; his weapon, on the right, or held up and away if he has given in.
     // One who lies behind his rifle is as long as one who has fallen, and as bright as one who stands.
     const bool flat = lies || in.pose == POSE_PRONE;
-    const float swing = flat ? 0.0 : 0.2 * sin(in.stride * 4.4);
-    float feet = min(length(p - float2(swing, 0.11)), length(p - float2(-swing, -0.11))) - 0.075;
-    float body = flat ? raidBox(p, float2(-0.2, 0), float2(0.5, 0.17), 0.15) : raidBox(p, float2(low ? -0.05 : 0.0, 0), float2(low ? 0.17 : 0.12, 0.26), 0.11);
-    const float head = length(p - float2(flat ? 0.42 : 0.03, 0)) - 0.115;
-    float arm = in.flags & MAN_ARMED && !lies ? raidBox(p, float2(flat ? 0.8 : 0.38, -0.13), float2(0.3, 0.028), 0) : 9.0;
+    const Limbs l = limbsOf(p, flat, low, flat ? 0.0 : 0.2 * sin(in.stride * 4.4));
+    float feet = l.feet;
+    const float body = l.body, head = l.head;
+    float arm = in.flags & MAN_ARMED && !lies ? rifleOf(p, flat) : 9.0;
     if (in.pose == POSE_YIELDS) arm = min(length(p - float2(0.06, 0.36)), length(p - float2(0.06, -0.36))) - 0.07;
     if (flat) feet = 9;
     const float d = min(min(body, head), min(arm, feet));

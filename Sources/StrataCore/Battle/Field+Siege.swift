@@ -8,10 +8,24 @@ package struct Stronghold {
     /// Its middle, the way its besieger lies, and how far its outer wall is from its middle.
     package var at: SIMD2<Float>, out: SIMD2<Float>, reach: Float
     package var stretches: [Stretch] = [], inner: [Stretch] = []
+    /// The corners of its outer wall, in order round it.
+    package var corners: [SIMD2<Float>] = []
     /// The middle of the inner ward and how far its wall is from it; and the open ground before the keep, which whoever holds it fights to keep.
     package var ward: SIMD2<Float>, close: Float, keep: SIMD2<Float>
     /// The tower at the corner where each stretch begins, the drawbridge, and whether water lies before the walls.
     package var towers: [Int?] = [], bridge: Int?, moat = false
+
+    /// How far outside a ring of corners a place is; below 0, how far inside.
+    static func off(_ p: SIMD2<Float>, _ corners: [SIMD2<Float>]) -> Float {
+        var near = Float.infinity, inside = false, j = corners.count - 1
+        for i in corners.indices {
+            let a = corners[i], b = corners[j], ab = b - a, t = min(max(simd_dot(p - a, ab) / simd_length_squared(ab), 0), 1)
+            near = min(near, simd_distance_squared(p, a + ab * t))
+            if (a.y > p.y) != (b.y > p.y), p.x < ab.x * (p.y - a.y) / ab.y + a.x { inside.toggle() }
+            j = i
+        }
+        return near.squareRoot() * (inside ? -1 : 1)
+    }
 }
 
 extension Landform {
@@ -72,17 +86,7 @@ extension Maker {
             } }
         }
         let count = corners.count
-        /// How far outside the walls a place is.
-        func off(_ p: SIMD2<Float>) -> Float {
-            var near = Float.infinity, inside = false, j = count - 1
-            for i in 0..<count {
-                let a = corners[i], b = corners[j], ab = b - a, t = min(max(simd_dot(p - a, ab) / simd_length_squared(ab), 0), 1)
-                near = min(near, simd_distance_squared(p, a + ab * t))
-                if (a.y > p.y) != (b.y > p.y), p.x < ab.x * (p.y - a.y) / ab.y + a.x { inside.toggle() }
-                j = i
-            }
-            return near.squareRoot() * (inside ? -1 : 1)
-        }
+        func off(_ p: SIMD2<Float>) -> Float { Stronghold.off(p, corners) }
 
         // The ground: level within, cleared without; a mound and its glacis, a moat, or a dry ditch.
         let moat = era == .medieval && d.uniform() < 0.8, far = room + 60, low = simd_max((at - far) / c, .zero), high = simd_min((at + far) / c, SIMD2<Float>(grid &- 1))
@@ -105,6 +109,7 @@ extension Maker {
         // The walls, piece by piece, each with its face outwards; towers at the corners; a gate towards whoever comes, and one behind.
         let thick: Float = era == .bronze ? 12 : 10, towered = era != .bronze
         var hold = Stronghold(at: at, out: out, reach: reach, ward: at, close: 0, keep: at, moat: moat)
+        hold.corners = corners
         func wall(_ a: SIMD2<Float>, _ b: SIMD2<Float>, from middle: SIMD2<Float>, gate: Bool, thick: Float) -> Stronghold.Stretch {
             let ab = b - a, long = simd_length(ab), way = ab / long, face = simd_dot(SIMD2(-way.y, way.x), (a + b) / 2 - middle) > 0 ? SIMD2(-way.y, way.x) : SIMD2(way.y, -way.x)
             // Its face is on the left of the way a piece runs.

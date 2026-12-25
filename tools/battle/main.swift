@@ -44,6 +44,7 @@ let usage = """
   trial  <a.genome> --against <b.genome> --set battles=200   how often the first beats the second, on fresh fields (no GPU)
   bench --at 20,60                 GPU ms of a tick and of a picture at each time (run it under tools/vrgpu --time)
   survey --count 200 [--threads 4] makes that many fields and says which fall short, and how long they take (no GPU)
+  sieges --era medieval --count 6   that many sieges on the staff's table (no GPU), or --marks 1: by the soldiers; who won, how each storm went and what it cost
   fleets --era powder --count 8    that many naval battles fought out without a picture: when they met, who won and what it cost (no GPU)
         --away 62                  or whether each age's is the same battle twice, and when put away after so many seconds and taken up again (no GPU)
   sheet <out.png> [--marks 1]      every landform's ground, drawn small on one sheet; marks: its camps and places too
@@ -53,6 +54,8 @@ let usage = """
   raids --count 100 [--threads 4]  that many raids from --seed on: who wins how often, how long they take, and how each ended (no GPU)
   mail --seed 5 --secs 200         all that is told of a battle fought on the staff's table (no GPU)
   letters <out.png>                the lettering of every age
+  tour  <folder>                   every fight of every age as map, camera and thermal, four moments to a sheet, and what is said in it: for a look at all of it
+                                   (--era and --action: those alone; at --size 1296x838 some ten minutes)
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
@@ -262,6 +265,7 @@ case "market": market()
 case "wits": wits()
 case "sky": sky()
 case "council": council()
+case "sieges": sieges()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map": map()
 case "survey": survey()
@@ -278,6 +282,7 @@ case "ground": groundBench()
 case "place": place()
 case "raids": raids()
 case "craft": craftSheet()
+case "tour": tour()
 default:
     print(usage)
     exit(a.verb == "help" ? 0 : 2)

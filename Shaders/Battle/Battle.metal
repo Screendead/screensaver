@@ -33,6 +33,7 @@ constant bool FED = false;
 #include "Scape.metal"
 #include "Feed.metal"
 #include "Troop.metal"
+#include "Entry.metal"
 #include "Reek.metal"
 #include "Banner.metal"
 #include "Plan.metal"

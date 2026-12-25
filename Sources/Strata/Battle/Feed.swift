@@ -64,6 +64,13 @@ extension GPU {
 struct Gaze {
     private var at: SIMD2<Double>?, gone: Float?
 
+    /// A fight that is about one place after another: the camera hangs over the place there is, and cuts to the next once there is one.
+    mutating func cuts(to place: SIMD2<Float>?, across: Double, field: SIMD2<Float>, shape: Double) -> (SIMD2<Double>, Double) {
+        let half = SIMD2(across, across / shape) / 2, whole = SIMD2<Double>(field)
+        if let place { at = simd_clamp(SIMD2<Double>(place), simd_min(half, whole / 2), simd_max(whole - half, whole / 2)) }
+        return (at ?? whole / 2, across)
+    }
+
     /// `first`: the middle of that ground. `across`: how much of it is seen, in units. `fight`: where there is fighting just now, and how much; `now`: the onlooker's seconds;
     /// `patience`: for how many of them it may be out of sight.
     mutating func rests(on first: SIMD2<Float>, across: Double, field: SIMD2<Float>, shape: Double, fight: [(at: SIMD2<Float>, much: Float)], now: Float, patience: Float = 7) -> (SIMD2<Double>, Double) {

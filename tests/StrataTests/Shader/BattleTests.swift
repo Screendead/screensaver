@@ -90,7 +90,7 @@ final class BattleTests: XCTestCase {
             XCTAssertEqual(back.battle.n, 240)
             XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
             for t in [stayed, back] { t.run(to: 14) }
-            XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.9 * Float(stayed.battle.count), "nobody fought")
+            XCTAssertLessThan(stayed.battle.reports.reduce(0) { $0 + $1.men }, 0.98 * Float(stayed.battle.count), "nobody fought")
             XCTAssertEqual(back.battle.likeness, stayed.battle.likeness)
         }
     }

@@ -11,7 +11,7 @@ final class Fronts: Layer {
 
     let depth = Depth.ground
     private let field: Field, setting: Setting, gpu: GPU, city: Bool, wet: MTLTexture
-    private let plots: MTLBuffer?, lines: MTLBuffer?, holes: MTLBuffer?, cars: MTLBuffer?, trees: MTLBuffer?, snags: MTLBuffer?, churn: MTLTexture?, plotCount: Int, lineCount: Int, runs: [Pieces.Run]
+    private let plots: MTLBuffer?, lines: MTLBuffer?, holes: MTLBuffer?, cars: MTLBuffer?, wrecks: MTLBuffer?, trees: MTLBuffer?, snags: MTLBuffer?, churn: MTLTexture?, plotCount: Int, lineCount: Int, runs: [Pieces.Run]
     /// Which of the works are dug, which are wire and which are houses.
     private let dug: [Int], wire: [Int], houses: [Int]
     /// The three lines of each side, piece by piece, as the map has them: how bright each is, and whose; and the ways between them.
@@ -43,6 +43,13 @@ final class Fronts: Layer {
         holes = filled(setting.craters.flatMap { [$0.x, $0.y, $0.z] })
         let parked = setting.cars.enumerated().map { i, c in var c = c; (c.side, c.flags) = (9, UInt32(i * 37 % 255 + 1)); return c }.sorted { $0.craft < $1.craft }
         cars = filled(parked)
+        // For the camera, days of fighting have been over them: the nearer the houses that are fought for, the more of them are burnt out, and a bus stands as it was left.
+        wrecks = filled(parked.enumerated().map { i, c in
+            var c = c, dice = StrataCore.Dice(field.seed, UInt32(7100 + i))
+            let u = dice.uniform(), w = dice.uniform(), near = exp(-(setting.keeps.map { simd_distance($0.at, c.at) }.min() ?? 900) / 170), bus = c.craft == Craft.bus.rawValue
+            if u < (bus ? 0.5 : 0.12) + 0.6 * near { c.harm = 0.62 + 0.38 * w; if bus { let a = (w - 0.5) * 0.7; c.head = SIMD2(c.head.x * cos(a) - c.head.y * sin(a), c.head.x * sin(a) + c.head.y * cos(a)) } }
+            return c
+        })
         trees = filled(field.trees)
         snags = filled(setting.snags)
         if setting.churn.isEmpty { churn = nil } else {
@@ -76,7 +83,7 @@ final class Fronts: Layer {
         // Its rooms, and what there is to be known about it, each only while it matters: what it looks down on, first and last; the ring round it, as far as it is closed; the hole in its wall.
         rooms = []
         guard let o = c.objective else { drawn = nil; return }
-        let w = o.way, n = o.front, him = UInt32(o.side), had = UInt32(1 - o.side), whose = o.over == nil ? had : o.taken ? him : had
+        let w = o.way, n = o.front, him = UInt32(o.side), had = UInt32(1 - o.side)
         func ink(_ s: UInt32) -> UInt32 { s | s << 8 }
         func fades(_ from: Float, _ to: Float, _ x: Float) -> Float { simd_smoothstep(from, from + 0.5, x) * (1 - simd_smoothstep(to - 0.6, to, x)) }
         func line(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ light: Float, _ s: UInt32, dashed: Bool = false, wide: Float = 0) { if light > 0.02 { rooms.append(Span(a: a, b: b, width: wide, from: 0, stands: light, kind: dashed ? 12 : 11, side: ink(s))) } }
@@ -95,13 +102,6 @@ final class Fronts: Layer {
         for r in o.seen { let p = o.rooms[r].at, x = w * (o.room.x - 2.4), y = n * (o.room.y - 2.4); for (a, b) in [(p - x - y, p + x - y), (p + x - y, p + x + y), (p + x + y, p - x + y), (p - x + y, p - x - y)] { line(a, b, 1.6, had) } }
         if let q = c.above(after: 0), q.lift < 20, let r = o.rooms.min(by: { simd_distance($0.at, q.at) < simd_distance($1.at, q.at) }) { for e: Float in [-1, 1] { line(q.at, r.at + w * e * o.room.x * 0.8, 0.8, him) } }
         if o.ropes { for e: Float in [-1, 1] { for f: Float in [-1, 1] { line(o.at + w * e * 5 + n * f * 3, o.at + w * e * 10 + n * f * 7, 1.6, him) } } }
-        // What it is for.
-        let sees = max(fades(-2.6, 4.2, o.seconds) * (o.over == nil ? 1 : 0), o.over.map { fades(0.4, 3.4, $0) } ?? 0), d = o.commands - o.at, far = simd_length(d), to = d / max(far, 1), across = SIMD2(-to.y, to.x)
-        if sees > 0.02 {
-            let reach: Float = 30
-            for e: Float in [-1, 1] { line(o.at + n * o.half.y + w * (e * o.half.x * 0.55), o.commands + across * (e * reach * (simd_dot(across, w) < 0 ? -1 : 1)), 0.55 * sees, whose) }
-            for k in 0..<32 { func p(_ k: Int) -> SIMD2<Float> { let a = Float(k) / 32 * 2 * .pi; return o.commands + SIMD2(cos(a), sin(a)) * reach }; line(p(k), p(k + 1), 1.5 * sees, whose) }
-        }
         // The ring: before it, at either end, behind it to the right and to the left.
         if o.over == nil || o.over! < 1 {
             let spans: [(Float, Float)] = [(42, 138), (-28, 38), (142, 208), (272, 328), (212, 268)], hold = o.over.map { 1 - $0 } ?? 1
@@ -184,7 +184,12 @@ final class Fronts: Layer {
         }
         // On the map of a front there is one thing to look at, and it is not the ground.
         let bare = look.optic == 0 && !city
-        if !bare { bind(e, "holeVertex", "holeFragment", holes, look, inks); strips(e, setting.craters.count) }
+        if !bare {
+            var paved: UInt32 = city ? 1 : 0
+            bind(e, "holeVertex", "holeFragment", holes, look, inks)
+            e.setFragmentBytes(&paved, length: 4, index: 1)
+            strips(e, setting.craters.count)
+        }
         func coat(_ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ n: Int, _ c: Coat, from: Int = 0) {
             var c = c
             bind(e, vertex, fragment, b, look, inks)
@@ -199,12 +204,14 @@ final class Fronts: Layer {
             coat("spanVertex", "spanFragment", lines, lineCount - from, Coat(units: 0, points: 0, layer: 0), from: from * MemoryLayout<Span>.stride)
         }
         if bare { return coat("spanVertex", "digFragment", ways.0, ways.1, Coat(units: -1.4, points: 0, layer: 3)) }
+        if city, look.optic == Optic.satellite.number { coat("cityRubbleVertex", "cityRubbleFragment", made.roofs, roofs.count, Coat(units: 0, points: 0, layer: 0)) }
         coat("spanVertex", "wireFragment", made.wire, strung.count, Coat(units: 0, points: 0, layer: 0))
         coat("spanVertex", "digFragment", made.dug, spans.count, look.optic == 0 ? Coat(units: 0, points: 0.55, layer: 1) : Coat(units: 5, points: 0, layer: 0))
         coat("spanVertex", "digFragment", made.dug, spans.count, Coat(units: 0, points: 0, layer: 2))
     }
     /// The houses, or their shadows, and in a photograph a city's trees.
-    func rise(_ e: MTLRenderCommandEncoder, _ look: Look, _ inks: [SIMD4<Float>], shadow: Bool = false) {
+    /// `low`, `high`: what men stand beside, and what they stand under.
+    func rise(_ e: MTLRenderCommandEncoder, _ look: Look, _ inks: [SIMD4<Float>], shadow: Bool = false, low: Bool = true, high: Bool = true) {
         let inks = paints(inks)
         var shades: UInt32 = shadow ? 1 : 0
         func draw(_ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ n: Int) {
@@ -212,12 +219,13 @@ final class Fronts: Layer {
             e.setVertexBytes(&shades, length: 4, index: 3)
             strips(e, n)
         }
-        if let cars, look.optic != 0 || city { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { 
+        if low, let cars, look.optic != 0 || city { if shadow { Pieces.shade(e, gpu, wrecks ?? cars, runs, look) } else {
             // On the map a car is there to say that this is a street, and no more.
             let dim = look.optic == 0 ? inks + Array(repeating: SIMD4<Float>(0.055, 0.060, 0.076, 1), count: max(10 - inks.count, 0)) : inks
-            Pieces.draw(e, gpu.through(look), cars, runs, look, dim, shadows: false)
+            Pieces.draw(e, gpu.through(look), look.optic == Optic.satellite.number ? wrecks ?? cars : cars, runs, look, dim, shadows: false)
         } }
-        if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
+        if high, city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
+        guard high else { return }
         if let snags, look.optic != 0 { draw("snagVertex", shadow ? "snagShade" : "snagFragment", snags, setting.snags.count) }
         if look.optic == Optic.satellite.number, !shadow, roofs.count > 0 {
             bind(e, "houseFlankVertex", "houseFlankFragment", made.roofs, look, inks)
@@ -225,12 +233,14 @@ final class Fronts: Layer {
         }
         if look.optic != 0 || city { draw("houseVertex", shadow ? "houseShade" : "houseFragment", made.roofs, roofs.count) }
     }
+    func cover(_ e: MTLRenderCommandEncoder, _ look: Look, _ battle: Battle) { if city { rise(e, look, battle.command.houses.map(\.ink), low: false) } }
     func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink), shadow: true) }
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
         let inks = battle.command.houses.map(\.ink)
         // On the map the ground lays the floor, under its trees; in a photograph there is only this.
         if look.optic != 0 { floor(e, look, inks) }
-        rise(e, look, inks)
+        // A camera over a city sees roofs and crowns, and nobody under them: those it lays once the men are drawn (cover).
+        rise(e, look, inks, high: !(city && look.optic == Optic.satellite.number))
         guard look.optic == 0, let drawn else { return }
         var coat = Coat(units: 0, points: city ? 0.55 : 0.8, layer: 0)
         bind(e, "spanVertex", city ? "roomFragment" : "trenchFragment", drawn, look, paints(inks))

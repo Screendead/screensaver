@@ -83,6 +83,9 @@ package struct Armada: Codable {
         package enum Kind: UInt32 { case powder, coal, fire, steam, screen, cordite, exhaust }
         package var at: SIMD2<Float>, drift: SIMD2<Float>, born: Float, life: Float, size: Float, kind: UInt32
     }
+    /// What flies fast leaves its puffs further apart than they are wide. So that its trail is one, the drift of a puff of steam is so small a part of the way to the one
+    /// before it that nobody sees it move, and the shader draws it as far as that one (FLEET_REACH).
+    package static let reach: Float = 50
     package struct Wash { package var at: SIMD2<Float>, born: Float, force: Float }
     /// Smoke laid on purpose, which guns cannot see through.
     package struct Screen { package var at: SIMD2<Float>, born: Float }

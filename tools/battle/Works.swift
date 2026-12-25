@@ -69,3 +69,35 @@ func worksReckoned() {
         r.tick()
     }
 }
+
+/// Sieges one after another, from --seed on, with both councils sitting: who won, how each try at getting in went, and what it cost. On the staff's table, or with --marks 1
+/// by the soldiers themselves, each with its digest, and put away and taken up again with --away s. One after another, on no more threads than a council takes: run one age at a time.
+func sieges() {
+    var won = [0, 0], first = 0, seen = Float(0)
+    for seed in a.seed..<(a.seed + UInt32(a.count)) { autoreleasepool {
+        let c: Command, long: Float
+        var like = ""
+        if a.marks {
+            guard let device, let gpu = GPU(device: device, library: "Battle"), var t = Theatre(gpu: gpu, seed: seed, aspect: Double(a.size.x) / Double(a.size.y), wish: Wish(era: a.era ?? .medieval, action: .siege), league: a.league, overrides: a.set) else { print("no GPU"); exit(1) }
+            // Ticked here and not by the theatre, which would begin on the next siege, councils and all, as soon as one is won.
+            func fight(to end: Int) { let b = t.battle; b.patient = true; while b.victor == nil, b.n < min(end, b.longest) { autoreleasepool { let cb = t.queue.makeCommandBuffer()!; b.tick(cb); cb.commit() } } }
+            if let away = a.away { fight(to: Int(away * Double(Battle.rate))); t = again(t) }
+            fight(to: .max)
+            (c, long, like) = (t.battle.command, t.battle.seconds, String(format: " %016llx", t.battle.likeness))
+        } else {
+            let e = Engagement(Wish(era: a.era ?? .medieval, action: .siege), seed: seed), old = e.era.rawValue != "powder"
+            let field = Field(seed: seed, size: SIMD2(1728, 1120), landform: old && Landform(drawnBy: seed) == .fortress ? .mesas : nil, sides: 2, for: e)
+            c = Command(field: field, houses: a.league.contenders(seed, sides: 2).map { a.league.houses[$0] }, men: Command.men(2), seed: seed)
+            let r = Reckoning(c)
+            c.patient = true
+            var s: Float = 0
+            while c.victor == nil, c.time < Siege.dawn + Siege.last + Siege.through { s += 30 * Reckoning.step / c.besieging!.pace(c.time); r.tick() }
+            long = s
+        }
+        if let v = c.victor { won[v] += 1 }
+        if c.besieging?.storms.first?.end != .lodged { first += 1 }
+        seen += long / Float(a.count)
+        print(String(format: "seed %d, side %@, %.0f s, %.0f to look at; %@%@", seed, c.victor.map(String.init) ?? "-", c.time, long, c.chronicle, like))
+    } }
+    print("\((a.era ?? .medieval).rawValue): the besieger won \(won[0]), the garrison \(won[1]); the first storm failed \(first) times of \(a.count); \(Int(seen)) s to look at")
+}
