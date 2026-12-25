@@ -73,7 +73,7 @@ package final class Theatre {
     /// Most battles in the field have two sides, some three or four; any other fight has two.
     private static func bout(on lab: Lab, _ wish: Wish, _ league: League, curtain: Bool, gently: Bool = false) -> Bout? {
         var dice = StrataCore.Dice(lab.seed, 31)
-        let e = Engagement(wish, seed: lab.seed), luck = dice.uniform(), sides = Int(lab.number("sides", Float(e.armies ?? (e.action != .battle || luck < 0.7 ? 2 : luck < 0.87 ? 3 : 4))))
+        let e = Engagement(wish, seed: lab.seed), luck = dice.uniform(), sides = Int(lab.number("sides", Float(e.armies ?? (e.action != .battle || !e.era.passed || luck < 0.7 ? 2 : luck < 0.87 ? 3 : 4))))
         let contenders = league.contenders(lab.seed, sides: sides)
         guard let fight = Theatre.fight(lab, e, contenders.map { league.houses[$0] }) else { return nil }
         if curtain { fight.begin(gently: gently) }
@@ -131,17 +131,18 @@ package final class Theatre {
     private func tick(waiting: Bool = false) {
         if let won = bout.won, Float(bout.fight.n - won.n) >= (Theatre.aftermath + Theatre.dark) * bout.fight.pace { change(waiting: waiting) }
         let cb = queue.makeCommandBuffer()!
+        bout.fight.patient = waiting
         bout.fight.tick(cb)
         cb.commit()
         age += 1
         judge()
     }
-    /// The ticks due by `now`, for whichever display draws first in a frame. After a stall no more than two are made up, so that none
-    /// waits for another of the same frame.
+    /// The ticks due by `now`, for whichever display draws first in a frame. After a stall no more than two are made up, or three while a night
+    /// goes by, so that none waits for another of the same frame.
     package func advance(to now: CFTimeInterval) {
-        part += min(Float(now - (last ?? now)) * bout.fight.pace, 2)
+        part += min(Float(now - (last ?? now)) * bout.fight.pace, bout.fight.pace > 45 ? 3 : 2)
         last = now
-        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight) }
+        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight, light: dawn * (1 - dusk)) }
     }
 
     /// Seconds since a tick of this battle, for whoever looks on.
@@ -210,16 +211,31 @@ extension Theatre {
         while Double(age) < ticks { autoreleasepool { tick(waiting: true) } }
         part = Float(simd_clamp(ticks - Double(age - 1), 0, 1))
     }
-    /// Seconds of battle in a second of whoever looks on.
+    /// Seconds of battle in a second of whoever looks on, just now.
     package var speed: Double { Double(bout.fight.pace) / Double(Battle.rate) }
     /// The picture at `seconds` of battle since the first began, drawn for the onlooker's half second before as well, which is about how long its trails take.
     package func picture(at seconds: Double, into out: MTLTexture, headroom: Float = 1, lead: Int = 30, fixed: (SIMD2<Double>, Double)? = nil) {
         for f in (0...lead).reversed() { autoreleasepool {
             pass(to: max(seconds - Double(f) / 60 * speed, 0.1))
-            let cb = queue.makeCommandBuffer()!
-            draw(cb, display: 0, into: out, headroom: headroom, fixed: fixed)
-            cb.commit()
-            cb.waitUntilCompleted()
+            show(out, headroom, fixed)
         } }
+    }
+    /// The picture so many of the onlooker's seconds later, at whatever pace the fight has by then.
+    package func picture(after seconds: Double, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
+        var left = Float(seconds)
+        while case let room = (1 - part) / bout.fight.pace, left >= room {
+            left -= room
+            autoreleasepool { tick(waiting: true) }
+            part = 0
+            ears?.hear(bout.fight, light: dawn * (1 - dusk))
+        }
+        part += left * bout.fight.pace
+        autoreleasepool { show(out, headroom, fixed) }
+    }
+    private func show(_ out: MTLTexture, _ headroom: Float, _ fixed: (SIMD2<Double>, Double)?) {
+        let cb = queue.makeCommandBuffer()!
+        draw(cb, display: 0, into: out, headroom: headroom, fixed: fixed)
+        cb.commit()
+        cb.waitUntilCompleted()
     }
 }

@@ -136,11 +136,13 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
     if (stuff.coat > 1) {
         const float3 paints[7] = { float3(0.46, 0.46, 0.45), float3(0.030, 0.032, 0.036), float3(0.20, 0.21, 0.22), float3(0.23, 0.032, 0.026), float3(0.045, 0.085, 0.17), float3(0.33, 0.31, 0.26), float3(0.60, 0.60, 0.58) };
         skin = paints[uint(7 * unit(pcg3(uint3(who, 11, 5)).x))];
+        // Paint that has stood in the street through all of it: dust on it, and the colour half gone.
+        if (FED) skin = mix(mix(float3(dot(skin, float3(0.33))), skin, 0.62), float3(0.20, 0.19, 0.17), 0.30) * (0.62 + 0.3 * unit(pcg3(uint3(who, 12, 5)).x));
     } else if (stuff.coat > 0) {
         const float3 coats[5] = { float3(0.125, 0.058, 0.028), float3(0.21, 0.095, 0.035), float3(0.055, 0.032, 0.022), float3(0.40, 0.375, 0.34), float3(0.026, 0.022, 0.021) };
         skin = coats[uint(5 * unit(pcg3(uint3(who, uint(int(round(part.anchor.y * 1.6)) + 40), 5)).x))];
     }
-    if (stuff.dye > 0) skin = mix(skin, clothOf(ink), stuff.dye);
+    if (stuff.dye > 0) skin = mix(skin, FED ? coatOf(v, ink) * 1.5 : clothOf(ink), stuff.dye);
     // No two alike, and a wreck burnt black.
     skin *= 0.90 + 0.20 * unit(pcg3(uint3(who, part.stuff, 9)).x);
     if (stuff.warmth > 0) skin *= 1 - 0.45 * wreck; else skin = mix(skin, float3(0.017, 0.014, 0.012) + skin * float3(0.16, 0.12, 0.10), smoothstep(0.45, 1.0, p.harm));
@@ -178,11 +180,15 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         o.light = float4(c, there);
         o.lit = 2;
     } else if (v.optic == SATELLITE) {
-        o.light = float4(skin, there);
+        // What flies by night shows no light and has none on it: a darker shape against the ground, hardly there.
+        o.light = float4(FED && p.lift > 0 && v.sun < 0 ? skin * 0.10 : skin, there);
     } else {
         // Metal under the open sky is a little colder than the ground, and its edges catch what warmth there is.
-        const float hour = 0.17 + 0.16 * smoothstep(-0.05, 0.6, v.sun), body = stuff.warmth * (1 - 0.75 * wreck);
-        o.light = float4(max(hour * (part.kind == CRAFT_LINE && part.wide <= 0 ? 0.6 : 0.85 + 0.6 * dot(skin, float3(0.33))), body) + hot, 0, 0, there);
+        const float hour = max(0.17 + 0.16 * smoothstep(-0.05, 0.6, v.sun), p.flags & 256 ? 0.44 : 0.0), body = stuff.warmth * (1 - 0.75 * wreck);
+        // Whose it is: the breath of its side's colour that the men have (g, b and gloss carry it).
+        const float3 tint = mix(float3(1), ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3), 0.24);
+        o.light = float4(max(hour * (part.kind == CRAFT_LINE && part.wide <= 0 ? 0.6 : 0.85 + 0.6 * dot(skin, float3(0.33))), body) + hot, tint.g, tint.b, there);
+        o.gloss = tint.r;
         o.lit = 3;
     }
     return o;
@@ -193,7 +199,7 @@ static inline float4 craftLight(CraftSeen in, constant Look& v) {
     if (in.lit == 2) return float4(in.light.rgb, a);
     if (in.lit == CRAFT_SMOKES) return float4(in.light.rgb, a * pow(saturate(1 - length_squared(in.slope)), 1.5));
     const float3 n = normalize(float3(in.slope, 1));
-    if (in.lit == 3) return float4(heatOf(in.light.r * (0.80 + 0.20 * n.z) + 0.10 * (1 - n.z)), a);
+    if (in.lit == 3) return float4(heatOf(in.light.r * (0.80 + 0.20 * n.z) + 0.10 * (1 - n.z)) * float3(in.gloss, in.light.g, in.light.b), a);
     const float z = heightOf(v), glint = saturate(dot(n, normalize(float3(-SUNWARD * sqrt(1 - z * z), z + 1))));
     return float4(min(in.light.rgb * daylight(v, facingOf(v, -in.slope)) + in.gloss * 0.55 * pow(glint, 60.0) * sunlight(v), 3.0), a);
 }
@@ -231,7 +237,8 @@ vertex Whole craftCoverVertex(const device Piece* pieces [[buffer(0)]], const de
     if (p.craft != asked.x || p.scale <= 0) return { float4(0, 0, -9, 1) };
     const float r = reach.x * v.metre * p.scale + 2 / pixelsPerUnit(v) + (v.part < 1 ? distance(before[i].at, p.at) : 0.0);
     const float2 far = shadowOf(v) * (reach.y * v.metre * p.scale + p.lift);
-    return { float4(onScreen(p.at + mix(-r, far + r, float2(corner & 1, corner >> 1)), v), 0, 1) };
+    // A camera may have the sun from any side (Look.sunward).
+    return { float4(onScreen(p.at + mix(min(far, 0.0) - r, max(far, 0.0) + r, float2(corner & 1, corner >> 1)), v), 0, 1) };
 }
 fragment float4 craftUnveiled(Whole in [[stage_in]], float4 under [[color(0)]], constant Look& v [[buffer(0)]]) { return float4(under.rgb / craftVeiling(craftVeil(under.rgb), v), 1); }
 // Where they let no sun through, for a fight that gathers its shadows in a pass of their own.

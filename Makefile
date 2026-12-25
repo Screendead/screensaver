@@ -8,7 +8,15 @@ WAR      := $(shell find Shaders/Battle -name '*.metal')
 SHARED   := Shaders/Common/Random.metal Shaders/Common/Light.metal Shaders/Common/Color.metal Shaders/Passes/Capture.metal
 SHADERS  := $(filter-out $(SCOPE) $(WAR) Shaders/Common/Random.metal Shaders/Common/Light.metal,$(shell find Shaders -name '*.metal'))
 
-all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(APP)/Contents/Info.plist
+# Recordings of the sounds of war, where tools/sound/gather.py has made a bank of them. They may be used but not published, so they are never in git, and without
+# them the battles are heard as the synthesizer makes them.
+SOUNDS   := $(patsubst build/sounds/%,$(RES)/Sounds/%,$(wildcard build/sounds/bank.*))
+
+all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(RES)/BattleCamera.metallib $(APP)/Contents/Info.plist $(SOUNDS)
+
+$(RES)/Sounds/%: build/sounds/%
+	@mkdir -p "$(dir $@)"
+	cp "$<" "$@"
 
 # Copied to a new file and moved over the old: the kernel kills a signed binary rewritten in place.
 $(BIN): $(SOURCES)
@@ -17,18 +25,27 @@ $(BIN): $(SOURCES)
 	cp "$$(swift build -c release --show-bin-path)/voxelreverie" "$@.new"
 	mv -f "$@.new" "$@"
 
+# Written beside it and then moved: whoever runs with the old one still reads from it.
 $(RES)/Saver.metallib: $(SHADERS)
 	@mkdir -p "$(RES)"
-	xcrun metal -O3 -std=metal3.1 Shaders/Saver.metal -o "$@"
+	xcrun metal -O3 -std=metal3.1 Shaders/Saver.metal -o "$(@D)/new-$(@F)"
+	mv -f "$(@D)/new-$(@F)" "$@"
 
 # The workbench has one of its own: the app's must match the app's binary.
 $(RES)/Microscope.metallib build/microscope/Microscope.metallib: $(SCOPE) $(SHARED)
 	@mkdir -p "$(dir $@)"
-	xcrun metal -O3 -std=metal3.1 Shaders/Microscope/Microscope.metal -o "$@"
+	xcrun metal -O3 -std=metal3.1 Shaders/Microscope/Microscope.metal -o "$(@D)/new-$(@F)"
+	mv -f "$(@D)/new-$(@F)" "$@"
 
 $(RES)/Battle.metallib build/battle/Battle.metallib: $(WAR) $(SHARED)
 	@mkdir -p "$(dir $@)"
-	xcrun metal -O3 -std=metal3.1 Shaders/Battle/Battle.metal -o "$@"
+	xcrun metal -O3 -std=metal3.1 Shaders/Battle/Battle.metal -o "$(@D)/new-$(@F)"
+	mv -f "$(@D)/new-$(@F)" "$@"
+
+$(RES)/BattleCamera.metallib build/battle/BattleCamera.metallib: $(WAR) $(SHARED)
+	@mkdir -p "$(dir $@)"
+	xcrun metal -O3 -std=metal3.1 -DCAMERA Shaders/Battle/Battle.metal -o "$(@D)/new-$(@F)"
+	mv -f "$(@D)/new-$(@F)" "$@"
 
 $(APP)/Contents/Info.plist: Info.plist
 	@mkdir -p "$(dir $@)"
@@ -41,7 +58,7 @@ culture: build/microscope/Microscope.metallib
 	mv -f build/microscope/culture.new build/microscope/culture
 
 # The battle's, likewise: tools/vrgpu -- build/battle/battle
-battle: build/battle/Battle.metallib
+battle: build/battle/Battle.metallib build/battle/BattleCamera.metallib
 	swift build -c release --product battle
 	cp "$$(swift build -c release --show-bin-path)/battle" build/battle/battle.new
 	mv -f build/battle/battle.new build/battle/battle

@@ -10,9 +10,13 @@ package final class GPU {
     let build: String
     private var compute: [String: MTLComputePipelineState] = [:]
     private var render: [String: MTLRenderPipelineState] = [:]
+    private let name: String
+    private lazy var fed = name.isEmpty ? nil : GPU(device: device, library: name + "Camera")
+    /// The same shaders as they are compiled for a camera's picture, where they are (Battle.metal).
+    var camera: GPU { fed ?? self }
 
     package init?(device: MTLDevice, library name: String = "Saver") {
-        self.device = device
+        (self.device, self.name) = (device, name)
         // Loose build: metallib next to the binary.
         let beside = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent(name + ".metallib")
         guard let url = [Bundle.main.url(forResource: name, withExtension: "metallib"), beside].compactMap({ $0 }).first(where: { FileManager.default.fileExists(atPath: $0.path) }),
@@ -24,7 +28,7 @@ package final class GPU {
     init(device: MTLDevice, library: MTLLibrary) {
         self.device = device
         self.library = library
-        build = ""
+        (build, name) = ("", "")
     }
 
     func pipeline(_ name: String) -> MTLComputePipelineState? {

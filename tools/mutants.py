@@ -47,6 +47,7 @@ MUTANTS = [
     ('SettingsTests/testBiomeByNameOrNumber', S + 'Config/Biome.swift', '$0.caseInsensitiveCompare(name) == .orderedSame', '$0 == name'),
     ('SettingsTests/testBiomeRoundTripsThroughTheSeed', S + 'Config/Biome.swift', 'UInt32(biome) << 20', 'UInt32(biome) << 19'),
     ('SettingsTests/testSceneAndSlide', S + 'Config/Settings.swift', 's.scene = Scene(rawValue: next())', 's.scene = Scene(rawValue: next()) ?? .flight'),
+    ('SettingsTests/testItIsHeardOnlyWhenStartedByHand', S + 'Config/Scene.swift', 'self == .always || self == .started && byHand', 'self != .never'),
     ('VoyageTests/testAFlightComesBackWhereItWas', S + 'Camera/Voyage.swift', 'pitch: pitch, roll: roll, time: time', 'pitch: pitch, roll: 0, time: time'),
     # The microscope.
     ('MicroscopeTests/testLayoutsMatchTheShader', C + 'Microscope/NeuralCulture.swift', 'excite = 300', 'excite = 304'),
@@ -59,6 +60,8 @@ MUTANTS = [
     ('CommandTests/testTheRouterFindsTheShortestWays', S + 'Battle/Router.swift', 'let e = d + min(c, 4000)', 'let e = d + min(c, 24)'),
     ('BattleTests/testLayoutsMatchTheShader', C + 'Battle/Battle.swift', 'soldier = 48', 'soldier = 64'),
     ('BattleTests/testABattlePutAwayGoesOnAsIfItHadStayed', C + 'Battle/Battle+Kept.swift', 'heads, numbers, ground.relief', 'heads, ground.relief'),
+    ('BattleTests/testNobodyJumpsAsATickEnds', 'Shaders/Battle/Guise.metal', 's.at = s.man.at - s.man.step * (1 - v.part);', 's.at = s.man.at;'),
+    ('BattleTests/testNobodyJumpsAsATickEnds', 'Shaders/Battle/Troop.metal', 'if (arm != GUNS) { at += strayOf(s.at, own.xy, v, seen_);', 'if (arm != GUNS) { at += strayOf(a.at, own.xy, v, seen_);'),
     ('BattleTests/testANewBattleFollowsAWonOne', C + 'Battle/Theatre.swift', '            league.settle(contenders, victor: won.side, seed: seed, plans: plans)\n', ''),
     # Table decoders.
     ('MapTablesTests/testSitesDecodeWithTheirLamps', S + 'World/MapTables.swift', 'code / 32 - 16', 'code / 32 - 15'),

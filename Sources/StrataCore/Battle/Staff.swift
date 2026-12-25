@@ -26,13 +26,24 @@ struct Corps: Codable {
     var silent: Float = 0
     /// What the general's plan has it do, which of that it is at, and whether it has set out for it.
     var legs: [Leg] = [], leg = 0, sent = false
+    /// Orders that have not come yet, and the last that has.
+    var mail: [Errand] = [], heard = 0
     /// Whether it begins the battle in the second echelon, where the enemy cannot tell what it is for.
     var deep = false
     var ahead: [Leg] { Array(legs.dropFirst(leg)) }
     /// Whether it marches by a way found to keep it out of sight.
     var wary = false
+    /// Whether its way was last found with something burning.
+    var skirts = false
+    /// Whether it stands in close order, block by block, and goes on as it stands; whether it has met the enemy; and the corps it has gone in for.
+    var drawn = false, met = false, relieves: Int?
     /// Its units taken together, as they last reported.
     var at = SIMD2<Float>(), strength: Float = 0, whole: Float = 1, nerve: Float = 1, engaged: Float = 0, spread: Float = 0
+}
+
+extension Staff {
+    /// Whether a unit is of the second echelon.
+    func deeps(_ i: Int, _ units: UnsafeMutableBufferPointer<Unit>) -> Int { units[i].corps < corps.count && corps[units[i].corps].deep ? 1 : 0 }
 }
 
 struct Raid: Codable {
@@ -89,10 +100,11 @@ final class Staff {
         var at: SIMD2<Float>, strength: Float, whole: Float, foes: Float, mostFoes: Float, foesAt: SIMD2<Float>, foesSpread: Float, held: Float
     }
     /// `thoughts`: with what the general is thinking over, once he has done so.
-    func kept(thoughts: Bool) -> Kept {
+    /// `worked`: something is built on the field, so that the maps of its corps are as old as the orders they were made for.
+    func kept(thoughts: Bool, worked: Bool) -> Kept {
         Kept(corps: corps, raids: raids, mines: mines, sightings: Array(sightings), known: known, own: own, map: chart.data, mood: mood, rockets: rockets, quiet: quiet,
              idea: idea, ponders: ponders, turned: turned, due: thoughts ? thought?.due : nil, choice: thoughts ? thought?.choice : nil,
-             ways: far.indices.map { corps[$0].wary ? Data(bytes: far[$0], count: squares * 4) : Data() },
+             ways: far.indices.map { corps[$0].wary || worked ? Data(bytes: far[$0], count: squares * 4) : Data() },
              at: at, strength: strength, whole: whole, foes: foes, mostFoes: mostFoes, foesAt: foesAt, foesSpread: foesSpread, held: held)
     }
     func take(up k: Kept) {

@@ -32,13 +32,15 @@ final class Reek {
         p.run("drift", now.size, textures: [now, before, battle.havoc.blaze], battle.rules, wind, battle.seconds)
         p.end()
         air.swapAt(0, 1)
-        var rules = battle.rules, dry = SIMD2<Float>(battle.ground.country.dust, 0)
+        // By night the ground is wet with dew.
+        var rules = battle.rules, dry = SIMD2<Float>(battle.command.time < 0 ? 0 : battle.ground.country.dust, 0)
         func add(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ from: MTLBuffer, _ count: Int) {
             e.setRenderPipelineState(gpu.shape(vertex, fragment, .rgba16Float, points: true, .sum))
             e.setVertexBuffer(from, offset: 0, index: 0)
             e.setVertexBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
             e.setVertexBuffer(battle.latest, offset: 0, index: 2)
             e.setVertexBytes(&dry, length: 8, index: 3)
+            e.setVertexBuffer(battle.drills, offset: 0, index: 4)
             e.setVertexTexture(battle.ground.wet, index: 0)
             e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: count)
         }

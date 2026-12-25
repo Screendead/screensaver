@@ -16,9 +16,9 @@ func reckon() {
         (.rifles, .line, .rifles, .line, west, true, "70 apart", "even 74 s 89 82"), (.rifles, .line, .rangers, .loose, west, true, "70 apart", "even 104 s 64 79"), (.rangers, .loose, .rangers, .loose, west, true, "70 apart", "even 113 s 80 73"),
     ]
     for (x, p, y, q, face, both, how, real) in rows {
-        let gun = x.drill.range > 0 && y.drill.range > 0, field = Field(flat: SIMD2(1024, 512))
-        var units = [Unit(side: 0, corps: 0, arm: x, men: Int(x.drill.men), first: 0, at: SIMD2(gun ? 465 : 400, 256), face: east, shape: p),
-                     Unit(side: 1, corps: 0, arm: y, men: Int(y.drill.men), first: 0, at: SIMD2(535, 256), face: face, shape: q)]
+        let gun = x.drill.range > 0 && y.drill.range > 0, field = Field(flat: SIMD2(1024, 512), a.era ?? .powder)
+        var units = [Unit(side: 0, corps: 0, troop: x.troop, men: Int(x.drill.men), first: 0, at: SIMD2(gun ? 465 : 400, 256), face: east, shape: p),
+                     Unit(side: 1, corps: 0, troop: y.troop, men: Int(y.drill.men), first: 0, at: SIMD2(535, 256), face: face, shape: q)]
         for i in 0..<2 { units[i].look = units[i].face }
         // Open order stands deep, and range counts from the middle.
         if p == .loose, q == .loose { units[0].at.x += 14; units[1].at.x -= 14; for i in 0..<2 { units[i].report.at = units[i].middle } }
@@ -43,8 +43,8 @@ func reckon() {
         print(String(format: "%@ %7@ %7.0f %10.0f %5.0f      soldiers: %@", name, broke, c.time - (met ?? c.time), lost.x, lost.y, real))
     }
     // Battalions at rest that the enemy has cut off.
-    let c = Command(field: Field(flat: SIMD2(1024, 512)), houses: Array(League().houses.prefix(2)), men: 0, seed: 1,
-                    units: [Arm.foot, .rifles, .horse].enumerated().map { Unit(side: $0, corps: 0, arm: $1, men: Int($1.drill.men), first: 0, at: SIMD2(300 + 200 * Float($0), 256), face: east) }.filter { $0.side < 2 }), r = Reckoning(c)
+    let c = Command(field: Field(flat: SIMD2(1024, 512), a.era ?? .powder), houses: Array(League().houses.prefix(2)), men: 0, seed: 1,
+                    units: [Arm.foot, .rifles, .horse].enumerated().map { Unit(side: $0, corps: 0, troop: $1.troop, men: Int($1.drill.men), first: 0, at: SIMD2(300 + 200 * Float($0), 256), face: east) }.filter { $0.side < 2 }), r = Reckoning(c)
     c.staffed = false
     var broke = [Float](repeating: 0, count: c.units.count)
     while c.time < 60 { r.tick(); for i in broke.indices { c.units[i].cut = 99; if broke[i] == 0, r.reports[i].men < 1 { broke[i] = c.time } } }

@@ -137,13 +137,16 @@ private func marked(_ f: Field) -> Field {
     return f
 }
 
+/// A field made for a sort of fight, if one is asked for.
+var front: Engagement? { a.action.map { Engagement(Wish(era: a.era ?? $0.eras[0], action: $0), seed: a.seed) } }
+
 func lands() {
     guard let device, let gpu = GPU(device: device, library: "Battle") else { print("no GPU, or no Battle.metallib beside me"); exit(1) }
     let all = a.verb == "sheet" ? Landform.allCases : [a.landform ?? Landform(drawnBy: a.seed)], columns = a.verb == "sheet" ? 3 : 1, rows = (all.count + columns - 1) / columns
     let out = target(a.size), sheet = SIMD2(a.size.x * columns, a.size.y * rows)
     var px = [UInt8](repeating: 24, count: sheet.x * sheet.y * 4)
     for (i, l) in all.enumerated() {
-        let shape = Double(a.size.x) / Double(a.size.y), across = Int(a.set["across"] ?? 1728), f = Field(seed: a.seed, size: SIMD2(across, Int((Double(across) / shape / 16).rounded()) * 16), landform: l, sides: a.sides)
+        let shape = Double(a.size.x) / Double(a.size.y), across = Int(a.set["across"] ?? 1728), f = Field(seed: a.seed, size: SIMD2(across, Int((Double(across) / shape / 16).rounded()) * 16), landform: a.action == nil ? l : nil, sides: a.sides, for: front)
         guard Ground.picture(gpu, a.marks ? marked(f) : f, at: a.times[0], into: out, optic: a.optic, sun: a.set["sun"] ?? 1, fixed: fixed) != nil else { print("no picture"); exit(1) }
         let one = pixels(out)
         for y in 0..<(a.size.y - (all.count > 1 ? 4 : 0)) {
@@ -156,7 +159,7 @@ func lands() {
 }
 
 func map() {
-    let across = Int(a.set["across"] ?? 1728), plain = Field(seed: a.seed, size: SIMD2(across, across * 1120 / 1728 / 16 * 16), landform: a.landform, sides: a.sides), field = a.marks ? marked(plain) : plain, g = field.grid
+    let across = Int(a.set["across"] ?? 1728), plain = Field(seed: a.seed, size: SIMD2(across, across * 1120 / 1728 / 16 * 16), landform: a.landform, sides: a.sides, for: front), field = a.marks ? marked(plain) : plain, g = field.grid
     var px = [UInt8](repeating: 0, count: g.x * g.y * 4)
     for i in 0..<(g.x * g.y) {
         let line = i % g.x + 1 < g.x && Int(field.height[i] / 5) != Int(field.height[i + 1] / 5) || i + g.x < field.height.count && Int(field.height[i] / 5) != Int(field.height[i + g.x] / 5)
@@ -184,15 +187,28 @@ func groundBench() {
     }
 }
 
-/// Each camp's size, and how far it is from the middle of its front to the edge of the field behind it.
+/// How many units lie on another's ground the night before, with less than half their own room between their middles.
+private func huddled(_ f: Field, sides: Int, seed: UInt32) -> (huddled: Int, units: Int) {
+    let c = Command(field: f, houses: League().contenders(seed, sides: sides).map { League().houses[$0] }, men: Command.men(sides), seed: seed, wit: .none, eve: true)
+    let lie = zip(c.units, c.eve!.bivouacs).map { u, b -> (at: SIMD2<Float>, half: Float) in
+        let deep = u.arm == .horse ? Float(b.fires) * Eve.picket : u.arm == .guns ? 14 : Float((b.fires + b.row - 1) / b.row) * b.pitch
+        return (b.at - b.face * deep / 2, min(Float(b.row) * b.pitch, deep) / 2)
+    }
+    return (lie.indices.filter { i in lie.indices.contains { $0 != i && simd_distance(lie[$0].at, lie[i].at) < (lie[i].half + lie[$0].half) / 2 } }.count, lie.count)
+}
+
+/// Each camp's size, and how far it is from the middle of its front to the edge of the field behind it; and whether there is room for everybody the night before.
 func camps() {
+    var all = (huddled: 0, units: 0)
+    defer { print("\(all.huddled) of \(all.units) units lie on others") }
     for seed in 1...UInt32(a.count) {
-        let f = Field(seed: seed, size: SIMD2(1728, 1120), landform: a.landform, sides: a.armies ?? 2), all = SIMD2<Float>(f.size)
+        let f = Field(seed: seed, size: SIMD2(1728, 1120), landform: a.landform, sides: a.armies ?? 2), size = SIMD2<Float>(f.size), h = huddled(f, sides: a.armies ?? 2, seed: seed)
+        all = (all.huddled + h.huddled, all.units + h.units)
         let line = f.camps.prefix(a.armies ?? 2).map { c -> String in
             var behind: Float = 0
-            while case let p = c.at + c.face * (c.depth * 0.42 - behind), p.x > 0, p.y > 0, p.x < all.x, p.y < all.y { behind += 4 }
+            while case let p = c.at + c.face * (c.depth * 0.42 - behind), p.x > 0, p.y > 0, p.x < size.x, p.y < size.y { behind += 4 }
             return String(format: "%4.0f x %3.0f, %3.0f behind", c.width, c.depth, behind)
         }.joined(separator: "  |  ")
-        print("\(seed) \(f.landform.rawValue.padding(toLength: 9, withPad: " ", startingAt: 0)) \(line)")
+        print("\(seed) \(f.landform.rawValue.padding(toLength: 9, withPad: " ", startingAt: 0)) \(line); \(h.huddled) of \(h.units) lie on others")
     }
 }

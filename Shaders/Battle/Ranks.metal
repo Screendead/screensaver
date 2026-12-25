@@ -24,6 +24,7 @@ static inline float roundOf(float2 q) {
     return fmod(t + 1.5, 4.0);
 }
 static inline Row rowOf(uint k, const Post p) {
+    if (p.flags & CAMPED) return { k / CAMPFIRE, k / CAMPFIRE * CAMPFIRE, CAMPFIRE };
     if (p.shape == WEDGE) { const uint row = uint(sqrt(k + 0.5)); return { row, row * row, 2 * row + 1 }; }
     if (p.shape == RING) {
         uint start = 0;
@@ -38,6 +39,7 @@ static inline Row rowOf(uint k, const Post p) {
 }
 // Place k of n, from the unit's post: so far to its right, so far back from its front; in a ring, from its middle.
 static inline float2 station(uint k, uint n, const Post p) {
+    if (p.flags & CAMPED) return campPlace(k, p);
     const Row w = rowOf(k, p);
     const float men = clamp(int(n) - int(w.start), 1, int(w.full)), file = float(k - w.start);
     if (p.shape == RING) {
@@ -217,6 +219,7 @@ kernel void gather(const device Soldier* men [[buffer(0)]], const device uint2* 
     constant Post& p = posts[a.unit];
     const uint side = sideOf(a.mood);
     const bool covert = p.colours != side && !(p.flags & CHARGE);
-    figures[i] = { a.at, half2(a.speed), a.unit | armOf(a.mood) << 10 | side << 13 | (covert ? p.colours : side) << 16 | (a.mood & BROKEN ? RUNS : 0)
+    // Who is still in the air is nowhere, for whoever stands here.
+    figures[i] = { p.flags & ABOARD ? float2(-400) : a.at, half2(a.speed), a.unit | (kindOf(a.mood) & 7) << 10 | (kindOf(a.mood) & 8) << 12 | side << 13 | (covert ? p.colours : side) << 16 | (a.mood & BROKEN || p.flags & ABOARD ? RUNS : 0)
         | (p.flags & PHANTOM ? UNREAL : 0) | (p.flags & HIDDEN ? UNSEEN : 0) | (p.shape == RING ? BRACED : 0) | (covert ? COVERT : 0) };
 }
