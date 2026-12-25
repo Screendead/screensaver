@@ -380,8 +380,8 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
             case W_BARRICADE: skin = timber * (0.7 + 0.6 * rand3(uint3(uint(x / 2.5 + 64), in.seed, 5)).x) * day; a = body * step(0.2, fract(x / 2.5)); warmth = 0.36;
                 if (FED) {
                     // From above a hurdle fence is a thin dark line of stakes and wattle with its shadow beside it, and gaps where it was trodden down.
-                    const float gap = step(0.16, rand3(uint3(uint(x / 9 + 64), in.seed, 6)).x), bend = 0.35 * sin(x * 0.7 + in.seed), fall = dot(shadowOf(v), left) * 1.6;
-                    const float line_ = saturate((0.32 - abs(y - bend)) * px + 0.5), post = saturate((0.55 - distance(float2(fract(x / 2.5) * 2.5, y), float2(1.25, bend))) * px + 0.5), cast = 0.7 * saturate((0.45 - abs(y - bend - fall)) * px + 0.5);
+                    const float gap = step(0.30, rand3(uint3(uint(x / 7 + 64), in.seed, 6)).x), bend = 0.6 * sin(x * 0.23 + in.seed) + 0.25 * sin(x * 0.9), fall = dot(shadowOf(v), left) * 1.6;
+                    const float line_ = saturate((0.20 - abs(y - bend)) * px + 0.5), post = saturate((0.55 - distance(float2(fract(x / 2.5) * 2.5, y), float2(1.25, bend))) * px + 0.5), cast = 0.5 * saturate((0.28 - abs(y - bend - fall)) * px + 0.5);
                     skin = (max(line_, post) > cast ? timber * 0.42 : float3(0.012)) * day; a = max(max(line_, post), cast) * gap * made * step(0.0, x) * step(x, in.long_);
                 }
                 break;
