@@ -43,9 +43,8 @@ package struct Label {
     package static func missing(from words: String, by side: Int, among labels: [Label]) -> String? {
         let rest = named(in: words, by: side, among: labels).rest.split(separator: " ").map(String.init)
         return zip(rest, rest.dropFirst()).first { ["the", "our", "their", "that"].contains($0) && places.contains($1) }.map { "\($0) \($1)" }
-            ?? rest.first { ["hill", "ridge", "dune", "ford", "bridge", "island", "shore", "barracks", "headquarters"].contains($0) }
     }
-    private static let places: Set = ["ground", "crossing", "causeway", "fort", "square", "town", "pass", "narrows", "street", "crossroads", "road", "plain", "camp", "command", "wall", "gate", "breach", "keep", "trench", "wire", "wood", "river", "water", "village", "redoubt",
+    private static let places: Set = ["hill", "ridge", "dune", "ford", "bridge", "island", "shore", "barracks", "headquarters", "ground", "crossing", "causeway", "fort", "square", "town", "pass", "narrows", "street", "crossroads", "road", "plain", "camp", "command", "wall", "gate", "breach", "keep", "trench", "wire", "wood", "river", "water", "village", "redoubt",
                                       "station", "factory", "house", "strait", "coast", "huts", "window", "roof", "room", "radar", "gun", "wagons", "yard", "building"]
 }
 

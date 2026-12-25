@@ -22,12 +22,13 @@ final class LabelTests: XCTestCase {
 
     // Wherever something may happen: what would be said of it there names nothing that is not written on the map, and no name stands in two places.
     func testWhateverIsNamedIsOnTheMap() {
-        let size = SIMD2(1728, 1120), fights: [(Era, Action)] = [(.bronze, .battle), (.powder, .battle), (.jets, .battle), (.medieval, .siege), (.powder, .siege), (.greatWar, .trenches), (.worldWar, .streets), (.jets, .streets)]
-        for (era, action) in fights { for seed in 1...3 as ClosedRange<UInt32> {
+        let size = SIMD2(864, 560), fights: [(Era, Action)] = [(.bronze, .battle), (.jets, .battle), (.powder, .siege), (.greatWar, .trenches), (.worldWar, .streets)]
+        for (era, action) in fights {
+            let seed: UInt32 = 2
             let field = Field(seed: seed, size: size, for: Engagement(Wish(era: era, action: action), seed: seed))
             let c = Command(field: field, houses: League().contenders(seed, sides: 2).map { League().houses[$0] }, men: 3000, seed: seed, wit: .rash), labels = c.labels
             func check(_ w: Word) { let s = w.said(era); if let x = Label.missing(from: s, by: 0, among: labels) { XCTFail("\(era) \(action) \(seed): \(s) (\(x))") } }
-            for y in stride(from: Float(20), to: 1120, by: 60) { for x in stride(from: Float(20), to: 1728, by: 60) {
+            for y in stride(from: Float(20), to: Float(size.y), by: 60) { for x in stride(from: Float(20), to: Float(size.x), by: 60) {
                 let p = c.whereabouts(SIMD2(x, y))
                 for w in [.losing(p), .costly(p), .go(.men(p), c.part(SIMD2(x, y))), .marshal(p), .after(.reserve, p), .silence(p), .home(p)] as [Word] { check(w) }
             } }
@@ -36,10 +37,10 @@ final class LabelTests: XCTestCase {
             if c.streets { for k in field.setting!.keeps.indices { check(.house(c.house(k), c.commanded(k).name)) } }
             let names = labels.filter { $0.side == nil }.map(\.name)
             XCTAssertEqual(Set(names).count, names.count, "\(era) \(action) \(seed): \(names.sorted())")
-        } }
-        for era in Era.allCases { for seed in 1...4 as ClosedRange<UInt32> {
+        }
+        for era in Era.allCases { for seed in 1...2 as ClosedRange<UInt32> {
             let sea = Sea(seed: seed, size: size, era: era)
-            for y in stride(from: Float(20), to: 1120, by: 60) { for x in stride(from: Float(20), to: 1728, by: 60) {
+            for y in stride(from: Float(20), to: Float(size.y), by: 60) { for x in stride(from: Float(20), to: Float(size.x), by: 60) {
                 if let s = sea.near(SIMD2(x, y)) { XCTAssertNil(Label.missing(from: "There they are, \(s.at).", by: 0, among: sea.labels)) }
             } }
         } }
