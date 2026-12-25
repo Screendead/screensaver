@@ -249,8 +249,8 @@ extension Command {
         guard campaign != nil, victor == nil else { return }
         if let t = campaign!.attack?.over, !imagined {
             // The lines are quiet. Whose turn it is thinks it over, and is heard.
-            if muse == nil, campaign!.next == nil, campaign!.due == .infinity { campaign!.due = t + 1.5; muse = Moot(weigh(1 - campaign!.attack!.plan.side, after: snapshot(thoughts: false))) }
-            if time >= campaign!.due { campaign!.next = campaign!.next ?? muse!.verdict; (muse, campaign!.due) = (nil, .infinity); form(opens: t + (streets ? 9 : Campaign.quiet) * second) }
+            if muse == nil, campaign!.next == nil, campaign!.due == .infinity { campaign!.due = t + (streets ? 0.8 : 1.5); muse = Moot(weigh(1 - campaign!.attack!.plan.side, after: snapshot(thoughts: false))) }
+            if time >= campaign!.due { campaign!.next = campaign!.next ?? muse!.verdict; (muse, campaign!.due) = (nil, .infinity); form(opens: t + (streets ? 12 : Campaign.quiet) * second) }
         }
         guard let a = campaign!.attack else { return }
         let ap = streets ? approach(a.plan) : nil

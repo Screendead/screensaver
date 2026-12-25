@@ -212,7 +212,7 @@ final class Fronts: Layer {
             e.setVertexBytes(&shades, length: 4, index: 3)
             strips(e, n)
         }
-        if let cars, look.optic != 0 { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu.through(look), cars, runs, look, inks, shadows: false) } }
+        if let cars, look.optic != 0 || city { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu.through(look), cars, runs, look, inks, shadows: false) } }
         if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
         if let snags, look.optic != 0 { draw("snagVertex", shadow ? "snagShade" : "snagFragment", snags, setting.snags.count) }
         if look.optic == Optic.satellite.number, !shadow, roofs.count > 0 {

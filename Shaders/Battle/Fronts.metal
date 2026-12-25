@@ -69,7 +69,7 @@ fragment float4 spanFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(
         const float a = inked(y * in.px, max(0.3 * in.px, v.line * 0.12)) * step(fract(x / 9), 0.45) * ends * (v.optic == STRATEGIC ? 1 : 0.6);
         return float4(seen(v, float3(0.045, 0.05, 0.065), float3(0.42) * day, 0), 1) * a;
     }
-    if (in.kind == F_KERB) return float4(seen(v, float3(0.040, 0.043, 0.056), float3(0.17, 0.165, 0.155) * day, 0.24), 1) * inked(y * in.px, v.optic == STRATEGIC ? v.line * 0.16 : max(0.3 * in.px, 0.5));
+    if (in.kind == F_KERB) return float4(seen(v, float3(0.058, 0.062, 0.080), float3(0.17, 0.165, 0.155) * day, 0.24), 1) * inked(y * in.px, v.optic == STRATEGIC ? v.line * 0.16 : max(0.3 * in.px, 0.5));
     if (in.kind == F_RAIL || in.kind == F_TRAM) {
         const float gauge = in.kind == F_RAIL ? 1.8 : 0.8, rail = inked((abs(y) - gauge) * in.px, max(0.18 * in.px, v.line * 0.13)), sleeper = v.optic == STRATEGIC ? 0 : smoothstep(0.38, 0.30, abs(fract(x / 1.7) - 0.5)) * step(abs(y), gauge * 1.7) * saturate(in.px - 0.7);
         const float3 iron = seen(v, float3(0.045, 0.045, 0.058), float3(0.30, 0.27, 0.24) * day, 0.32), wood = seen(v, float3(0.03, 0.03, 0.04), float3(0.075, 0.06, 0.05) * day, 0.2);

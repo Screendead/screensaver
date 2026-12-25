@@ -8,7 +8,7 @@ import simd
 extension Campaign {
     package enum Part: Int, Codable { case ring, gun, tank, sapper, first, second, windows, inside, help, bolts, escort, back }
 
-    /// Few men on either side: two squads in every building that matters, and round those that lie nearest the enemy whoever is sent to take his.
+    /// Few men on either side: two squads in every building that matters, and behind it whoever could be sent to take another.
     static func quarters(_ field: Field, _ sides: Int, seed: UInt32) -> (Campaign, [([Unit], [(units: Range<Int>, horse: Bool, phantom: Bool)])]) {
         let set = field.setting!, era = field.engagement.era, mid = SIMD2<Float>(field.size) / 2
         var d = Dice(seed, 83), owners = set.keeps.map { simd_dot($0.at - mid, field.camps[0].face) < 0 ? 0 : 1 }
@@ -24,13 +24,16 @@ extension Campaign {
                 c.tasks.append(Task(role: role, sector: keep, of: s, line: -1, x: Float(n), back: 0, part: part))
             }
             for k in mine { raise(.foot, 4, 0, .front, k, 0, .windows); raise(.foot, 4, 0, .front, k, 1, .windows) }
-            for n in 0..<6 { raise(.foot, 5, 0, .support, edge[n % edge.count], 10 + n) }
+            for k in edge { for n in 0..<2 { raise(.foot, 5, 0, .support, k, 10 + n) } }
             parts.append((0..<units.count, false, false))
             let first = units.count
-            for n in 0..<10 { raise(.rangers, 4, 1, .reserve, edge[n % min(edge.count, 2)], 20 + n) }
-            for n in 0..<4 { raise(era == .worldWar ? .rifles : .foot, 3, 1, .gun, edge[n % min(edge.count, 2)], 32 + n) }
-            for n in 0..<15 { raise(.foot, 8, 1, .reserve, edge[n % min(edge.count, 2)], 40 + n) }
-            for n in 0..<3 { raise(.horse, 1, 1, .reserve, edge[n % min(edge.count, 2)], 60 + n) }
+            // Behind each of its buildings all that it takes to go for another.
+            for k in edge {
+                for n in 0..<6 { raise(.rangers, 4, 1, .reserve, k, 20 + n) }
+                raise(era == .worldWar ? .rifles : .foot, 3, 1, .gun, k, 32)
+                for n in 0..<4 { raise(.foot, 8, 1, .reserve, k, 40 + n) }
+                raise(.horse, 1, 1, .reserve, k, 60)
+            }
             parts.append((first..<units.count, false, false))
             out.append((units, parts))
         }
@@ -98,14 +101,16 @@ extension Command {
         let k = set.keeps[max(t.sector, 0)], n = Int(t.x)
         if t.role == .front { return k.room(n % 2 == 0 ? 0 : k.rooms - 1) + k.front * k.half.y * 0.2 }
         // Some way behind it, for whoever goes round it goes through the houses near by.
-        let a = Float(n) * 2.4, out = field.camps[t.of].face, p = k.at - out * (220 + Float(n % 5) * 24) + SIMD2(cos(a), sin(a)) * (20 + Float(n % 7) * 9)
-        if n >= 60 { return drives.ways.stand[drives.ways.footing(simd_clamp(k.at - out * (230 + Float(n % 3) * 40), SIMD2(30, 30), SIMD2<Float>(field.size) - 30))] }
+        let a = Float(n) * 2.4, out = field.camps[t.of].face, p = k.at - out * (165 + Float(n % 5) * 24) + SIMD2(cos(a), sin(a)) * (20 + Float(n % 7) * 9)
+        if n >= 60 { return drives.ways.stand[drives.ways.footing(simd_clamp(k.at - out * (190 + Float(n % 3) * 40), SIMD2(30, 30), SIMD2<Float>(field.size) - 30))] }
         return window(simd_clamp(p, SIMD2(20, 20), SIMD2<Float>(field.size) - 20), but: k.house, reach: 60)
     }
 
     func cityOptions(_ side: Int) -> [Campaign.Plan] {
-        let own = set.keeps.indices.filter { owner($0) == side }, last = campaign!.tried.suffix(2).map(\.sector)
-        func far(_ k: Int) -> Float { own.map { simd_distance(set.keeps[$0].at, set.keeps[k].at) }.min() ?? simd_distance(field.camps[side].seat, set.keeps[k].at) }
+        let last = campaign!.tried.suffix(2).map(\.sector)
+        // Near is what the third of his fit squads could be at soonest.
+        let fit = units.indices.filter { units[$0].side == side && units[$0].men == 8 && campaign!.tasks[$0].role != .front && units[$0].report.men > 4.8 }.map { units[$0].report.at }
+        func far(_ k: Int) -> Float { let d = fit.map { simd_distance($0, set.keeps[k].at) }.sorted(); return d.count > 2 ? d[2] : 9999 }
         let all = set.keeps.indices.filter { owner($0) == 1 - side }.sorted { far($0) < far($1) }, open = all.filter { !last.contains($0) }
         let sorts: [Campaign.How] = era == .drones ? [.wall, .side, .window] : era == .jets ? [.wall, .side, .roof] : [.wall, .side, .door]
         // Where one was thrown out before one need not go again: it can be brought down from afar, and nobody has it then.
@@ -130,7 +135,7 @@ extension Command {
         let second = give(storm, .second)
         // A tank, if one is near enough by the streets, and men on foot beside it, if any are to be had.
         if !imagined { steer(p) }
-        let tanks = give(p.how == .fell ? [] : pick(p.side, .horse, 1...1, 3, near: a.tank).filter { i in imagined ? simd_distance(units[i].report.at, a.tank) < 330 : staffs[p.side].far[0][drives.ways.footing(units[i].report.at)] < 430 }.prefix(1).map { $0 }, .tank)
+        let tanks = give(p.how == .fell ? [] : pick(p.side, .horse, 1...1, 3, near: a.tank).filter { i in imagined ? simd_distance(units[i].report.at, a.tank) < 330 : staffs[p.side].far[0][drives.ways.footing(units[i].report.at)] < 330 }.prefix(1).map { $0 }, .tank)
         let escort = give(tanks.isEmpty || p.ring > 2 && p.smoke ? [] : pick(p.side, .rangers, 1...5, p.ring + 2, near: a.tank).filter { !ring.contains($0) && !sapper.contains($0) }.prefix(1).map { $0 }, .escort)
         // The other side's: whoever is in it, and a squad that will try to get in.
         for (n, i) in units.indices.filter({ units[$0].side == foe && campaign!.tasks[$0].role == .front && campaign!.tasks[$0].sector == p.sector }).enumerated() { campaign!.tasks[i].part = n < 2 ? .windows : .inside; campaign!.tasks[i].x = Float(n) }
@@ -259,7 +264,7 @@ extension Command {
         units[i].level = live && part != nil && campaign!.tasks[i].sector == a.plan.sector && (u.side == a.plan.side || part == .bolts || part == .help && simd_distance(u.report.at, u.station) > 1 && !u.way.isEmpty)
         if part == .back { (units[i].level, units[i].gait) = (true, 62); return }
         if part == .escort, live { units[i].gait = 56; return }
-        units[i].gait = u.arm == .horse ? { let far = simd_distance(u.report.at, u.station); return part == .tank && u.way.isEmpty ? 1 : far > 320 ? 90 : far > 190 ? 64 : far > 60 ? 46 : 22 }() : u.charges ? max(u.drill.rush, 44) : !live ? 110 : part == .first || part == .second || part == .sapper || part == .help || part == .bolts ? 58 : part == .ring ? 66 : 50
+        units[i].gait = u.arm == .horse ? { let far = simd_distance(u.report.at, u.station); return part == .tank && u.way.isEmpty ? 1 : far > 320 ? 90 : far > 190 ? 64 : far > 60 ? 46 : 22 }() : u.charges ? max(u.drill.rush, 44) : !live ? part != nil && u.side == a.plan.side ? 150 : 100 : part == .first || part == .second || part == .sapper || part == .help || part == .bolts ? 58 : part == .ring ? 74 : part == .gun ? 66 : 50
     }
 
     /// What is heard and seen of it from afar: a few shells on the street behind it, a few of the tank's at the windows, smoke, and one sharp blast.
@@ -268,20 +273,21 @@ extension Command {
         func at(_ x: Float) -> Bool { s >= x && was < x }
         func strike(_ from: SIMD2<Float>, _ to: SIMD2<Float>, _ delay: Float, _ size: Float, _ kind: Strike.Kind = .shell) { strikes.append(Strike(from: from, to: to, delay: delay, size: size, side: a.plan.side, kind: kind)) }
         if a.closed == nil, s > 2.5 {
-            let there = s > 5 && late(a, ap).isEmpty
+            // For a tank nobody waits long.
+            let missing = late(a, ap), there = s > 5 && missing.allSatisfy { s > 17 && a.tanks.contains($0) }
             // Nothing else is begun before everybody is where he is needed, unless it takes too long.
-            if there || s > 24 {
+            if there || s > 32 {
                 campaign!.attack!.closed = time
                 // By then the small drone has looked in everywhere.
                 if a.plan.how == .window { campaign!.attack!.door = (k.rooms..<2 * k.rooms).max { empty($0, a.plan) < empty($1, a.plan) } }
             }
             campaign!.attack!.lifts = max(a.lifts, time + (a.plan.smoke ? 7.5 : 6) * second)
-        } else if s > blast - 1, s < blast - 0.7 + dt / second, s < 36, let i = a.waves[2].first, units[i].fights, simd_distance(units[i].report.at, ap.breach) > 9 {
+        } else if s > blast - 1, s < blast - 0.7 + dt / second, s < 44, let i = a.waves[2].first, units[i].fights, simd_distance(units[i].report.at, ap.breach) > 9 {
             // And no wall is blown before the engineers are at it.
             campaign!.attack!.lifts = a.lifts + dt
         }
         // Mortars, straight from above, at whoever is on his way to help and still in the open.
-        for x in [10.5, 12, 13.5, 24, 30, 36] as [Float] where at(x) {
+        for x in [10.5, 12, 13.5, 21, 26, 31, 36] as [Float] where at(x) {
             guard let i = units.indices.first(where: { units[$0].side != a.plan.side && campaign!.tasks[$0].part == .help && units[$0].fights && units[$0].level }) else { continue }
             let there = units[i].report.at, to: SIMD2<Float> = there + SIMD2(dice.uniform(-13, 13), dice.uniform(-13, 13))
             if !k.holds(to, 26) { strike(to, to, 0.3, 8) }
