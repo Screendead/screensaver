@@ -151,7 +151,7 @@ extension Command {
             // A gate is hacked at by whoever stands before it, a ram does it far faster; a ladder is thrown down by those above while few are on it.
             for s in hold.stretches + hold.inner { if let g = s.gate, works[g].bars {
                 var hands: Float = 0
-                for (i, u) in units.enumerated() where u.side == 0 && u.fights && simd_distance(u.report.at, foot(g, 0)) < 19 { hands += (siege.tasks[i].role == .ram ? 9 : 0.5) * u.report.men / 100 }
+                for (i, u) in units.enumerated() where u.side == 0 && u.fights && simd_distance(u.report.at, foot(g, 0)) < 15 + u.report.spread { hands += (siege.tasks[i].role == .ram ? 9 : 0.5) * u.report.men / 100 }
                 if hands > 0 { wear(g, hands * 2.2) }
             } }
             for (k, l) in siege.ladders.enumerated() where works[l.x].stands > 0 && works[l.x].width < 8 {
@@ -231,7 +231,7 @@ extension Command {
         guard let now = siege.storms.last else { return true }
         let k = siege.storms.count - 1
         // Night only ends what has not ended by itself; whoever is in by then sees it through.
-        if time > max(Siege.dawn + Siege.last, siege.lodged ? siege.storms[k].over! + 30 : 0) { bid(0, .nightfall, weight: 9); return false }
+        if time > max(Siege.dawn + Siege.last, siege.lodged ? min(siege.storms[k].over! + 40, Siege.dawn + Siege.last + Siege.through - 2) : 0) { bid(0, .nightfall, weight: 9); return false }
         if siege.lodged {
             // In, but not through: he is spent when the most of those who were still fresh when the wall was won are gone.
             let left = (0..<3).reduce(Float(0)) { $0 + fit(siege, $1) }
@@ -403,7 +403,7 @@ extension Command {
                 guard time > Siege.dawn - 30 else { break }
                 // One attack at a time: a column's ranks go one after another, and a division when the one before it is in.
                 let turn = siege.turn, late = siege.lodged && t.site > turn, wait: Float = n < 3 ? 0 : 3 + Float(n / 3) * 2.5
-                guard let entry, siege.lodged || t.site == turn, !siege.thrown, since > wait, !late || time > siege.storms.last!.over! + wait + 6 * Float(t.site - turn) else {
+                guard let entry, siege.lodged || t.site == turn, !siege.thrown, since > wait, !late || time > siege.storms.last!.over! + wait + 2 * Float(t.site - turn) else {
                     // Nobody stands in the open under the walls. Those who go first lie in the second parallel, the rest of their division in the first; the other
                     // divisions stay in their camps, out of bowshot, until they are called.
                     if t.step < 2, t.site == turn {
@@ -459,6 +459,8 @@ extension Command {
                 // To the gate, when the storm begins; where the gate is the plan, with it.
                 guard let g = hold.stretches.filter({ $0.gate != nil }).max(by: { simd_dot($0.out, hold.out) < simd_dot($1.out, hold.out) })?.gate, t.step < 9 else { break }
                 if siege.thrown || u.report.men < 0.3 * Float(u.men) { t.step = siege.thrown ? 0 : 9; if t.step == 9 { burn(i, &siege) }; send(i, before(reach + 190, round(foot(g, 0))), .block); break }
+                // In the dark as far as the ladders would lie, and from there to the gate as the day breaks.
+                if plan.way == .ram, time > Siege.dawn - 50, time <= start - 4 { send(i, before(reach + 90, round(foot(g, 0))), .block); break }
                 guard plan.way == .ram && time > start - 4 || siege.lodged && (!hold.moat || !works[g].bars) else { break }
                 t.step = 1
                 // With the outer wall won, it is brought to the gate of the inner ward.

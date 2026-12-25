@@ -179,7 +179,7 @@ extension Command {
     /// An officer has fallen: his own hear of it.
     func mourn(_ o: Int) {
         let f = officers[o]
-        guard !mute, time > 1, !beaten[f.side] else { return }
+        guard !mute, time > 1, !beaten[f.side], besieging == nil || f.rank == 0 else { return }
         news(f.side, f.rank == 0 ? .general : .marshal(whereabouts(f.at)), at: f.at, weight: f.rank == 0 ? 9 : 5)
     }
     /// Another has taken over from a general who fell.

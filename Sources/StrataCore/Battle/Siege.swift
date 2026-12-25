@@ -81,6 +81,8 @@ package struct Siege: Codable {
     /// Ticks in a second of whoever looks on: the days go by fast, the storm at the pace of men, and a sally by night near enough to it to be followed.
     package func pace(_ t: Float) -> Float {
         if out != nil, began == nil { return 18 }
+        // Once they are in, what is left is the way to the keep.
+        if lodged, let over = storms.last?.over { return 8 + 4 * swell(over + 2, over + 6, t) }
         if let last = storms.last, storms.count > 1 || thrown, thrown || t < last.from - 1 { return 18 }
         return 8 + 52 * (1 - swell(Siege.dawn - 9, Siege.dawn - 2, t))
     }
@@ -92,6 +94,8 @@ package struct Siege: Codable {
     }
     /// Seconds from the dawn of the storm to nightfall, when whoever still holds the keep has held it.
     package static let last: Float = 80
+    /// And how long after that a siege goes on at the most: whoever is in by nightfall sees it through.
+    package static let through: Float = 26
 }
 
 extension Siege {
@@ -109,7 +113,7 @@ extension Siege {
     /// that the place is taken about as often as it is held (`sieges` in the workbench counts it, at the table and with the soldiers).
     /// `walls`: how hard the walls hit back (Siege.walls): oil and stones do little to a legion under its shields, and much to spearmen without armour.
     private static func odds(_ era: Era) -> (within: Float, walls: Float) {
-        let o: (Float, Float) = switch era { case .bronze: (0.17, 0.25); case .antiquity: (0.38, 1.6); case .medieval: (0.25, 0.5); default: (0.22, 0.7) }
+        let o: (Float, Float) = switch era { case .bronze: (0.19, 0.25); case .antiquity: (0.38, 1.6); case .medieval: (0.28, 0.6); default: (0.22, 0.7) }
         return (tune["within"] ?? o.0, tune["walls"] ?? o.1)
     }
     /// Both armies, unit by unit, each with what it is for: fifteen to thirty thousand without, three to eight within, by the seed. `men`: what a side would

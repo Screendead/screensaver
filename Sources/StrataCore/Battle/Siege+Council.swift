@@ -37,7 +37,7 @@ extension Command {
         c.entrench()
         c.emplace()
         let r = Reckoning(c)
-        while c.victor == nil, c.time < Siege.dawn + Siege.last + 3 { r.tick() }
+        while c.victor == nil, c.time < Siege.dawn + Siege.last + Siege.through { r.tick() }
         return c.fared
     }
     /// What each side has made of it, 1 for the place and a little for every man saved.
@@ -120,10 +120,10 @@ extension Command {
         for (i, u) in units.enumerated() where u.side == 1 { left += u.report.men; all += Float(u.men); if s.tasks[i].role == .reserve { held += u.report.men; if simd_distance(u.report.at, hold.stretches[site].mid) < 110 { here += u.report.men } } }
         return left < 0.62 * all ? .few : storm.site != site && here > 0.6 * held ? .drawn : .open
     }
-    /// He thinks it over: each of these fought out on the table four times from how things stand. None of them if not one of the best comes off, unless he can see that they are few by now:
-    /// then he has come too far to leave it.
+    /// He thinks it over: each of these fought out on the table four times from how things stand. None of them if not one of the best comes off; unless
+    /// he can see that they are few by now, or it was only that no way was open, and has cost him little: then he has come too far to leave it.
     func reconsider() -> () -> Siege.Verdict {
-        let all = retries(), k = snapshot(thoughts: false), (field, minds, lie) = (field, staffs.map(\.minds), lie), luck = seed &* 2_654_435_761 &+ UInt32(time * 10), reasons = all.map(why), none = why(nil)
+        let all = retries(), k = snapshot(thoughts: false), (field, minds, lie) = (field, staffs.map(\.minds), lie), luck = seed &* 2_654_435_761 &+ UInt32(time * 10), reasons = all.map(why), none = why(nil), spent = besieging!.storms.last!.end == .broken
         guard !all.isEmpty else { return { Siege.Verdict(storm: nil, why: none) } }
         return {
             let n = all.count * 4, came = UnsafeMutablePointer<SIMD2<Float>>.allocate(capacity: n)
@@ -131,12 +131,12 @@ extension Command {
             DispatchQueue.concurrentPerform(iterations: 4) { t in for h in stride(from: t, to: n, by: 4) {
                 let c = Command(field: field, imagined: k, of: 0, orders: [], luck: luck &+ UInt32(h), minds: minds, lie: lie, atlas: nil), r = Reckoning(c)
                 c.again(all[h / 4])
-                while c.victor == nil, c.time < Siege.dawn + Siege.last + 3 { r.tick() }
+                while c.victor == nil, c.time < Siege.dawn + Siege.last + Siege.through { r.tick() }
                 came[h] = c.fared
             } }
             let worth = all.indices.map { a in (0..<4).reduce(Float(0)) { $0 + came[4 * a + $1].x } / 4 }, best = worth.indices.max { worth[$0] < worth[$1] }!
             let wins = (0..<4).filter { came[4 * best + $0].x >= 1 }.count
-            return wins == 0 && reasons[best] != .few ? Siege.Verdict(storm: nil, why: none == .noMen ? .noMen : .odds) : Siege.Verdict(storm: all[best], why: reasons[best])
+            return wins == 0 && reasons[best] != .few && spent ? Siege.Verdict(storm: nil, why: none == .noMen ? .noMen : .odds) : Siege.Verdict(storm: all[best], why: reasons[best])
         }
     }
     /// And at the table, where there is no time for that: as the plan says, or the same way again.
