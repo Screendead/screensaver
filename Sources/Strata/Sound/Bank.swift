@@ -45,7 +45,7 @@ package final class Bank {
         var found = listing.takes.compactMap { e -> Take? in
             guard let voice = names[e.voice], e.first >= 0, e.frames > 64, (e.first + e.frames) * 2 <= Int(info.st_size) else { return nil }
             // Steel on steel sounds the same in a trench as before a shield wall.
-            let eras = voice == .melee ? ~0 : e.eras.map { $0.reduce(UInt32(0)) { $0 | (ages[$1] ?? 0) } } ?? ~0
+            let eras = voice == .melee || voice == .magazine ? ~0 : e.eras.map { $0.reduce(UInt32(0)) { $0 | (ages[$1] ?? 0) } } ?? ~0
             // Every take's loudest sample is 1 dB under full scale.
             let loop = e.loop ?? false
             return Take(first: e.first, frames: e.frames, loop: loop, near: max(e.near ?? 3, 0.5), eras: eras == 0 ? ~0 : eras,
