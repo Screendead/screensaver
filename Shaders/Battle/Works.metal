@@ -125,8 +125,6 @@ vertex WorkStrip workVertex(const device Laid* works [[buffer(0)]], constant Loo
     if (FED && !shadow && !flank) out.at = float4(onScreen(out.p + leans, v), 0, 1);
     return out;
 }
-// How far a place is from a line.
-static inline float offLine(float2 p, float2 a, float2 b) { const float2 ab = b - a; return distance(p, a + ab * saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-6))); }
 // A speck in each cell of `size` units, for every cell that `part` of them fill: how far from it, in units.
 static inline float offSpeck(float2 q, float size, float part, uint seed) {
     const float2 c = floor(q / size);
@@ -142,12 +140,7 @@ static inline float2 towerOf(uint seed, float half_) {
 }
 static inline bool toothAt(float x) { return fract(x / W_TOOTH) > 0.42; }
 // Whether a box that is moved by `c` passes over a place: `o` from the box's foot, along it and across.
-static inline bool workSwept(float2 o, float2 c, float long_, float half_) {
-    float lo = 0, hi = 1;
-    if (abs(c.x) > 1e-4) { const float a = (o.x - long_) / c.x, b = o.x / c.x; lo = max(lo, min(a, b)); hi = min(hi, max(a, b)); } else if (o.x < 0 || o.x > long_) return false;
-    if (abs(c.y) > 1e-4) { const float a = (o.y - half_) / c.y, b = (o.y + half_) / c.y; lo = max(lo, min(a, b)); hi = min(hi, max(a, b)); } else if (abs(o.y) > half_) return false;
-    return hi >= lo;
-}
+static inline bool workSwept(float2 o, float2 c, float long_, float half_) { return sweptOver(o - float2(long_ * 0.5, 0), c, float2(long_ * 0.5, half_)) > 0; }
 // Whether no sun comes to a place on the ground for a work: the shape of what stands there, thrown as far as it is high.
 static bool workShades(float2 p, WorkStrip in) {
     const float2 left = float2(-in.way.y, in.way.x), d = p - in.a, o = float2(dot(d, in.way), dot(d, left)), c = float2(dot(in.cast, in.way), dot(in.cast, left));
@@ -167,7 +160,7 @@ static bool workShades(float2 p, WorkStrip in) {
             for (int k = 1; k <= 6; k++) { const float2 q = o - c * (1 + 0.035 * k); if (q.y > in.half_ - W_PARAPET_WIDE && q.y < in.half_ && q.x > 0 && q.x < in.long_ && toothAt(q.x)) return true; }
             return false;
         }
-        case W_GATE: return workSwept(o + float2(0, 0), c * 1.3, in.long_, in.half_ * 1.25);
+        case W_GATE: return workSwept(o, c * 1.3, in.long_, in.half_ * 1.25);
         case W_HOUSE: {
             // Walls to the eaves, and from there the roof narrows to its ridge.
             if (workSwept(o, c * 0.55, in.long_, in.half_)) return true;
