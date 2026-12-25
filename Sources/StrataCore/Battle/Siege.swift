@@ -113,7 +113,7 @@ extension Siege {
     /// that the place is taken about as often as it is held (`sieges` in the workbench counts it, at the table and with the soldiers).
     /// `walls`: how hard the walls hit back (Siege.walls): oil and stones do little to a legion under its shields, and much to spearmen without armour.
     private static func odds(_ era: Era) -> (within: Float, walls: Float) {
-        let o: (Float, Float) = switch era { case .bronze: (0.28, 0.5); case .antiquity: (0.42, 1.6); case .medieval: (0.34, 0.8); default: (0.27, 0.9) }
+        let o: (Float, Float) = switch era { case .bronze: (0.28, 0.5); case .antiquity: (0.42, 1.6); case .medieval: (0.37, 0.8); default: (0.27, 0.9) }
         return (tune["within"] ?? o.0, tune["walls"] ?? o.1)
     }
     /// Both armies, unit by unit, each with what it is for: fifteen to thirty thousand without, three to eight within, by the seed. `men`: what a side would
@@ -132,7 +132,8 @@ extension Siege {
         }
         func close(horse: Bool = false) { parts.append((first..<units.count, horse, false)); first = units.count; corps += 1 }
         // Without: three divisions to storm with, the shot, the horse, and the parties that make a way.
-        for division in 0..<3 { raise(.foot, max(Int(without * 0.2 / 500), 1), 500, .storm, side: 0) { _ in division }; close() }
+        // The first is the strongest: he means to need no other.
+        for (division, part) in [Float(0.27), 0.19, 0.14].enumerated() { raise(.foot, max(Int(without * part / 500), 1), 500, .storm, side: 0) { _ in division }; close() }
         raise(.rifles, max(Int(without * 0.2 / 240), 2), 240, .shot, side: 0); close()
         raise(.horse, max(Int(without * 0.04 / 180), 1), 180, .horse, side: 0); close(horse: true)
         raise(.foot, max(Int(without * 0.03 / 70), 6), 70, .ladder, side: 0)
