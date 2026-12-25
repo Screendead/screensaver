@@ -200,7 +200,7 @@ extension Command {
         campaign!.next = nil
         campaign!.count += 1
         // The general tells who is to lead it.
-        if !imagined, let s = staffs.first(where: { $0.side == p.side }), let g = chief(p.side) { send(weight: 5, side: p.side, rank: 0, from: officers[g].at, to: officers[s.corps[1].marshal].at) }
+        if !imagined, let s = staffs.first(where: { $0.side == p.side }), let g = chief(p.side) { send(side: p.side, rank: 0, from: officers[g].at, to: officers[s.corps[1].marshal].at) }
     }
 
     // MARK: From one tick to the next
@@ -337,7 +337,7 @@ extension Command {
         }
         for w in works.indices where works[w].kind == .wire && works[w].stands < 0.5 && works[w].side == a.plan.side { works[w].stands = 0.6 }
         guard !imagined else { return }
-        if let s = staffs.first(where: { $0.side == a.plan.side }), let g = chief(a.plan.side) { send(weight: 4, side: a.plan.side, rank: 0, up: true, from: officers[s.corps[1].marshal].at, to: officers[g].at) }
+        if let s = staffs.first(where: { $0.side == a.plan.side }), let g = chief(a.plan.side) { send(side: a.plan.side, rank: 0, up: true, from: officers[s.corps[1].marshal].at, to: officers[g].at) }
         let ground = (0..<2).map { s in (0..<Campaign.sectors).filter { campaign!.has(s, $0) }.count }
         // Late in the day, with two sectors of three gone, a line cannot be held any more. Otherwise the end of it decides.
         if campaign!.count > 5, let s = (0..<2).first(where: { ground[$0] - ground[1 - $0] > 1 }) { award(to: s) } else if campaign!.tried.filter({ $0.how != .counter }).count >= campaign!.most { award(to: ground[0] != ground[1] ? (ground[0] > ground[1] ? 0 : 1) : standing(0) > standing(1) ? 0 : 1) }

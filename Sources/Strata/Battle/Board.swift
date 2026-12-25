@@ -2,6 +2,11 @@ import Metal
 import simd
 import StrataCore
 
+extension Battle {
+    /// Each side's ink, with as much of its light as it has while somebody is told of another.
+    func lit(_ look: Look) -> [SIMD4<Float>] { command.houses.indices.map { command.houses[$0].ink * (look.optic == Optic.strategic.number ? command.telling.light($0, at: look.time) : 1) } }
+}
+
 /// One display's picture of a battle (Shaders/Battle/Ground.metal and Board.metal).
 final class Board: Easel {
     /// The format light is gathered in: linear, and well above white.
@@ -17,7 +22,7 @@ final class Board: Easel {
     init(_ battle: Battle) { self.battle = battle }
 
     func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
-        let inks = battle.command.houses.map(\.ink), lab = battle.lab, gpu = lab.gpu, size = out.size, fresh = optic == .strategic && picture?.size != size
+        let lab = battle.lab, gpu = lab.gpu, size = out.size, fresh = optic == .strategic && picture?.size != size
         if fresh {
             trail = lab.texture(Board.light, size, drawn: true)
             picture = lab.texture(Board.light, size, drawn: true)
@@ -39,7 +44,7 @@ final class Board: Easel {
         // `gone`: thirtieths of the onlooker's seconds since the last picture.
         let now = Double(battle.n - 1) + Double(part), ticks = min(max(now - (drawn ?? now), 0), 4), gone = Float(ticks) * 30 / battle.pace
         drawn = now
-        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed ?? battle.framed(part, shape: Double(out.width) / Double(out.height)))
+        let look = Look(battle, field: SIMD2<Float>(battle.command.field.size), part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed ?? battle.framed(part, shape: Double(out.width) / Double(out.height))), inks = battle.lit(look)
         guard optic == .strategic else {
             (picture, camera) = (nil, camera ?? Camera())
             camera!.draw(cb, look, battle, sway: sway, into: out)
@@ -61,7 +66,7 @@ final class Board: Easel {
             bind(e, vertex, fragment, [battle.men], points: true)
             e.setVertexBuffer(battle.latest, offset: 0, index: 3)
             e.setVertexBytes(&tale, length: MemoryLayout<Havoc.Tale>.stride, index: 4)
-            zip(atlas.stirred, atlas.stir).map { $0 + ($1 - $0) * part }.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 5) }
+            zip(atlas.stirred, atlas.stir).map { simd_mix($0, $1, SIMD2(repeating: part)) }.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 5) }
             e.setVertexBuffer(battle.drills, offset: 0, index: 6)
             e.drawPrimitives(type: .point, vertexStart: 0, vertexCount: battle.count)
         }
@@ -70,7 +75,7 @@ final class Board: Easel {
             guard battle.command.era.troops.contains(where: { $0.drill.pole > 0 }) else { return }
             bind(e, "poleVertex", "strokeFragment", [battle.men])
             e.setVertexBuffer(battle.latest, offset: 0, index: 3)
-            zip(atlas.stirred, atlas.stir).map { $0 + ($1 - $0) * part }.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 5) }
+            zip(atlas.stirred, atlas.stir).map { simd_mix($0, $1, SIMD2(repeating: part)) }.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 5) }
             e.setVertexBuffer(battle.drills, offset: 0, index: 6)
             strips(e, battle.count)
         }
@@ -127,13 +132,7 @@ final class Board: Easel {
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
         lay(.ground, e)
-        for a in atlas.arrows {
-            var sweep = a.sweep
-            bind(e, "planVertex", "planFragment", [a.points])
-            e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
-            e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
-            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: a.count * 2)
-        }
+        atlas.draw(e, gpu, look, inks: inks, great: battle.command.time < 0 ? false : nil)
         bind(e, "graveVertex", "soldierFragment", [battle.graves], points: true)
         var shown: Float = battle.command.campaign == nil ? 1 : 6
         e.setVertexBytes(&shown, length: 4, index: 3)

@@ -40,7 +40,9 @@ extension Command {
     /// The generals make their plans, and each corps gets its orders.
     func plan(_ wits: [Wit], men: Int) {
         guard let counsel = counsel(wits, men: men) else { return }
-        adopt(counsel(&dice).choices, wits)
+        let verdict = counsel(&dice)
+        for (s, all) in verdict.weighed.enumerated() { chances[s] = all.first { $0.idea == verdict.choices[s].idea }?.odds }
+        adopt(verdict.choices, wits)
     }
     /// What each side's council of war comes to: a plan by temper alone, or the best of all that were tried on the table. It reads nothing that the battle
     /// changes, so it may sit on another thread while the battle goes on.
@@ -58,14 +60,15 @@ extension Command {
             return (zip(wits, zip(whims, taken)).map { $0 == .full ? $1.1 : $1.0 }, weighed.enumerated().map { wits[$0] == .full ? $1 : [] })
         }
     }
-    func adopt(_ choices: [Choice], _ wits: [Wit]) {
-        for (s, choice) in zip(staffs, choices) where wits[s.side] != .none {
+    func adopt(_ choices: [Choice], _ wits: [Wit], _ whose: [Staff]? = nil) {
+        for (s, choice) in zip(whose ?? staffs, choices) where wits[s.side] != .none {
             take(s, choice)
             if wits[s.side] != .rash { s.ponders = 5 + 5 * Float(s.side) / Float(sides) }
         }
     }
     private func take(_ s: Staff, _ choice: Choice) {
         s.idea = choice.idea
+        skies?.heed(s.side, choice.legs)
         for c in s.corps.indices { s.corps[c].legs = c < choice.legs.count ? choice.legs[c] : [] }
     }
     private func echelon(_ all: [Counter]) { for s in staffs { let front = council!.front(s.side, all); for c in s.corps.indices { s.corps[c].deep = !front.contains(c) } } }
@@ -222,20 +225,22 @@ extension Command {
     /// The general goes over it all again every few seconds, and sends a corps elsewhere if that is clearly better.
     func ponder(_ s: Staff) {
         guard let council else { return }
+        if let t = s.thought, !mute, time >= t.due - Telling.ahead * tempo / 30, telling.awaits[s.side] != t.due { foretell(s, t) }
         if let t = s.thought, time >= t.due {
             s.thought = nil
             s.ponders = time + 4
             if let new = t.choice {
                 if zip(new.legs, s.corps).filter({ !$0.isEmpty && $0 != bidden($1) }).count > 1 { s.turned = time }
                 // Whoever is told nothing new goes on as he was.
-                proclaim(s, new, was: s.idea)
+                proclaim(s, new)
                 s.idea = new.idea
+                skies?.heed(s.side, new.legs)
                 schemes[s.side].made = time
                 sketch()
             }
         }
         guard s.thought == nil, time >= s.ponders, officers.contains(where: { $0.side == s.side && $0.rank == 0 && $0.alive }) else { return }
-        let (all, now) = belief(s), going = s.corps.map(bidden), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
+        let (all, now) = belief(s), going = s.corps.map(bidden) + (skies.map { [[Leg]](repeating: [], count: Skies.row - s.corps.count) + [$0.s.orders[s.side]] } ?? []), at = time, side = s.side, idea = s.idea, temper = Temper(houses[side]), (field, lie, atlas, minds) = (field, lie, atlas, staffs.map(\.minds))
         let done = idea.map { beaten[$0.foe] } ?? true
         var dice = Dice(seed &+ UInt32(side) &* 977, UInt32(at * 10))
         let turning = at > s.turned + 25

@@ -113,8 +113,9 @@ package struct Post {
     package static let beaten: UInt32 = 16      // its side has lost: every man runs
     package static let victor: UInt32 = 32      // its side has won
     package static let beset: UInt32 = 128      // the enemy is on two sides of it, or behind it: it breaks in seconds
+    package static let aboard: UInt32 = 512     // it is still in the air: nobody sees it or touches it
     package static let camped: UInt32 = 256     // its men lie in camp, round their fires or by their horses and guns; `files` and `gap` are the camp's (Shaders/Battle/EveCamp.metal)
-    package static let level: UInt32 = 512     // it goes over the top: at a run, and still in line
+    package static let level: UInt32 = 1024    // it goes over the top: at a run, and still in line
     package static let cut: UInt32 = 64         // the enemy stands between it and its seat: its nerve wears away, and it is short of powder
 }
 
