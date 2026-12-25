@@ -36,6 +36,8 @@ package struct Tally: Equatable {
         }
         var total = Row(name: all, sign: .none, many: Array(repeating: 0, count: sides), kin: all, place: -1)
         for r in rows where r.counted { total.take(r) }
+        // One sort alone is what the first row says already.
+        if rows.filter(\.counted).count == 1 { total.sign = rows.first(where: \.counted)!.sign; rows.removeAll(where: \.counted) }
         self.rows = [total] + rows
     }
 }
@@ -72,6 +74,7 @@ extension Craft {
         case .onager: return ("Onagers", "Engines", 8)
         case .trebuchet: return ("Trebuchets", "Engines", 8)
         case .bombard: return ("Bombards", "Engines", 8)
+        case .mortar: return ("Mortars", "Guns", 8)
         case .ladder: return ("Ladders", "Ladders", 9)
         case .ram: return ("Rams", "Rams and Towers", 10)
         case .siegeTower: return ("Siege Towers", "Rams and Towers", 10)
@@ -85,8 +88,9 @@ extension Craft {
 }
 
 extension Command {
-    /// Whom a side still has: everybody in the ranks, and whoever has run and is still on the field, for many of those come back. A side that is beaten has nobody.
-    fileprivate func left(_ u: Unit) -> Float { beaten[u.side] ? 0 : u.report.men + u.report.broken }
+    /// Whom a side still has: everybody in the ranks, and whoever has run and is still on the field, for many of those come back. A side that is beaten has nobody, unless it
+    /// has given up a siege: then it goes in its ranks.
+    fileprivate func left(_ u: Unit) -> Float { beaten[u.side] && !(u.side == 0 && besieging?.leaving != nil) ? 0 : u.report.men + u.report.broken }
     /// Those on foot and mounted by the man, and whatever has a crew by the piece.
     package var tally: Tally {
         var c = Count(sides: sides), many = [SIMD2<Int>](repeating: .zero, count: 16 * sides)
@@ -100,11 +104,15 @@ extension Command {
             // A man of the guns is a gun to the soldiers of the age of powder.
             if t.arm == .guns, era == .powder { c.add(t.name, sign, s, n.x, of: n.y, place: 8); continue }
             let bows = t.arm == .rifles || t.arm == .guns
-            c.add(t.many, sign, s, n.x, of: n.y, kin: bows ? modern ? t.many : "Archers" : t.arm == .horse ? "Horse" : modern ? "Infantry" : t.arm == .foot ? "Foot" : "Light Troops",
+            c.add(t.many, sign, s, n.x, of: n.y, kin: bows ? modern && era != .drones ? t.many : modern ? "Infantry" : "Archers" : t.arm == .horse ? "Horse" : modern ? "Infantry" : t.arm == .foot ? "Foot" : "Light Troops",
                   place: [0, 1, 2, 1, 3, 4][Int(t.arm.rawValue)], counted: true)
         } }
         besieging?.count(self) { craft, n, first in let k = craft.called; c.add(k.name, .craft(craft), 0, n, of: first, kin: k.kin, place: k.place) }
         skies?.count(era) { craft, side, n, first in let k = craft.called; c.add(k.name, .craft(craft), side, n, of: first, kin: k.kin, place: k.place) }
+        if streets, era != .worldWar {
+            let there = above(after: 0), craft = era == .drones ? Craft.quadcopter : .liftHelicopter, k = craft.called
+            for s in 0..<sides { c.add(k.name, .craft(craft), s, there?.side == UInt32(s) ? 1 : 0, of: 1, kin: k.kin, place: k.place) }
+        }
         return Tally("Men", c.rows, sides: sides)
     }
 }
@@ -146,10 +154,10 @@ extension Mission {
     package func tally(_ site: Site) -> Tally {
         var c = Count(sides: 2)
         let man = Tally.Sign.man(SIMD4(0.44, 0.44, 0, 0), round: 0.44)
-        for p in people where p.side < 2 { c.add("Men", man, Int(p.side), p.mode == .down || p.mode == .yields || p.side == 1 && p.mode == .gone ? 0 : 1, of: 1, place: 0, counted: true) }
+        for p in people where p.side < 2 { c.add("Men", man, Int(p.side), p.health <= 0 || p.mode == .yields || p.side == 1 && p.mode == .gone ? 0 : 1, of: 1, place: 0, counted: true) }
         for p in people where p.side == 2 {
             let with = p.mode == .led || p.mode == .gone ? Int(people[p.unit].side) : 1
-            for k in 0..<2 { c.add(aim == .hostages ? "Hostages" : "Wanted Man", man, k, p.mode != .down && with == k ? 1 : 0, of: 1, place: 1) }
+            for k in 0..<2 { c.add(aim == .hostages ? "Hostages" : "Wanted Man", man, k, p.health > 0 && with == k ? 1 : 0, of: 1, place: 1) }
         }
         func add(_ craft: Craft, _ side: Int, _ n: Int, of first: Int) { let k = craft.called; c.add(k.name, .craft(craft), side, n, of: first, kin: k.kin, place: k.place) }
         // What may still come has its row from the start.
@@ -157,12 +165,9 @@ extension Mission {
         if zip(site.rims, site.ways).contains(where: { $0 != $1 }) { add(.dinghy, 0, 0, of: 1) }
         if site.road.count > 1 { add(era == .worldWar ? .halftrack : .truck, 1, 0, of: 1) }
         for p in site.parked { if let craft = Craft(rawValue: p.craft) { add(craft, Int(p.side), 1, of: 1) } }
-        for v in craft { if let craft = Craft(rawValue: v.craft) { add(craft, Int(v.side), 1, of: 1) } }
-        var t = Tally("Men", c.rows, sides: 2)
-        // Its men are all of one sort.
-        t.rows.removeAll { $0.name == "Men" && $0.counted }
-        t.rows[0].sign = man
-        return t
+        // The aeroplane that took the photographs is there until it has flown over.
+        for v in craft { if let craft = Craft(rawValue: v.craft) { add(craft, Int(v.side), v.at.x < site.size.x + 40 && v.at.y < site.size.y + 40 ? 1 : 0, of: 1) } }
+        return Tally("Men", c.rows, sides: 2)
     }
 }
 

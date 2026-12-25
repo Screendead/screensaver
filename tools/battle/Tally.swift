@@ -23,18 +23,20 @@ func tallies() {
                 let sum = now.rows.dropFirst().filter(\.counted).reduce(0) { $0 + ($1.many[s] ?? 0) }
                 if now.rows.contains(where: \.counted), sum != now.rows[0].many[s] { odd("the sorts of side \(s) come to \(sum), not \(now.rows[0].many[s] ?? -1)") }
                 guard let c else { continue }
-                let men = c.beaten[s] ? 0 : c.units.reduce(0) { $0 + ($1.side == s && !$1.phantom && $1.drill.long == 0 && !($1.arm == .guns && era == .powder) ? Int($1.report.men + $1.report.broken) : 0) }
+                let men = c.beaten[s] && !(s == 0 && c.besieging?.leaving != nil) ? 0 : c.units.reduce(0) { $0 + ($1.side == s && !$1.phantom && $1.drill.long == 0 && !($1.arm == .guns && era == .powder) ? Int($1.report.men + $1.report.broken) : 0) }
                 if men != now.rows[0].many[s] { odd("side \(s) has \(men) men, not \(now.rows[0].many[s] ?? -1)") }
             }
-            let new = Set(c?.skies?.flyers.map(\.id) ?? []).subtracting(flew).count
+            let new = Set(c?.skies?.flyers.map(\.id) ?? []).subtracting(flew).count + (c?.above(after: 0) == nil ? 0 : 1)
             flew.formUnion(c?.skies?.flyers.map(\.id) ?? [])
             for (k, r) in now.rows.enumerated() where r.many.count == was.rows[k].many.count { for s in 0..<sides {
                 let up = (r.many[s] ?? 0) - (was.rows[k].many[s] ?? 0)
                 guard up > 0 else { continue }
                 ups[k] += up
                 if c != nil, up > (["Aircraft", "Helicopters", "Drones"].contains(r.name) ? new : 0) { odd("side \(s) has \(up) more \(r.name)") }
-                if c == nil { late.append(String(format: "%.0f s: side %d +%d ", Double(t.fight.n) / 30, s, up) + r.name) }
+                if action == .raid || action == .rescue { late.append(String(format: "%.0f s: side %d has %d more ", Double(t.fight.n) / Double(Battle.rate), s, up) + r.name) }
             } }
+            // What one fleet has more, the other has less.
+            if action == .sea { for (r, before) in zip(now.rows, was.rows) where r.many.reduce(0, { $0 + ($1 ?? 0) }) > before.many.reduce(0, { $0 + ($1 ?? 0) }) { odd("more \(r.name) than there were") } }
             was = now
         } }
         func said(_ t: Tally) -> String { t.rows.map { r in r.name + " " + r.many.map { $0.map(String.init) ?? "-" }.joined(separator: ":") }.joined(separator: ", ") }

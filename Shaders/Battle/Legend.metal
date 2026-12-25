@@ -25,11 +25,12 @@ vertex LegendSheet legendVertex(constant LegendLaid& laid [[buffer(0)]], constan
 fragment float4 legendFragment(LegendSheet in [[stage_in]], constant LegendLaid& laid [[buffer(0)]], constant Look& v [[buffer(1)]], texture2d<float> sheet [[texture(0)]]) {
     const float2 on = in.at.xy - laid.corner;
     float4 c = sheet.read(uint2(on));
+    const bool map = v.optic == STRATEGIC;
     // On a photograph paler, and never brighter than its white.
-    if (v.optic != STRATEGIC) { const float most = max(c.r, max(c.g, c.b)); c.rgb = mix(c.rgb, float3(most), 0.5) * 0.85 / max(most, 1.0); }
+    if (!map) { const float most = max(c.r, max(c.g, c.b)); c.rgb = mix(c.rgb, float3(most), 0.5) * 0.85 / max(most, 1.0); }
     // What it lies on is a little darker, with no edge to it.
-    const float2 rim = smoothstep(0.0, 0.16, on / laid.size) * smoothstep(0.0, 0.16, 1 - on / laid.size);
-    c.a = max(c.a, (v.optic == STRATEGIC ? 0.55 : 0.42) * rim.x * rim.y);
+    const float2 rim = 1 - smoothstep(map ? 0.55 : 0.0, 1.0, abs(on / laid.size * 2 - 1));
+    c.a = max(c.a, (map ? 0.72 : 0.36) * rim.x * rim.y);
     c *= v.dawn;
     const float3 light = shown(c.rgb, v.headroom);
     return float4(v.encoded ? linearToSRGB(saturate(light)) : light, c.a);
