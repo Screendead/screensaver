@@ -159,12 +159,12 @@ extension Siege {
         // Within: a company to each stretch of wall, one to each yard and one more, those who build and carry, the keep's own, and a few horse to sally with.
         let walls = hold.stretches.count
         raise(.rifles, walls, min(max(within * 0.3 / Float(walls), 30), 170), .wall, side: 1) { $0 }; close()
-        let posts = min(hold.yards.count, 9)
-        raise(.foot, posts + 1, within * min(0.5 / Float(posts + 1), 0.055), .reserve, side: 1) { $0 < posts ? $0 : -1 }
+        let posts = min(hold.yards.count, 9), companies = posts + (hold.yards.contains { $0.rear != nil } ? 1 : 0)
+        raise(.foot, companies, min(within * min(0.5 / Float(companies), 0.055), 480), .reserve, side: 1) { $0 < posts ? $0 : -1 }
         raise(.foot, 4, max(within * 0.004, 24), .work, side: 1) { $0 }; close()
         // No unit has more than 1023 men, for a rank has ten bits, nor more than 255 chariots, for a body has eight (Ranks.metal, Rigs.metal): beyond them the GPU's threads
         // would say who stands where.
-        raise(.foot, 1, within * 0.055, .keep, side: 1); raise(.rifles, hold.inner.count, min(within * 0.06 / Float(hold.inner.count), 60), .keep, side: 1) { $0 + 1 }; close()
+        raise(.foot, 1, min(within * 0.055, 480), .keep, side: 1); raise(.rifles, hold.inner.count, min(within * 0.06 / Float(hold.inner.count), 60), .keep, side: 1) { $0 + 1 }; close()
         raise(era == .bronze ? .foot : .horse, 1, era == .bronze ? 120 : 100, .sally, side: 1); close(horse: true)
         out.append((units, parts))
         (siege.walls, siege.bears) = (odds(era).walls, odds(era).bears)

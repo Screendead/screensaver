@@ -74,12 +74,14 @@ func worksReckoned() {
 /// they stand where nobody is at them.
 struct Rounds {
     private var began: Double?, seconds = 0.0, to: [Int: SIMD2<Float>] = [:], told: [Int: Double] = [:], from: [Int: SIMD2<Float>] = [:], last: [Int: SIMD2<Float>] = [:]
-    private var walked: Float = 0, got: Float = 0, changes = 0, soonest = Double.infinity, crowd = (men: 0, at: SIMD2<Float>(), time: Float(0)), companies = 0, most = 0
+    private var walked: Float = 0, got: Float = 0, changes = 0, soonest = Double.infinity, crowd = (men: 0, at: SIMD2<Float>(), time: Float(0), who: ""), given = false, companies = 0, most = 0
 
     /// Once a second of battle.
     mutating func look(_ b: Battle) {
         let c = b.command, all = c.garrison, side = 1
         guard b.victor == nil else { return }
+        // Where the wall is lost everybody's goal has fallen.
+        if c.besieging!.yielded != nil, !given { given = true; told = [:]; for g in all { to[g.unit] = nil } }
         companies = all.filter(\.company).count
         most = all.filter(\.company).map { c.units[$0.unit].men }.max() ?? 1
         if c.time > 108 {
@@ -98,7 +100,8 @@ struct Rounds {
                 if let was = last[i] { if simd_distance(was, at) > 8 { walked += simd_distance(was, at); last[i] = at } } else { (last[i], from[i]) = (at, at) }
             }
         }
-        // Where there is no enemy within a hundred units.
+        // Where there is no enemy within a hundred units, and no wall that has been attacked.
+        let hot = c.besieging!.falls.map(\.at) + c.besieging!.ladders.map { c.works[$0.x].a }
         let cell: Float = 15, wide = 160
         var own = [Int](repeating: 0, count: wide * wide), foe = [Bool](repeating: false, count: wide * wide)
         func at(_ p: SIMD2<Float>) -> SIMD2<Int> { simd_clamp(SIMD2(Int(p.x / cell), Int(p.y / cell)), .zero, SIMD2(wide - 1, wide - 1)) }
@@ -109,13 +112,15 @@ struct Rounds {
             round(x, y, 3) { n += own[$0] }
             guard n > crowd.men else { continue }
             round(x, y, 7) { near = near || foe[$0] }
-            if !near { crowd = (n, (SIMD2(Float(x), Float(y)) + 0.5) * cell, c.time) }
+            let p = (SIMD2(Float(x), Float(y)) + 0.5) * cell
+            guard !near, !hot.contains(where: { simd_distance($0, p) < 110 }) else { continue }
+            crowd = (n, p, c.time, all.filter { simd_distance(c.units[$0.unit].report.at, p) < 55 && c.units[$0.unit].report.men >= 1 }.map { "\($0.role) \(Int(c.units[$0.unit].report.men))" }.joined(separator: ", "))
         } }
     }
     func said(_ c: Command) -> String {
         let left = from.keys.reduce(Float(0)) { $0 + simd_distance(from[$1]!, last[$1]!) }
-        return String(format: "%d companies of %d; sent elsewhere %.1f times a minute each, %@ s after the last at the soonest; walked %.2f of the way they came; thickest %d at %.0f,%.0f, %.0f s", companies, most,
-                      Double(changes) / Double(max(companies, 1)) / max(seconds / 60, 0.1), soonest.isFinite ? String(format: "%.0f", soonest) : "-", walked / max(got + left, 1), crowd.men, crowd.at.x, crowd.at.y, crowd.time)
+        return String(format: "%d companies of %d; sent elsewhere %.1f times a minute each, %@ s after the last at the soonest; walked %.2f of the way they came; thickest %d at %.0f,%.0f, %.0f s: %@", companies, most,
+                      Double(changes) / Double(max(companies, 1)) / max(seconds / 60, 0.1), soonest.isFinite ? String(format: "%.0f", soonest) : "-", walked / max(got + left, 1), crowd.men, crowd.at.x, crowd.at.y, crowd.time, crowd.who)
     }
 }
 /// Sieges one after another, from --seed on, with both councils sitting: who won, how each try at getting in went, and what it cost. On the staff's table, or with --marks 1

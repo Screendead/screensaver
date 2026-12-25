@@ -8,8 +8,8 @@ extension Command {
 
     /// Where the company stands that is to be at hand behind a stretch.
     func second(behind stretch: Int) -> (at: SIMD2<Float>, out: SIMD2<Float>) {
-        let y = hold.yards[yard(by: hold.stretches[stretch].mid)]
-        return y.rear.map { ($0, y.out) } ?? (hold.yards[hold.square].at + hold.yards[hold.square].out * 44, y.out)
+        let y = hold.yards[yard(by: hold.stretches[stretch].mid)], other = y.rear == nil ? hold.yards.first { $0.rear != nil } ?? y : y
+        return (other.rear ?? y.at, other.out)
     }
     private func yard(by p: SIMD2<Float>) -> Int { hold.yards.indices.min { simd_distance_squared(hold.yards[$0].at, p) < simd_distance_squared(hold.yards[$1].at, p) }! }
     /// Where each party of those who carry has its heap.
@@ -39,12 +39,13 @@ extension Command {
         if !imagined, let g = chief(1) { hears = min(Float(send(side: 1, rank: 0, from: officers[g].at, to: units[i].report.at).comes - ticks) / 30, 2) }
         (siege.tasks[i].to, siege.tasks[i].face, siege.tasks[i].since) = (to, face, time + hears)
     }
-    /// Where the so-manyth company stands that is sent to where they come over: before it, to either side of that, and behind.
-    private func place(_ p: Press, _ n: Int, _ i: Int) -> SIMD2<Float> {
-        let e = units[i].extent, along = SIMD2(-p.out.y, p.out.x), first = p.at - p.out * (28 + e.x / 2)
-        guard n > 0 else { return first }
-        let beside = first + along * (2 * e.y + 6) * (n == 1 ? 1 : -1)
-        return n < 3 && Stronghold.off(beside, hold.corners) < -12 && field.wall(between: first, beside) == 0 ? beside : first - p.out * (e.x + 8) * Float((n + 1) / 2)
+    /// Where a company stands that is sent to where they come over: before it, to either side of that, and behind, wherever there is room and nobody else is.
+    private func place(_ p: Press, _ i: Int, beside others: [SIMD2<Float>]) -> SIMD2<Float> {
+        let e = units[i].extent, along = SIMD2(-p.out.y, p.out.x) * (2 * e.y + 6), back = p.out * (e.x + 8), first = p.at - p.out * (28 + e.x / 2)
+        let spots = [first, first + along, first - along, first - back, first - back + along, first - back - along, first - 2 * back]
+        return spots.first { q in
+            Stronghold.off(q, hold.corners) < -12 && !within(q, hold.inner) && field.wall(between: first, q) == 0 && others.allSatisfy { abs(simd_dot(q - $0, along)) > 0.8 * simd_length_squared(along) || abs(simd_dot(q - $0, p.out)) > 0.8 * e.x }
+        } ?? first
     }
 
     /// Once a second, whoever commands within looks where they come, and sends one company at the most.
@@ -61,9 +62,8 @@ extension Command {
         for p in at {
             let there = all.filter { holds($0, p) }
             guard there.isEmpty || there.count < 4 && there.reduce(Float(0), { $0 + units[$1].strength }) < 0.5 * p.foes, let i = nearest(p.at, free) else { continue }
-            let n = (0..<4).first { k in !there.contains { siege.tasks[$0].mark == k } } ?? 3
-            tell(i, &siege, to: place(p, n, i), face: p.out)
-            (siege.tasks[i].step, siege.tasks[i].mark, siege.tasks[i].site) = (1, n, -2)
+            tell(i, &siege, to: place(p, i, beside: there.map { siege.tasks[$0].to! }), face: p.out)
+            (siege.tasks[i].step, siege.tasks[i].site) = (1, -2)
             if there.isEmpty { news(1, .press("\(compass(p.stretch)) \(p.piece == hold.stretches[p.stretch].gate ? "gate" : "wall")"), at: p.at, weight: 7) }
             return
         }

@@ -185,8 +185,8 @@ extension Command {
             }
             // The inner gate stands open for the garrison's own until the enemy is before it, or the last of them are in.
             if let g = hold.inner.compactMap(\.gate).first, !works[g].fallen {
-                let near = strength(0, near: foot(g, 0), 40) > 0.05, left = units.contains { $0.side == 1 && $0.fights && !within($0.report.at, hold.inner) && simd_distance($0.report.at, hold.ward) < hold.close + 90 }
-                works[g].open = !near && (siege.yielded.map { left && time - $0 < 14 } ?? true)
+                let near = strength(0, near: foot(g, 0), 40) > 0.05, left = units.indices.contains { siege.tasks[$0].step == 2 && units[$0].side == 1 && units[$0].fights }
+                works[g].open = !near && (siege.yielded.map { left && time - $0 < 30 || time - $0 < 2 } ?? true)
             }
             // The besieged give up the outer wall when too few are left on it, or too many are over it.
             if siege.yielded == nil, siege.began != nil {
@@ -582,7 +582,9 @@ extension Command {
 
 extension Command {
     /// Where each unit that holds the place has been sent, if it has been sent anywhere, and whether it is a company that waits to be sent: for the workbench.
-    package var garrison: [(unit: Int, company: Bool, to: SIMD2<Float>?)] { units.indices.filter { units[$0].side == 1 }.map { ($0, besieging!.tasks[$0].role == .reserve, besieging!.tasks[$0].to) } }
+    package var garrison: [(unit: Int, role: String, company: Bool, to: SIMD2<Float>?)] {
+        units.indices.filter { units[$0].side == 1 }.map { let t = besieging!.tasks[$0]; return ($0, "\(t.role)", t.role == .reserve, t.to) }
+    }
     /// How a siege went, storm by storm: from when to when, how it ended, and what it cost the division; and what both sides had left.
     package var chronicle: String {
         guard let s = besieging else { return "" }
