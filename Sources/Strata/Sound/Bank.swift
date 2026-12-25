@@ -136,6 +136,8 @@ package final class Bank {
         defer { os_unfair_lock_unlock(&lock) }
         return held == age
     }
+    /// Whether it has a single take of a voice for an age.
+    func has(_ v: Voice, age: Int) -> Bool { singles[Int(v.rawValue)].contains { takes[$0].eras & (UInt32(1) << UInt32(age)) != 0 } }
     /// Whether it has a loop of a voice for an age.
     func loops(_ v: Voice, age: Int) -> Bool { loop(v, age: age, place: 0) != nil }
     /// A single take of a voice for an age: by the luck given, likelier the nearer it was recorded to how far off it is heard, the more so the `sharp`er,
