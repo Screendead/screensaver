@@ -11,12 +11,11 @@ final class Camera {
     func draw(_ cb: MTLCommandBuffer, _ look: Look, _ battle: Battle, sway: MTLTexture, into out: MTLTexture) {
         let lab = battle.lab, gpu = lab.gpu.through(look), size = out.size, havoc = battle.havoc, reek = battle.reek, ground = battle.ground, atlas = havoc.atlas!, part = look.part
         let inks = battle.command.houses.map(\.ink), shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
-        // Where men are few they are drawn larger than life for the camera, or nobody would find them.
-        // In a city it is near enough for a man to be a man beside a car: nobody there is more than a third larger than life (MAN in Troop.metal is a fifth of that).
+        // From where the camera hangs a man is a speck: he is drawn larger than life, and the more so where men are few, or nobody would find them.
         // By day the ground is warm, and a thermal sight that is to show living men sets its black by the ground: they are drawn a little larger and warmer, it darker (plateFragment).
         // By night and at sunrise nothing of this is so.
-        let few = [.worldWar, .jets, .drones].contains(battle.engagement.era) ? Float(2.6) : 2
-        let larger: Float = look.optic != Optic.satellite.number ? (look.optic != Optic.thermal.number ? 1 : battle.engagement.action == .trenches ? few : battle.engagement.action == .battle ? 1 + 0.7 * look.warm : 1) : lab.number("larger", battle.engagement.action == .streets ? 1.1 : [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
+        let few = [.worldWar, .jets, .drones].contains(battle.engagement.era)
+        let larger: Float = look.optic != Optic.satellite.number ? (look.optic != Optic.thermal.number ? 1 : battle.engagement.action == .trenches ? (few ? 2.6 : 2) : battle.engagement.action == .battle ? 1 + 0.7 * look.warm : 1) : lab.number("larger", battle.engagement.action == .streets ? 3 : few ? 2.4 : 1.5)
         // Men who have lain three days before a place, or held it, do not stand as on parade.
         var seen = SIMD2(larger, look.optic == Optic.satellite.number && battle.command.besieging != nil ? 2.2 : 1)
         var tale = havoc.tale, wind = havoc.wind, rules = battle.rules, look = look
@@ -122,7 +121,7 @@ final class Camera {
         e.setVertexBytes(&cells, length: 4, index: 4)
         e.drawPrimitives(type: .triangleStrip, indirectBuffer: havoc.lit, indirectBufferOffset: 0)
         // Before a place that has been trodden for three days it hangs thin and low, and nothing in it burns unless there is powder.
-        if battle.command.besieging != nil { dust.w = battle.engagement.era == .powder ? 0.5 : 0 }
+        if battle.command.besieging != nil { dust.w = battle.engagement.era == .powder ? 1 : 0 }
         e.setFragmentBytes(&dust, length: 16, index: 3)
         whole(e, "reekFragment", [reek.before, reek.now, ground.grain])
         bind(e, "blastVertex", "craterFragment", [battle.bursts])
@@ -149,7 +148,7 @@ final class Camera {
 extension Camera {
     /// The weather over each sort of fight (Feed.take). Over a siege one bank of cloud at the most, far broader than the place: its edge is all the picture ever has of it.
     static func air(_ action: Action) -> SIMD4<Float> {
-        switch action { case .battle: SIMD4(0.5, 0, 520, 0.86); case .siege: SIMD4(0.8, 0.5, 3400, 0.93); case .streets: SIMD4(0.6, 0.5, 2600, 0.92); default: SIMD4(1, 1, 520, 0.86) }
+        switch action { case .battle: SIMD4(0.5, 0, 520, 0.86); case .siege: SIMD4(0.8, 0.3, 3400, 0.95); case .streets: SIMD4(0.4, 0.2, 2600, 0.95); default: SIMD4(0.7, 0.4, 900, 0.93) }
     }
 }
 

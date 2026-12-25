@@ -56,8 +56,11 @@ final class Rigs: Layer {
 
     var depth: Depth { .men }
     func tick(_ p: Pass, _ battle: Battle) { p.run("smoulder", SIMD2(count, 1), buffers: [now(battle.n), crews, battle.drills, battle.havoc.cinders, battle.havoc.head], battle.rules, battle.havoc.wind) }
+    /// From where the camera hangs a tank would be lost among the bushes: like the men it is drawn larger than life.
+    private func enlarged(_ look: Look) -> Look { var l = look; if look.optic == Optic.satellite.number { l.metre *= 1.6 }; return l }
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
+        let look = enlarged(look)
         Pieces.draw(e, gpu, now(battle.n), before: was(battle.n), runs, look, battle.command.houses.map(\.ink), shadows: false)
     }
-    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { Pieces.shade(e, gpu, now(battle.n), before: was(battle.n), runs, look) }
+    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { Pieces.shade(e, gpu, now(battle.n), before: was(battle.n), runs, enlarged(look)) }
 }

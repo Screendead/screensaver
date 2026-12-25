@@ -55,7 +55,7 @@ let usage = """
   mail --seed 5 --secs 200         all that is told of a battle fought on the staff's table (no GPU)
   letters <out.png>                the lettering of every age
   tour  <folder>                   every fight of every age as map, camera and thermal, four moments to a sheet, and what is said in it: for a look at all of it
-                                   (--era and --action: those alone; at --size 1296x838 some ten minutes)
+                                   (--era and --action: those alone; --view satellite or thermal: no other; at --size 1296x838 some ten minutes)
   seams [<worst.png>] --count 40   whether the picture runs on from tick to tick: how far it jumps as one ends and the next begins, in every fight at its busiest or --at so many
                                    seconds; --whole 1: through every optic; a file: the worst of them, before, after, and four times what differs
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;

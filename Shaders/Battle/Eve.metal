@@ -33,7 +33,7 @@ vertex Speck eveFireVertex(const device Post* camps [[buffer(0)]], const device 
     if (up <= 0 || day >= 1 || v.dusk > 0.3) return speckAt(0, 0, 0);
     const float burns = gone < 0 ? 1 : exp(-gone / 6), breath = 0.84 + 0.16 * sin(v.time * (0.6 + 0.9 * own.z) + 40 * own.x);
     const float3 ink = mix(float3(0.42, 0.045, 0.0), float3(4.0, 1.65, 0.26) * breath, burns) * (v.optic == STRATEGIC ? fates[u].light : 1);
-    return speckAt(onScreen(at, v), v.line * mix(0.5, 1.1, burns) * up * (1 - day) * (FED ? 0.45 + 1.0 * own.x : 1.0), seen(v, ink, FED ? ink * (0.25 + 0.6 * own.y) / exposureOf(v) : ink, mix(0.8, BRIGHTEST, burns)));
+    return speckAt(onScreen(at, v), v.line * mix(0.5, 1.1, burns) * up * (1 - day) * (FED ? 0.35 + 0.5 * own.x : 1.0), seen(v, ink, FED ? ink * (0.25 + 0.6 * own.y) / exposureOf(v) : ink, mix(0.8, BRIGHTEST, burns)));
 }
 
 // A torch: one man in thirty carries one while his unit is out of its camp by night, unless it is to go unseen.
