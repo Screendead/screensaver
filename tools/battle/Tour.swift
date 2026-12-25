@@ -11,7 +11,7 @@ func tour() {
     try? FileManager.default.createDirectory(atPath: a.file, withIntermediateDirectories: true)
     let out = target(a.size)
     for action in Action.allCases where (a.action ?? action) == action { for era in action.ready where (a.era ?? era) == era {
-        guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), wish: Wish(era: era, action: action), league: a.league, overrides: a.set, curtain: true) else { continue }
+        guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), wish: Wish(era: era, action: action, armies: action == .battle ? a.armies : nil), league: a.league, overrides: a.set, curtain: true) else { continue }
         var shots: [Optic: [(String, [UInt8])]] = [:], said: [String] = [], known = Set<String>()
         func listen() {
             for l in t.fight.telling?.lines.sorted(by: { ($0.born, $0.row) < ($1.born, $1.row) }) ?? [] where known.insert("\(l.side) \(l.words) \(l.born)").inserted {

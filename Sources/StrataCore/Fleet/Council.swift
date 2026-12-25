@@ -337,7 +337,9 @@ extension Armada {
             says(plan, won ? "We lie across their bows." : "They have turned. We cannot cross them.", nil, c.at)
         }
         if era == .greatWar, !said("boats"), let b = squads.first(where: { $0.side == s && $0.duty == .strike && ($0.done.map { clock - $0 > 9 } ?? false) }) { says("boats", admirals[s].hits > 0 ? "The torpedoes have struck home." : "The torpedoes went wide.", nil, b.at) }
-        if !said("lost"), let i = ships.indices.first(where: { Int(ships[$0].first) == s && ships[$0].state == .sinks && (great ? rig($0).wing > 0 : era == .greatWar && rig($0).worth >= 1) }) { says("lost", great ? "We have lost a carrier." : "We have lost a great ship.", nil, ships[i].at, 7) }
+        if !said("lost"), let i = ships.indices.first(where: { Int(ships[$0].first) == s && ships[$0].state == .sinks && (great ? rig($0).wing > 0 : era == .greatWar && rig($0).worth >= 1) }),
+           // Of the last deck he says more than that (options).
+           !great || ships.indices.contains(where: { Int(ships[$0].side) == s && rig($0).wing > 0 && fights($0) }) { says("lost", great ? "We have lost a carrier." : "We have lost a great ship.", nil, ships[i].at, 7) }
         if !said("prizes"), navy.rigs[0].boards, ships.indices.filter({ prize($0) && Int(ships[$0].side) == s && ships[$0].fire < 0.3 }).count > 2 { says("prizes", "Three of theirs are ours. Take them home.", nil, flagship(s)) }
     }
 

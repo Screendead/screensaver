@@ -73,7 +73,7 @@ package final class Theatre {
     /// Most battles in the field have two sides, some three or four; any other fight has two.
     private static func bout(on lab: Lab, _ wish: Wish, _ league: League, curtain: Bool, gently: Bool = false) -> Bout? {
         var dice = StrataCore.Dice(lab.seed, 31)
-        let e = Engagement(wish, seed: lab.seed), luck = dice.uniform(), sides = Int(lab.number("sides", Float(e.armies ?? (e.action != .battle || luck < 0.7 ? 2 : luck < 0.87 ? 3 : 4))))
+        let e = Engagement(wish, seed: lab.seed), luck = dice.uniform(), sides = Int(lab.number("sides", Float(e.armies ?? (e.action != .battle || e.era != .powder || luck < 0.7 ? 2 : luck < 0.87 ? 3 : 4))))
         let contenders = league.contenders(lab.seed, sides: sides)
         guard let fight = Theatre.fight(lab, e, contenders.map { league.houses[$0] }) else { return nil }
         if curtain { fight.begin(gently: gently) }
