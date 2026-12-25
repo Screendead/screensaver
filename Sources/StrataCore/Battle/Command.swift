@@ -281,7 +281,7 @@ package final class Command {
                 for c in s.corps.indices where !s.corps[c].units.isEmpty && time > 0.5 + 0.3 * Float((c * 5 + s.side * 3) % 8) {
                     bear(s, c, dt, look: due(0.7, c + 3 * s.side))
                     if afield, due(3 * slow, c + 3 * s.side) { skirt(s, c) }
-                    if afield, due(2, c + 5 * s.side) { relieve(s, c) }
+                    if afield, due(2, c + 5 * s.side) { relieve(s, c); bide(s, c) }
                     if due(9, c + 7 * s.side) { general(s, c) }
                     if s.corps[c].legs.isEmpty { if due(6, c + 5 * s.side) { marshal(s, c) } } else if due(1.2, c + 5 * s.side) { direct(s, c) }
                     for i in s.corps[c].units where units[i].report.men >= 1 {

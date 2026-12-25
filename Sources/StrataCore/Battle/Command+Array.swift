@@ -122,6 +122,17 @@ extension Command {
         return back
     }
 
+    /// Horse that is to charge the enemy's front stands ready until its own foot has him busy: alone it breaks on blocks that nobody else troubles. Not for ever, and
+    /// not when he comes to it; and chariots open the battle.
+    func bide(_ s: Staff, _ c: Int) {
+        let k = s.corps[c]
+        guard arrayed, k.horse, !k.phantom, k.legs.indices.contains(k.leg), k.legs[k.leg].kind == .strike, time >= k.legs[k.leg].wait - 1, time < 45, k.engaged < 0.02,
+              let first = k.units.first, !units[first].drill.chariot else { return }
+        let foot = s.corps.filter { !$0.horse && !$0.phantom && $0.strength > 0.5 * $0.whole }
+        guard !foot.isEmpty, !foot.contains(where: { $0.met }) else { return }
+        s.corps[c].legs[k.leg].wait = time + 2
+    }
+
     /// Foot in blocks. A block keeps its place in the line, and the line goes on together; it leaves its place only for an enemy right before it, or beside one of its own
     /// who has him on his hands already.
     func block(_ s: Staff, _ c: Int, _ i: Int) {
