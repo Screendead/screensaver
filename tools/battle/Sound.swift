@@ -134,6 +134,8 @@ final class Track: Ears {
         if let journal = orchestra.journal, let origin {
             try? heard(journal, origin).write(toFile: file + ".heard.txt", atomically: true, encoding: .utf8)
         }
+        let held = orchestra.limited(over: Double(samples.count) / 96000)
+        print(String(format: "the limiter held its sound down by more than 1 dB for %.1f%% of the time, by %.1f dB at most", 100 * held.share, held.most))
         let wav = file + ".wav"
         write(wav, rise: 0.4)
         let ff = Process()

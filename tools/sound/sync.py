@@ -5,9 +5,9 @@ The workbench's `clip` writes clip.mp4.heard.txt beside its film: for every sing
 where on the field it is, what it is, its take, how large it is drawn in points of a picture 1728 wide, and how many dB under full scale its loudest
 sample is. This holds that against the film itself, and says three things.
 
-Of the bursts at least so large: in which frame the picture where each is turns bright, and how many ms lie between the beginning of that frame and the
-sound. A burst is found if, within four frames either side of its sound, the brightness of the disc it is drawn in rises by more than a twentieth of
-full white from one frame to the next; the frame of the steepest rise is taken.
+Of the bursts at least so large: in which frame the picture where each is first turns bright, and how many ms lie between the beginning of that frame
+and the sound. A burst is found if, within four frames either side of its sound, the disc it is drawn in gains bright points (a thirtieth of it, two at
+least) from one frame to the next; the first such frame is taken, which another burst close by and just before can be.
 
 How loud goes with how large: for the bursts by size, how loud their loudest sample is to be, and how loud the film's sound is in the 15 ms after
 each begins.
@@ -34,24 +34,29 @@ bursts = sorted((float(t), float(x), float(y), float(size), float(level)) for t,
 def db(x):
     return 20 * np.log10(max(x, 1e-9))
 
-late, lost = [], 0
+late, lost, crowded = [], 0, 0
 for t, x, y, size, level in bursts:
     if size < least:
+        continue
+    # One that another burst touches, a fifth of a second before it or less, cannot be told from that one.
+    if any(0 <= t - u[0] <= 0.2 and (u[1], u[2]) != (x, y) and np.hypot((u[1] - x) * 1728, (u[2] - y) * 1116) < 2 * (size + u[3]) for u in bursts):
+        crowded += 1
         continue
     # The field fills the picture; a burst's fire is drawn to about twice its size.
     cx, cy, r = int(x * w), int(y * h), max(int(2 * size * w / 1728), 3)
     k = int(round(t * fps))
     if k < 5 or k + 5 >= len(frames) or cx < r or cy < r or cx + r >= w or cy + r >= h:
         continue
-    light = frames[k - 5:k + 5, cy - r:cy + r + 1, cx - r:cx + r + 1].reshape(10, -1).astype(float).mean(axis=1)
-    rise = np.diff(light)
-    if rise.max() < 255 / 20:
+    patch = frames[k - 5:k + 5, cy - r:cy + r + 1, cx - r:cx + r + 1].reshape(10, -1)
+    rise = np.diff((patch >= 200).sum(axis=1))
+    first = np.nonzero(rise >= max(2, patch.shape[1] // 30))[0]
+    if not len(first):
         lost += 1
         continue
-    late.append((t - (k - 4 + int(rise.argmax())) / fps) * 1000)
+    late.append((t - (k - 4 + int(first[0])) / fps) * 1000)
 late = np.array(late)
 if len(late):
-    print(f"bursts of {least:.0f} points and more: {len(late)} found in the picture, {lost} not; of those found the sound begins within 40 ms of the frame in {100 * (abs(late) <= 40).mean():.0f}%, "
+    print(f"bursts of {least:.0f} points and more: {len(late) + lost + crowded}, of which {crowded} touch one just before them; of the others {len(late)} found in the picture, {lost} not; of those found the sound begins within 40 ms of the frame in {100 * (abs(late) <= 40).mean():.0f}%, "
           f"within 20 ms in {100 * (abs(late) <= 20).mean():.0f}%; in the middle {np.median(late):+.0f} ms after it, from {late.min():+.0f} to {late.max():+.0f}; a frame lasts {1000 / fps:.0f} ms")
 else:
     print(f"no burst of {least:.0f} points and more could be found in the picture ({lost} looked for)")
