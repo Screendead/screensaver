@@ -176,7 +176,7 @@ extension Command {
             return Campaign.How.allCases.filter { h in
                 switch h {
                 case .short, .long: return !night
-                case .gas: return !night && era == .greatWar && simd_dot(field.wind, camp.face) > 0.3
+                case .gas: return !night && era == .greatWar && simd_dot(field.wind, camp.face) > 0.7
                 case .tanks: return tanks >= 4
                 case .raid: return night && scouts >= 3
                 default: return false
@@ -350,7 +350,11 @@ extension Command {
     private func shell(_ a: Campaign.Attack, _ dt: Float) {
         guard a.over == nil, time >= a.opens else { return }
         let goal = goal(a.plan), camp = field.camps[a.plan.side], wide = Float(field.size.y) * Campaign.inset / Float(Campaign.sectors), y = middle(a.plan.sector), after = (time - a.lifts) / second
-        if a.plan.how == .gas, time - dt < a.opens { for k in -5...5 { clouds.append(Cloud(at: place(a.plan.side, 0, y + Float(k) * wide / 11) + camp.face * 30, wide: 26, born: time)) } }
+        if a.plan.how == .gas, time - dt < a.opens {
+            // It is let out as far upwind of the sector as the wind will carry it aside on its way to their trench.
+            let far = simd_dot(place(goal.of, goal.line, y) - place(a.plan.side, 0, y), camp.face), aside = (field.wind / simd_dot(field.wind, camp.face) - camp.face) * far
+            for k in -5...5 { clouds.append(Cloud(at: place(a.plan.side, 0, y - aside.y + Float(k) * wide / 11) + camp.face * 30, wide: 26, born: time)) }
+        }
         // As soon as they are out, his guns, as far away behind him, lay a curtain across their path.
         if after > 1.2, a.plan.how != .counter, let first = a.waves.first(where: { $0.contains { units[$0].fights } }) {
             let foe = field.camps[1 - a.plan.side], fore = first.filter { units[$0].fights }, at = fore.reduce(SIMD2<Float>()) { $0 + units[$1].report.at } / Float(fore.count), far = simd_dot(place(goal.of, goal.line, y) - at, camp.face)

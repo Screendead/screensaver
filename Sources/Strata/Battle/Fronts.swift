@@ -76,7 +76,7 @@ final class Fronts: Layer {
     /// The building that is fought for is lit, and a street for a moment when it changes hands; of all else there is only the outline.
     private func glow(_ c: Command, _ now: Float, _ pace: Float) {
         for h in roofs.indices {
-            let aim = now - roofs[h].since < 1.5 && now > 2 ? 0.6 : c.lit(h)
+            let aim = roofs[h].stands < 0.1 ? 0 : now - roofs[h].since < 1.5 && now > 2 ? 0.6 : c.lit(h)
             roofs[h].light += (aim - roofs[h].light) * min((aim > roofs[h].light ? 4 : 1.2) / pace, 1)
         }
         made.roofs = roofs.withUnsafeBytes { gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }

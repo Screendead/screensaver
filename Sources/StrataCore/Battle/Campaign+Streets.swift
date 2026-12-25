@@ -191,7 +191,7 @@ extension Command {
         let ways = drives.ways, far = UnsafeMutablePointer<Float>.allocate(capacity: ways.stand.count)
         defer { far.deallocate() }
         drives.distances(to: k.at + k.front * (k.half.y + 26), into: far)
-        return ways.stand.indices.filter { far[$0] < .infinity }.map { ways.stand[$0] }.filter { $0.x >= 0 && simd_distance($0, mark) < 230 && simd_distance($0, mark) > 70 && !k.holds($0, 24) && !k.bars($0, mark) }.min { simd_distance_squared($0, best) < simd_distance_squared($1, best) } ?? drives.ways.stand[drives.ways.footing(best)]
+        return ways.stand.indices.filter { far[$0] < .infinity }.map { ways.stand[$0] }.filter { $0.x >= 0 && simd_distance($0, mark) < 230 && simd_distance($0, mark) > 70 && !k.holds($0, 24) && !k.bars($0, mark) }.filter { p in !(a.ring + [a.gun, a.start]).contains { simd_distance($0, p) < 56 } }.min { simd_distance_squared($0, best) < simd_distance_squared($1, best) } ?? drives.ways.stand[drives.ways.footing(best)]
     }
     /// Where each is to begin with, when it is only imagined that he does.
     func cityPlace(_ i: Int) -> SIMD2<Float> {
@@ -395,8 +395,8 @@ extension Command {
             for (n, x) in (one ? [blast] : [blast - 5, blast - 2.5, blast]).enumerated() where at(x) {
                 let last = one || n == 2, to = k.at + k.way * (last ? 0 : k.half.x * (n == 0 ? -0.5 : 0.5))
                 strike(to + field.camps[a.plan.side].face * -420, to, last ? 0 : 0.2, last ? 46 : 22, last ? .mine : .shell)
-                // All of it comes down, on whoever is in it.
-                if last { for e: Float in [-1, 1] { strike(to, to + k.way * e * k.half.x * 0.7, 0.1, 30, .mine) } }
+                // All of it comes down, from the middle to its ends, on whoever is in it: walls that keep a splinter off a man are what kills him here.
+                if last { for n in 1..<9 { let on = to + k.way * k.half.x * Float((n + 1) / 2) * 0.24 * (n % 2 == 0 ? 1 : -1); strike(on, on, 0.04 * Float(n), 30, .mine) } }
                 works[w].stands = last ? 0.04 : 0.75 - 0.25 * Float(n)
             }
             return
@@ -493,7 +493,8 @@ extension Command {
     func settleStreets() {
         for (h, b) in set.buildings.enumerated() {
             let k = set.keeps.indices.min { simd_distance_squared(set.keeps[$0].at, b.at) < simd_distance_squared(set.keeps[$1].at, b.at) }!, w = set.first + h, was = works[w].side
-            let now = set.keeps[k].house == h && owner(k) < -1 || simd_distance(set.keeps[k].at, b.at) >= 330 ? -1 : owner(k) < -1 ? -2 - owner(k) : owner(k)
+            // A house that was brought down is nobody's, and whoever had the street has it still.
+            let now = simd_distance(set.keeps[k].at, b.at) >= 330 ? -1 : owner(k) < -1 ? set.keeps[k].house == h ? -1 : was : owner(k)
             // As long as he sits in it, it is his.
             if now != was, was >= 0, now >= 0, set.keeps[k].house != h, units.contains(where: { $0.side == was && $0.fights && abs($0.report.at.x - b.at.x) < 26 && abs($0.report.at.y - b.at.y) < 26 && simd_length_squared($0.report.at - b.at) < 24 * 24 }) { continue }
             works[w].side = now
