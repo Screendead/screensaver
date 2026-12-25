@@ -39,7 +39,7 @@ final class BattleTests: XCTestCase {
             ("Water", w.stride), ("Water.clock", w.offset(of: \.clock)!), ("Water.cells", w.offset(of: \.cells)!), ("Water.metre", w.offset(of: \.metre)!), ("Stern", n.stride), ("Stern.born", n.offset(of: \.born)!),
             ("Stern.mark", n.offset(of: \.mark)!), ("Stern.seen", n.offset(of: \.seen)!), ("Wash", MemoryLayout<Armada.Wash>.stride), ("Wash.force", MemoryLayout<Armada.Wash>.offset(of: \.force)!),
             ("Dart", MemoryLayout<FleetChart.Dart>.stride), ("Dart.born", MemoryLayout<FleetChart.Dart>.offset(of: \.born)!), ("Dart.kind", MemoryLayout<FleetChart.Dart>.offset(of: \.kind)!),
-            ("Call", MemoryLayout<FleetChart.Call>.stride), ("Call.sent", MemoryLayout<FleetChart.Call>.offset(of: \.sent)!), ("Call.manner", MemoryLayout<FleetChart.Call>.offset(of: \.manner)!),
+           
             ("Puff", MemoryLayout<Armada.Puff>.stride), ("Puff.born", MemoryLayout<Armada.Puff>.offset(of: \.born)!), ("Puff.kind", MemoryLayout<Armada.Puff>.offset(of: \.kind)!),
             ("Bang", MemoryLayout<Armada.Bang>.stride), ("Bang.born", MemoryLayout<Armada.Bang>.offset(of: \.born)!), ("Bang.kind", MemoryLayout<Armada.Bang>.offset(of: \.kind)!),
             ("Wreck", MemoryLayout<Armada.Wreck>.stride), ("Wreck.born", MemoryLayout<Armada.Wreck>.offset(of: \.born)!), ("Wreck.long", MemoryLayout<Armada.Wreck>.offset(of: \.long)!), ("marks", Armada.marks),

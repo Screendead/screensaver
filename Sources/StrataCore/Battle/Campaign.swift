@@ -95,7 +95,7 @@ extension Command {
         let l = field.setting!.trace[side][line], x = min(max((y + Float(field.size.y) / 2) / 8, 0), Float(l.count - 1) - 0.01), i = Int(x)
         return simd_mix(l[i], l[i + 1], SIMD2(repeating: x - Float(i)))
     }
-    private func middle(_ sector: Int) -> Float { (Float(sector) + 0.5) / Float(Campaign.sectors) * Float(field.size.y) - Float(field.size.y) / 2 }
+    func middle(_ sector: Int) -> Float { (Float(sector) + 0.5) / Float(Campaign.sectors) * Float(field.size.y) - Float(field.size.y) / 2 }
     /// The trench an attack sets out from, and the one it is after.
     private func from(_ p: Campaign.Plan) -> (of: Int, line: Int) { p.how == .counter ? (p.side, 1) : (p.side, 0) }
     private func goal(_ p: Campaign.Plan) -> (of: Int, line: Int) { p.how == .counter ? (p.side, 0) : (1 - p.side, 0) }
@@ -200,6 +200,7 @@ extension Command {
         campaign!.next = nil
         campaign!.count += 1
         // The general tells who is to lead it.
+        if !imagined, telling.met { ordered(campaign!.attack!) }
         if !imagined, let s = staffs.first(where: { $0.side == p.side }), let g = chief(p.side) { send(side: p.side, rank: 0, from: officers[g].at, to: officers[s.corps[1].marshal].at) }
     }
 
@@ -320,6 +321,7 @@ extension Command {
         let goal = goal(a.plan), foe = 1 - a.plan.side, wide = Float(field.size.y) / Float(Campaign.sectors) * 0.96
         for k in Campaign.span(a.plan.sector) { campaign!.held[goal.of][goal.line][k] = taken ? a.plan.side : foe }
         (campaign!.attack!.over, campaign!.attack!.taken) = (time, taken)
+        if !imagined { decided(a, taken: taken, left: a.waves.joined().reduce(0) { $0 + units[$1].report.men }) }
         let left = a.waves.joined().filter { units[$0].fights }.sorted { units[$0].report.men > units[$1].report.men }
         for (n, i) in left.enumerated() {
             // The strongest hold what has been won; the rest are done for today, or till they are wanted again.

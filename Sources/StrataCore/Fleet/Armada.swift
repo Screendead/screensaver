@@ -98,7 +98,7 @@ package struct Armada: Codable {
     @Packed package var screens: [Screen] = []
     @Packed package var wrecks: [Wreck] = []
     package internal(set) var squads: [Squad] = [], admirals: [Admiral]
-    package internal(set) var dispatches: [Dispatch] = []
+    package internal(set) var dispatches: [Dispatch] = [], telling = Telling()
     /// Ticks; seconds of the fight, which go by faster while nothing happens; the same a tick ago; how much faster just now.
     package internal(set) var n = 0, clock: Float = 0, clocked: Float = 0, haste: Float
     /// How near the two fleets are, and when they first met.
@@ -118,7 +118,7 @@ package struct Armada: Codable {
     var dream = false
     package var din = Din()
 
-    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending, bled, still }
+    private enum CodingKeys: CodingKey { case era, seed, age, ships, runners, shots, bangs, puffs, washes, screens, wrecks, squads, admirals, dispatches, telling, n, clock, clocked, haste, gap, met, victor, dice, puff, sketches, sorties, pending, bled, still }
 
     package var navy: Navy { Navy.of[age] }
     /// Seconds of whoever looks on.
@@ -231,7 +231,7 @@ package struct Armada: Codable {
         for p in puffs where p.born > 0 { mix(p.at.x); mix(p.born) }
         for w in washes { mix(w.at.x) }
         for b in bangs { mix(b.at.x); mix(b.born) }
-        for d in dispatches { mix(Float(d.sent)); mix(Float(d.words.utf8.reduce(0) { $0 + Int($1) })) }
+        for d in dispatches { mix(Float(d.sent)) }
         for q in squads { mix(q.face); mix(Float(q.leg)) }
         mix(clock); mix(haste); mix(gap)
         var d = dice

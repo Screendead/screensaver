@@ -20,7 +20,7 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(Wisp), AT(Wisp, lift), AT(Wisp, born), AT(Wisp, kind), AT(Wisp, seed), SIZE(Tuft), AT(Tuft, lift), AT(Tuft, size), AT(Tuft, side),
         SIZE(Falling), AT(Falling, head), AT(Falling, lift), AT(Falling, size), AT(Falling, kind),
         SIZE(FleetWater), AT(FleetWater, clock), AT(FleetWater, cells), AT(FleetWater, metre), SIZE(FleetStern), AT(FleetStern, born), AT(FleetStern, mark), AT(FleetStern, seen), SIZE(FleetWash), AT(FleetWash, force),
-        SIZE(FleetDart), AT(FleetDart, born), AT(FleetDart, kind), SIZE(FleetCall), AT(FleetCall, sent), AT(FleetCall, manner), SIZE(FleetPuff), AT(FleetPuff, born), AT(FleetPuff, kind),
+        SIZE(FleetDart), AT(FleetDart, born), AT(FleetDart, kind), SIZE(FleetPuff), AT(FleetPuff, born), AT(FleetPuff, kind),
         SIZE(FleetBang), AT(FleetBang, born), AT(FleetBang, kind), SIZE(FleetWreck), AT(FleetWreck, born), AT(FleetWreck, long_), int(FLEET_MARKS),
         SIZE(CraftPoint), AT(CraftPoint, across), SIZE(CraftPart), AT(CraftPart, ink), AT(CraftPart, low), AT(CraftPart, anchor), AT(CraftPart, seed), SIZE(CraftNode), AT(CraftNode, pivot), AT(CraftNode, shift), AT(CraftNode, hangs), SIZE(CraftStuff),
         SIZE(Country), AT(Country, roof), AT(Country, farms), AT(Country, fir), AT(Country, scrub), AT(Country, bottom), AT(Country, paved), SIZE(Roof), AT(Roof, half_), AT(Roof, high), SIZE(Mark), AT(Mark, width), AT(Mark, kind),
