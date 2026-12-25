@@ -315,7 +315,7 @@ extension Battle {
         let field = Field(seed: lab.seed, size: lab.grid, landform: e.terrain ?? (old && Landform(drawnBy: lab.seed) == .fortress ? .mesas : nil), sides: sides, for: e)
         guard let put else {
             // On a front the night before is part of the battle, and in a city both sides are still feeling their way in.
-            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides) * (e.action == .trenches ? 1.4 : 1))) / sides, seed: lab.seed,
+            self.init(lab, Command(field: field, houses: houses, men: Int(lab.number("men", Float(Command.men(sides) * sides))) / sides, seed: lab.seed,
                                    wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)], eve: field.setting == nil && lab.number("eve", 1) > 0), e)
             return
         }

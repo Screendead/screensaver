@@ -109,7 +109,6 @@ extension Command {
     func bear(_ s: Staff, _ c: Int, _ dt: Float, look: Bool) {
         let k = s.corps[c]
         guard !k.there else { return }
-        if dugIn, !pours(k) { return relieve(s, c) }
         if !k.legs.isEmpty { flow(s, c, dt, look: look); return }
         var lag: Float = 0, count: Float = 0
         // Who fights is not waited for: the rest go on round him or push up behind.
@@ -189,7 +188,6 @@ extension Command {
     /// A captain chooses his unit's next step: to stay, a step in any of eight directions, a longer one ahead, on along the way to his place in the
     /// line, or straight at the nearest enemy. Then how it stands, whether it charges, and whether it holds its fire.
     func captain(_ s: Staff, _ c: Int, _ i: Int) {
-        if dugIn { return serve(s, c, i) }
         if streets { return prowl(s, c, i) }
         let u = units[i], k = s.corps[c], w = UnsafePointer(s.minds.w), net = Minds.step, here = u.at, d = u.drill
         var foe = -1, close = Float.infinity, about: Float = 0.01, turned: Float = 0
