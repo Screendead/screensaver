@@ -22,31 +22,20 @@ extension Command {
     /// A place, but no nearer to the edge than a ring round it has room.
     private func seen(_ p: SIMD2<Float>) -> SIMD2<Float> { simd_clamp(p, SIMD2(64, 64), SIMD2<Float>(field.size) - 64) }
 
-    /// Every tick: what has been read is forgotten, and news that had to wait is told once there is room.
+    /// Every tick.
     func narrate() {
-        telling.forget(before: clock)
         if !telling.met, time > 0, units.contains(where: { $0.fights && $0.arm != .rangers && $0.arm != .raiders && $0.report.engaged > 0.04 }) { (telling.met, telling.over) = (true, max(telling.over, clock - 5)) }
-        if let o = telling.open, clock > o.until { telling.open = nil }
         for i in telling.passages.indices where telling.passages[i].lost == nil {
             guard let id = telling.passages[i].id, let d = dispatches.first(where: { $0.id == id }), d.lost != nil else { continue }
             (telling.passages[i].lost, telling.passages[i].gone, telling.passages[i].corps) = (clock, clock + 1.5, nil)
         }
-        if telling.open == nil, let i = telling.news.indices.max(by: { telling.news[$0].weight < telling.news[$1].weight }), telling.room(telling.news[i].weight, at: clock) { announce(telling.news.remove(at: i)) }
+        telling.tend(to: tent, now: clock)
     }
 
     /// Something has happened that its side's general hears of, and that needs no answer.
     func news(_ side: Int, _ word: Word, at: SIMD2<Float>, weight: Int) {
         guard !mute, staffed, telling.met || weight > 8 else { return }
-        let n = Telling.News(side: side, words: word.said(era), at: at, weight: weight, stale: clock + 14)
-        if weight > 8 || telling.open == nil && telling.room(weight, at: clock) { announce(n) } else if weight > 5 { telling.news.append(n) }
-    }
-    private func announce(_ n: Telling.News) {
-        telling.hush(clock)
-        let comes = clock + (simd_distance(n.at, tent(n.side)) < 30 ? 0 : 1), until = comes + Telling.stands(n.words)
-        if comes > clock { telling.passages.append(Telling.Passage(side: n.side, way: [n.at, tent(n.side)], sent: clock, comes: comes, gone: comes + 1.5)) }
-        telling.mark(n.side, at: seen(n.at), reach: 46, born: clock, gone: comes + 3)
-        telling.write(n.side, .news, n.words, row: 0, from: comes, until: until)
-        telling.over = until
+        telling.tell(Telling.News(side: side, words: word.said(era), at: seen(at), weight: weight, stale: clock + 14), to: tent, now: clock)
     }
 
     /// Why a general is about to change his orders, and where that is to be seen; nil if it cannot be said.
