@@ -188,6 +188,8 @@ package final class Command {
     struct Kept: Codable {
         var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
         var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], surveys: Surveys, clouds: [Cloud], heard: Heard, tempo: Float, night: Float, eve: Eve?, campaign: Campaign?, besieging: Siege?, clock: Float, telling: Telling, skies: Skies.State?
+        /// As old as the maps its corps march by (Staff.Kept.ways).
+        var turnings: Int, found: [Int: Int]
     }
     package var kept: Data? {
         let e = PropertyListEncoder()
@@ -198,7 +200,7 @@ package final class Command {
     func snapshot(thoughts: Bool) -> Kept {
         Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
              staffs: staffs.map { $0.kept(thoughts: thoughts, worked: thoughts && !works.isEmpty) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: thoughts ? dispatches : [], surveys: surveys, clouds: clouds, heard: heard, tempo: tempo,
-             night: night, eve: eve, campaign: campaign.map { c in var c = c; if thoughts, let muse { c.next = muse.verdict }; return c }, besieging: besieging.map { b in var b = b; if thoughts, let rethinks { b.verdict = rethinks.verdict }; return b }, clock: clock, telling: telling, skies: skies?.s)
+             night: night, eve: eve, campaign: campaign.map { c in var c = c; if thoughts, let muse { c.next = muse.verdict }; return c }, besieging: besieging.map { b in var b = b; if thoughts, let rethinks { b.verdict = rethinks.verdict }; return b }, clock: clock, telling: telling, skies: skies?.s, turnings: turnings, found: found)
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.
@@ -241,7 +243,7 @@ package final class Command {
             return staff
         }
         // What a general imagines he imagines on the ground as it is; a battle taken up again lays its works on the ground its seed made.
-        if imagined { laid = works.map(\.told) } else { relay() }
+        if imagined { laid = works.map(\.told) } else { relay(); (turnings, found) = (k.turnings, k.found) }
         if campaign == nil { for (s, was) in zip(staffs, k.staffs) { for c in s.corps.indices where was.ways[c].isEmpty { router.distances(to: s.corps[c].objective, into: s.far[c]) } } }
         for i in units.indices { post(i) }
         if besieging == nil { sway.count(units); sway.shift(1) }
