@@ -39,7 +39,7 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     float light = 1.4 * (0.84 + 0.32 * own.x) * (0.94 + 0.12 * hue), pale = 0;
     float3 ink = inkOf(p.colours, inks);
 
-    if (broken) { light = 0.8; pale = 0.7; bar *= 0.86; }
+    if (broken) { light = 0.42; pale = 0.35; bar *= 0.86; }
     else light *= mix(0.30, 1.0, smoothstep(0.0, 0.55, a.nerve));
     if (pace > 3 && (broken || arm == HORSE)) along = a.step * 30 / pace;
     else if ((arm == GUNS || arm == RIFLES) && p.aim.x >= 0) along = normalize(p.aim - a.at + 1e-3);

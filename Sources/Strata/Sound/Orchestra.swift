@@ -103,6 +103,8 @@ package final class Orchestra: Ears {
         self.light = light * light
         let venue = Venue(fight)
         synth.set(ground: venue.ground, gain: held ?? (playing ? volume * self.light : 0))
+        // What goes by in the dark is not heard, nor does it wait to be.
+        guard light > 0 || !patient && (fight as? Battle)?.aloud == nil else { return }
         guard let battle = fight as? Battle else { score.hear(fight.din, on: venue); return }
         // A battle's men count what there is to hear on the GPU. The workbench waits for it; the saver is told a moment later, and has each thing heard at
         // its place in the time since this tick was made, which is when it began to be seen.
@@ -110,7 +112,7 @@ package final class Orchestra: Ears {
         marks[battle.n & 7] = synth.now
         if battle.aloud == nil {
             battle.aloud = { [weak self, weak battle] tick in
-                guard let self, let battle, ObjectIdentifier(battle) == self.fight else { return }
+                guard let self, let battle, ObjectIdentifier(battle) == self.fight, self.light > 0 else { return }
                 self.score.hear(battle.din, on: Venue(battle), from: self.marks[tick & 7])
             }
         }

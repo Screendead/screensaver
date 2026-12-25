@@ -147,9 +147,11 @@ package final class Theatre {
     package func advance(to now: CFTimeInterval) {
         part += min(Float(now - (last ?? now)) * bout.fight.pace, bout.fight.pace > 100 ? 8 : bout.fight.pace > 45 ? 3 : 2)
         last = now
-        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight, light: dawn * (1 - dusk) * (1 - bout.fight.dark(1))) }
+        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight, light: light) }
     }
 
+    /// How much of it there is to be heard.
+    private var light: Float { dawn * (1 - dusk) * (1 - bout.fight.dark(1)) }
     /// Seconds since a tick of this battle, for whoever looks on.
     private func since(_ tick: Int) -> Float { (Float(bout.fight.n - 1 - tick) + part) / bout.fight.pace }
     /// 0 to 1 as a battle comes up, and as it goes.
@@ -162,7 +164,9 @@ package final class Theatre {
     package func draw(_ cb: MTLCommandBuffer, display i: Int, into out: MTLTexture, headroom: Float = 1, fixed: (SIMD2<Double>, Double)? = nil) {
         while easels.count <= i { easels.append(bout.fight.easel()); legends.append(legend()) }
         easels[i].draw(cb, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, fixed: fixed)
-        legends[i].draw(cb, gpu, tally, into: out, headroom: headroom, optic: optic, light: dawn * (1 - dusk))
+        let dark = bout.fight.dark(part)
+        legends[i].draw(cb, gpu, tally, into: out, headroom: headroom, optic: optic, light: dawn * (1 - dusk) * (1 - dark))
+        legends[i].say(cb, gpu, bout.fight.ahead, into: out, headroom: headroom, light: max(2 * dark - 1, 0))
     }
 
     private func legend() -> Legend { Legend(gpu.device, bout.fight.engagement.era, bout.contenders.map { league.houses[$0] }, tally) }
@@ -236,7 +240,7 @@ extension Theatre {
             left -= room
             autoreleasepool { tick(waiting: true) }
             part = 0
-            ears?.hear(bout.fight, light: dawn * (1 - dusk))
+            ears?.hear(bout.fight, light: light)
         }
         part += left * bout.fight.pace
         autoreleasepool { show(out, headroom, fixed) }

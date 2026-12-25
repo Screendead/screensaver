@@ -64,7 +64,7 @@ extension Command {
             guard there.isEmpty || there.count < 4 && there.reduce(Float(0), { $0 + units[$1].strength }) < 0.5 * p.foes, let i = nearest(p.at, free) else { continue }
             tell(i, &siege, to: place(p, i, beside: there.map { siege.tasks[$0].to! }), face: p.out)
             (siege.tasks[i].step, siege.tasks[i].site) = (1, -2)
-            if there.isEmpty { news(1, .press("\(compass(p.stretch)) \(p.piece == hold.stretches[p.stretch].gate ? "gate" : "wall")"), at: p.at, weight: 7) }
+            if there.isEmpty { news(1, .press(compass(p.stretch)), at: p.at, weight: 7) }
             return
         }
         // Enough have gone: the next moves up into the place of whoever went first.

@@ -4,7 +4,7 @@ import StrataCore
 
 /// What each side has left, in the lower left corner of every fight, the same through every optic: a column under each house's name, a row for each sort, and beside it the sign by which
 /// the strategist's map draws it (StrataCore's Tally; Shaders/Battle/Legend.metal). The table is drawn on a sheet of its own whenever a number changes, and the sheet is laid on the
-/// finished picture. One for each display.
+/// finished picture. One for each display. While the picture is kept dark it says what the light comes back to, in the middle of it.
 final class Legend {
     /// A sign that stands for men, as Board.metal draws one: where on the sheet and its two bars, in points; how round, how bright.
     private struct Mark { var at: SIMD2<Float>, bar: SIMD4<Float>, round: Float, light: Float }
@@ -17,6 +17,8 @@ final class Legend {
     private static let most = SIMD2<Float>(330, 190), off = SIMD2<Float>(18, 14), sign: Float = 30, edge: Float = 5
     private let row: Float
     private var sheet: MTLTexture?, shown: Tally?
+    private var slip: MTLTexture?, said = ""
+    private static let room = SIMD2<Float>(620, 60)
 
     init(_ device: MTLDevice, _ era: Era, _ houses: [House], _ tally: Tally) {
         let letters = Lettering(device, era)
@@ -45,15 +47,32 @@ final class Legend {
     func draw(_ cb: MTLCommandBuffer, _ gpu: GPU, _ tally: Tally, into out: MTLTexture, headroom: Float, optic: Optic, light: Float) {
         guard light > 0 else { return }
         let scale = Float(out.width) / 1728, pixels = SIMD2<Int>((size * scale).rounded(.up))
-        if sheet?.size != pixels {
-            let d = MTLTextureDescriptor.kernel(.rgba16Float, width: pixels.x, height: pixels.y)
-            d.usage = [.shaderRead, .renderTarget]
-            (sheet, shown) = (gpu.device.makeTexture(descriptor: d)!, nil)
-        }
+        if sheet?.size != pixels { (sheet, shown) = (Legend.blank(gpu, pixels), nil) }
         if shown != tally { write(cb, gpu, tally, SIMD2<Float>(pixels) / scale); shown = tally }
-
-        let d = MTLRenderPassDescriptor(), corner = SIMD2(Int((Legend.off.x * scale).rounded()), out.height - Int((Legend.off.y * scale).rounded()) - pixels.y)
-        guard corner.y >= 0, corner.x + pixels.x <= out.width else { return }
+        lay(cb, gpu, sheet!, at: SIMD2(Int((Legend.off.x * scale).rounded()), out.height - Int((Legend.off.y * scale).rounded()) - pixels.y), into: out, headroom: headroom, optic: optic, light: light)
+    }
+    /// A few words in the middle of a dark picture.
+    func say(_ cb: MTLCommandBuffer, _ gpu: GPU, _ words: String, into out: MTLTexture, headroom: Float, light: Float) {
+        guard light > 0, !words.isEmpty else { return }
+        let scale = Float(out.width) / 1728, pixels = SIMD2<Int>((Legend.room * scale).rounded(.up))
+        if slip?.size != pixels { (slip, said) = (Legend.blank(gpu, pixels), "") }
+        if said != words {
+            let (e, look, whole) = open(cb, slip!, SIMD2<Float>(pixels) / scale)
+            letters.write(words, at: Legend.room / 2, ink: Legend.pale, size: 26 * whole, light: 1.6)
+            letters.draw(e, gpu, look, into: slip!.pixelFormat)
+            e.endEncoding()
+            said = words
+        }
+        lay(cb, gpu, slip!, at: (out.size &- pixels) / 2, into: out, headroom: headroom, optic: .strategic, light: light)
+    }
+    private static func blank(_ gpu: GPU, _ pixels: SIMD2<Int>) -> MTLTexture {
+        let d = MTLTextureDescriptor.kernel(.rgba16Float, width: pixels.x, height: pixels.y)
+        d.usage = [.shaderRead, .renderTarget]
+        return gpu.device.makeTexture(descriptor: d)!
+    }
+    private func lay(_ cb: MTLCommandBuffer, _ gpu: GPU, _ sheet: MTLTexture, at corner: SIMD2<Int>, into out: MTLTexture, headroom: Float, optic: Optic, light: Float) {
+        let d = MTLRenderPassDescriptor(), pixels = sheet.size
+        guard corner.x >= 0, corner.y >= 0, corner.x + pixels.x <= out.width, corner.y + pixels.y <= out.height else { return }
         d.colorAttachments[0].texture = out
         d.colorAttachments[0].loadAction = .load
         d.colorAttachments[0].storeAction = .store
@@ -73,16 +92,21 @@ final class Legend {
         e.endEncoding()
     }
 
-    private func write(_ cb: MTLCommandBuffer, _ gpu: GPU, _ tally: Tally, _ span: SIMD2<Float>) {
-        let sheet = sheet!, d = MTLRenderPassDescriptor(), format = sheet.pixelFormat, pale = SIMD4<Float>(0.62, 0.68, 0.76, 1)
+    private static let pale = SIMD4<Float>(0.62, 0.68, 0.76, 1)
+    /// A sheet of so many points, wiped, to write on. Lettering reckons its sizes by a picture as wide as the screen, which a sheet is not: by how much they are to be larger.
+    private func open(_ cb: MTLCommandBuffer, _ sheet: MTLTexture, _ span: SIMD2<Float>) -> (MTLRenderCommandEncoder, Look, whole: Float) {
+        let d = MTLRenderPassDescriptor()
         d.colorAttachments[0].texture = sheet
         d.colorAttachments[0].loadAction = .clear
         d.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
         d.colorAttachments[0].storeAction = .store
-        let e = cb.makeRenderCommandEncoder(descriptor: d)!, scale = Float(sheet.width) / span.x
-        var look = Look(center: span / 2, span: span, out: SIMD2<Float>(sheet.size), line: max(1.25 * scale, 1), part: 1, time: 0, dawn: 1, dusk: 0, headroom: 1, encoded: 0, n: 0, rate: 1, optic: Optic.strategic.number, sun: 1, metre: 1)
-        // Lettering reckons its sizes by a picture as wide as the screen, which the sheet is not.
-        let whole = 1728 / span.x
+        let look = Look(center: span / 2, span: span, out: SIMD2<Float>(sheet.size), line: max(1.25 * Float(sheet.width) / span.x, 1), part: 1, time: 0, dawn: 1, dusk: 0, headroom: 1, encoded: 0, n: 0, rate: 1, optic: Optic.strategic.number, sun: 1, metre: 1)
+        return (cb.makeRenderCommandEncoder(descriptor: d)!, look, 1728 / span.x)
+    }
+
+    private func write(_ cb: MTLCommandBuffer, _ gpu: GPU, _ tally: Tally, _ span: SIMD2<Float>) {
+        let format = sheet!.pixelFormat, pale = Legend.pale
+        var (e, look, whole) = open(cb, sheet!, span)
         func put(_ words: String, _ x: Float, _ y: Float, _ ink: SIMD4<Float>, _ size: Float, _ light: Float, right: Bool, figures: Bool = false) {
             letters.write(words, at: SIMD2(x, y), ink: ink, size: size * whole, light: light, hang: SIMD2(right ? 1 : -1, 0), figures: figures)
         }

@@ -19,6 +19,11 @@ extension Command {
         guard streets, let a = campaign?.attack else { return false }
         return a.over.map { time > $0 + 1 } ?? (time < a.opens - 0.8)
     }
+    /// What there is to see next, for whoever waits in the dark.
+    package var ahead: String {
+        guard let s = besieging else { return time < 0 ? "Dawn" : "Later" }
+        return s.began != nil ? "An hour later" : time < Siege.day * 1.6 ? s.stand.sally == 1 && time < 27.5 ? "That night" : "The second day" : "The third day"
+    }
     /// How high the sun stands over trenches, or a city: 1 at noon, 0 on the horizon. The last attacks upon trenches are made by night.
     package var light: Float? {
         guard field.setting != nil else { return nil }

@@ -14,6 +14,8 @@ package protocol Fight: AnyObject {
     var pace: Float { get }
     /// How dark the picture is kept `part` of the way through a tick, 0 to 1, while the fight goes on: what there is nothing to see in is left out.
     func dark(_ part: Float) -> Float
+    /// What the light comes back to.
+    var ahead: String { get }
     /// Those seconds, at the last tick but one.
     var seconds: Float { get }
     /// How high the sun stands over it: 1 at noon, 0 on the horizon, below that it is night.
@@ -52,6 +54,7 @@ package protocol Fight: AnyObject {
 extension Fight {
     package var seconds: Float { Float(n - 1) / pace }
     package func dark(_ part: Float) -> Float { 0 }
+    package var ahead: String { "" }
     /// How much there is to be seen of those who fell. Each is seen to fall, and then no more until somebody has won: nobody could tell the living among so many. Then all of them come up.
     func toll(_ part: Float) -> Float { won.map { min((Float(n - $0) + part) / pace / 4, 1) } ?? 0 }
     package var sun: Float { 1 }

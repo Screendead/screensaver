@@ -70,6 +70,7 @@ package final class Battle: Fight {
     /// How dark the picture was kept a tick ago, and is now.
     private var dim: (was: Float, now: Float) = (0, 0)
     package func dark(_ part: Float) -> Float { dim.was + (dim.now - dim.was) * part }
+    package var ahead: String { command.ahead }
     /// Flags command does not give yet, by unit, for trials.
     package var also: [Int: UInt32] = [:]
     /// Strikes of a trial's own, by side 0, for the next tick.

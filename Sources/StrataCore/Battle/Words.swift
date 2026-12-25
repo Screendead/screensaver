@@ -201,7 +201,7 @@ enum Word {
         case .kept: return "They are going. We have held."
         case .stormed: return "The keep is ours."
 
-        case .house(let house, let what): return "Whoever has \(house) has \(what)."
+        case .house(let house, let what): return house.prefix(1).uppercased() + house.dropFirst() + " commands " + (house.hasSuffix(what) ? "it." : "\(what).")
         case .storm(let how):
             switch how {
             case .wall: return "Cut it off. Go in from next door."
