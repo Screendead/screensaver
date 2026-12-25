@@ -270,31 +270,93 @@ extension Armada {
         if held.count == 2, held.allSatisfy(\.opening), held[0].goes != held[1].goes { for k in 0..<2 { held[k].goes = max(held[0].goes, held[1].goes) } }
         for h in held where h.goes <= n { act(h, sea) }
         held.removeAll { [n] in $0.goes <= n }
-        // The great arrow follows those who carry it out.
+        // The great arrow fills as they go, and goes out when they have done it, or when nothing comes of it.
         for k in sketches.indices where sketches[k].bold && sketches[k].ends == 0 {
-            let q = squads[sketches[k].squad]
+            let a = sketches[k], q = squads[a.squad]
             guard q.left > 0, admirals.allSatisfy({ $0.broken == nil }), victor == nil else { sketches[k].ends = time; continue }
-            if q.duty == .carriers, era == .worldWar || era == .jets, let e = squads.first(where: { $0.side != q.side && $0.duty == .carriers && $0.left > 0 }) ?? rival(sketches[k].squad).map({ squads[$0] }) {
-                // It lasts as long as those it stands for are on their way out.
-                if sketches[k].flies > 0, clock > sketches[k].flies + 4, !runners.contains(where: { $0.kind.rawValue >= Runner.Kind.fighter.rawValue && $0.kind != .spy && Int($0.side) == q.side && ($0.phase == .goes || $0.phase == .attacks || $0.phase == .forms) }) { sketches[k].ends = time; continue }
-                let mid = sketches[k].way.count > 2 ? sketches[k].way[1] : (q.at + e.at) / 2
-                sketches[k].way = [q.at, mid, clock - ships[e.lead].heard < 30 ? e.at : sketches[k].way.last!]
-                continue
-            }
-            var way = [q.at] + (q.loose ? [] : Array(q.order.route.dropFirst(q.leg)))
-            switch q.order.act {
-            case .stand, .lurk, .land: break
-            case .course: way = [q.at, q.at + heading(q.face) * 170]
-            default: if let e = rival(sketches[k].squad), clock - ships[squads[e].lead].heard < 30 || met != nil { way.append(squads[e].at) } else if way.count < 2 { way.append(q.at + heading(q.face) * 200) }
-            }
-            if way.count < 2 { way.append(q.at + heading(q.face) * 60) }
-            sketches[k].way = way
+            guard a.kind != .hold, time >= a.sets else { sketches[k].stirs = time; continue }
+            var there = [q.form == .ahead ? ships[q.lead].at : q.at]
+            if a.flies > 0 {
+                there = runners.filter { $0.kind.rawValue >= Runner.Kind.fighter.rawValue && $0.kind != .spy && Int($0.side) == q.side && ($0.phase == .goes || $0.phase == .attacks || $0.phase == .forms) }.map(\.at)
+                if there.isEmpty { if clock > a.flies + 4 { sketches[k].ends = time }; continue }
+            } else if q.next != nil || clock < q.order.hour { sketches[k].stirs = time; continue }
+            let far = there.map { a.gone(to: $0) }.max()!
+            if far > a.filled { sketches[k].filled = far }
+            if far > a.filled + 0.0005 { sketches[k].stirs = time }
+            if a.flies == 0, far > 0.95 || q.done != nil || time - sketches[k].stirs > 6 { sketches[k].ends = time }
         }
     }
 
+    /// The way that those go whom a plan is about, from where they will be when it is laid, `after` so many seconds, to where the blow falls: that is where the enemy will be by then, and
+    /// not where he is. Empty for a line that sails on and shoots, and for those who are there already. `made`: the fight's clock the plan's hours are reckoned from.
+    private func road(_ o: Option, made: Float, after: Float) -> [SIMD2<Float>] {
+        let q = squads[o.main]
+        guard q.left > 0, let t = o.orders.first(where: { $0.squad == o.main })?.order else { return [] }
+        if !o.sorties.isEmpty, q.duty == .carriers { return [q.at] + o.way.dropFirst() }
+        let lines = era == .powder || era == .greatWar, first = after * haste
+        var from = (q.form == .ahead ? ships[q.lead].at : q.at) + heading(q.face) * ships[q.lead].speed * first
+        switch t.act {
+        case .stand:
+            let at = t.route.last ?? q.at, foe = o.way.last.flatMap { simd_distance($0, at) > 1 ? $0 : nil } ?? at + heading(q.face)
+            return [at, at + (t.route.isEmpty ? simd_normalize(foe - at) : heading(q.face)) * 60]
+        case .lurk, .land, .run: return [from] + t.route
+        case .course: return o.kind == .hold ? [] : [from] + t.route
+        case .screen, .scout, .follow, .chase: return []
+        case .abeam where t.hand == 0 && lines: return []
+        default: break
+        }
+        guard let e = t.target >= 0 && squads[t.target].left > 0 ? t.target : squads.indices.filter({ squads[$0].side != q.side && squads[$0].left > 0 && squads[$0].duty != .scouts && squads[$0].duty != .fire && squads[$0].duty != .hunters })
+            .min(by: { simd_distance(squads[$0].at, from) < simd_distance(squads[$1].at, from) }) else { return [] }
+        let foe = squads[e], bow = heading(foe.face), pace = max(ships[foe.lead].speed, rig(foe.lead).speed * 0.5), speed = rig(q.lead).speed * max(t.pace, 0.4) * 0.85, van = ships[foe.lead].at
+        // Those who wait for their hour go up with the great ships meanwhile.
+        let waits = max(t.hour - made, 0) + (t.hour > 0 ? 3 : 0)
+        if t.act == .dash, waits > 0, let l = squads.first(where: { $0.side == q.side && $0.duty == .line && $0.left > 0 }) {
+            let way = heading(l.face), hand: Float = simd_dot(ships[q.lead].at - l.at, leftOf(way)) > 0 ? 1 : -1
+            from = ships[l.lead].at + way * (150 + max(ships[l.lead].speed, rig(l.lead).speed * 0.5) * (first + waits)) + leftOf(way) * hand * 62
+        }
+        // Where something that goes with them is when one gets to it from there; and how long that takes.
+        func meets(_ p: SIMD2<Float>, _ from: SIMD2<Float>, _ since: Float = 0) -> (SIMD2<Float>, Float) {
+            var secs: Float = 0
+            for _ in 0..<12 { secs = (secs + simd_distance(p + bow * pace * (first + waits + since + secs), from) / speed) / 2 }
+            return (p + bow * pace * (first + waits + since + secs), secs)
+        }
+        var way = [from]
+        switch t.act {
+        case .pierce:
+            // Between two ships of theirs, and out on the other side.
+            let all = fighting(e), gap = ships[all[min(all.count / 3, all.count - 1)]].at - bow * rig(foe.lead).long * 0.7, p = meets(gap, from).0
+            way += [p, p + simd_normalize(p - from + SIMD2(1e-3, 0)) * 80]
+        case .abeam where t.hand != 0 && lines:
+            // Round the head of their line and down its far side.
+            let far = leftOf(bow) * t.hand, p = meets(van + bow * 120, from).0
+            way += [p, p - bow * 60 + far * t.range, p - bow * 240 + far * t.range]
+        case .cross:
+            let over = leftOf(bow) * (simd_dot(from - van, leftOf(bow)) > 0 ? -1 : 1)
+            guard simd_dot(from - van, over) < 100 else { return [] }
+            let p = meets(van + bow * t.range, from).0
+            way += [p, p + over * 200]
+        case .dash:
+            let p = meets(van, from).0
+            way.append(p - simd_normalize(p - from + SIMD2(1e-3, 0)) * min(t.range * 0.4, simd_distance(p, from) * 0.3))
+        default:
+            // By the way he was told, as long as the enemy has not come to meet him on it.
+            var gone: Float = 0
+            for p in t.route {
+                let secs = simd_distance(p, way.last!) / speed, there = foe.at + bow * pace * (first + waits + gone + secs)
+                if simd_dot(there - p, foe.at - from) < 40 * simd_distance(foe.at, from) { break }
+                way.append(p)
+                gone += secs
+            }
+            way.append(meets(foe.at, way.last!, gone).0)
+        }
+        return zip(way, way.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) } < 130 ? [] : way
+    }
+
     /// The great arrow of what will be done: an empty shape until it is.
-    private mutating func draw(_ o: Option, _ s: Int, after: Float) {
-        sketches.append(Sketch(side: s, kind: o.kind, way: o.way, great: true, wide: 17, made: time + after, sets: time + 999, squad: o.main, bold: true, flies: o.sets > 0 ? 1e6 : 0))
+    private mutating func draw(_ o: Option, _ s: Int, made: Float, after: Float) {
+        let way = road(o, made: made, after: after)
+        guard way.count > 1 else { return }
+        sketches.append(Sketch(side: s, kind: o.kind, way: way, great: true, wide: 17, made: time + after, sets: time + 999, squad: o.main, bold: true, flies: o.sets > 0 ? 1e6 : 0))
     }
     private mutating func decide(_ s: Int, _ p: Pending, _ values: [Float], _ sea: Sea) {
         admirals[s].ponders = n + 30 * 28 + s * 60
@@ -305,14 +367,14 @@ extension Armada {
         if !p.opening, let was, best == was || values[best] < values[was] + 0.25 {
             // Aircraft that have come home go out again, whatever else is changed.
             let o = p.options[was], late = clock - p.made
-            if !o.sorties.isEmpty { fly(o, s, late: late); if o.sets > 0, !sketches.contains(where: { $0.side == s && $0.ends == 0 }) { draw(o, s, after: 0.2); setOut(s, o, late: late) } }
+            if !o.sorties.isEmpty { fly(o, s, late: late); if o.sets > 0, !sketches.contains(where: { $0.side == s && $0.ends == 0 }) { draw(o, s, made: p.made, after: 0.2); setOut(s, o, late: late) } }
             return
         }
         let o = p.options[best]
         admirals[s].plan = o.name
         for k in sketches.indices where sketches[k].side == s && sketches[k].ends == 0 { sketches[k].ends = time }
         let read = p.opening ? weighs(s, p, values, best) : changes(s, o)
-        draw(o, s, after: read)
+        draw(o, s, made: p.made, after: read)
         held.append(Held(side: s, option: o, opening: p.opening, made: p.made, goes: n + Int((read + (p.opening ? 3.2 : 1.8)) * 30)))
     }
     private mutating func fly(_ o: Option, _ s: Int, late: Float) {
@@ -395,13 +457,13 @@ extension Armada {
     /// An admiral's turn: a plan that would have gone worse, struck out, and the one he takes. Returns in how many seconds that is drawn. His ships have their orders already.
     private mutating func weighs(_ s: Int, _ p: Pending, _ values: [Float], _ best: Int) -> Float {
         let from = max(time + 0.3, telling.over), strewn = values[p.options.count], taken = odds(values[best], strewn)
-        let poor = p.options.indices.filter { $0 != best && odds(values[$0], strewn) != taken && p.options[$0].way.count > 1 }.min { values[$0] < values[$1] }
+        let poor = p.options.indices.filter { $0 != best && odds(values[$0], strewn) != taken && p.options[$0].way.count > 1 && road(p.options[$0], made: p.made, after: 0).count > 1 }.min { values[$0] < values[$1] }
         var at = from
         if let poor {
             let o = p.options[poor]
             telling.write(s, .says, o.words, row: 0, from: at, until: at + 4.4, struck: at + 3.6)
             telling.write(s, .odds, Word.odds(odds(values[poor], strewn)).said(era), row: 1, from: at + 1.7, until: at + 4.4)
-            sketches.append(Sketch(side: s, kind: o.kind, way: o.way, great: true, wide: 17, made: at, sets: at + 60, ends: at + 3.6, squad: -1, bold: false))
+            sketches.append(Sketch(side: s, kind: o.kind, way: road(o, made: p.made, after: at - time), great: true, wide: 17, made: at, sets: at + 60, ends: at + 3.6, squad: -1, bold: false))
             at += 4.7
         }
         telling.write(s, .says, p.options[best].words, row: 0, from: at, until: at + 5.6)

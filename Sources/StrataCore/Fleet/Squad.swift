@@ -160,6 +160,10 @@ extension Armada {
                         let to = ships[l.lead].at - heading(l.face) * rig.long * (Float(l.ranks) * 1.3 + 2.2)
                         if simd_dot(to - me, heading(l.face)) > rig.long * 0.5 { (aim, pace) = (to + heading(l.face) * 40, min(max((ships[l.lead].speed + simd_dot(to - me, heading(l.face)) * 0.1) / rig.speed, 0.15), 1)) }
                     }
+                    if s.duty == .fire, let l = squads.first(where: { $0.side == s.side && $0.duty == .line && $0.left > 0 }) {
+                        let (post, along) = lee(s.side, l), off = post + along * 110 - me
+                        (aim, pace) = (me + along * 60 + off, min(max((ships[l.lead].speed + simd_dot(off, along) * 0.08 + max(simd_length(off) - 60, 0) * 0.05) / rig.speed, 0.1), 1))
+                    }
                     if s.order.act == .dash, let l = squads.first(where: { $0.side == s.side && $0.duty == .line && $0.left > 0 }) {
                         let way = heading(l.face), hand: Float = simd_dot(ships[lead].at - l.at, leftOf(way)) > 0 ? 1 : -1
                         (aim, pace) = (ships[l.lead].at + way * 150 + leftOf(way) * hand * 62, min(max(0.4 + simd_dot(ships[l.lead].at + way * 60 - ships[lead].at, way) * 0.006, 0.25), 1))
@@ -195,7 +199,7 @@ extension Armada {
                 }
                 // The rest keep station on the lead ship: in its very wake if they go in line, else where the shape of the squadron has them.
                 var base = ward.map { ships[squads[$0].lead].at } ?? me
-                let way = heading(ward.map { squads[$0].face } ?? s.face), place = (ward != nil && s.form == .ahead ? SIMD2(130, 0) : .zero) + s.station(s.form == .abreast ? i - s.first : k, of: all.count, rig)
+                let way = heading(ward.map { squads[$0].face } ?? s.face), file = s.duty == .scouts && s.done != nil && (era == .powder || era == .greatWar), place = file ? SIMD2(Float((all.firstIndex(of: lead) ?? 0) - k) * rig.long * 1.9, 0) : (ward != nil && s.form == .ahead ? SIMD2(130, 0) : .zero) + s.station(s.form == .abreast ? i - s.first : k, of: all.count, rig)
                 if s.form == .abreast, lead != s.first { let own = s.station(lead - s.first, of: all.count, rig); base -= way * own.x + leftOf(way) * own.y }
                 var spot = base + way * place.x + leftOf(way) * place.y, to = way, pull = ships[ward.map { squads[$0].lead } ?? lead].speed
                 if s.form == .ahead, ward == nil {
@@ -332,6 +336,11 @@ extension Armada {
         case .scout:
             // Once it has seen them its work is to say so: home with it, and out of the way behind its own great ships.
             if s.done != nil || gap < navy.near, let l = squads.first(where: { $0.side == s.side && $0.duty == .line && $0.left > 0 }) {
+                // Beside a line that is under way, never across it: on the side where there is no enemy.
+                if l.form == .ahead {
+                    let (post, along) = lee(s.side, l), off = post - me
+                    return (post + along * 60, min(max((ships[l.lead].speed + simd_dot(off, along) * 0.08 + max(simd_length(off) - 120, 0) * 0.05) / rig.speed, 0.15), 1))
+                }
                 let to = l.at - heading(l.face) * 150 + leftOf(heading(l.face)) * 70
                 return (to, simd_distance(to, me) > 140 ? 1 : 0.4)
             }
@@ -356,6 +365,12 @@ extension Armada {
                 // They come on while it gets there.
                 let over = left * -side, x = simd_dot(me - at, over), point = at + way * (range + max(120 - x, 0) * 0.8)
                 if x < 150, simd_dot(me - at, way) > 60 { return (point + over * min(max(x + 170, -200), 330), 1) }
+                squads[q].done = clock
+            }
+            if s.order.act == .abeam, s.order.hand != 0, s.done == nil {
+                // Round the head of their line, to its far side.
+                let way = heading(t.face), far = leftOf(way) * s.order.hand, d = me - ships[t.lead].at, x = simd_dot(d, far), ahead = simd_dot(d, way)
+                if x < range * 0.6, ahead > 30 { return (ships[t.lead].at + way * (range + max(80 - x, 0) * 0.5) + far * min(max(x + 150, -120), range * 1.4), 1) }
                 squads[q].done = clock
             }
             // The nearest of their great ships that is not already behind: two lines may go the same way or pass each other, but keep so far apart.
@@ -413,6 +428,13 @@ extension Armada {
         }
     }
 
+    /// The place of those who are not of the line while it fights: abreast of the middle of all of it, on the side away from the enemy; and which way the line goes there.
+    private func lee(_ side: Int, _ van: Squad) -> (SIMD2<Float>, SIMD2<Float>) {
+        let all = squads.filter { $0.side == side && $0.duty == .line && $0.left > 0 }, mid = all[all.count / 2], k = min(mid.left * Int(rig(mid.lead).long * mid.gap / 12), mid.trail.count - 5), at = mid.trail[k]
+        let along = simd_normalize(mid.trail[max(k - 4, 0)] - mid.trail[k + 4] + SIMD2(1e-4, 0)), foe = squads.filter { $0.side != side && $0.duty == .line && $0.left > 0 }.min { simd_distance($0.at, at) < simd_distance($1.at, at) }
+        let hand: Float = simd_dot((foe?.at ?? at) - at, leftOf(along)) > 0 ? -1 : 1
+        return (at + leftOf(along) * hand * 100, along)
+    }
     /// The nearest enemy that fights, within reach.
     func nearest(_ i: Int, _ reach: Float, scouts: Bool = true) -> Int? {
         var best: Int?, far = reach

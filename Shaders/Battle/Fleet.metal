@@ -235,3 +235,14 @@ fragment float4 fleetWreckFragment(FleetSign in [[stage_in]], constant Look& v [
     a = max(a, inked((x - in.long_ * 0.5) * px, hair) * step(y, in.long_ * 0.3)) * in.x;
     return float4(in.ink * 0.42 * a, a);
 }
+
+// What is done of a plan: its arrow (planFragment draws the empty shape) fills behind those who carry it out. filled: how much of the way they have gone, 0 to 1.
+fragment float4 fleetFillFragment(Ribbon in [[stage_in]], constant Look& v [[buffer(0)]], constant Sweep& w [[buffer(1)]], constant float& filled [[buffer(2)]]) {
+    const float px = pixelsPerUnit(v), s = in.on.x, y = abs(in.on.y), all = w.long_, front = filled * all, gone = w.ends > 0 ? (v.time - w.ends) / CRUMBLES : 0;
+    if (gone >= 1) return 0;
+    const float H = min(2.5 * w.wide, 0.55 * all), N = all - H, within = (s < N ? mix(w.wide, 0.40 * w.wide, pow(saturate(s / max(N, 1.0)), 0.75)) : (all - s) * 1.18 * w.wide / H) - 2.5;
+    const float inside = saturate((within - y) * px + 0.5) * step(0.8 * (w.wide - y), s) * saturate((front - s) * px + 0.5);
+    const float chevron = (fract((s + 0.8 * y) / 12) - 0.5) * 12 * 0.78, edge = exp(min(s - front, 0.0) / 5);
+    const float a = inside * max(max(0.13, 0.75 * inked(chevron * px, 0.42 * v.line)), 0.8 * edge) * (1 - gone) * step(v.dusk, 0.3) * smoothstep(0.0, 0.3, v.dawn);
+    return float4(marked(v, in.ink * 1.15) * a, a);
+}

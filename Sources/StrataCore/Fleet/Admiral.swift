@@ -17,11 +17,35 @@ package struct Admiral: Codable {
     package internal(set) var flag: Int?
 }
 
-/// A plan as it lies on the chart: as a sketch while it is weighed, and as the great arrow once it is what will be done. Seconds of the onlooker's.
+/// A plan as it lies on the chart: as a sketch while it is weighed, and as the great arrow once it is what will be done. It is laid once and stays where it was laid. Seconds of the
+/// onlooker's.
 package struct Sketch: Codable {
     package var side: Int, kind: Scheme.Kind, way: [SIMD2<Float>], great: Bool, wide: Float, made: Float, sets: Float, ends: Float = 0, squad: Int, bold: Bool
     /// When the aircraft it stands for set out, by the fight's clock; 0 if it stands for ships.
     var flies: Float = 0
+    /// How much of the way they have gone, 0 to 1, and when they were last seen to get on.
+    package internal(set) var filled: Float = 0
+    var stirs: Float = 0
+}
+
+extension Sketch {
+    /// How much of the way somebody has gone who is at `p`: never less than before, and he does not leap.
+    func gone(to p: SIMD2<Float>) -> Float {
+        let long = zip(way, way.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }
+        var best = (far: Float.infinity, on: filled), from: Float = 0
+        guard long > 1 else { return filled }
+        for (a, b) in zip(way, way.dropFirst()) {
+            let part = simd_distance(a, b)
+            // Only the next stretch counts, where the way comes back upon itself.
+            let low = max(filled * long - from, 0), high = min(filled * long + 90 - from, part)
+            if part > 0.1, low < high {
+                let on = min(max(simd_dot(p - a, b - a) / part, low), high), far = simd_distance(a + (b - a) * (on / part), p)
+                if far < best.far - 0.01 { best = (far, (from + on) / long) }
+            }
+            from += part
+        }
+        return max(best.on, filled)
+    }
 }
 
 struct Told: Codable { let squad: Int, order: Order }
