@@ -93,6 +93,18 @@ fragment float4 craterFragment(Blast in [[stage_in]], constant Look& v [[buffer(
     const float rough = 0.5 * lattice(p, in.seed) + 0.3 * lattice(p * 2.1 + float2(0, in.age * 2), in.seed + 1) + 0.2 * lattice(p * 4.3, in.seed + 3);
     const float3 sky = skylight(v), sun = sunlight(v);
     float4 c = 0;
+    if (v.optic == THERMAL) {
+        // By its warmth it is one thing from the first moment to the last: a flash that floods what is near; a ball of fire that is torn as it opens, and goes from white to grey from its edge
+        // inwards; and what hangs there then, which thins until nobody can say when it was gone. Nothing of it has an edge.
+        const bool deep = in.kind == 1, great = deep || fiery;
+        const float2 q = in.from / (0.20 * in.size + 1.0) + own.yz * 40, r = float2(0.8 * q.x - 0.6 * q.y, 0.6 * q.x + 0.8 * q.y) * 2.3, w = float2(0.6 * q.x + 0.8 * q.y, 0.6 * q.y - 0.8 * q.x) * 5.1;
+        const float ball = in.size * (great ? 1.15 : 0.85) * (0.35 + 0.65 * open) * (0.80 + 0.40 * jets), torn = 0.46 * lattice(q + 0.5 * lattice(r, in.seed + 3) - dir * in.age * 0.6, in.seed) + 0.32 * lattice(r, in.seed + 1) + 0.22 * lattice(w, in.seed + 4);
+        const float thick = smoothstep(1.05, 0.10, far / max(ball, 0.1) + 0.9 * (torn - 0.5)), cools = exp(-in.age * (deep ? 1.9 : fiery ? 1.1 : 5.0)) * (0.55 + 0.9 * thick);
+        const float left = pow(saturate(1 - in.x), 1.5), a = saturate(thick * 1.3) * left * mix(0.55, 1.0, saturate(cools * 1.6));
+        c = float4(heatOf(0.34 + 1.35 * cools), 1) * a;
+        const float glare = far * (0.65 + 0.9 * torn) / in.size, flash = exp(-in.age / (great ? 0.09 : 0.04)) * exp(-3.0 * glare * glare / (great ? 1.4 : 0.35));
+        return mix(c, float4(heatOf(2.4), 1), saturate(flash * 1.6));
+    }
     // Earth.
     const float reach = in.size * open * (0.7 + 0.9 * jets + 0.5 * fine), clods = lattice(in.from / 0.9 + own.xy * 90, in.seed + 8);
     const float earth = saturate((1.15 - far / max(reach, 0.1) + 0.9 * (fine - 0.5) + 1.1 * (clods - 0.5) + 0.5 * (rough - 0.5) - 0.35) * 5) * smoothstep(1.0, 0.45, in.x) * (0.6 + 0.4 * smoothstep(0.3, 0.6, clods));
@@ -104,7 +116,7 @@ fragment float4 craterFragment(Blast in [[stage_in]], constant Look& v [[buffer(
     const float3 smoke = mix(float3(0.10, 0.092, 0.085), float3(0.32, 0.30, 0.28), saturate(in.x * 1.5)) * (fiery ? 0.5 : 1.0) * (sky * 1.1 + sun * (0.2 + 0.8 * lit) * 0.8);
     const float3 fire = mix(float3(0.9, 0.16, 0.02), float3(3.2, 1.7, 0.45), smoothstep(0.1, 0.8, hot)) / exposureOf(v);
     const float burns = smoothstep(0.0, 0.18, hot);
-    c = mix(c, float4(seen(v, 0, mix(smoke, fire, burns), mix(0.32, 1.1 + 1.3 * saturate(hot), burns)), 1), dense * (v.optic == THERMAL ? max(burns, 0.45) : 1.0));
+    c = mix(c, float4(seen(v, 0, mix(smoke, fire, burns), mix(0.32, 1.1 + 1.3 * saturate(hot), burns)), 1), dense);
     // For a frame or two it lights the ground about it.
     if (v.optic == SATELLITE && FED && in.age < 0.16) { const float near = saturate(1 - far / (in.size * 2.15)); c.rgb += float3(1.0, 0.80, 0.52) * 0.9 / exposureOf(v) * near * near * (1 - in.age / 0.16); }
     if (in.age < 0.075) c = mix(c, float4(seen(v, 0, float3(4.0, 3.3, 2.2) / exposureOf(v), 2.6), 1), saturate((in.size * (0.35 + 0.5 * fine) * (0.6 + 0.4 * smoothstep(0.0, 0.03, in.age)) - far) * px * 0.7 + 0.5));

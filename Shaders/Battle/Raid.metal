@@ -269,7 +269,7 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     if (v.optic == THERMAL && arm > min(body, feet)) warmth *= mix(0.62, 1.0, smoothstep(0.0, 0.13, -d)) * (0.90 + 0.2 * lattice(p * 9, uint(in.stride) + 40));
     float3 c = seen(v, ink, skin, warmth);
     // By their warmth all are alike: each has a breath of the colour he is drawn in on the map.
-    if (v.optic == THERMAL) c *= mix(float3(1), in.ink / max(max(in.ink.r, max(in.ink.g, in.ink.b)), 1e-3), 0.18);
+    if (v.optic == THERMAL) c *= mix(float3(1), in.ink / max(max(in.ink.r, max(in.ink.g, in.ink.b)), 1e-3), 0.28);
     if (in.fired < 0.045 && star < 0) { c = seen(v, float3(4, 3.2, 1.6), float3(4, 3.4, 2.2) / exposureOf(v), 2.5); a = 1; }
     return float4(c * a * in.fade, a * in.fade);
 }

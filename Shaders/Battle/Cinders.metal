@@ -167,7 +167,7 @@ vertex Stroke cinderVertex(const device Cinder* cinders [[buffer(0)]], constant 
     switch (kind) {
         case SPARK: return strokeAt(at - streak * 1.4, at, dot_ * 2 * mix(1.0, 0.6, x), dot_ * 0.4, seen(v, ember(x), ember(x) * 0.6 / exposureOf(v), 1.8 * (1 - x)), corner, v);
         case INK: return strokeAt(at - streak, at, dot_ * 2, dot_, inkOf(m.side, inks) * mix(3.6, 0.5, x), corner, v);
-        case DIRT: return strokeAt(at - streak, at, dot_ * 2 * min(1.0, 3 * (1 - x)), dot_ * 2 * min(1.0, 3 * (1 - x)), seen(v, mix(float3(0.62, 0.11, 0.05), float3(0.13, 0.045, 0.085), saturate(age * 2)), float3(0.075, 0.055, 0.038) * daylight(v, flatOf(v)), mix(0.7, 0.2, saturate(age * 2))), corner, v);
+        case DIRT: return strokeAt(at - streak, at, dot_ * 2 * min(1.0, 3 * (1 - x)), dot_ * 2 * min(1.0, 3 * (1 - x)), seen(v, mix(float3(0.62, 0.11, 0.05), float3(0.13, 0.045, 0.085), saturate(age * 2)), float3(0.075, 0.055, 0.038) * daylight(v, flatOf(v)), mix(1.0, 0.25, saturate(age * 0.9))), corner, v);
         case SMOKE: { const float s = dot_ * min(1.0, 6 * x) * min(1.0, 2.5 * (1 - x)); return strokeAt(at - near, at, s * 2, s * 2, mix(float3(0.10, 0.075, 0.13), float3(0.045, 0.045, 0.075), x), corner, v); }
         default: {
             const float glow = 0.55 + 0.45 * sin(v.time * (5 + 9 * u.x) + 40 * u.y);

@@ -169,7 +169,7 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
     // A low sun is on one shoulder, and the other is all but black: so a man in drab is found on pale ground and on dark.
     if (FED && in.dress >= 10) skin *= in.gait.y >= 0 ? mix(0.30, 2.3, smoothstep(-0.9, 0.9, -dot(o, SUNWARD))) : mix(0.18, 2.6, smoothstep(-0.40, 0.55, -dot(o, SUNWARD)));
     // To a thermal camera one man is like another: he is given a breath of his side's colour.
-    float3 c = v.optic == THERMAL ? heatOf(warm) * mix(float3(1), in.cloth / max(max(in.cloth.r, max(in.cloth.g, in.cloth.b)), 1e-3), 0.18) : skin * (skylight(v) + sunlight(v) * l.r * (0.35 + 0.65 * flatOf(v)));
+    float3 c = v.optic == THERMAL ? heatOf(warm) * mix(float3(1), in.cloth / max(max(in.cloth.r, max(in.cloth.g, in.cloth.b)), 1e-3), 0.35) : skin * (skylight(v) + sunlight(v) * l.r * (0.35 + 0.65 * flatOf(v)));
     if (in.solid < 1 && v.optic == THERMAL) c *= 0.25;
     a *= in.solid * (1 - 0.92 * l.g);
     c *= a;

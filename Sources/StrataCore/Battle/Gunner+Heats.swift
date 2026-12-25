@@ -18,6 +18,11 @@ extension Command {
             // Whoever falls or strikes just now, and whoever is shot at.
             let now = u.drill.worth * (u.report.men * u.report.engaged + 3 * gunner.marks[i].y)
             if now > 0 { heats.append(Gunner.Heat(u.report.at, now: now)) }
+            // A tank that fires, and whatever it fires at, is worth more than a line of riflemen who lie before each other.
+            if u.drill.tank || u.arm == .guns && u.drill.long > 0, u.report.men >= 1, !u.holdsFire, let t = u.target, units[t].fights {
+                let much = (u.drill.tank ? 0.3 : 0.06) * u.drill.worth * u.report.men
+                heats += [Gunner.Heat(u.report.at, now: much), Gunner.Heat(units[t].report.at, now: much)]
+            }
             // Two lines that face each other from their trenches, or out of windows, are not about to meet.
             if u.report.men >= 1, campaign == nil || !u.way.isEmpty { there.append((i, u.report.at, u.way.isEmpty ? 4 : pace(u), u.arm == .guns ? 30 : max(34, u.drill.range * 0.55))) }
         }
@@ -31,7 +36,7 @@ extension Command {
                 if t < soonest { (soonest, by) = (t, to * min(far / 2, a.pace * mine * min(t, ahead) + 0.35 * max(a.reach, b.reach))) }
             }
             let soon = exp(-soonest / max(ahead, 0.1)) * (u.charges ? 1.4 : 1)
-            if soon > 0.01 { heats.append(Gunner.Heat(a.at + by, soon: 0.035 * u.drill.worth * u.report.men * soon * soon)) }
+            if soon > 0.01 { heats.append(Gunner.Heat(a.at + by, soon: (u.drill.tank ? 0.15 : 0.035) * u.drill.worth * u.report.men * soon * soon)) }
         }
         return heats + stage(ahead)
     }

@@ -196,7 +196,7 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
         // Metal under the open sky is a little colder than the ground, and its edges catch what warmth there is.
         const float hour = max(0.17 + 0.16 * smoothstep(-0.05, 0.6, v.sun), p.flags & 256 ? 0.44 : 0.0), body = stuff.warmth * (1 - 0.75 * wreck);
         // Whose it is: the breath of its side's colour that the men have (g, b and gloss carry it).
-        const float3 tint = mix(float3(1), ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3), 0.12);
+        const float3 tint = mix(float3(1), ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3), 0.24);
         o.light = float4(max(hour * (part.kind == CRAFT_LINE && part.wide <= 0 ? 0.6 : 0.85 + 0.6 * dot(skin, float3(0.33))), body) + hot, tint.g, tint.b, there);
         o.gloss = tint.r;
         o.lit = 3;

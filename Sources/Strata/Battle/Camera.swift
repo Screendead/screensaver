@@ -74,7 +74,8 @@ final class Camera {
         e.setFragmentTexture(scape.lie, index: 7)
         // And where no sun comes, for whatever lays ground of its own over the land.
         e.setFragmentTexture(umbra, index: 6)
-        whole(e, "plateFragment", [scape.coat, scape.lie, umbra, ground.grain, reek.now])
+        e.setFragmentTexture(reek.wear, index: 8)
+        whole(e, "plateFragment", [scape.coat, scape.lie, umbra, ground.grain, reek.now, reek.wore])
         var country = ground.country
         e.setFragmentBytes(&country, length: MemoryLayout<Ground.Country>.stride, index: 1)
         e.setFragmentBytes(&wind, length: 8, index: 2)
