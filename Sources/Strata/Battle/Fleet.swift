@@ -110,11 +110,6 @@ final class FleetPlans {
         arrows.sort { ($0.sweep.great, $0.key) < ($1.sweep.great, $1.key) }
     }
     private static func line(_ s: Sketch) -> [SIMD2<Float>]? {
-        if s.kind == .hold {
-            guard s.way.count > 1 else { return nil }
-            let ahead = simd_normalize(s.way[1] - s.way[0] + SIMD2(1e-3, 0)), across = SIMD2(ahead.y, -ahead.x), half: Float = 110
-            return (0..<joints).map { let x = 2 * Float($0) / Float(joints - 1) - 1; return s.way[0] + ahead * (46 - x * x * half * 0.2) + across * x * half }
-        }
         guard var road = Atlas.smooth(s.way) else { return nil }
         // It starts ahead of the ships it stands for and ends short of those they go for.
         road.removeFirst(min(4, road.count / 5))

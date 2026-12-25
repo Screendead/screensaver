@@ -415,7 +415,8 @@ extension Armada {
             // Past the last of them it goes about, towards them.
             if simd_dot(d, along) > 70 + rig.long { along = -along }
             let n = leftOf(along) * (simd_dot(d, leftOf(along)) > 0 ? 1 : -1), off = range - simd_dot(d, n), pull = simd_dot(its, along) > 0 ? min(max(0.62 - simd_dot(d, along) * 0.006, 0.35), 1) : 0.62
-            return (me + along * 100 + n * min(max(off * 1.1, -130), 130), pull)
+            // Far too near, it turns away hard.
+            return (me + along * (far < range * 0.62 ? 45 : 100) + n * min(max(off * 1.1, -130), 130), pull)
         case .pierce:
             guard let e = enemy else { return (me + mine * 100, 0.6) }
             if s.done != nil { return (me + mine * 60, 1) }
@@ -678,7 +679,9 @@ extension Armada {
             for (i, j) in pairs {
                 let a = ships[i], b = ships[j], li = rigs[Int(a.rig)], lj = rigs[Int(b.rig)]
                 let (p, u, w) = Armada.between(a.at, heading(a.head) * (li.long - li.wide) * 0.5, b.at, heading(b.head) * (lj.long - lj.wide) * 0.5), far = simd_length(p)
-                let room = (li.wide + lj.wide) * 0.5 + (li.drive == .screw && a.side == b.side && li.bomb == 0 ? 8 : 0)
+                // Oars need water too, but for those who close to fight: they have them in.
+                let held = a.held == Int32(j), oars: Float = li.drive == .oars && lj.drive == .oars ? (held ? 1.5 : a.side == b.side ? 2.2 : 1) : 1
+                let room = (li.wide + lj.wide) * 0.5 * oars + (li.drive == .screw && a.side == b.side && li.bomb == 0 ? 8 : 0)
                 guard far < room else { continue }
                 let out = far > 0.01 ? p / far : leftOf(heading(a.head)) * (simd_dot(b.at - a.at, leftOf(heading(a.head))) < 0 ? -1 : 1), press = room - far, share = lj.long * lj.wide / (li.long * li.wide + lj.long * lj.wide)
                 ships[i].at -= out * press * share
