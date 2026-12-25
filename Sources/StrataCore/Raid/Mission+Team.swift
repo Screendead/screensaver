@@ -269,21 +269,27 @@ extension Mission {
                 if down == e.men.count { (craft[c].state, craft[c].path, e.task, e.since, e.safe) = (2, [over + simd_normalize(over - site.size / 2 + 1e-3) * simd_length(site.size)], .clears, n, over) }
             } else if let c = craft.firstIndex(where: { $0.role == .boat && $0.unit == k }), craft[c].state == 1 { elements[k] = e; land(site, k); e = elements[k] }
         case .creeps:
-            // By bounds: one half goes on while the other kneels and covers, and then the other. Once it is all in the open, at a run.
-            let total = length(e.way, from: e.start), home = site.rooms.isEmpty ? prize : site.rooms[0].box.mid
+            // Far from any guard it knows of, all of it together and quickly: the whole way is to take half a minute, not two. Near them by bounds: one half goes on
+            // while the other kneels and covers, and then the other. Once it is all in the open, at a run.
+            let total = length(e.way, from: e.start), home = site.rooms.isEmpty ? prize : site.rooms[0].box.mid, lead = point(e.way, from: e.start, at: max(e.fronts[0], e.fronts[1]))
+            let far = !people.contains { $0.side == 1 && $0.known && $0.able && simd_distance($0.at, lead) < 26 }
             func slot(_ j: Int) -> SIMD2<Float> { point(e.way, from: e.start, at: max(e.fronts[j % 2] - 1.2 * Float(j / 2), 0)) }
             if hot { e.fronts = [total, total - 0.6] }
-            let there = fit.enumerated().allSatisfy { $0.offset % 2 != e.mover || simd_distance(people[$0.element].at, people[$0.element].dest) < 0.8 }
-            if !hot, there, n > e.since + 90 {
-                let next = 1 - e.mover, to = min(e.fronts[e.mover] + 4, total), goal = point(e.way, from: e.start, at: to)
+            let there = fit.enumerated().allSatisfy { !far && $0.offset % 2 != e.mover || simd_distance(people[$0.element].at, people[$0.element].dest) < (far ? 3 : 0.8) }
+            if !hot, there, n > e.since + (far ? 0 : 20) {
+                let next = 1 - e.mover, to = min(max(e.fronts[0], e.fronts[1]) + (far ? 5 : 7), total), goal = point(e.way, from: e.start, at: to)
                 // Not into a sentry's eyes: it waits for them to pass, and if they do not, he is to be taken.
                 let watcher = people.indices.first { let g = people[$0]; return g.side == 1 && g.known && g.able && simd_distance(g.at, goal) < 20 && simd_dot(simd_normalize(goal - g.at + 1e-4), g.face) > 0.5 && site.clear(g.at, goal, north, west) }
                 // He is to be taken if he is alone; if he is not, it lies still and lets them pass, for as long as that takes within reason.
-                if let watcher, n < e.since + (alone(site, watcher) ? 260 : 750) { if n > e.since + 120, alone(site, watcher) { people[watcher].marked = true } } else if e.fronts[next] < total || e.fronts[e.mover] < total { (e.fronts[next], e.mover, e.since) = (to, next, n) }
+                if let watcher, n < e.since + (alone(site, watcher) ? 200 : 360) {
+                    if n > e.since + 60, alone(site, watcher) { people[watcher].marked = true }
+                    // Why they lie still is said, once.
+                    if !halted, n > e.since + 40 { halted = true; tell(people[watcher].duty == Site.Post.Duty.patrol.rawValue ? "Wait. The patrol first." : "Wait. A sentry looks this way.", weight: 6, about: people[watcher].at, who: watcher) }
+                } else if e.fronts[next] < total || e.fronts[e.mover] < total { if far { e.fronts = [to, max(to - 0.6, 0)] } else { e.fronts[next] = to }; (e.mover, e.since) = (next, n) }
             }
             for (j, i) in fit.enumerated() {
-                let moving = hot || j % 2 == e.mover
-                order(i, to: site.near(slot(j), room: site.roomAt(slot(j))), gait: hot ? 3.2 : 1.3, crouch: !moving, look: moving ? nil : home)
+                let moving = hot || far || j % 2 == e.mover
+                order(i, to: site.near(slot(j), room: site.roomAt(slot(j))), gait: hot ? 3.2 : far ? 2.6 : 2.4, crouch: !moving, look: moving ? nil : home)
             }
             if e.fronts[0] >= total, e.fronts[1] >= total - 1, fit.allSatisfy({ simd_distance(people[$0].at, e.entry.stack) < 5 }) || n > e.since + 300 {
                 if e.entry.kind == .open { (e.task, e.since) = (e.colour == 7 ? .watches : .waits, n) } else { (e.task, e.since, e.door, e.stage, e.safe) = (.stacks, n, e.entry.door, 0, e.entry.stack) }

@@ -13,7 +13,7 @@ extension Site {
         let s = Site(seed: seed, theme: theme, aim: aim, w: Int(across), h: Int(across * Float(grid.y) / Float(grid.x)))
         s.team = 8 + 4 * dice.below(5)
         // Whoever comes to blow something up or to carry something off comes against more than whoever comes for hostages, whose captors have them to mind.
-        s.odds = e.action == .raid ? dice.uniform(3.3, 4.2) : dice.uniform(2.3, 3.0)
+        s.odds = e.action == .raid ? dice.uniform(2.4, 3.0) : dice.uniform(2.2, 2.8)
         s.lay(&dice, e)
         s.finish(&dice, e)
         return s
@@ -388,7 +388,7 @@ extension Site {
     }
     /// Who is here tonight, and what each is doing: two or three guards to every one who comes for them, half of them asleep.
     private func garrison(_ dice: inout Dice, _ beds: [(SIMD2<Float>, Int)]) {
-        let all = min(max(Int(Float(team) * odds), 25), 70)
+        let all = min(max(Int(Float(team) * odds), 25), 55)
         func face(_ dice: inout Dice) -> SIMD2<Float> { let a = dice.uniform(0, 2 * .pi); return SIMD2(cos(a), sin(a)) }
         func out(_ d: Door, _ far: Float) -> SIMD2<Float> { d.at + d.through * (d.a < 0 ? -far : far) }
         func stand(_ duty: Post.Duty, _ at: SIMD2<Float>, _ face: SIMD2<Float>, round: [SIMD2<Float>] = [], room: Int = -1) { if within(at), free(cell(at)) || duty == .sleeper { posts.append(Post(duty: duty, at: at, face: face, round: round, room: room)) } }

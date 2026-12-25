@@ -22,6 +22,8 @@ extension Mission {
         /// A guard the team knows of; one it means to take before the mark; the tick at which the survey finds him.
         package var known = false, marked = false, spotted = Int.max
         package var shot = 0, fired = -100_000, load = -1, stride: Float = 0
+        /// A guard who has seen his own lie dead before him: 1 goes round another way, 2 keeps to a doorway.
+        package var shy: UInt8 = 0
         /// How much of his light he has, for whoever looks on: all of it while he does something.
         package var glow: Float = 0
 
@@ -83,6 +85,8 @@ package struct Mission: Codable {
     package var spoken = -1, spokenUntil: Float = 0, roomUntil: Float = 0, escort = -1
     /// The how manyth place made from the seed this is; whether the barracks have got up; whether a drone has looked in; how many of those it came for were aboard when that was last told.
     package var attempt = 0, woke = false, peeked = false, aboard = 0
+    /// Whether it has been said why a team lies still on its way in.
+    package var halted = false
     /// Whether this is not the raid itself but one that its leader plays through in his head.
     package var dreamt = false
     /// Where what the team has come for is just now; where the garrison last knew of the team; how many of the team have got away, and of those they came for.
@@ -93,7 +97,7 @@ package struct Mission: Codable {
     package var din = Din()
     private enum CodingKeys: String, CodingKey {
         case era, aim, n, phase, dice, people, elements, craft, doors, breaks, power, cut, alarm, crier, alarmed, help, mark, secured, called, fuse, cleared, when, schemes, chosen, wonders, choices, answer
-        case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved, telling, rushed, concluded, outside, spoken, spokenUntil, roomUntil, escort, attempt, woke, peeked, aboard
+        case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved, telling, rushed, concluded, outside, spoken, spokenUntil, roomUntil, escort, attempt, woke, peeked, aboard, halted
     }
 
     package init(_ site: Site, _ e: Engagement, seed: UInt32) {
@@ -243,12 +247,13 @@ package struct Mission: Codable {
             let r = people[k].at - p.at, along = simd_dot(r, dir)
             if along > 0.5, along < d + 1, abs(r.x * dir.y - r.y * dir.x) < 0.45 { people[i].shot = n + 5; return }
         }
-        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.58) : gunner ? 0.24 : p.mode == .holds ? 0.33 : 0.16) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
+        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.58) : gunner ? 0.2 : p.mode == .holds ? 0.22 : 0.12) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
         if simd_length(p.step) * 30 > 1.5 { chance *= 0.6 }
         if simd_length(q.step) * 30 > 2.5 { chance *= 0.75 }
         // Whoever crouches, or has something between him and the muzzle, is half as easy to hit; and a guard shoots at a flash in the dark.
         if q.crouch || site.block[site.cell(q.at - dir * 1.1)] == 1 { chance *= 0.5 }
-        if p.side == 1, light(site, q.at) < 0.25, q.fired < n - 20 { chance *= 0.4 }
+        // The team has night sights and the garrison has not: in the dark a guard hardly hits beyond a few metres, and at all only where he has seen a flash.
+        if p.side == 1, light(site, q.at) < 0.25 { chance *= d < 5 ? 0.6 : q.fired < n - 20 ? 0.15 : 0.3 }
         let hit = dice.uniform() < chance, from = p.at + dir * 0.45, wide = SIMD2(-dir.y, dir.x) * dice.uniform(-0.09, 0.09), past = from + (dir + wide) * (d + 40)
         shots.append(Shot(from: from, to: hit ? q.at : from + (past - from) * site.reach(from, past, north, west), born: n, side: p.side, hit: hit))
         let quiet = p.side == 0 && kit.quiet
@@ -291,7 +296,10 @@ package struct Mission: Codable {
         let c0 = site.cell(p.at), c1 = site.cell(next)
         if c0 != c1 {
             // Cell by cell, should he cut a corner: first across, then up or down.
-            let mid = c0 / site.w * site.w + c1 % site.w
+            func edge(_ a: Int, _ b: Int) -> UInt8 { a == b ? Site.Edge.open : abs(a - b) != 1 ? north[max(a, b)] : west[max(a, b)] }
+            var mid = c0 / site.w * site.w + c1 % site.w
+            // Or first up or down and then across, where a wall ends just there: the way that was found for him may have gone round its end either way.
+            if edge(c0, mid) == Site.Edge.wall || edge(mid, c1) == Site.Edge.wall { mid = c1 / site.w * site.w + c0 % site.w }
             for (a, b) in [(c0, mid), (mid, c1)] where a != b {
                 let north_ = abs(a - b) != 1, c = max(a, b), e = north_ ? north[c] : west[c]
                 if e == Site.Edge.open { continue }
@@ -307,7 +315,14 @@ package struct Mission: Codable {
                     p.path = []
                     (p.step, p.at) = (.zero, SIMD2(Float(c1 % site.w) + 0.5, Float(c1 / site.w) + 0.5))
                     return
-                } else { p.path = []; return }
+                } else {
+                    // A wall. A man who stands on the very line of one is told the way is free when it is not: he steps back to the middle of his own cell, and the
+                    // way is looked for again from there.
+                    let middle = SIMD2(Float(c0 % site.w) + 0.5, Float(c0 / site.w) + 0.5), back = middle - p.at, off = simd_length(back)
+                    if off > 0.05 { p.at += back / off * min(p.gait * dt, off) }
+                    p.path = []
+                    return
+                }
             }
         }
         (p.step, p.at, p.stride) = (next - p.at, next, p.stride + go)

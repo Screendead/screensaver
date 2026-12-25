@@ -296,11 +296,12 @@ final class RaidEasel: Easel {
         var placed: [SIMD2<Float>] = []
         for (k, e) in m.elements.enumerated() {
             let here = e.men.filter { m.people[$0].able }.map { m.people[$0].at - m.people[$0].step * (1 - part) }
-            if !here.isEmpty { tags[k] = (tags[k]?.since ?? now, nil, here.reduce(.zero, +) / Float(here.count)) } else if let t = tags[k], t.lost == nil { tags[k] = (t.since, now, t.at) }
+            // Beside its own men: at the first of them, not in the middle of a team that has spread out.
+            if !here.isEmpty { tags[k] = (tags[k]?.since ?? now, nil, here[0]) } else if let t = tags[k], t.lost == nil { tags[k] = (t.since, now, t.at) }
             guard let t = tags[k] else { continue }
-            let aside = SIMD2(1.8 * Float(placed.filter { simd_distance($0, t.at) < 2.5 }.count), 0)
+            let aside = SIMD2(1.5 * Float(placed.filter { simd_distance($0, t.at) < 1.2 }.count), 0)
             placed.append(t.at)
-            lettering.write("\(k + 1)", at: t.at + up + aside, ink: ink(e.colour), size: 15, much: t.lost.map { 1 + (now - $0) / 15 } ?? min((now - t.since) / 12, 1), light: 2.6, hang: SIMD2(0, 1))
+            lettering.write("\(k + 1)", at: t.at + SIMD2(0.9, -1.5) + aside, ink: ink(e.colour), size: 15, much: t.lost.map { 1 + (now - $0) / 15 } ?? min((now - t.since) / 12, 1), light: 2.6, hang: SIMD2(0, 1))
         }
     }
 }

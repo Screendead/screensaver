@@ -65,7 +65,8 @@ extension Mission {
             : ended.contains("driven") ? "We were driven off." : ended.contains("time") ? "It took too long." : "The team is lost."
         // And what it cost.
         let gone = team - left
-        tell((victor == 0 ? won : lost) + (victor == 0 || left > 0 ? (gone == 0 ? " None of us is lost." : " We lost \(Mission.number(gone)).") : ""), weight: 9, voice: .says)
+        let end = (victor == 0 ? won : lost) + (victor == 0 || left > 0 ? (gone == 0 ? " None of us is lost." : " We lost \(Mission.number(gone)).") : "")
+        if victor == 0, left > 0 { tell("The last man is out.", then: end, weight: 9) } else { tell(end, weight: 9, voice: .says) }
     }
     /// What the team has come for is before it.
     mutating func reached(_ site: Site) {
