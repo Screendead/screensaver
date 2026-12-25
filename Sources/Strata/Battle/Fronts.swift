@@ -81,7 +81,7 @@ final class Fronts: Layer {
         func fades(_ from: Float, _ to: Float, _ x: Float) -> Float { simd_smoothstep(from, from + 0.5, x) * (1 - simd_smoothstep(to - 0.6, to, x)) }
         func line(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ light: Float, _ s: UInt32, dashed: Bool = false, wide: Float = 0) { if light > 0.02 { rooms.append(Span(a: a, b: b, width: wide, from: 0, stands: light, kind: dashed ? 12 : 11, side: ink(s))) } }
         let rest = o.over.map { 1 - simd_smoothstep(2.5, 4, $0) } ?? 1
-        if o.seconds > 1 || o.over != nil {
+        if o.seconds > -2.5 || o.over != nil {
             for r in o.rooms {
                 let k = r.side == 0 ? 0 : 1
                 if shades.count != o.rooms.count { shades = Array(repeating: (k, -9), count: o.rooms.count) }
@@ -91,8 +91,12 @@ final class Fronts: Layer {
                 rooms.append(Span(a: r.at - w * (o.room.x - 0.4), b: r.at + w * (o.room.x - 0.4), width: 2 * (o.room.y - 0.4), from: (0.22 + 0.9 * fresh) * rest, stands: 1, kind: 10, side: ink(UInt32(r.side))))
             }
         }
+        // What the small drone has seen: somebody in there.
+        for r in o.seen { let p = o.rooms[r].at, x = w * (o.room.x - 2.4), y = n * (o.room.y - 2.4); for (a, b) in [(p - x - y, p + x - y), (p + x - y, p + x + y), (p + x + y, p - x + y), (p - x + y, p - x - y)] { line(a, b, 1.6, had) } }
+        if let q = c.above(after: 0), q.lift < 20, let r = o.rooms.min(by: { simd_distance($0.at, q.at) < simd_distance($1.at, q.at) }) { for e: Float in [-1, 1] { line(q.at, r.at + w * e * o.room.x * 0.8, 0.8, him) } }
+        if o.ropes { for e: Float in [-1, 1] { for f: Float in [-1, 1] { line(o.at + w * e * 5 + n * f * 3, o.at + w * e * 10 + n * f * 7, 1.6, him) } } }
         // What it is for.
-        let sees = max(fades(0.3, 5.2, o.seconds) * (o.over == nil ? 1 : 0), o.over.map { fades(0.4, 3.4, $0) } ?? 0), d = o.commands - o.at, far = simd_length(d), to = d / max(far, 1), across = SIMD2(-to.y, to.x)
+        let sees = max(fades(-2.6, 4.2, o.seconds) * (o.over == nil ? 1 : 0), o.over.map { fades(0.4, 3.4, $0) } ?? 0), d = o.commands - o.at, far = simd_length(d), to = d / max(far, 1), across = SIMD2(-to.y, to.x)
         if sees > 0.02 {
             let reach: Float = 30
             for e: Float in [-1, 1] { line(o.at + n * o.half.y + w * (e * o.half.x * 0.55), o.commands + across * (e * reach * (simd_dot(across, w) < 0 ? -1 : 1)), 0.55 * sees, whose) }
@@ -304,6 +308,7 @@ final class Flares: Layer {
         e.setFragmentBytes(&wind, length: 8, index: 1)
         lay(Flares.gas(battle.command).map { var g = $0; g.at += wind * Command.gale * look.part / Float(Battle.rate); return g }, "gasVertex", "gasFragment", 0)
         lay(Flares.smoke(battle.command), "gasVertex", "gasFragment", 0)
+        if let q = battle.command.above(after: look.part / Float(Battle.rate)) { Pieces.draw(e, gpu.through(look), [q], look, inks) }
         // On the map they would be one more sign to ask about: only a camera sees them.
         if look.optic != Optic.strategic.number {
             lay(all, "flareVertex", "flareLight", 0, .veil)

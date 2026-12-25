@@ -7,10 +7,14 @@ import simd
 package struct Campaign: Codable {
     /// What prepares an assault: a short bombardment, or a long one that cuts the wire and tells the enemy where; gas on the wind; tanks, and hardly a shell; nothing at all, by
     /// night. And the attempt to get a lost trench back before the enemy is at home in it.
-    package enum How: Int, Codable, CaseIterable { case short, long, gas, tanks, raid, counter, wall, side, door }
+    package enum How: Int, Codable, CaseIterable { case short, long, gas, tanks, raid, counter, wall, side, door, roof, window, fell }
+    /// How a garrison means to meet it: at its windows, in ambush within, or by slipping away while it can.
+    package enum Stand: Int, Codable, CaseIterable { case windows, ambush, away }
     package struct Plan: Codable, Hashable { package var side: Int, sector: Int, how: How
         /// Of a building: how many teams go round it, and whether there is smoke in the street.
         package var ring = 0, smoke = false
+        /// And what the other side makes of it.
+        package var stand = Stand.windows
     }
     package struct Attack: Codable {
         package var plan: Plan
@@ -23,6 +27,8 @@ package struct Campaign: Codable {
         package var taken = false
         /// Of a building: whose each room is, when the last changed hands, and when the ring round it was closed.
         package var rooms: [Int] = [], moved: Float = 0, closed: Float?
+        /// The room to get into, if that is only found out on the spot.
+        var door: Int?
     }
     package enum Role: Int, Codable { case front, support, gun, reserve, storm, spent }
     package struct Task: Codable {
@@ -38,6 +44,8 @@ package struct Campaign: Codable {
     package internal(set) var held: [[[Int]]]
     /// Attacks so far, how many there will be across the open, and what has been tried.
     package internal(set) var count = 0, most: Int, tried: [Plan] = []
+    /// Which buildings each side has been thrown out of again.
+    var repelled: [[Int]] = [[], []]
     /// What the next is to be, once it is known, and when that is.
     var next: Plan?, due: Float = .infinity
 
@@ -170,18 +178,22 @@ extension Command {
     }
     /// The council's work: each of them is fought out on the staff's table, twice, and the best is taken. What has been tried lately has lost its charm.
     private func weigh(_ side: Int, after now: Kept) -> () -> Campaign.Plan {
-        let all = options(side), tried = campaign!.tried, (field, lie, minds) = (field, lie, staffs.map(\.minds))
+        // Of a building every plan is tried against all that the garrison could do about it, and is worth what is left of it then.
+        let plans = options(side), answers = streets ? Campaign.Stand.allCases : [.windows], tried = campaign!.tried, (field, lie, minds) = (field, lie, staffs.map(\.minds))
+        let all = plans.flatMap { p in answers.map { a in var q = p; q.stand = a; return q } }, twice = streets ? 1 : 2, rows = answers.count
         var d = Dice(seed &+ UInt32(side) &* 977, UInt32(max(time, 0) * 10) + 5)
-        let luck = d.bits32(), fancy = all.map { p in 0.25 * d.uniform() - (tried.contains { $0.how == p.how } ? 0.35 : 0) - (tried.last { $0.side == side }?.sector == p.sector ? 0.3 : 0) - (p.how == .counter ? 0.5 : 0) }
+        let luck = d.bits32(), whim = all.map { _ in streets ? 0.5 * d.uniform() : 0 }, fancy = plans.map { p in 0.25 * d.uniform() - (tried.contains { $0.how == p.how } ? 0.35 : 0) - (tried.last { $0.side == side }?.sector == p.sector ? 0.3 : 0) - (p.how == .counter ? 0.5 : 0) }
         return {
-            let worth = UnsafeMutablePointer<Float>.allocate(capacity: all.count * 2)
+            let worth = UnsafeMutablePointer<Float>.allocate(capacity: all.count * twice)
             defer { worth.deallocate() }
-            DispatchQueue.concurrentPerform(iterations: 4) { t in for n in stride(from: t, to: all.count * 2, by: 4) {
+            DispatchQueue.concurrentPerform(iterations: 4) { t in for n in stride(from: t, to: all.count * twice, by: 4) {
                 let c = Command(field: field, kept: now, minds: minds, lie: lie, imagined: true)
                 c.dice = Dice(luck &+ UInt32(n), 7)
-                worth[n] = c.promise(all[n / 2])
+                worth[n] = c.promise(all[n / twice])
             } }
-            return all[all.indices.max { worth[2 * $0] + worth[2 * $0 + 1] + 2 * fancy[$0] < worth[2 * $1] + worth[2 * $1 + 1] + 2 * fancy[$1] }!]
+            // Of what the garrison makes of it he can only fear the worst; and it has its own mind.
+            let sum = all.indices.map { n in (0..<twice).reduce(Float(0)) { $0 + worth[twice * n + $1] } }, reply = plans.indices.map { p in (p * rows..<(p + 1) * rows).min { sum[$0] + whim[$0] < sum[$1] + whim[$1] }! }
+            return all[reply[plans.indices.max { sum[reply[$0]] + Float(twice) * fancy[$0] < sum[reply[$1]] + Float(twice) * fancy[$1] }!]]
         }
     }
     /// What an attack comes to on the table: the ground, and what it cost each side.
@@ -192,7 +204,7 @@ extension Command {
         else { for i in campaign!.attack!.waves.joined() + campaign!.attack!.tanks { settle(i, units[i].station) } }
         let before = (standing(p.side), standing(1 - p.side)), r = Reckoning(self)
         for _ in 0..<110 where campaign!.attack?.over == nil { r.tick() }
-        return (campaign!.attack!.taken ? 1 : 0) + (streets ? 8 : 4) * ((before.1 - standing(1 - p.side)) - (before.0 - standing(p.side)))
+        return (campaign!.attack!.taken ? p.how == .fell ? 0.4 : 1 : 0) + (streets ? 8 : 4) * ((before.1 - standing(1 - p.side)) - (before.0 - standing(p.side)))
     }
 
     /// Whoever is to go over next files up into the trench they will start from, wave behind wave.
@@ -392,6 +404,7 @@ extension Command {
     package func stirs(_ i: Int) -> Float {
         guard let c = campaign, let a = c.attack else { return 0 }
         let t = c.tasks[i]
+        if streets, t.part == .back { return 1 }
         if streets { return t.part == nil || t.sector != a.plan.sector || time < a.opens ? -0.92 : a.over == nil ? (units[i].side == a.plan.side ? 1.6 : 1.1) : 0.5 }
         switch t.role {
         case .storm: return a.over == nil && time >= a.lifts ? 1.9 : a.over == nil && time >= a.opens - 2 ? 0.4 : -0.4
