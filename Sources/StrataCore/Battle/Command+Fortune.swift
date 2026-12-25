@@ -13,7 +13,10 @@ struct Fortune: Codable {
         var corps: Int, legs: [Leg]
         init(_ corps: Int, _ legs: [Leg]) { (self.corps, self.legs) = (corps, legs.map { Leg(spot: $0.spot, kind: $0.kind) }) }
     }
-    var gave: [Float?], spent: Float? = nil, retreat: Float? = nil, rearguard: Int? = nil, pursues: Float? = nil
+    /// Why a corps gave way: nobody was left of it; it had lost too many; its nerve went; it was taken in the flank or cut off; whoever stood beside it had gone; or it left as it was told.
+    enum Why: Int, Codable { case gone, losses, nerve, turned, beside, left }
+    var gave: [Float?], why: [Why?], spent: Float? = nil, retreat: Float? = nil, rearguard: Int? = nil, pursues: Float? = nil
+    init(corps: Int) { (gave, why) = (Array(repeating: nil, count: corps), Array(repeating: nil, count: corps)) }
     var failed: [Idea] = [], told: [Told] = []
 }
 
@@ -36,9 +39,30 @@ extension Command {
     }
 
     /// What a general hears, and what he says to it, where he need not think it over.
-    private func herald(_ side: Int, _ hears: Word, _ says: Word?, at: SIMD2<Float>, weight: Int) {
+    private func herald(_ side: Int, _ hears: Word, _ says: Word?, at: SIMD2<Float>, weight: Int, lasts: Float = 12) {
         guard !mute, staffed else { return }
-        telling.tell(Telling.News(side: side, words: hears.said(era), says: says?.said(era), at: simd_clamp(at, SIMD2(64, 64), SIMD2<Float>(field.size) - 64), weight: weight, stale: clock + 12), to: { [self] s in officers.first { $0.side == s && $0.rank == 0 }?.at ?? seats[s].at }, now: clock)
+        telling.tell(Telling.News(side: side, words: hears.said(era), says: says?.said(era), at: simd_clamp(at, SIMD2(64, 64), SIMD2<Float>(field.size) - 64), weight: weight, stale: clock + lasts), to: { [self] s in officers.first { $0.side == s && $0.rank == 0 }?.at ?? seats[s].at }, now: clock)
+    }
+
+    /// How each side's day has gone, a line for each thing that befell it, with its second: for the workbench.
+    package var annals: [(at: Float, words: String)] {
+        var out: [(Float, String)] = []
+        for (s, f) in zip(staffs, fortunes) {
+            let name = houses[s.side].name
+            for c in s.corps.indices where !s.corps[c].phantom { if let t = f.gave[c], let why = f.why[c] { out.append((t, "\(name): corps \(c)\(s.corps[c].horse ? " (horse)" : "")\(c == f.rearguard ? ", the rearguard," : "") \(why == .left ? "has left" : "gives way: \(why)")")) } }
+            if let t = f.spent, t != f.retreat { out.append((t, "\(name): a third gone, no further")) }
+            if let t = f.retreat { out.append((t, "\(name): the retreat is sounded")) }
+            if let t = f.pursues { out.append((t, "\(name): after them")) }
+            for i in f.failed { out.append((0, "\(name) will not try again: \(i.words(3))")) }
+        }
+        return out.sorted { $0.0 < $1.0 }
+    }
+
+    /// Another corps takes over an attack from one that can go no further.
+    func relieved(_ s: Staff, _ c: Int) {
+        guard !mute, staffed else { return }
+        let k = s.corps[c]
+        herald(s.side, .relieve(k.horse ? .horse : .men(whereabouts(k.at))), nil, at: k.at, weight: 6)
     }
 
     /// The spot of the atlas nearest a place: to be told to hold it is, for whoever is near, to stand where he stands.
@@ -57,23 +81,27 @@ extension Command {
             for c in s.corps.indices where f.gave[c] == nil {
                 let k = s.corps[c], leaving = f.retreat != nil
                 // Nobody is left of it; and men who are none are nobody once the army goes.
-                guard !k.units.isEmpty, k.phantom ? !leaving : k.strength > 0.05 else { f.gave[c] = time; continue }
+                guard !k.units.isEmpty, k.phantom ? !leaving : k.strength > 0.05 else { (f.gave[c], f.why[c]) = (time, .gone); continue }
                 if k.phantom { continue }
                 var turned: Float = 0
                 for i in k.units where units[i].fights && (units[i].beset > 2 || units[i].lost) { turned += units[i].strength }
                 let beside = s.corps.indices.contains { o in o != c && !s.corps[o].phantom && simd_distance_squared(s.corps[o].at, k.at) < 340 * 340 && f.gave[o].map { time - $0 > 1 && time - $0 < 15 } ?? false }
                 let part = k.strength / max(k.whole, 0.1)
-                let breaks = part < (leaving ? 0.8 : 0.7) && k.engaged > 0.03 || k.nerve < (leaving ? 0.6 : 0.5) || turned > 0.45 * k.strength || beside && k.engaged > 0.03 && part < 0.85
-                // Whoever is to leave has left when he is back on his own ground, or has had the time; the rearguard goes when nobody else is left before it.
-                let home = leaving && (c == f.rearguard ? stands().count <= 1 : field.camps[side].off(k.at) < 30 || simd_distance(k.at, seats[side].at) < 220 || time > f.retreat! + 20)
-                guard breaks || home else { continue }
-                f.gave[c] = time
-                if !leaving { herald(side, .spent(whereabouts(k.at)), nil, at: k.at, weight: 7) }
+                let breaks: Fortune.Why? = part < (leaving ? 0.8 : 0.67) && k.engaged > 0.03 ? .losses : k.nerve < (leaving ? 0.6 : 0.5) ? .nerve : turned > 0.45 * k.strength ? .turned : beside && k.engaged > 0.03 && part < 0.8 ? .beside : nil
+                // Whoever is to leave waits on his own ground until those further out have come back, and then goes, one corps after another; the rearguard goes when
+                // nobody else is left before it.
+                func out(_ c: Int) -> Float { simd_distance_squared(s.corps[c].at, seats[side].at) }
+                let last = !stands().contains { $0 != c && $0 != f.rearguard && s.corps[$0].strength > 0.05 && out($0) > out(c) }
+                let home = leaving && (c == f.rearguard ? stands().count <= 1 : last && (field.camps[side].off(k.at) < 30 || out(c) < 220 * 220) || time > f.retreat! + 20)
+                guard breaks != nil || home else { continue }
+                (f.gave[c], f.why[c]) = (time, breaks ?? .left)
+                if !leaving, !mute { herald(side, .spent(whereabouts(k.at)), nil, at: k.at, weight: 7) }
             }
             let standing = stands().filter { s.corps[$0].strength > 0.05 }, whole = s.corps.reduce(Float(0)) { $0 + ($1.phantom ? 0 : $1.whole) }
             let given = s.corps.indices.reduce(Float(0)) { $0 + (f.gave[$1] != nil && !s.corps[$1].phantom ? s.corps[$1].whole : 0) }
             // A third gone: no further.
-            if f.spent == nil, f.retreat == nil, lost > 0.33 {
+            // Not whoever is after an enemy who is leaving: he has won, whatever it cost.
+            if f.spent == nil, f.retreat == nil, f.pursues == nil, lost > 0.33 {
                 f.spent = time
                 (s.thought, s.ponders) = (nil, .infinity)
                 if parts[side] >= best - 0.04, will[side] > 0, given <= 0.45 * whole {
@@ -82,7 +110,7 @@ extension Command {
                 }
             }
             // Whoever is the worse off for it goes, and so does whoever has stood a while without being the better; and whoever has lost two fifths, or half his corps.
-            if f.retreat == nil, will[side] <= 0 || given > 0.45 * whole || f.spent.map({ parts[side] < best - 0.04 || time > $0 + 8 && parts[side] <= best }) ?? false {
+            if f.retreat == nil, f.pursues == nil, will[side] <= 0 || given > 0.45 * whole || f.spent.map({ parts[side] < best - 0.04 || time > $0 + 8 && parts[side] <= best }) ?? false {
                 func worth(_ c: Int) -> Float { s.corps[c].strength * s.corps[c].nerve * (s.corps[c].horse ? 0.5 : 1) }
                 (f.retreat, f.spent, f.rearguard) = (time, f.spent ?? time, standing.max { worth($0) < worth($1) })
                 (s.thought, s.ponders) = (nil, .infinity)
@@ -93,7 +121,8 @@ extension Command {
                     fortunes[o.side].pursues = time
                     (o.thought, o.ponders) = (nil, .infinity)
                     for c in o.corps.indices where fortunes[o.side].gave[c] == nil && !o.corps[c].units.isEmpty && !o.corps[c].phantom && o.corps[c].strength > 0.05 { bid(o, c, legs: [Leg(spot: Int32(side), kind: .strike)]) }
-                    herald(o.side, .fleeing, .pursue, at: s.at, weight: 9)
+                    // He says so when the other has had his say.
+                    herald(o.side, .fleeing, .pursue, at: s.at, weight: 8, lasts: 25)
                 }
             }
             fortunes[side] = f
@@ -119,8 +148,9 @@ extension Command {
         let near = k.legs.filter { $0.kind == .flank }.min { simd_distance_squared(atlas.spots[Int($0.spot)], k.at) < simd_distance_squared(atlas.spots[Int($1.spot)], k.at) }!.spot
         (s.corps[c].legs, s.corps[c].leg, s.corps[c].sent, s.corps[c].mail) = ([Leg(spot: near, kind: .hold)], 0, false, [])
         if let idea = s.idea { fortunes[s.side].failed.append(idea) }
-        (s.turned, s.ponders) = (time - 100, min(s.ponders, time))
-        herald(s.side, .solid(whereabouts(at / foes)), .screen, at: at / foes, weight: 8)
+        // In a general's head nobody thinks again.
+        if !imagined { (s.turned, s.ponders) = (time - 100, min(s.ponders, time)) }
+        if !mute { herald(s.side, .solid(whereabouts(at / foes)), .screen, at: at / foes, weight: 8) }
         return true
     }
 }

@@ -154,7 +154,7 @@ package final class Command {
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.drill.worth }
         (works, laid, surveys.known) = (field.works, field.works.map(\.told), Command.roadworks(field.works))
         schemes = minds.map { _ in Scheme() }
-        if !era.passed, field.setting == nil, besieging == nil, campaign == nil { fortunes = staffs.map { Fortune(gave: [Float?](repeating: nil, count: $0.corps.count)) } }
+        if !era.passed, field.setting == nil, besieging == nil, campaign == nil { fortunes = staffs.map { Fortune(corps: $0.corps.count) } }
         // In trenches there is one thing to look at, and it is on the ground.
         if given == nil, campaign == nil, Skies.over(field.engagement.era) { skies = Skies(sides: sides, seed: seed, era: field.engagement.era) }
         // In a siege nobody draws up in the open: every unit has its place from the siege. Nor in trenches.

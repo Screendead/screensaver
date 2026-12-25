@@ -102,7 +102,8 @@ extension Command {
             else { bands.append(Band(kind: kind, spots: spots, corps: [c], weight: k.strength, lead: k.strength)) }
         }
         let greats = was.bodies.filter(\.great)
-        func before(_ b: Band) -> Scheme.Body? { greats.first { $0.kind == b.kind && (oneRoad($0.spots, b.spots) || $0.spots.suffix(b.spots.count) == b.spots[...]) } }
+        // Where armies are led as armies are, an arrow belongs to the troops it was drawn for: others on the same road have one of their own.
+        func before(_ b: Band) -> Scheme.Body? { greats.first { old in old.kind == b.kind && (oneRoad(old.spots, b.spots) || old.spots.suffix(b.spots.count) == b.spots[...]) && (!mortal || b.corps.contains(where: old.corps.contains)) } }
         // Where the plan is to go round, that is the plan, however many others keep the enemy busy; and what was the plan stays it until something else is clearly more.
         let round = s.idea?.kind == .hook || s.idea?.kind == .pincers
         func rank(_ b: Band) -> Float { b.weight * (round && b.kind == .flank ? 2.5 : 1) * (before(b) != nil ? 1.4 : 1) }
@@ -111,7 +112,9 @@ extension Command {
 
         var out: [Scheme.Body] = [], done: Set<Int> = [], serial = was.serial
         for (n, b) in bands.prefix(2).enumerated() where n == 0 || rank(b) >= 0.6 * most {
-            guard let m = mass(s.side, b.corps.flatMap { Array(s.corps[$0].units) }) else { continue }
+            // Its tail is where those stand whom it was first drawn for, while any of them are left to go; of new ones, the strongest corps.
+            let lead = mortal ? before(b).map { old in b.corps.filter(old.corps.contains) } ?? Array(b.corps.prefix(1)) : b.corps
+            guard let m = mass(s.side, lead.flatMap { Array(s.corps[$0].units) }) else { continue }
             done.formUnion(b.corps)
             let (spots, all) = road(atlas, from: m.at, by: b.spots), start = cut(all, 0, 110)
             guard let to = start.last, simd_distance(to, m.at) > 1 else { continue }
@@ -121,8 +124,13 @@ extension Command {
             // Two that push on beside each other are one push.
             if let o = out.first, way.filter({ p in o.way.contains { simd_distance_squared($0, p) < 90 * 90 } }).count * 5 > way.count * 3 { continue }
             let hour = b.corps.map { c in s.corps[c].ahead.first { $0.kind == .strike || $0.kind == .flank }?.wait ?? 0 }.min()!
-            var body = Scheme.Body(kind: b.kind, great: true, key: 0, way: way, weight: b.weight, sets: hour, made: time, spots: spots, corps: b.corps)
-            if let old = before(b), !out.contains(where: { $0.key == old.key }) { (body.key, body.made) = (old.key, old.made) } else { serial += 1; body.key = 1000 + serial }
+            var body = Scheme.Body(kind: b.kind, great: true, key: 0, way: way, weight: b.weight, sets: hour, made: time, spots: spots, corps: mortal ? lead : b.corps)
+            if let old = before(b), !out.contains(where: { $0.key == old.key }) { (body.key, body.made) = (old.key, old.made) } else {
+                serial += 1
+                body.key = 1000 + serial
+                // Others take over what the first could not carry through, and the general says so.
+                if mortal, time > 1, let c = lead.first, greats.contains(where: { $0.kind == b.kind && oneRoad($0.spots, b.spots) }) { relieved(s, c) }
+            }
             out.append(body)
         }
         schemes[s.side].serial = serial
