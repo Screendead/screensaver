@@ -39,6 +39,9 @@ extension Command {
     /// goes on building on: else every change to a work would copy the whole of the field's cells.
     package static func ground(_ field: Field, _ works: [Work], roads: [Int]) -> Field {
         var f = field.cleared
+        // On a front and in a city the ways are those of the first day: what has been shot to pieces since would lead a battle that is taken up again by others than one that
+        // was never put away.
+        if field.setting != nil { var first = f; first.lay(field.works); f.ways = first.ways }
         f.lay(roads.map { var w = works[$0]; (w.stands, w.open) = (1, false); return w })
         // With none of them, it is still a field that has been built on.
         if f.built.isEmpty, !works.isEmpty { (f.firm, f.built) = (f.going, [SIMD4<UInt8>](repeating: .zero, count: f.going.count)) }
@@ -57,7 +60,8 @@ extension Command {
         router.ways = field.ways
         guard turned else { return }
         turnings += 1
-        if besieging == nil { for s in staffs { for c in s.corps.indices where !s.corps[c].wary { router.distances(to: s.corps[c].objective, into: s.far[c]) } } }
+        // In a city the only map of the kind is a tank's, by the streets, and no house stands in those.
+        if besieging == nil, campaign == nil { for s in staffs { for c in s.corps.indices where !s.corps[c].wary { router.distances(to: s.corps[c].objective, into: s.far[c]) } } }
         // Whoever is thinking a plan over keeps the map he began with.
         if !imagined, let old = atlas { atlas = Atlas(old, over: field.ways, router: router); council = atlas.map(Council.init) }
     }
