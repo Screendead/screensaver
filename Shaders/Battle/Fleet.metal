@@ -5,7 +5,7 @@ struct FleetWash { float2 at; float born, force; };
 struct FleetStern { float2 at, head; float born, force, wide, long_; uint mark, side; float seen, gone; };
 constant uint FLEET_MARKS = 56;
 
-struct FleetWake { float4 at [[position]]; float2 field; float across; float age; float along; float force [[flat]]; float wide [[flat]]; float long_ [[flat]]; float3 ink [[flat]]; uint craft [[flat]]; };
+struct FleetWake { float4 at [[position]]; float2 field; float across; float age; float along; float force; float wide [[flat]]; float long_ [[flat]]; float3 ink [[flat]]; uint craft [[flat]]; };
 static inline FleetWake noWake() { return { float4(0, 0, -9, 1), 0, 0, 0, 0, 0, 0, 0, 0, 0 }; }
 // How wide the white water is, `age` seconds behind the stern.
 static inline float fleetBoil(float wide, float age) { return wide * (0.42 + 0.30 * sqrt(max(age, 0.0))); }
@@ -24,9 +24,11 @@ vertex FleetWake fleetWakeVertex(const device FleetWash* washes [[buffer(0)]], c
     if (distance(here.at, next.at) > s.long_ * 4) return noWake();
     float2 way = before - next.at;
     way = length(way) > 0.01 ? normalize(way) : s.head;
-    const float age = max(v.time - here.born, 0.0), spread = max(fleetBoil(s.wide, age), s.wide * 0.5 + min(j * s.long_ * 0.3, s.long_ * 2.4) * 0.36), reach = spread + 2.5 * v.line / pixelsPerUnit(v), t = corner & 1 ? 1 : -1;
+    // How far behind the stern: by the way she has made since the last mark, or all of it would step out whenever she leaves another.
+    const float behind = j == 0 ? 0 : min(distance(s.at, MARK(0).at), s.long_ * 0.3) + (j - 1) * s.long_ * 0.3;
+    const float age = max(v.time - here.born, 0.0), spread = max(fleetBoil(s.wide, age), s.wide * 0.5 + min(behind, s.long_ * 2.4) * 0.36), reach = spread + 2.5 * v.line / pixelsPerUnit(v), t = corner & 1 ? 1 : -1;
     const float2 at = here.at + float2(-way.y, way.x) * t * reach;
-    return { float4(onScreen(at, v), 0, 1), at, t * reach, age, j * s.long_ * 0.3, j == 0 ? here.force : here.force, s.wide, s.long_, inkOf(s.side, inks) * mix(0.4, 1.0, s.seen), 0 };
+    return { float4(onScreen(at, v), 0, 1), at, t * reach, age, behind, here.force, s.wide, s.long_, inkOf(s.side, inks) * mix(0.4, 1.0, s.seen), 0 };
     #undef MARK
 }
 fragment float4 fleetWakeFragment(FleetWake in [[stage_in]], constant Look& v [[buffer(0)]], constant FleetWater& w [[buffer(1)]]) {
