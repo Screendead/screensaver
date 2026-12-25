@@ -79,7 +79,7 @@ extension Command {
     }
     /// The wall is lost: each of them gets a stretch of the inner wall, those nearest to its gate the furthest from it, so that they do not stand in each other's way.
     private func withdraw(_ siege: inout Siege) {
-        let out = units.indices.filter { i in units[i].side == 1 && units[i].fights && [.wall, .reserve, .work].contains(siege.tasks[i].role) && siege.tasks[i].step < 2 }
+        let out = units.indices.filter { i in units[i].side == 1 && units[i].fights && siege.tasks[i].step < 2 && [.wall, .reserve, .work].contains(siege.tasks[i].role) || siege.tasks[i].role == .sally && siege.tasks[i].to == nil && units[i].fights && inside(units[i].report.at) }
         guard !out.isEmpty, let gate = hold.inner.first(where: { $0.gate != nil }) else { return }
         let order = hold.inner.indices.sorted { simd_dot(hold.inner[$0].out, gate.out) < simd_dot(hold.inner[$1].out, gate.out) }
         for (n, i) in out.sorted(by: { simd_distance_squared(units[$0].report.at, gate.mid) < simd_distance_squared(units[$1].report.at, gate.mid) }).enumerated() {
@@ -121,6 +121,7 @@ extension Command {
             units[i].shape = units[i].arm == .foot ? .ring : .block
             return
         }
+        if t.role == .sally, let foe { fall(on: i, foe); return }
         let covers = t.role == .reserve && foe != nil && units.indices.contains { j in
             j != i && siege.tasks[j].role == .reserve && siege.tasks[j].step == 2 && units[j].fights && simd_distance(units[j].report.at, gate.mid) > far + 24 && simd_distance(units[j].report.at, here) < 120
         }
