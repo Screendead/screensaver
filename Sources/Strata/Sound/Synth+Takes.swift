@@ -48,7 +48,7 @@ struct Reel {
         switch v {
         case .melee: return 600
         case .cannonade: return 8
-        case .hooves: return 3000
+        case .hooves: return 1500
         case .march: return 5000
         default: return v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue ? 300 : 1
         }

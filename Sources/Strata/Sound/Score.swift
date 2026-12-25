@@ -123,17 +123,17 @@ final class Score {
         case .oars: return 0.2
         case .march: return 0.03
         // Engines, for each one of the many.
-        case .engine, .clatter: return 0.02
+        case .engine, .clatter: return 0.05
         case .propeller: return 0.04
         case .jet: return 0.08
         case .rotor: return 0.06
         case .drone: return 0.03
         case .hooves: return 0.35
         // The place itself.
-        case .crickets: return 0.006
-        case .wind: return 0.03
-        case .timber: return 0.06
-        case .sea: return 0.08
+        case .crickets: return 0.012
+        case .wind: return 0.2
+        case .timber: return 0.1
+        case .sea: return 0.12
         case .siren: return 0.03
         default: return 0.015
         }
@@ -148,13 +148,16 @@ final class Score {
         let blades = s.era == .bronze || s.era == .antiquity || s.era == .medieval, level = trims["level"] ?? 1
         var (single, bed): (Float, Float)
         switch s.action {
-        case .raid, .rescue: (single, bed) = (2, 1)
-        case .sea: (single, bed) = blades ? (0.4, 0.65) : s.era == .powder ? (0.35, 0.5) : (0.6, 0.6)
-        case .siege: (single, bed) = blades ? (0.4, 0.65) : s.era == .powder ? (0.45, 0.6) : (0.4, 0.5)
-        default: (single, bed) = blades ? (0.4, 0.65) : (0.4, 0.5)
+        case .raid, .rescue: (single, bed) = (1.8, 1)
+        case .sea: (single, bed) = blades ? (0.9, 1.4) : s.era == .powder ? (0.35, 0.5) : (0.5, 0.6)
+        case .siege: (single, bed) = blades ? (0.6, 0.95) : s.era == .powder ? (0.45, 0.6) : (0.4, 0.5)
+        case .trenches: (single, bed) = (0.58, 0.6)
+        default: (single, bed) = blades ? (0.3, 0.5) : s.era == .powder ? (0.36, 0.15) : s.era == .drones ? (0.62, 0.6) : (0.4, 0.5)
         }
         return (single * level, bed * level)
     }
+    /// The place's own sounds, which are as loud in every kind of fight.
+    private func place(_ v: Voice) -> Bool { v == .wind || v == .sea || v == .timber || v == .crickets || v == .rain || v == .water }
     /// What may stand in for a voice the bank has no take of in an age: a bomb or a magazine is a burst, a mortar a gun.
     private func kin(_ v: Voice) -> Voice? { v == .magazine ? .bomb : v == .bomb ? .blast : v == .mortar ? .gun : nil }
 
@@ -202,7 +205,7 @@ final class Score {
         case .crowd: return 0.0068
         case .cheer: return 0.008
         case .rout: return 0.0018
-        case .wind: return 0.12
+        case .wind: return 0.22
         case .sea: return 0.3
         case .water: return 0.2
         case .rain: return 0.3
@@ -261,7 +264,8 @@ final class Score {
             // Where things as large as this come thick, those away from the eye fall back: but none by more than 17 dB under the largest in all.
             let thick = thick ?? thickness(of: n.size), off = simd_length((n.at + jitter - eye) * SIMD2(1, 0.646)) / (0.3 / max(thick / 3, 1).squareRoot())
             let near = pow(10, -depth / 20 * min(max((thick - 3) / 9, 0), 1) * min(off, 1))
-            let loud = level.map { max($0 * near, 0.14 * min($0 / 0.14, 1)) * (0.94 + 0.06 * luck()) / recorded(v) } ?? gain * (0.35 + 0.65 * min(n.power, 1)) * h.gain * (0.82 + 0.18 * luck())
+            // From close by, the far end of a house is not far.
+            let loud = level.map { max($0 * near, 0.14 * min($0 / 0.14, 1)) * (0.94 + 0.06 * luck()) / recorded(v) } ?? gain * (0.35 + 0.65 * min(n.power, 1)) * h.gain.squareRoot() * (0.82 + 0.18 * luck())
             var when = cursor - Master.ahead + Int((n.moment >= 0 ? n.moment : luck()) * Float(window)) + Int(after * Synth.rate)
             // Within 3 ms of it: begun on the very same sample, two claps of a kind would add up to one twice as loud, which they never do when no film sets their time.
             if let film, n.moment >= 0 { when = film.from + Int((Double(when + Master.ahead - film.from) / film.frame).rounded(.up) * film.frame) - Master.ahead + Int(luck() * 144) }
@@ -426,14 +430,14 @@ final class Score {
                 again[part(v, n)] = ticks + Int(seconds * (0.8 + 0.4 * luck()) * s.pace)
                 one(v, n, spread: 0.05, level: level, hold: -1, depth: 6)
             }
-            for (v, n) in single where n.many >= 5 { once(v == .musket ? .musketry : .rifles, n, every: 2.5, level: mix.volley) }
+            for (v, n) in single where n.many >= 4 { once(v == .musket ? .musketry : .rifles, n, every: 1.8, level: mix.volley) }
             bursting.removeAll { $0 <= ticks }
             for (_, n) in fire.filter({ $0.0 == .rattle }).sorted(by: { $0.1.many > $1.1.many }) where bursting.count < 5 && ticks >= again[part(.rattle, n)] ?? 0 {
                 bursting.append(ticks + Int(1.2 * s.pace))
                 once(.rattle, n, every: 1.3, level: mix.burst * min(max((n.many / 6).squareRoot(), 0.6), 1))
             }
-            for n in blows where n.many >= 3 { once(.melee, n, every: 1.6, level: mix.volley * min(max((n.many / 12).squareRoot(), 0.5), 1)) }
-            // And under the bouts, where there are no firearms to drown it, the blades as one.
+            for n in blows where n.many >= 3 { once(.melee, n, every: 1.6, level: (era < 3 ? 1 : 0.4) * min(max((n.many / 12).squareRoot(), 0.5), 1)) }
+            // Under firearms they are well behind. Where there are none, the blades as one lie under the bouts.
             if era < 3 { for n in blows { feed(.melee, n, many: n.many * s.pace) } }
         } else {
             for (v, n) in seen { for k in 0..<min(Int(n.many + luck()), v == .launch ? 10 : 4) { one(v, n, after: v == .launch ? Float(k) * (0.14 + 0.1 * luck()) : 0, spread: 0.05) } }
@@ -459,7 +463,8 @@ final class Score {
                 let grains = v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue, steady = v == .crickets
                 var gain = h.gain * (grains || steady ? 1 : f.many.squareRoot())
                 // Horses at a walk are hardly heard; at a gallop the ground shakes.
-                if v == .hooves { gain *= 0.08 + 0.92 * power * power }
+                // And a troop is not a tenth of an army: under fifteen hundred a second, hoofbeats count one by one.
+                if v == .hooves { gain *= (0.15 + 0.85 * power) * min((f.many / Reel.reference(.hooves)).squareRoot(), 1) }
                 // Whatever is said to be softer close by is softer: but hooves' power is their gait.
                 if v != .hooves, v != .siren { gain *= 0.35 + 0.65 * min(power, 1) }
                 cues.append(Cue(when: cursor, voice: v, seed: seed(), gain: gain, pan: h.pan, far: h.far, power: power, many: f.many, key: Int32(v.rawValue) << 8 | Int32(zone), hold: hold, era: era))
@@ -472,7 +477,7 @@ final class Score {
         var kept = 0
         for i in cues.indices {
             var c = cues[i]
-            let v = c.voice, single = c.key < 0, taste = single ? kind.single : kind.bed, trim = trims.isEmpty ? 1 : trims["\(v)"] ?? 1
+            let v = c.voice, single = c.key < 0, taste = single ? kind.single : place(v) ? trims["level"] ?? 1 : kind.bed, trim = trims.isEmpty ? 1 : trims["\(v)"] ?? 1
             let reach = above ? mix.reach : 1, far = c.far * reach
             var take: Int?
             if let bank, ready, v != .incoming {
