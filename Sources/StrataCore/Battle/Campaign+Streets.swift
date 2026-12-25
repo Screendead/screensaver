@@ -87,7 +87,7 @@ extension Command {
         }
         switch p.how {
         // From the air: there is nothing to be crossed.
-        case .roof: (a.end, a.door) = (0, k.rooms / 2)
+        case .roof: (a.end, a.door) = (0, k.rooms + k.rooms / 2)
         // By a window at the back that nobody stands at.
         case .window:
             a.door = campaign?.attack.flatMap { $0.plan.sector == p.sector ? $0.door : nil } ?? 2 * k.rooms - 1
@@ -139,7 +139,7 @@ extension Command {
         }
         func give(_ list: [Int], _ part: Campaign.Part) -> [Int] { for (n, i) in list.enumerated() { campaign!.tasks[i] = Campaign.Task(role: .storm, sector: p.sector, of: units[i].side, line: -1, x: Float(n), back: 0, part: part) }; return list }
         let ring = give(pick(p.side, .rangers, 1...5, p.ring, near: a.keep.at), .ring), gun = give(pick(p.side, era == .worldWar ? .rifles : .foot, 3...3, 1, near: a.gun), .gun)
-        var storm = p.how == .fell ? [] : pick(p.side, .foot, 8...8, era == .drones ? 2 : 3, near: a.start)
+        var storm = p.how == .fell ? [] : pick(p.side, .foot, 8...8, 3, near: a.start)
         let sapper = give(pick(p.side, .rangers, 1...5, p.ring + 1, near: a.start).filter { !ring.contains($0) && ![.roof, .window, .fell].contains(p.how) }.prefix(1).map { $0 }, .sapper), first = give(Array(storm.prefix(1)), .first)
         storm.removeFirst(min(1, storm.count))
         let second = give(storm, .second)
@@ -254,8 +254,8 @@ extension Command {
         case .windows, .inside:
             // To slip away one must go while there is still a gap.
             if a.plan.stand == .away, a.closed == nil, s > 5 { campaign!.tasks[i].part = .bolts; return }
-            // In ambush they keep out of sight, in the rooms next to where he must come, and let him come.
-            let ambush = a.plan.stand == .ambush && s > 3, near_ = k.beside(ap.door), home = ambush ? k.room(near_[Int(t.x) % near_.count]) : part == .windows ? lodging(t) : k.room(k.rooms + k.rooms / 2)
+            // In ambush they keep out of sight, in the rooms next to where they think he must come, and let him come: that he comes by the roof, or by which window, nobody knows.
+            let ambush = a.plan.stand == .ambush && s > 3, near_ = k.beside(a.plan.how == .roof || a.plan.how == .window ? k.rooms / 2 : ap.door), home = ambush ? k.room(near_[Int(t.x) % near_.count]) : part == .windows ? lodging(t) : k.room(k.rooms + k.rooms / 2)
             if ambush { if let j = foe(60, [.first, .second], hidden: false), k.holds(units[j].report.at, 1) { storm(j) } else { go(home, 4); if s > blast { face(k.room(ap.door)) } }; return }
             // They fire on whoever they see in the street; and when he is in the house, at him.
             if let j = foe(30, [.first, .second], hidden: false), k.holds(units[j].report.at, 2) { if part == .inside || simd_distance(units[j].report.at, here) < 17 { storm(j) } else { go(home); shoot(j) }; return }
@@ -313,9 +313,18 @@ extension Command {
                 strike(units[i].report.at, window, 0.1, 4)
             }
         }
-        // A tank by itself in a street: somebody gets it from the side.
-        if at(blast - 2.6), let i = a.tanks.first, units[i].fights, a.plan.stand != .away, units[i].station != ap.tank, !a.waves[5].contains(where: { units[$0].fights && simd_distance(units[$0].report.at, units[i].report.at) < 45 }), dice.uniform() < 0.55 {
-            strikes.append(Strike(from: k.at + k.front * k.half.y * 0.6 + k.way * k.half.x * 0.7 * (simd_dot(ap.tank - k.at, k.way) > 0 ? 1 : -1), to: units[i].report.at, delay: 0.12, size: 9, side: 1 - a.plan.side, kind: .mine))
+        // And a tank of the garrison's side that has them before its gun does not look on while they cross, unless there is smoke.
+        for x in 0..<5 where at(blast + 1 + Float(x) * 3.5) {
+            guard let i = units.indices.first(where: { units[$0].side != a.plan.side && units[$0].arm == .horse && units[$0].fights && simd_distance(units[$0].report.at, k.at) < 330 }), case let gun = units[i].report.at,
+                  let j = (a.waves[0] + a.waves[1]).first(where: { units[$0].fights && !units[$0].aboard && !k.holds(units[$0].report.at, 8) && simd_distance(units[$0].report.at, gun) < 340 && !smoked(gun, units[$0].report.at) }) else { continue }
+            strikes.append(Strike(from: gun, to: units[j].report.at + SIMD2(dice.uniform(-9, 9), dice.uniform(-9, 9)), delay: 0.12, size: 5, side: 1 - a.plan.side, kind: .shell))
+            units[i].look = simd_normalize(units[j].report.at - gun + 0.01)
+        }
+        // A tank by itself in a street: somebody gets it from the side, and now and then even with men beside it.
+        if at(blast - 2.6), let i = a.tanks.first, units[i].fights, a.plan.stand != .away, units[i].station != ap.tank, dice.uniform() < (a.waves[5].contains { units[$0].fights && simd_distance(units[$0].report.at, units[i].report.at) < 45 } ? 0.35 : 0.85) {
+            // One rocket does not stop a tank.
+            let from: SIMD2<Float> = k.at + k.front * k.half.y * 0.6 + k.way * k.half.x * 0.7 * (simd_dot(ap.tank - k.at, k.way) > 0 ? 1 : -1)
+            for n in 0..<4 { strikes.append(Strike(from: from, to: units[i].report.at, delay: 0.2 + 0.22 * Float(n), size: 8, side: 1 - a.plan.side, kind: .rocket)) }
         }
         if a.plan.how == .fell {
             // Three heavy ones, or one that finds it at once; and no one goes near.
