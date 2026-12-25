@@ -184,7 +184,7 @@ extension Command {
             case .keep:
                 if t.site == 0 { put(i, hold.keep, simd_normalize(hold.at - hold.ward + SIMD2(1e-3, 0)), .block) } else { let s = hold.inner[t.site - 1]; put(i, walk(s) - s.out * units[i].extent.x / 2, s.out) }
             case .sally: put(i, hold.at - hold.out * 0.45 * reach + side * 30, -hold.out, .block)
-            default: put(i, hold.at + hold.out * 0.2 * reach + side * (Float(spare) - 1) * 50, hold.out, .block); spare += 1
+            default: put(i, hold.at + hold.out * (0.12 + 0.24 * Float(spare / 3)) * reach + side * (Float(spare % 3) - 1) * 48, hold.out, .block); spare += 1
             }
         }
         // Without: in camp behind the lines, the divisions side by side, the shot before them, the parties behind.

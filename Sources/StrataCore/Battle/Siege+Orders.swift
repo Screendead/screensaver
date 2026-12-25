@@ -239,7 +239,11 @@ extension Command {
             let since = time - now.from
             guard since > 2 else { return true }
             var end: Siege.Try.End?
-            if siege.yielded { end = .lodged } else if fit(siege, k) < Siege.bears * now.men { end = .broken }
+            // Three in five of it are in, and nobody near by can put them out again.
+            var into: Float = 0, at = SIMD2<Float>()
+            for (i, u) in units.enumerated() where siege.tasks[i].role == .storm && u.fights && inside(u.report.at) { into += u.strength; at += u.report.at * u.strength }
+            let holds = into * 500 > 0.6 * fit(siege, k) && since > 6 && into > 2 * strength(1, near: at / max(into, 0.01), 120)
+            if siege.yielded || holds { end = .lodged } else if fit(siege, k) < Siege.bears * now.men { end = .broken }
             else if since > 15, since > 26 || hold.stretches.allSatisfy({ way(through: $0) == nil }) {
                 let some = units.enumerated().contains { i, u in u.side == 0 && siege.tasks[i].role == .storm && u.fights && inside(u.report.at) }
                 if !some { end = .shut }
@@ -357,7 +361,8 @@ extension Command {
             guard u.report.men >= 1 else { continue }
             if u.drill.range > 0, due(0.5, i) { aim(s, i) }
             guard due(1, i) else { continue }
-            let here = u.report.at, foe = nearest(s, here, within: u.arm == .horse ? 200 : 105) { [self] in inside($0.at) == inside(here) || units[i].report.engaged > 0.05 }
+            // Whoever is behind a wall from him is none of his business.
+            let here = u.report.at, foe = nearest(s, here, within: u.arm == .horse ? 200 : 105) { [self] in (inside($0.at) == inside(here) || units[i].report.engaged > 0.05) && field.wall(between: here, $0.at) == 0 }
             switch t.role {
             // Without.
             case .shot:
@@ -456,7 +461,9 @@ extension Command {
                 if let foe, inside(foe.at), inside(here) { fall(on: i, foe); break }
                 // All of them to the stretch most threatened; with nothing coming, behind the stretch the plan names.
                 let most = alarm.indices.max { alarm[$0] < alarm[$1] }!, k = alarm[most] > 0.3 ? most : siege.stand.behind, near = alarm[k] > 0.3
-                let to = hold.stretches[k].mid - hold.stretches[k].out * (near ? 34 : 0.42 * reach), aside = SIMD2(-hold.stretches[k].out.y, hold.stretches[k].out.x) * (Float(spare) - 3.5) * (near ? 24 : 46)
+                let to = hold.stretches[k].mid - hold.stretches[k].out * (near ? 34 : 0.42 * reach), along = SIMD2(-hold.stretches[k].out.y, hold.stretches[k].out.x) * (Float((spare - 1) % 3) - 1) * (near ? 34 : 46)
+                // Three abreast, and three behind them; closer together where there is no room.
+                let spot = to - hold.stretches[k].out * (spare > 3 ? 32 : 0), room = field.wall(between: to, spot + along) == 0 && inside(spot + along), aside = room ? spot + along - to : along * 0.3
                 march(s, c, i, to: to, aside: aside)
                 units[i].look = hold.stretches[k].out
             case .keep:
@@ -545,5 +552,8 @@ extension Command {
                       siege.ladders.count, siege.ladders.filter { works[$0.x].carries }.count, siege.down.count, storm.filter { siege.tasks[$0].step < 2 }.count, storm.filter { siege.tasks[$0].step == 2 && !inside(units[$0].report.at) }.count,
                       storm.filter { inside(units[$0].report.at) }.count, units.indices.filter { siege.tasks[$0].role == .storm && siege.tasks[$0].step == 9 }.count,
                       hold.inner.compactMap(\.gate).first.map { works[$0].stands } ?? 0, siege.yielded ? ", outer wall given up" : "", siege.out != nil ? ", sally out" : "")
+            + (Siege.tune["dbg"] == nil ? "" : units.indices.filter { i in units[i].side == 1 && [.reserve, .sally].contains(siege.tasks[i].role) || units[i].side == 0 && siege.tasks[i].role == .storm && siege.tasks[i].step == 2 }.map { i -> String in
+                let u = units[i], to = u.way.last.map { "\(Int($0.x)),\(Int($0.y))" } ?? "-"
+                return "\n   \(siege.tasks[i].role) \(i) step \(siege.tasks[i].step) men \(Int(u.report.men)) at \(Int(u.report.at.x)),\(Int(u.report.at.y)) post \(Int(u.at.x)),\(Int(u.at.y)) to \(to) engaged \(u.report.engaged) nerve \(u.report.nerve)" }.joined())
     }
 }
