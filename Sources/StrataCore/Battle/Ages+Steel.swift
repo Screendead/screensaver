@@ -11,7 +11,7 @@ extension Age {
         Sort("Archers", Drill(pace: 22, rush: 30, reach: 2.0, blow: 0.011, beat: 20, range: 270, shot: 0.27, load: 76, flight: 470, stray: 0.055, health: 0.8, gap: 2.6, men: 220,
                               sight: 300, limber: 100, bars: (0.62, 0.27, 0, 0), worth: 2.1, heads: 2, arm: .rifles, knows: bows, missile: Missile.arrow.rawValue, dress: Dress.bow.rawValue)),
         Sort("Chariots", Drill(pace: 62, rush: 96, reach: 4.5, blow: 0.42, beat: 13, range: 130, shot: 0.4, load: 58, flight: 470, stray: 0.05, health: 5, weight: 9, gap: 15, men: 24,
-                               sight: 280, hides: 110, wide: 2.3, limber: 70, bars: (1.6, 0.7, 0, 0), deep: 3, worth: 21, heads: 8, long: 5.2, turn: 1.1, armour: 0.4,
+                               sight: 280, hides: 110, wide: 2.3, limber: 70, bars: (1.6, 0.7, 0, 0), deep: 6, worth: 21, heads: 8, long: 5.2, turn: 1.1, armour: 0.4,
                                arm: .horse, knows: riders, craft: Craft.chariot.rawValue, missile: Missile.arrow.rawValue)),
         Sort("Bows of the Guard", Drill(pace: 17, rush: 22, reach: 2.2, blow: 0.02, beat: 18, range: 520, shot: 0.42, load: 92, flight: 520, stray: 0.05, health: 1, gap: 3, men: 84,
                                         sight: 300, hides: 60, limber: 90, bars: (0.7, 0.3, 0, 0), deep: 3, worth: 5.2, heads: 3, armour: 0.3, pierce: 0.4,
@@ -21,7 +21,7 @@ extension Age {
         Sort("Torch Men", Drill(pace: 30, rush: 40, reach: 2.4, blow: 0.144, beat: 11, health: 2.4, gap: 3.0, men: 24, sight: 200, hides: 16, limber: 140,
                                 bars: (0.78, 0.24, 0.24, 0.78), worth: 3, heads: 1.5, arm: .raiders, knows: open, dress: Dress.sling.rawValue)),
     ], beats: [(0, 3, 4.5), (1, 3, 1.8), (1, 0, 1.15), (3, 1, 1.5), (3, 2, 1.8), (3, 4, 1.8), (3, 5, 2), (3, 3, 0.7), (0, 2, 1.3), (1, 2, 1.5), (0, 5, 1.2), (1, 5, 1.3), (6, 4, 3)],
-       usual: [(.foot, 0.5, 1.45), (.rifles, 0.18, 0.98), (.horse, 0.2, 0.8), (.guns, 0.08, 1.25), (.rangers, 0.04, 2.1)], phantoms: 4, raiders: 4)
+       usual: [(.foot, 0.57, 1.45), (.rifles, 0.21, 0.98), (.horse, 0.1, 0.8), (.guns, 0.08, 1.25), (.rangers, 0.04, 2.1)], phantoms: 4, raiders: 4)
 
     /// The legion's short swords get in among pikes once their front is broken; pikes stop whatever comes at them head on; elephants break into both, and slingers
     /// and bolts bring them down.

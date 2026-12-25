@@ -33,6 +33,8 @@ struct Corps: Codable {
     var ahead: [Leg] { Array(legs.dropFirst(leg)) }
     /// Whether it marches by a way found to keep it out of sight.
     var wary = false
+    /// Whether its way was last found with something burning.
+    var skirts = false
     /// Its units taken together, as they last reported.
     var at = SIMD2<Float>(), strength: Float = 0, whole: Float = 1, nerve: Float = 1, engaged: Float = 0, spread: Float = 0
 }
