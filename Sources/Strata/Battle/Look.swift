@@ -6,8 +6,7 @@ import StrataCore
 struct Look {
     var center: SIMD2<Float>, span: SIMD2<Float>, out: SIMD2<Float>
     var line: Float, part: Float, time: Float, dawn: Float, dusk: Float, headroom: Float
-    var encoded: UInt32, n: UInt32, rate: Float, optic: UInt32, sun: Float, metre: Float, sunward = SIMD2<Float>(0.6, 0.8)
-
+    var encoded: UInt32, n: UInt32, rate: Float, optic: UInt32, sun: Float, metre: Float, sunward = SIMD2<Float>(0.6, 0.8), warm: Float = 0
 }
 
 extension Look {
@@ -22,6 +21,8 @@ extension Look {
         time = fight.seconds + part / fight.pace
         (encoded, n, rate, self.optic, sun) = (out.pixelFormat == .rgba16Float ? 0 : 1, UInt32(fight.n), fight.pace, optic.number, fight.sun)
         if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: fight.engagement.action == .streets ? 0.40 : fight.engagement.action == .siege ? 0.40 : 0.34) }
+        // Not in the open battle of powder, which is as it was passed.
+        if optic == .thermal, !(fight.engagement.era.passed && fight.engagement.action == .battle) { warm = simd_smoothstep(0.25, 0.5, sun) }
         // Between houses of five floors a low sun reaches nothing: over a city the camera's stands high enough to light one side of a street.
         if optic == .satellite, fight is Battle, fight.engagement.action == .streets, sun > 0 { sun = 0.44 + 0.3 * sun }
     }

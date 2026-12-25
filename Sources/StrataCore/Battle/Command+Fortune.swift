@@ -2,7 +2,7 @@ import simd
 
 extension Era {
     /// The battle of the age of powder is as it was watched and passed, to the bit. What armies and their generals do beyond it, they do in the other ages.
-    var passed: Bool { self == .powder }
+    package var passed: Bool { self == .powder }
 }
 
 /// How a side's day goes, beside who is still alive: when each of its corps gave way; when it stopped attacking; when its retreat was sounded, and which corps covers

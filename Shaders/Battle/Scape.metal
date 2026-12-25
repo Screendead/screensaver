@@ -499,7 +499,7 @@ fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
     float3 c = coat.read(id).rgb / exposureOf(v);
     const float3 l = lie.read(id).rgb;
     // By day the thermal sight sets its black by the warm ground, so that what lives stands out from it.
-    if (v.optic == THERMAL) c *= mix(1.0, 0.5, smoothstep(0.25, 0.5, v.sun));
+    if (v.optic == THERMAL) c *= 1 - 0.5 * v.warm;
     if (v.optic == THERMAL && l.b <= 0) return float4(c, 1);
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     if (v.optic == SATELLITE) {
