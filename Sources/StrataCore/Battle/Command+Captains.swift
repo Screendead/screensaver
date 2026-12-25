@@ -23,7 +23,7 @@ extension Command {
         units[i].beside = beside
     }
     /// Whether what is left of a unit has had enough.
-    func broken(_ j: Int) -> Bool { let r = units[j].report; return r.nerve < 0.45 || r.broken > r.men || r.men < 0.3 * Float(units[j].men) }
+    func broken(_ j: Int) -> Bool { let r = units[j].report; return runs(j) || r.nerve < 0.45 || r.broken > r.men || r.men < 0.3 * Float(units[j].men) }
     /// On towards its place in the line, or where its corps is going.
     private func onward(_ s: Staff, _ c: Int, _ i: Int) -> Route {
         let u = units[i], away = simd_distance(u.at, u.station)

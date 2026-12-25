@@ -37,8 +37,8 @@ extension Command {
         var batteries: [SIMD2<Float>] = []
         for c in s.corps.indices where !s.corps[c].units.isEmpty && !s.corps[c].phantom {
             let k = s.corps[c]
-            // Three hundred chariots lie in wait nowhere.
-            if k.legs.first?.kind == .flank, !k.units.contains(where: { units[$0].drill.chariot }) { lurk(s, c); continue }
+            // Where the day's battle was passed as it is, whoever goes round lies up half way. Elsewhere he begins behind his own line, and goes when the others are busy.
+            if k.legs.first?.kind == .flank { if era.passed { lurk(s, c) }; continue }
             for i in k.units where units[i].arm == .guns {
                 // The highest ground about, not far before the line, on which no other battery stands.
                 let u = units[i], from = massed.map { $0 - u.front * 30 } ?? u.station, reach: Float = massed == nil ? 90 : 190, wide = 2 * u.extent.y + 10
