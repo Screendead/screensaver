@@ -19,31 +19,23 @@ extension Command {
     /// Where a side's general is, or where the last one fell.
     private func tent(_ side: Int) -> SIMD2<Float> { officers.first { $0.side == side && $0.rank == 0 }?.at ?? seats[side].at }
 
-    /// Every tick: what has been read is forgotten, and news that had to wait is told once there is room.
+    /// A place, but no nearer to the edge than a ring round it has room.
+    private func seen(_ p: SIMD2<Float>) -> SIMD2<Float> { simd_clamp(p, SIMD2(64, 64), SIMD2<Float>(field.size) - 64) }
+
+    /// Every tick.
     func narrate() {
-        telling.forget(before: clock)
         if !telling.met, time > 0, units.contains(where: { $0.fights && $0.arm != .rangers && $0.arm != .raiders && $0.report.engaged > 0.04 }) { (telling.met, telling.over) = (true, max(telling.over, clock - 5)) }
-        if let o = telling.open, clock > o.until { telling.open = nil }
         for i in telling.passages.indices where telling.passages[i].lost == nil {
             guard let id = telling.passages[i].id, let d = dispatches.first(where: { $0.id == id }), d.lost != nil else { continue }
             (telling.passages[i].lost, telling.passages[i].gone, telling.passages[i].corps) = (clock, clock + 1.5, nil)
         }
-        if telling.open == nil, let i = telling.news.indices.max(by: { telling.news[$0].weight < telling.news[$1].weight }), telling.room(telling.news[i].weight, at: clock) { announce(telling.news.remove(at: i)) }
+        telling.tend(to: tent, now: clock)
     }
 
     /// Something has happened that its side's general hears of, and that needs no answer.
     func news(_ side: Int, _ word: Word, at: SIMD2<Float>, weight: Int) {
         guard !mute, staffed, telling.met || weight > 8 else { return }
-        let n = Telling.News(side: side, words: word.said(era), at: at, weight: weight, stale: clock + 9)
-        if weight > 8 || telling.open == nil && telling.room(weight, at: clock) { announce(n) } else if weight > 5 { telling.news.append(n) }
-    }
-    private func announce(_ n: Telling.News) {
-        telling.hush(clock)
-        let comes = clock + (simd_distance(n.at, tent(n.side)) < 30 ? 0 : 1), until = comes + Telling.stands(n.words)
-        if comes > clock { telling.passages.append(Telling.Passage(side: n.side, way: [n.at, tent(n.side)], sent: clock, comes: comes, gone: comes + 1.5)) }
-        telling.marks.append(Telling.Mark(side: n.side, at: n.at, reach: 46, born: clock, gone: comes + 3))
-        telling.write(n.side, .news, n.words, row: 0, from: comes, until: until)
-        telling.over = until
+        telling.tell(Telling.News(side: side, words: word.said(era), at: seen(at), weight: weight, stale: clock + 14), to: tent, now: clock)
     }
 
     /// Why a general is about to change his orders, and where that is to be seen; nil if it cannot be said.
@@ -74,20 +66,20 @@ extension Command {
             guard let main = s.corps.filter({ !$0.phantom && $0.engaged > 0.03 }).max(by: { $0.strength < $1.strength }) else { return nil }
             let there = about(main.at, 240, s.side)
             if there.foes > 1.15 * there.own { return (.solid(whereabouts(there.foesAt)), there.foesAt, whereabouts(there.foesAt)) }
-            return (main.strength < 0.7 * main.whole ? .costly(whereabouts(main.at)) : .stuck(whereabouts(there.foesAt)), main.at, whereabouts(main.at))
+            return (main.strength < (new.idea?.kind == .counter ? 0.9 : 0.7) * main.whole ? .costly(whereabouts(main.at)) : .stuck(whereabouts(there.foesAt)), main.at, whereabouts(main.at))
         }
     }
 
-    /// A little before a general's second thoughts are heard he hears what has set him thinking.
+    /// A little before a general's second thoughts are heard he hears what has set him thinking; or with them, if they were not ready sooner.
     func foretell(_ s: Staff, _ t: Thought) {
         telling.awaits[s.side] = t.due
         guard telling.met, telling.open == nil, let new = t.choice, new.why != nil, telling.room(new.idea != s.idea ? 9 : 6, at: clock),
               s.corps.indices.contains(where: { $0 < new.legs.count && !new.legs[$0].isEmpty && new.legs[$0] != bidden(s.corps[$0]) }), let (word, at, place) = cause(s, new) else { return }
         let to = tent(s.side), comes = clock + (simd_distance(at, to) < 30 ? 0 : 1), answers = clock + Telling.ahead
-        if telling.lines.contains(where: { $0.born > clock - 4 && $0.gone > clock }) { telling.open = Telling.Open(side: s.side, until: answers + 1, place: place, late: word.said(era), at: at); return }
+        if time >= t.due || telling.lines.contains(where: { $0.born > clock - 4 && $0.gone > clock }) { telling.open = Telling.Open(side: s.side, until: answers + 1, place: place, late: word.said(era), at: at); return }
         telling.hush(clock)
         if comes > clock { telling.passages.append(Telling.Passage(side: s.side, way: [at, to], sent: clock, comes: comes, gone: answers)) }
-        telling.marks.append(Telling.Mark(side: s.side, at: at, reach: 46, born: clock, gone: answers + 1.5))
+        telling.mark(s.side, at: seen(at), reach: 46, born: clock, gone: answers + 1.5)
         telling.write(s.side, .hears, word.said(era), row: 0, from: comes, until: answers + 1.5)
         (telling.open, telling.over) = (Telling.Open(side: s.side, until: answers + 1, place: place, late: nil, at: at), answers + 1.5)
     }
@@ -109,7 +101,7 @@ extension Command {
         }
         guard let late = open.late else { say(s, c, words, at: clock); return }
         telling.hush(clock)
-        telling.marks.append(Telling.Mark(side: s.side, at: open.at, reach: 46, born: clock, gone: clock + 4))
+        telling.mark(s.side, at: seen(open.at), reach: 46, born: clock, gone: clock + 4)
         telling.write(s.side, .hears, late, row: 0, from: clock, until: clock + 5)
         say(s, c, words, at: clock + 1.6)
     }
@@ -195,8 +187,8 @@ extension Command {
     func boast(_ s: Staff) {
         guard !mute else { return }
         for k in strikes where k.side == s.side {
-            if k.kind == .mine, fresh(s.side, 14, every: 30) { news(s.side, .mine(whereabouts(k.to)), at: k.to, weight: 6) }
-            if k.kind == .magazine, k.size > 20, fresh(s.side, 15, every: 90) { news(s.side, .powder, at: k.to, weight: 6) }
+            if k.kind == .mine, fresh(0, 14, every: 90) { news(s.side, .mine(whereabouts(k.to)), at: k.to, weight: 6) }
+            if k.kind == .magazine, k.size > 20, fresh(s.side, 15, every: 90) { news(s.side, .powder, at: k.to, weight: 8) }
         }
     }
     /// A side is beaten: whoever fought it hears so, and the last of all that the field is his.
@@ -207,6 +199,37 @@ extension Command {
         else if let w = left.first(where: { staffs[$0].idea?.foe == side }) ?? left.first { news(w, .finished(houses[side].name), at: seats[side].at, weight: 9) }
     }
 
+    // MARK: Trenches
+
+    /// The part of the front that an attack is about.
+    private func ground(_ a: Campaign.Attack) -> (spot: Spot, at: SIMD2<Float>) {
+        let p = place(a.plan.how == .counter ? a.plan.side : 1 - a.plan.side, 0, middle(a.plan.sector))
+        return (part(p), p)
+    }
+    /// The map of the trenches is calm, and nothing is ringed on it.
+    private func tell(_ side: Int, _ word: Word, _ says: Word? = nil, at: SIMD2<Float>, weight: Int, after: Float = 0, stale: Float) {
+        guard !mute else { return }
+        telling.tell(Telling.News(side: side, words: word.said(era), says: says?.said(era), at: at, weight: weight, after: after, stale: stale, ringed: false), to: tent, now: clock)
+    }
+    /// An attack has been ordered: why so, if there is a reason, and what is to be done. Not until a while after the last line, and not once they are on their way.
+    func ordered(_ a: Campaign.Attack, soon: Bool = false) {
+        let (p, at) = ground(a), how: (Word, Word?)
+        switch a.plan.how {
+        case .short: how = (.over(p), nil)
+        case .long: how = (.wire(p), .shells(p))
+        case .gas: how = (.wind, .gas(p))
+        case .tanks: how = (.tanks(p), nil)
+        case .raid: how = (.dark, .across(p))
+        case .counter: how = (.theirs(p), .retake)
+        }
+        tell(a.plan.side, how.0, how.1, at: at, weight: 6, after: telling.over + (soon ? 0 : 8), stale: clock + (a.lifts - time) / Campaign.second + 2)
+    }
+    /// And how it ended, as he hears of it who ordered it. `left`: how many of its men there still are.
+    func decided(_ a: Campaign.Attack, taken: Bool, left: Float) {
+        let (p, at) = ground(a)
+        tell(a.plan.side, taken ? (a.plan.how == .counter ? .regained(p) : .won(p)) : left < 0.3 * a.men ? .nobody : .thrownBack(p), at: at, weight: 7, stale: clock + 6)
+    }
+
     /// A battle that has no night begins with who is who, and with what each general means to do.
     func overture(_ chances: [Int?]) {
         introduce()
@@ -214,13 +237,14 @@ extension Command {
         for s in staffs {
             let siege = besieging.map { s.side == 0 ? Word.assault($0.storm.way, compass($0.storm.site)).said(era) : Word.defence($0.stand).said(era) }
             guard let words = siege ?? s.idea.map({ title($0, of: s.side) }), !words.isEmpty else { continue }
-            if let siege = besieging, siege.storm.way != .escalade, s.side == 0 { telling.marks.append(Telling.Mark(side: 0, at: field.stronghold!.stretches[siege.storm.site].mid, reach: 46, born: from + 0.3, gone: from + 5)) }
+            if let siege = besieging, siege.storm.way != .escalade, s.side == 0 { telling.mark(0, at: field.stronghold!.stretches[siege.storm.site].mid, reach: 46, born: from + 0.3, gone: from + 5) }
             telling.turns.append(Telling.Turn(side: s.side, from: from, until: from + 6))
             telling.write(s.side, .says, words, row: 0, from: from, until: from + 5.8)
-            if let n = chances[s.side] { telling.write(s.side, .odds, Word.odds(n).said(era), row: 1, from: from + 1.5, until: from + 5.8) }
+            if let n = chances[s.side] { telling.write(s.side, .odds, (n > 3 ? Word.odds(n) : .chance).said(era), row: 1, from: from + 1.5, until: from + 5.8) }
             from += 6.2
         }
-        // A siege has met from the first day.
-        (telling.over, telling.met) = (from, besieging != nil)
+        // A siege has met from the first day, and so have trenches.
+        (telling.over, telling.met) = (from, besieging != nil || campaign != nil)
+        if let a = campaign?.attack { ordered(a, soon: true) }
     }
 }

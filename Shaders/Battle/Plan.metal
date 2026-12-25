@@ -72,7 +72,7 @@ fragment float4 planFragment(Ribbon in [[stage_in]], constant Look& v [[buffer(0
     }
     // A flash runs up it as its troops set out.
     const float since = v.time - w.sets;
-    float light = great ? mix(3.3, w.kind == FLANK ? 1.25 : 0.78, settled) : w.bold > 0 ? mix(3.3, w.rest, settled) : w.rest;
+    float light = great ? mix(3.3, w.kind == FLANK ? 1.7 : 0.78, settled) : w.bold > 0 ? mix(3.3, w.rest, settled) : w.rest;
     if (great && w.sets > w.made && since > 0 && since < 3) light = max(light, 2.4 * exp(-since * 1.3)) + (abs(s - since * all / 1.3) < 9 ? 2.0 : 0.0);
     light *= smoothstep(0.0, 0.3, v.dawn) * (gone > 0 ? 1.3 : 1.0);
     a *= step(0.01, light) * step(v.dusk, 0.3);

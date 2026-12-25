@@ -10,18 +10,15 @@ final class FleetChart: Easel {
     struct Stern { var at: SIMD2<Float>, head: SIMD2<Float>, born: Float, force: Float, wide: Float, long: Float, mark: UInt32, side: UInt32, seen: Float, gone: Float }
     /// Something on its way from one place to another between two times of the fight's clock.
     struct Dart { var from: SIMD2<Float>, to: SIMD2<Float>, born: Float, lands: Float, side: UInt32, kind: UInt32 }
-    /// A message on its way.
-    struct Call { var from: SIMD2<Float>, to: SIMD2<Float>, sent: Float, comes: Float, side: UInt32, manner: UInt32 }
 
     private unowned let fleet: Fleet
-    private let lettering: Lettering, feed = Feed()
+    private let feed = Feed()
     private var gaze = Gaze()
     private var picture: MTLTexture!, haze: MTLTexture!, folds: [MTLTexture] = [], still: MTLTexture
 
     init(_ fleet: Fleet) {
         self.fleet = fleet
         let lab = fleet.lab
-        lettering = Lettering(lab.gpu.device, fleet.engagement.era)
         for _ in 0..<2 {
             let d = MTLTextureDescriptor.kernel(.rgba16Float, width: Fleet.waves, height: Fleet.waves)
             d.mipmapLevelCount = 6
@@ -36,7 +33,7 @@ final class FleetChart: Easel {
     }
 
     func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
-        let lab = fleet.lab, gpu = lab.gpu, a = fleet.armada, navy = fleet.navy, size = out.size, inks = fleet.houses.map(\.ink)
+        let lab = fleet.lab, gpu = lab.gpu, a = fleet.armada, navy = fleet.navy, size = out.size
         if picture?.size != size {
             picture = lab.texture(Board.light, size, drawn: true)
             haze = lab.texture(.rgba16Float, size / 2, drawn: true)
@@ -48,6 +45,8 @@ final class FleetChart: Easel {
             fixed = gaze.rests(on: (middles[0] + middles[1]) / 2, across: min(Double(size.x), Double(size.y) * shape) * 0.985 * Double(lab.number("near", 0.72)), field: size, shape: shape, fight: fight, now: fleet.seconds)
         }
         let look = Look(fleet, field: fleet.sea.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: navy.metre, fixed: fixed)
+        // Whoever is not being told of has less light.
+        let inks = fleet.houses.indices.map { fleet.houses[$0].ink * (optic == .strategic ? a.telling.light($0, at: look.time) : 1) }
         let clock = a.clocked + (a.clock - a.clocked) * part, now = look.time
         var water = Water(size: fleet.sea.size, wind: fleet.sea.wind, clock: clock, long: Fleet.longest(navy), cells: SIMD2<Float>(fleet.sea.cells), metre: navy.metre, era: UInt32(Era.allCases.firstIndex(of: a.era)!))
 
@@ -156,11 +155,7 @@ final class FleetChart: Easel {
         })
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { $0.kind == Armada.Bang.Kind.flak.rawValue })
         Pieces.draw(e, gpu, a.runners.compactMap { r in FleetChart.flier(r, a.era, part, navy.metre) }, look, inks)
-        if optic != .satellite {
-        list(e, "fleetCallVertex", "fleetCallFragment", a.dispatches.map { d in Call(from: d.from, to: d.to, sent: Float(d.sent) / 30, comes: Float(d.comes) / 30, side: UInt32(d.side), manner: d.manner.rawValue) }, each: 2)
-        captions(a, now, look, inks)
-        lettering.draw(e, gpu, look)
-        }
+        if optic != .satellite { fleet.teller.draw(a.telling, a.dispatches, standards: a.admirals.map { $0.broken != nil ? nil : $0.flag.map { at(a.ships[$0]) } }, e, gpu, look) }
         if optic == .strategic, dawn < 1 || dusk > 0 { whole(e, "fleetVeilFragment", [], .veil) }
         e.endEncoding()
 
@@ -192,25 +187,6 @@ final class FleetChart: Easel {
         }
         let d = (r.head - r.headed) / (2 * .pi), x = r.headed + (d - d.rounded()) * 2 * .pi * part, up = min(r.trail / 60, 1)
         return Piece(craft, side: Int(r.side), at: r.was + (r.at - r.was) * part, head: SIMD2(cos(x), sin(x)), lift: lift * (0.15 + 0.85 * up), scale: wide / (max(craft.size.y, craft == .missile ? 1.5 : 0) * metre) * (0.6 + 0.4 * up), heat: 0.8, beat: r.trail * 0.4)
-    }
-
-    /// What is said, set small beside whoever says it: for each side what the admiral means and what his scouts report on one line, other orders on a second. Nothing takes the
-    /// place of words that are still being read, and the two sides write above and below, for their ships may lie side by side.
-    private func captions(_ a: Armada, _ now: Float, _ look: Look, _ inks: [SIMD4<Float>]) {
-        let stays: Float = 4.2, goes: Float = 0.6
-        for s in 0..<2 {
-            var free: [Float] = [0, 0]
-            for d in a.dispatches.filter({ $0.side == s && !$0.words.isEmpty }).sorted(by: { $0.sent < $1.sent }) {
-                let row = min(d.rank, 1), sent = Float(d.sent) / 30, age = now - sent
-                guard sent >= free[row] else { continue }
-                free[row] = sent + stays + goes
-                guard age > 0, age < stays + goes else { continue }
-                // No word runs off the edge of the sea.
-                let half = lettering.room(d.words, size: 10.5) / 2 + 12
-                let at = simd_clamp(d.from + SIMD2(0, (row == 0 ? 34 : 50) * (s == 0 ? -1 : 1)), simd_min(half, fleet.sea.size / 2), simd_max(fleet.sea.size - half, fleet.sea.size / 2))
-                lettering.write(d.words, at: at, ink: inks[s], size: 10.5, much: age < 0.7 ? age / 0.7 : age > stays ? min(1 + (age - stays) / goes, 1.999) : 1, light: 2.4)
-            }
-        }
     }
 
     private func target(_ cb: MTLCommandBuffer, _ t: MTLTexture, _ load: MTLLoadAction) -> MTLRenderCommandEncoder {
