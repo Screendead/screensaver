@@ -373,6 +373,7 @@ extension Battle {
     package func easel() -> any Easel { Board(self) }
     package var telling: Telling? { command.telling }
     package var tally: Tally { command.tally }
+    package var labels: [Label] { command.labels }
     package var story: String { zip(command.houses.indices, command.houses).map { s, h in "\(h.name) \(Int(command.units.reduce(0) { $0 + ($1.side == s && !$1.phantom ? $1.report.men : 0) }))" }.joined(separator: ", ") }
     package var account: [String: Any] {
         ["terrain": command.field.landform.rawValue, "terrainChosen": engagement.terrain != nil, "armies": command.sides, "men": command.soldiers, "houses": command.houses.map(\.name)]

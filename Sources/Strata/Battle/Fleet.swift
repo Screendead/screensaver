@@ -9,6 +9,7 @@ final class Fleet: Fight {
     private(set) var armada: Armada
     var telling: Telling? { armada.telling }
     var tally: Tally { armada.tally }
+    var labels: [Label] { sea.labels }
     let plans = FleetPlans(), teller: Teller
     /// How deep it is, once for all; and the waves of a wind at rest, from which any moment of them follows.
     let depth: MTLTexture, swells: [MTLTexture]
@@ -34,7 +35,7 @@ final class Fleet: Fight {
         } else { armada = Armada(sea, era: e.era, seed: lab.seed, houses: houses.map(\.name)) }
         teller = Teller(lab.gpu.device, e.era, inks: houses.map(\.ink), names: houses.map(\.name), size: sea.size, seats: sea.gates.map(\.at),
                         // Where the fleets lie when they are spoken of most.
-                        busy: sea.gates.flatMap { g in (0..<5).flatMap { x in (-2...2).map { y in let p = g.at + g.face * Float(40 + 70 * x) + SIMD2(-g.face.y, g.face.x) * Float(y) * 60; return SIMD3(p.x, p.y, 4) } } })
+                        busy: sea.gates.flatMap { g in (0..<5).flatMap { x in (-2...2).map { y in let p = g.at + g.face * Float(40 + 70 * x) + SIMD2(-g.face.y, g.face.x) * Float(y) * 60; return SIMD3(p.x, p.y, 4) } } }, labels: sea.labels) { [size = SIMD2<Double>(sea.size)] in [(size / 2, min(size.x, size.y * $0) * 0.985)] }
         func filled(_ format: MTLPixelFormat, _ size: SIMD2<Int>, _ bytes: Int, _ values: UnsafeRawBufferPointer) -> MTLTexture {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size.x, height: size.y, mipmapped: false)
             d.storageMode = .shared

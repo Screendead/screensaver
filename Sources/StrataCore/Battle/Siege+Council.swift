@@ -148,24 +148,25 @@ extension Command {
         return Siege.Verdict(storm: next, why: why(next))
     }
 
+    /// What a stretch is called: the south wall, or by its gate if it has one.
     func compass(_ k: Int) -> String {
         let o = hold.stretches[k].out, a = atan2(-o.y, o.x) / (.pi / 4)
-        return ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"][(Int(a.rounded()) + 8) % 8]
+        return ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"][(Int(a.rounded()) + 8) % 8] + (hold.stretches[k].gate == nil ? " wall" : " gate")
     }
     func words(_ p: Siege.Storm) -> String {
-        let wall = "the \(compass(p.site)) wall"
+        let wall = "the \(compass(p.site))"
         var s: String
         switch p.way {
         case .breach: s = "batter \(wall) down and storm the breach"
         case .mine: s = "spring a mine under \(wall) and storm what falls"
         case .escalade: s = "ladders to \(wall), at dawn"
-        case .ram: s = "a ram at the \(compass(p.site)) gate"
+        case .ram: s = "a ram at \(wall)"
         }
         if let show = p.show { s += ", with a show on the \(compass(show))" }
         if let again = p.again { s += "; thrown back, ladders on the \(compass(again))" }
         return s
     }
     func words(_ p: Siege.Stand) -> String {
-        "the reserve behind the \(compass(p.behind)) wall, " + ["no sally", "a sally by night"][p.sally] + (p.yield > 0.25 ? ", the outer wall given up early" : ", the outer wall held to the last")
+        "the reserve behind the \(compass(p.behind)), " + ["no sally", "a sally by night"][p.sally] + (p.yield > 0.25 ? ", the outer wall given up early" : ", the outer wall held to the last")
     }
 }

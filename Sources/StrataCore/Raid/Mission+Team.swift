@@ -15,7 +15,18 @@ extension Mission {
     package struct Gambit: Codable {
         package var name: String, entries: [Entry], cut: Bool, odds: Float = 0, cost: Float = 0
         /// As somebody would say it.
-        var said: String { ["ONE DOOR": "By the door", "TWO DOORS": "By two doors at once", "THE WALL": "Through the wall", "A WINDOW": "By a window", "THE ROOF": "From the roof", "ONE WAY IN": "From one side", "FROM TWO SIDES": "From two sides"][name] ?? "On foot" }
+        var said: String {
+            let by = entries.map { "the " + $0.name.lowercased() }
+            switch name {
+            case "ONE DOOR", "A WINDOW": return "By \(by[0])"
+            case "TWO DOORS": return by[0] == by[1] ? "By both \(by[0].dropFirst(4))s at once" : "By \(by[0]) and \(by[1]) at once"
+            case "THE WALL": return "Through \(by[0])"
+            case "THE ROOF": return "From the roof"
+            case "ONE WAY IN": return "From one side"
+            case "FROM TWO SIDES": return "From two sides"
+            default: return "On foot"
+            }
+        }
         static func plain(_ site: Site, _ m: Mission) -> Gambit { m.options(site).first ?? Gambit(name: "ON FOOT", entries: [Entry(kind: .open, stack: site.near(site.prize, room: -1), name: "IN")], cut: false) }
     }
     /// Four or so of the team who move, cover and go through doors as one. Colour 7 is the marksmen's.
@@ -173,7 +184,7 @@ extension Mission {
         guard choice >= 0, let first = elements.firstIndex(where: { $0.entry.job == .strike }) else { say("ABORT. ABORT.", from: leader, to: site.lz, rank: 0); tell(cause, then: "We pull out.", weight: 9); withdraw(site); return }
         let k = choice, held = elements[first].rooms.isEmpty ? -1 : elements[first].rooms[min(elements[first].at, elements[first].rooms.count - 1)]
         say("\(elements[k].name): TAKE OVER FROM \(elements[first].name).", from: leader, to: elements[first].entry.stack, rank: 0)
-        tell(cause, then: Mission.capital(elements[k].name.lowercased()) + " takes over.", weight: 9)
+        tell(cause, then: "Team \(Mission.number(k + 1)) takes over.", weight: 9)
         var entry = elements[first].entry
         entry.name = elements[k].entry.name
         (elements[first].entry.job, elements[k].entry, elements[k].moved) = (.hold, entry, n)

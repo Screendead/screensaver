@@ -87,7 +87,7 @@ extension Armada {
             // An island that lies about half way, near the line they must take, hides a squadron.
             if opening, let v, let isle = sea.isles.filter({ let p = $0.at - at; let x = simd_dot(p, axis); return x > far * 0.2 && x < far * 0.62 && abs(simd_dot(p, left)) < 420 }).min(by: { abs(simd_dot($0.at - at, left)) < abs(simd_dot($1.at - at, left)) }) {
                 let hide = isle.at - axis * (isle.half + 55), side: Float = simd_dot(isle.at - at, left) > 0 ? 1 : -1
-                add("ambush", "Hide behind the island until they pass.", kind: .flank, main: v, [(v, Order(act: .lurk, route: way(v, hide), pace: 1))] + [(main, Order(act: .stand, pace: 0.4))] + on(side > 0 ? r : l, -side * 240, 0.4, hour: now + 22) + on(side > 0 ? l : r, side * 200, 0.4, hour: now + 26))
+                add("ambush", "Hide behind \(sea.labels[sea.isles.firstIndex { $0.at == isle.at }!].name) until they pass.", kind: .flank, main: v, [(v, Order(act: .lurk, route: way(v, hide), pace: 1))] + [(main, Order(act: .stand, pace: 0.4))] + on(side > 0 ? r : l, -side * 240, 0.4, hour: now + 22) + on(side > 0 ? l : r, side * 200, 0.4, hour: now + 26))
             }
         case .powder:
             if !opening, all(.line).contains(where: { squads[$0].loose }) { return [] }
@@ -162,7 +162,7 @@ extension Armada {
                 // Across, always: a new plan only says by which side of the strait, and once they are upon it there is no time for that either.
                 let over = sea.gates[1 - s].at - sea.gates[1 - s].face * 140, p = squads[convoy].at, on = simd_normalize(over - p), off = leftOf(on), togo = simd_distance(over, p), guns = all(.line), ring = all(.screen).map { ($0, Order(act: .screen)) }
                 for (hand, name) in [(Float(0), "straight"), (1, "left"), (-1, "right")] where hand == 0 || togo > 700 && gap > 420 {
-                    let words = hand == 0 ? (opening ? "Straight across, close together." : "Straight on, whatever comes.") : "Keep to \(edge(off * hand)) shore."
+                    let words = hand == 0 ? (opening ? "Straight across, close together." : "Straight on, whatever comes.") : "Keep to \(sea.labels.first { $0.name == edge(off * hand) + " shore" }?.name ?? edge(off * hand))."
                     let route = (hand == 0 ? [] : way(convoy, p + on * 220 + off * hand * 220, p + on * togo * 0.6 + off * hand * 260)) + way(convoy, over) + [over]
                     add(name, words, kind: hand == 0 ? .strike : .flank, main: convoy, [(convoy, Order(act: .land, route: route, pace: 0.8))] + ring + guns.map { ($0, Order(act: .screen)) }, fires: now + 4)
                 }
@@ -328,7 +328,7 @@ extension Armada {
         if held.contains(where: { $0.side == s }) { return }
         if plan.hasPrefix("round"), let k = sketches.firstIndex(where: { $0.side == s && $0.bold && $0.ends == 0 }), !said(plan) {
             let q = squads[sketches[k].squad]
-            if q.next == nil, q.loose, sketches[k].filled < 0.75 { sketches[k].ends = time; says(plan, "They have stopped us in \(quarter(q.at - flagship(s))).", nil, q.at) }
+            if q.next == nil, q.loose, sketches[k].filled < 0.75 { sketches[k].ends = time; says(plan, "They have stopped us \(sea.near(q.at)?.at ?? "in " + quarter(q.at - flagship(s))).", nil, q.at) }
         }
         if plan == "crescent", !said(plan), let c = squads.firstIndex(where: { $0.side == s && $0.duty == .line && $0.left > 0 }), squads[c].order.act == .stand, squads.contains(where: { $0.side == s && $0.duty == .wing && $0.loose }), nearest(squads[c].lead, 230, scouts: false) == nil {
             says(plan, "They do not come in.", "Then we go to them.", squads[c].at, 7)
@@ -491,7 +491,7 @@ extension Armada {
         let flier = runners.first { Int($0.side) == s && $0.kind == .spy && simd_distance($0.at, at) < 240 }
         for q in squads.indices where squads[q].side == s && squads[q].duty == .scouts { squads[q].done = squads[q].done ?? clock }
         guard !admirals[1 - s].sighted, n < 400 else { return }
-        report(s, from: flier?.at ?? ships[eye].at, "There they are, in \(quarter(at - ships[flag].at)).", weight: 8, sea)
+        report(s, from: flier?.at ?? ships[eye].at, "There they are, \(sea.near(at)?.at ?? "in " + quarter(at - ships[flag].at)).", weight: 8, sea)
     }
     /// What somebody has seen goes to the flag.
     mutating func report(_ s: Int, from: SIMD2<Float>, _ words: String, weight: Int, _ sea: Sea) {

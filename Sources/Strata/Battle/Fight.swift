@@ -43,6 +43,8 @@ package protocol Fight: AnyObject {
     var telling: Telling? { get }
     /// What each side has left, for whoever looks on.
     var tally: Tally { get }
+    /// The places on its map that what is told names.
+    var labels: [Label] { get }
     /// How it goes, in a line; and what a bug report should say of it.
     var story: String { get }
     var account: [String: Any] { get }
@@ -57,6 +59,7 @@ extension Fight {
     package func begin(gently: Bool) {}
     package var plans: [Int?]? { nil }
     package var telling: Telling? { nil }
+    package var labels: [Label] { [] }
     package var din: Din { Din() }
     package var account: [String: Any] { [:] }
 }

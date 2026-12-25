@@ -351,7 +351,13 @@ struct Glide {
     private func here(_ now: Float) -> SIMD3<Double> { let x = Double(simd_smoothstep(0, Glide.takes, now - since)); return from + (to - from) * x }
     /// The middle and the width of the picture.
     func at(_ now: Float, _ shape: Double) -> (SIMD2<Double>, Double) {
-        let h = here(now), across = min(whole.x, whole.y * shape) * 0.985 * h.z, half = SIMD2(across, across / shape) / 2
-        return (simd_clamp(SIMD2(h.x, h.y), half, simd_max(whole - half, half)), across)
+        let h = here(now)
+        return Glide.seen(SIMD2(h.x, h.y), h.z, shape, whole)
     }
+    private static func seen(_ p: SIMD2<Double>, _ near: Double, _ shape: Double, _ whole: SIMD2<Double>) -> (SIMD2<Double>, Double) {
+        let across = min(whole.x, whole.y * shape) * 0.985 * near, half = SIMD2(across, across / shape) / 2
+        return (simd_clamp(p, half, simd_max(whole - half, half)), across)
+    }
+    /// The same once it has come to a place.
+    static func view(_ p: SIMD2<Float>, _ shape: Double, _ whole: SIMD2<Double>) -> (SIMD2<Double>, Double) { seen(SIMD2<Double>(p), near, shape, whole) }
 }

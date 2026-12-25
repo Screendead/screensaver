@@ -60,6 +60,8 @@ package final class Site {
     package internal(set) var goal = -1, prize = SIMD2<Float>(), held = 0
     /// Where the mains can be cut, where the alarm is raised from, where help drives in and up to, where the team may come from (`rims`: where each such way crosses the picture's edge), wait to be fetched, and lie and watch.
     package internal(set) var mains: SIMD2<Float>?, radio = SIMD2<Float>(), road: [SIMD2<Float>] = [], ways: [SIMD2<Float>] = [], rims: [SIMD2<Float>] = [], lz = SIMD2<Float>(), perches: [SIMD2<Float>] = []
+    /// Whether that road comes in by a gate: nobody has one on a quay.
+    var gated: Bool { road.count > 2 && theme != .ship }
     package internal(set) var team = 12, odds: Float = 2.6, afloat = false
     /// A ship's hull, if there is one, and whether her bow is to the east: her side is drawn by her lines, not by the cells of her deck.
     var keel: Box?, keelFlip = false

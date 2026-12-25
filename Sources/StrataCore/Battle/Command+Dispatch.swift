@@ -181,8 +181,8 @@ extension Command {
 
     // MARK: Places
 
-    /// Where something is, as whoever looks on sees it: at a place that has a name, or in that part of the field. North is up.
-    func whereabouts(_ p: SIMD2<Float>) -> Spot { places.near(p, 110).flatMap { $0.dull ? nil : $0 } ?? part(p) }
+    /// Where something is, as whoever looks on sees it: at a place that has a name, or by it, or in that part of the field. North is up. Trenches have only their parts.
+    func whereabouts(_ p: SIMD2<Float>) -> Spot { dugIn ? part(p) : places.near(p, 110).flatMap { $0.dull ? nil : $0 } ?? places.near(p, 200, plain: false)?.by ?? part(p) }
     func part(_ p: SIMD2<Float>) -> Spot {
         let size = SIMD2<Float>(field.size), x = p / size - 0.5
         guard max(abs(x.x) * size.x / size.y, abs(x.y)) > 0.14 else { return Spot("the middle", "in", loose: true) }

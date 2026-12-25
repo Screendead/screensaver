@@ -15,7 +15,7 @@ final class Raid: Fight {
     /// The place as the shaders read it: what each cell is made of, whose room it is, what stands in it; and the light of its lamps, four samples to the metre.
     let cells: MTLTexture, glow: MTLTexture, shore: MTLTexture
     /// Each plan's ways, as the leader would draw them: every element's from where it comes to the room it is after.
-    let routes: [[[SIMD2<Float>]]]
+    let routes: [[[SIMD2<Float>]]], labels: [Label]
 
     var n: Int { mission.n }
     var pace: Float { 30 }
@@ -52,6 +52,7 @@ final class Raid: Fight {
         glow = device.makeTexture(descriptor: g)!
         glow.replace(region: MTLRegionMake2D(0, 0, site.w * per, site.h * per), mipmapLevel: 0, withBytes: site.glow(per: per).map { Float16($0) }, bytesPerRow: site.w * per * 2)
         let m = mission
+        labels = m.labels(site)
         routes = m.schemes.map { s in s.entries.map { entry in
             var way = [site.ways[entry.from]] + site.way(from: site.ways[entry.from], to: entry.stack, site.north, site.west, dear: m.dear, door: 9, over: 8)
             if entry.room >= 0, site.goal >= 0, entry.job == .strike {

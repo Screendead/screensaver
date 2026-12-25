@@ -56,7 +56,7 @@ extension Mission {
             tell("\(what), \(guards) guards. We are \(team).", weight: 9, about: prize)
         }
         if now(Mission.survey + 20) { weigh() }
-        if now(Mission.sets + 40) { tell(craft.contains { $0.role == .boat } ? "They come over the water." : "They come on foot, by night.", weight: 8) }
+        if now(Mission.sets + 40) { tell(craft.contains { $0.role == .boat } ? "They come by boat." : "They come on foot, by night.", weight: 8) }
         guard let victor, !concluded else { return }
         concluded = true
         let won = aim == .hostages ? (saved == held ? (held == 1 ? "The hostage is home." : held == 2 ? "Both are home." : "All \(Mission.number(held)) are home.") : "\(Mission.capital(Mission.number(saved))) of \(Mission.number(held)) are home.")
@@ -73,6 +73,36 @@ extension Mission {
         guard !found else { return }
         found = true
         tell(aim == .hostages ? "They have found them." : aim == .capture ? "They have found him." : aim == .papers ? "They are in the room." : "They are at it.", weight: 8, about: prize)
+    }
+    /// What is named of a place in all that is told of a raid on it: the ways in that are weighed, the gate, the quarters of the garrison, and what it is about, if that is not somebody.
+    package func labels(_ site: Site) -> [Label] {
+        var all: [Label] = []
+        for e in schemes.flatMap(\.entries) where e.job == .strike {
+            let at: SIMD2<Float>
+            switch e.kind {
+            case .door: at = site.doors[e.door].at
+            case .roof: at = site.rooms[e.room].box.mid
+            case .window, .wall: at = SIMD2(Float(e.edge / 2 % site.w), Float(e.edge / 2 / site.w)) + (e.edge & 1 == 0 ? SIMD2(0.5, 0) : SIMD2(0, 0.5))
+            case .open: continue
+            }
+            let name = "the " + e.name.lowercased()
+            if !all.contains(where: { $0.at == at }) { all.append(Label(name, at: at, half: e.kind == .roof ? .zero : SIMD2(repeating: 0.6), also: e.kind == .door ? ["both \(name.dropFirst(4))s"] : [])) }
+        }
+        func house(_ rooms: [Site.Room]) -> (SIMD2<Float>, SIMD2<Float>) {
+            let low = SIMD2(Float(rooms.map(\.box.x0).min()!), Float(rooms.map(\.box.y0).min()!)), high = SIMD2(Float(rooms.map(\.box.x1).max()!), Float(rooms.map(\.box.y1).max()!))
+            return ((low + high) / 2, (high - low) / 2)
+        }
+        for (_, r) in Dictionary(grouping: site.rooms.filter { $0.use == .barracks }, by: \.house).sorted(by: { $0.key < $1.key }) where site.goal < 0 || r[0].house != site.rooms[site.goal].house {
+            let h = house(site.rooms.filter { $0.house == r[0].house })
+            all.append(Label("the barracks", at: h.0, half: h.1, also: ["their huts"]))
+        }
+        if site.gated { all.append(Label("the gate", at: site.road[1], half: SIMD2(repeating: 3))) }
+        if aim == .papers, site.goal >= 0 { let h = house([site.rooms[site.goal]]); all.append(Label("the room", at: h.0, half: h.1)) }
+        if aim == .demolish {
+            let what = site.theme == .island ? "radar" : site.theme == .battery ? "gun" : site.theme == .railyard ? "wagons" : ""
+            if !what.isEmpty { all.append(Label("the " + what, at: site.prize, half: SIMD2(repeating: 4.5), also: ["a " + what, "fuel " + what])) }
+        }
+        return all
     }
     /// What the thing it blew up is called once it is gone.
     func gone(_ site: Site) -> String { site.theme == .island ? "The radar is gone." : site.theme == .battery ? "The gun is gone." : site.theme == .railyard ? "The wagons burn." : "It is gone." }

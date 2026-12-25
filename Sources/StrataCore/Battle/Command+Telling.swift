@@ -48,8 +48,8 @@ extension Command {
             guard here.foes > 1.05 * here.own, here.own > 0.3 else { return nil }
             // A place can only be lost by whoever has it.
             let held = field.places.indices.contains { holders[$0] == s.side && simd_distance(field.places[$0].at, here.at) < 110 }
-            let place = held ? whereabouts(here.at) : part(here.at)
-            return (.losing(place), here.at, place)
+            let place = whereabouts(here.at)
+            return (held || place.loose ? .losing(place) : .driven(place), here.at, place)
         case .push:
             guard here.own > 1.15 * here.foes, here.foes > 0.2 else { return nil }
             let place = whereabouts(here.foesAt)
@@ -71,7 +71,7 @@ extension Command {
             let words = title(new, of: s)
             guard words != schemes[s.side].spoken ?? s.idea.map({ title($0, of: s.side, by: s.corps.map(\.legs)) }) else { return nil }
             // Nobody hears that it cannot be done there and then orders it done there.
-            func unless(_ word: Word, _ p: Spot) -> Word? { words.contains(p.name) && !words.contains("by " + p.name) ? nil : word }
+            func unless(_ word: Word, _ p: Spot) -> Word? { words.contains(p.name) && (p.beside || !words.contains("by " + p.name)) ? nil : word }
             // Where most of his men are fighting for the old plan.
             guard let main = s.corps.filter({ !$0.phantom && $0.engaged > 0.03 }).max(by: { $0.strength < $1.strength }) else { return nil }
             let there = about(main.at, 240, s.side)
@@ -185,7 +185,7 @@ extension Command {
             guard won >= 0 else { heard.holders[p] = won; continue }
             let sought = staffs[won].corps.contains { k in !k.phantom && k.legs.contains { $0.kind == .strike && simd_distance(atlas?.spots[Int($0.spot)] ?? .zero, at) < 130 } }
             guard s.side == (lost < 0 || beaten[lost] || sought ? won : lost) else { continue }
-            if !spot.dull { news(s.side, s.side == won ? .taken(spot) : .gone(spot), at: at, weight: 5) }
+            if !spot.dull, !spot.road { news(s.side, s.side == won ? .taken(spot) : .gone(spot), at: at, weight: 5) }
             (heard.holders[p], heard.places[p]) = (won, time)
         }
         // Men who are none, seen through; not where one also sees some who are.
@@ -226,9 +226,7 @@ extension Command {
     private func housed() {
         guard let a = campaign?.attack, telling.met, time >= a.opens - 2.6 * second else { return }
         if heard.house != campaign!.count { (heard.house, heard.told, heard.rooms) = (campaign!.count, 0, 0) }
-        let side = a.plan.side, keep = field.setting!.keeps[a.plan.sector], ours = a.rooms.filter { $0 == side }.count
-        let what: String
-        switch keep.kind { case .bridge: what = "the bridge"; case .square: what = "the square"; case .station: what = "the station"; case .crossroads: what = "the crossroads" }
+        let side = a.plan.side, keep = field.setting!.keeps[a.plan.sector], ours = a.rooms.filter { $0 == side }.count, house = house(a.plan.sector)
         /// Once, as soon as there is room for it, if it is still so by then.
         func tell(_ bit: Int, _ word: Word, _ says: Word? = nil, weight: Int = 6) {
             guard heard.told & bit == 0, weight > 8 || telling.open == nil && telling.room(weight, at: clock) else { return }
@@ -236,10 +234,10 @@ extension Command {
             telling.tell(Telling.News(side: side, words: word.said(era), says: says?.said(era), later: 3, at: keep.at, weight: weight, stale: clock + 1, ringed: false), to: tent, now: clock)
         }
         // One that threw them out before is brought down from afar, and is nobody's then.
-        if a.plan.how == .fell { if a.over != nil { tell(32, .felled, weight: 9) } else if time < a.lifts { tell(1, .hard, .fell, weight: 8) }; return }
+        if a.plan.how == .fell { if a.over != nil { tell(32, .felled(house), weight: 9) } else if time < a.lifts { tell(1, .hard(house), .fell, weight: 8) }; return }
         if ours > 0, a.over == nil { heard.told |= 16 }
-        if a.over != nil { tell(32, a.taken ? .held(what) : a.men * 0.3 > a.waves.prefix(2).joined().reduce(Float(0)) { $0 + units[$1].report.men } ? .nobody : heard.told & 16 != 0 ? .thrownOut : .keptOut, weight: 9); return }
-        if time < a.lifts { tell(1, .house(what), .storm(a.plan.how), weight: 8) }
+        if a.over != nil { tell(32, a.taken ? .held(house) : a.men * 0.3 > a.waves.prefix(2).joined().reduce(Float(0)) { $0 + units[$1].report.men } ? .nobody : heard.told & 16 != 0 ? .thrownOut : .keptOut, weight: 9); return }
+        if time < a.lifts { tell(1, .house(house, commanded(a.plan.sector).name), .storm(a.plan.how), weight: 8) }
         // Whether they really are where they were sent, and not only that it took too long to wait for them.
         if a.closed != nil, time < a.lifts, let o = objective, o.closed[3], o.closed[4] { if a.plan.ring < 3 { tell(2, .gap) } else if o.closed[0] { tell(2, .cutOff) } }
         if time >= a.lifts, ours > 0, ours * 2 <= a.rooms.count {

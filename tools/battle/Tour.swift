@@ -15,7 +15,7 @@ func tour() {
         var shots: [Optic: [(String, [UInt8])]] = [:], said: [String] = [], known = Set<String>()
         func listen() {
             for l in t.fight.telling?.lines.sorted(by: { ($0.born, $0.row) < ($1.born, $1.row) }) ?? [] where known.insert("\(l.side) \(l.words) \(l.born)").inserted {
-                said.append(String(format: "%6.1f s  side %d  %@%@", l.born, l.side, l.words, l.struck == nil ? "" : "  (struck out)"))
+                said.append(String(format: "%6.1f s  side %d  %@%@", l.born, l.side, checked(l.words, l.side, t.fight.labels), l.struck == nil ? "" : "  (struck out)"))
             }
         }
         for (k, s) in moments(action).enumerated() {
