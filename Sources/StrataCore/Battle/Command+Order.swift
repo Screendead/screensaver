@@ -24,10 +24,11 @@ struct Plot {
 
 /// Marching order: no formed body of men walks through another of its own side.
 extension Command {
-    /// Whether a unit keeps its ranks, and others of its side have to keep off its ground: whoever is in open order lets them through.
+    /// Whether a unit keeps its ranks, and others of its side have to keep off its ground: whoever is in open order lets them through, and so do guns that
+    /// stand, with their intervals between them.
     func formed(_ i: Int) -> Bool {
         let u = units.baseAddress! + i
-        return u.pointee.report.men >= 1 && !u.pointee.phantom && !u.pointee.aboard && u.pointee.shape != .loose
+        return u.pointee.report.men >= 1 && !u.pointee.phantom && !u.pointee.aboard && u.pointee.shape != .loose && !(u.pointee.arm == .guns && u.pointee.way.first == nil)
     }
     /// The point of a column's own way so far behind its front.
     private func trodden(_ i: Int, _ back: Float) -> SIMD2<Float> {
