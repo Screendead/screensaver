@@ -19,7 +19,7 @@ let usage = """
   map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
                                    --marks 1: and how many men are astray, or tremble, stand where it burns, or sit in vehicles hull against hull
-        --corps 1                  and what each corps has been told and how far it has come; in trenches and in a city, how the attack goes
+        --corps 1                  and what each corps has been told and how far it has come; in trenches and in a city, how the attack goes (2: and every unit, for tools/battle/pace.py)
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
   live  --secs 60 [--fps 60]       the saver's own clock and frames in real time; logs the CPU ms of each kind of frame
@@ -71,7 +71,7 @@ let usage = """
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1116), seed: UInt32 = 1, span: Double?, center: SIMD2<Double>?
     var times: [Double] = [30], from = 30.0, secs = 10.0, fps = 60, speed = 1.0, headroom: Float = 1, scene = "", away: Double?, every = 10.0, set: [String: Float] = [:]
-    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, whole = false, curtain = false, corps = false
+    var landform: Landform?, armies: Int?, league = League(), minds: [String] = [], rival = "", bent: String?, threads = 0, count = 200, marks = false, whole = false, curtain = false, corps = 0
     var era: Era?, action: Action?, optic = Optic.strategic, turn: Double?, sound = "", power: Float = 1, bank = ""
     /// How many armies a field alone is made for.
     var sides: Int { armies ?? 2 }
@@ -114,7 +114,7 @@ struct Arguments {
             case "--count": count = Int(next()) ?? 200
             case "--threads": threads = Int(next()) ?? 0
             case "--marks": marks = next() != "0"
-            case "--corps": corps = next() != "0"
+            case "--corps": corps = Int(next()) ?? 1
             case "--whole": whole = next() != "0"
             case "--curtain": curtain = next() != "0"
             case "--eve": set["eve"] = Float(next()) ?? 1
@@ -178,8 +178,9 @@ case "play":
     while s < a.secs {
         if let away = a.away, away <= s, away > s - a.every { t.run(to: away); t = again(t) }
         guard t.run(to: s) else { break }
-        if a.corps, let c = (t.fight as? Battle)?.command, case let cut = c.dispatches.filter({ $0.lost != nil }), !cut.isEmpty { print("        \(cut.count) messages lost on the way just now, \(cut.filter { $0.manner == .wire }.count) by wire") }
-        if a.corps, let l = (t.fight as? Battle)?.command.account { print("        " + l) }
+        if a.corps > 0, let c = (t.fight as? Battle)?.command, case let cut = c.dispatches.filter({ $0.lost != nil }), !cut.isEmpty { print("        \(cut.count) messages lost on the way just now, \(cut.filter { $0.manner == .wire }.count) by wire") }
+        if a.corps > 0, let l = (t.fight as? Battle)?.command.account { print("        " + l) }
+        if a.corps > 0 { for l in (t.fight as? Battle)?.command.corps(each: a.corps > 1) ?? [] { print("        " + l) } }
         if let sky = (t.fight as? Battle)?.command.skies { print("         " + sky.story, (t.fight as! Battle).command.will.map { String(format: "%.2f", $0) }.joined(separator: ":")) }
         if let b = t.fight as? Battle { words(b.command); annals(b.command) }
         tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) + "; " + jostling($0) } : nil)

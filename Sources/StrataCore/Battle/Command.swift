@@ -449,7 +449,8 @@ package final class Command {
         // By night nobody waits for his men, who have only to fall in behind him.
         var lag = time < 0 ? 0 : simd_distance(u.pointee.report.at, u.pointee.middle)
         // The middle of a long file is somewhere along the way it has come; and as its men stop short of their places, it goes on without waiting for them to be in them.
-        if u.pointee.drill.chariot, u.pointee.shape == .column, time >= 0 { lag = simd_distance(u.pointee.report.at, trails[i * Command.trail + min(Int(u.pointee.extent.x / 2 / Command.apart), Command.trail - 1)]) - 40 }
+        // Tanks in the open that waited for their file to form never set out: it forms along the way they have come.
+        if u.pointee.drill.chariot || afield && u.pointee.drill.tank, u.pointee.shape == .column, time >= 0 { lag = simd_distance(u.pointee.report.at, trails[i * Command.trail + min(Int(u.pointee.extent.x / 2 / Command.apart), Command.trail - 1)]) - (u.pointee.drill.chariot ? 40 : 60) }
         func turn(_ to: SIMD2<Float>, _ rate: Float) {
             let t = simd_mix(u.pointee.face, to, SIMD2(repeating: min(dt * rate, 1)))
             u.pointee.face = simd_length(t) > 0.05 ? simd_normalize(t) : to

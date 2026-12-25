@@ -55,6 +55,19 @@ extension Command {
         telling.tell(Telling.News(side: side, words: hears.said(era), says: says?.said(era), at: simd_clamp(at, SIMD2(64, 64), SIMD2<Float>(field.size) - 64), weight: weight, stale: clock + lasts), to: { [self] s in officers.first { $0.side == s && $0.rank == 0 }?.at ?? seats[s].at }, now: clock)
     }
 
+    /// What every corps is about: its orders, at which of them it is, where it stands and where its standard is, how strong it still is, and what it is made of. For the workbench.
+    package func corps(each: Bool) -> [String] {
+        staffs.flatMap { s in s.corps.indices.filter { !s.corps[$0].phantom }.map { c in
+            let k = s.corps[c], legs = k.legs.enumerated().map { "\($0 == k.leg ? "*" : "")\($1.kind) \($1.spot)\($1.wait > time ? " at \(Int($1.wait))" : "")" }.joined(separator: ", ")
+            let made = Dictionary(grouping: k.units.filter { units[$0].report.men >= 1 }) { units[$0].drill.tank ? "tank" : "\(units[$0].arm)" }.map { "\($1.count) \($0)" }.sorted().joined(separator: " ")
+            return "\(houses[s.side].name) \(c)\(k.horse ? " horse" : "")\(k.deep ? " deep" : ""): [\(legs)]\(k.mail.isEmpty ? "" : ", mail") at \(Int(k.at.x)),\(Int(k.at.y)) standard \(Int(k.standard.x)),\(Int(k.standard.y))\(k.there ? " there" : "")\(pours(k) ? " pours" : ""), \(Int(100 * k.strength / max(k.whole, 0.01)))%, engaged \(Int(100 * k.engaged))%, \(made)" + (each ? "; each " + k.units.filter { units[$0].report.men >= 1 }.map(step).joined(separator: " ") : "")
+        } }
+    }
+    /// A unit as tools/battle/pace.py reads it: where it is, where it is going, how far its men are behind, the nearest enemy, whether it aims, its shape, how the ground goes in hundredths and its pace.
+    private func step(_ i: Int) -> String {
+        let u = units[i], to = u.way.last ?? u.at
+        return "\(i)\("\(u.arm)".prefix(2)):\(Int(u.at.x)),\(Int(u.at.y)):\(Int(to.x)),\(Int(to.y)):\(Int(simd_distance(u.report.at, u.middle))):\(Int(min(u.foe, 9999))):\(u.target == nil ? 0 : 1):\(u.shape):\(Int(100 * field.going[field.index(u.at)])):\(Int(pace(u)))"
+    }
     /// How each side's day has gone, a line for each thing that befell it, with its second: for the workbench.
     package var annals: [(at: Float, words: String)] {
         var out: [(Float, String)] = []

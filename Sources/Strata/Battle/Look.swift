@@ -20,7 +20,7 @@ extension Look {
         (self.part, self.dawn, self.dusk, self.headroom, self.metre) = (part, dawn, dusk, headroom, metre)
         time = fight.seconds + part / fight.pace
         (encoded, n, rate, self.optic, sun) = (out.pixelFormat == .rgba16Float ? 0 : 1, UInt32(fight.n), fight.pace, optic.number, fight.sun)
-        if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: fight.engagement.action == .streets ? 0.40 : fight.engagement.action == .siege ? 0.40 : 0.34) }
+        if optic == .satellite, fight is Battle { sun = Look.low(fight.sun, under: 0.40) }
         // Not in the open battle of powder, which is as it was passed.
         if optic == .thermal, !(fight.engagement.era.passed && fight.engagement.action == .battle) { warm = simd_smoothstep(0.25, 0.5, sun) }
         // Between houses of five floors a low sun reaches nothing: over a city the camera's stands high enough to light one side of a street.

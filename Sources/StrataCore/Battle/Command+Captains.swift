@@ -51,7 +51,10 @@ extension Command {
         }
         for f in s.own where f.unit != i && simd_distance_squared(f.at, here) < 300 * 300 { along += units[f.unit].strength }
         (units[i].foe, units[i].quarry, units[i].charges, units[i].holdsFire, units[i].gait) = (close, nil, false, false, 0)
-        guard foe >= 0, close < range * 1.7 else {
+        // Tanks that are to go round drive on past whomever they see, firing as they go, and stop only for somebody right before them; and whoever attacks goes straight
+        // on until he has somebody within range.
+        let rounds = tank && !k.there && k.leg < k.legs.count && k.legs[k.leg].kind == .flank
+        guard foe >= 0, close < range * (rounds ? 0.3 : pours(k) ? 1.05 : 1.7) else {
             units[i].way = onward(s, c, i)
             units[i].shape = tank && (simd_distance(here, u.station) > 160 || pours(k)) ? .column : u.drill.knows(.line) ? .line : .loose
             units[i].look = u.front
