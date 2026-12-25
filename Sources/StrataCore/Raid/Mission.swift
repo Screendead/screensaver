@@ -79,7 +79,7 @@ package struct Mission: Codable {
     package var shots: [Shot] = [], bangs: [Bang] = [], traces: [Trace] = [], says: [Dispatch] = []
     package var victor: Int?, ended = "", fled = false
     /// What is told of it in words (Mission+Telling.swift); whether it went in because it was found out; whether its end has been told, and that the first of those it came for is out of the house.
-    package var telling = Telling(), rushed = false, concluded = false, outside = false
+    package var telling = Telling(), rushed = false, concluded = false, outside = false, found = false
     /// Whom the line that stands is about, and until when, in the onlooker's seconds: he has all his light meanwhile; likewise the room it is all about. And
     /// which team has what they came for, and goes out first.
     package var spoken = -1, spokenUntil: Float = 0, roomUntil: Float = 0, escort = -1
@@ -97,7 +97,7 @@ package struct Mission: Codable {
     package var din = Din()
     private enum CodingKeys: String, CodingKey {
         case era, aim, n, phase, dice, people, elements, craft, doors, breaks, power, cut, alarm, crier, alarmed, help, mark, secured, called, fuse, cleared, when, schemes, chosen, wonders, choices, answer
-        case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved, telling, rushed, concluded, outside, spoken, spokenUntil, roomUntil, escort, attempt, woke, peeked, aboard, halted
+        case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved, telling, rushed, concluded, outside, found, spoken, spokenUntil, roomUntil, escort, attempt, woke, peeked, aboard, halted
     }
 
     package init(_ site: Site, _ e: Engagement, seed: UInt32) {

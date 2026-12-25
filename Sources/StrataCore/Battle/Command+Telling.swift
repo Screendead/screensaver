@@ -39,8 +39,8 @@ extension Command {
         telling.tell(Telling.News(side: side, words: word.said(era), at: seen(at), weight: weight, stale: clock + 14), to: tent, now: clock)
     }
 
-    /// Why a general is about to change his orders, and where that is to be seen; nil if it cannot be said.
-    private func cause(_ s: Staff, _ new: Choice) -> (word: Word, at: SIMD2<Float>, place: Spot)? {
+    /// Why a general is about to change his orders, and where that is to be seen; nil if it cannot be said, and no word if there is no more to it than what he orders.
+    private func cause(_ s: Staff, _ new: Choice) -> (word: Word?, at: SIMD2<Float>, place: Spot)? {
         guard let atlas, let why = new.why else { return nil }
         let spot = why == .rest ? SIMD2<Float>() : atlas.spots[Int(new.spot)], here = about(spot, 260, s.side)
         switch why {
@@ -68,12 +68,16 @@ extension Command {
             return s.idea.map { (left.count == 1 ? .only(houses[left[0]].name) : .finished(houses[$0.foe].name), seats[$0.foe].at, part(seats[$0.foe].at)) }
         case .turn:
             // Whoever goes on with what he said he would do says nothing.
-            guard title(new, of: s) != schemes[s.side].spoken ?? s.idea.map({ title($0, of: s.side) }) else { return nil }
+            let words = title(new, of: s)
+            guard words != schemes[s.side].spoken ?? s.idea.map({ title($0, of: s.side) }) else { return nil }
+            // Nobody hears that it cannot be done there and then orders it done there.
+            func unless(_ word: Word, _ p: Spot) -> Word? { words.contains(p.name) && !words.contains("by " + p.name) ? nil : word }
             // Where most of his men are fighting for the old plan.
             guard let main = s.corps.filter({ !$0.phantom && $0.engaged > 0.03 }).max(by: { $0.strength < $1.strength }) else { return nil }
             let there = about(main.at, 240, s.side)
-            if there.foes > 1.15 * there.own { return (.solid(whereabouts(there.foesAt)), there.foesAt, whereabouts(there.foesAt)) }
-            return (main.strength < (new.idea?.kind == .counter ? 0.9 : 0.7) * main.whole ? .costly(whereabouts(main.at)) : .stuck(whereabouts(there.foesAt)), main.at, whereabouts(main.at))
+            let here = whereabouts(main.at), theirs = whereabouts(there.foesAt)
+            if there.foes > 1.15 * there.own { return (unless(.solid(theirs), theirs), there.foesAt, theirs) }
+            return (main.strength < (new.idea?.kind == .counter ? 0.9 : 0.7) * main.whole ? unless(.costly(here), here) : unless(.stuck(theirs), theirs), main.at, here)
         }
     }
 
@@ -83,6 +87,7 @@ extension Command {
         guard telling.met, telling.open == nil, let new = t.choice, new.why != nil, heeded(s, new), telling.room(new.idea != s.idea ? 9 : 6, at: clock),
               s.corps.indices.contains(where: { $0 < new.legs.count && !new.legs[$0].isEmpty && new.legs[$0] != bidden(s.corps[$0]) }), let (word, at, place) = cause(s, new) else { return }
         let to = tent(s.side), comes = clock + (simd_distance(at, to) < 30 ? 0 : 1), answers = clock + Telling.ahead
+        guard let word else { telling.open = Telling.Open(side: s.side, until: answers + 1, place: place, late: nil, at: at); return }
         if time >= t.due || telling.lines.contains(where: { $0.born > clock - 4 && $0.gone > clock }) { telling.open = Telling.Open(side: s.side, until: answers + 1, place: place, late: word.said(era), at: at); return }
         telling.hush(clock)
         if comes > clock { telling.passages.append(Telling.Passage(side: s.side, way: [at, to], sent: clock, comes: comes, gone: answers)) }
@@ -120,14 +125,16 @@ extension Command {
     /// What a general says goes where his message goes, and stands until it has come and been read.
     private func say(_ s: Staff, _ c: Int, _ words: String, at: Float) {
         guard !words.isEmpty else { return }
+        let heard = telling.lines.indices.filter { telling.lines[$0].side == s.side && telling.lines[$0].voice == .hears && telling.lines[$0].gone > clock }
+        if heard.isEmpty { telling.hush(clock) }
         var until = at + Telling.stands(words)
         if let d = dispatches.last(where: { $0.side == s.side && $0.rank == 0 && !$0.up && $0.sent == ticks && $0.whom == s.corps[c].marshal }) {
             let comes = clock + Float(d.comes - d.sent) / tempo
             until = min(max(until, comes + 1.5), at + 9)
             telling.passages.append(Telling.Passage(side: s.side, way: d.way.isEmpty ? [d.from, d.to] : d.way, sent: clock, comes: comes, gone: comes + 1.5, corps: c, id: d.id))
         }
-        for i in telling.lines.indices where telling.lines[i].side == s.side && telling.lines[i].voice == .hears && telling.lines[i].gone > clock { telling.lines[i].gone = until }
-        telling.write(s.side, .says, words, row: 1, from: at, until: until)
+        for i in telling.lines.indices where heard.contains(i) { telling.lines[i].gone = until }
+        telling.write(s.side, .says, words, row: heard.isEmpty ? 0 : 1, from: at, until: until)
         telling.over = until
     }
     /// No answer has come from a corps, whose orders never reached it: another goes.

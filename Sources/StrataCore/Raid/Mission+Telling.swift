@@ -68,8 +68,10 @@ extension Mission {
         let end = (victor == 0 ? won : lost) + (victor == 0 || left > 0 ? (gone == 0 ? " None of us is lost." : " We lost \(Mission.number(gone)).") : "")
         if victor == 0, left > 0 { tell("The last man is out.", then: end, weight: 9) } else { tell(end, weight: 9, voice: .says) }
     }
-    /// What the team has come for is before it.
+    /// What the team has come for is before it: said once, however many of its parts come into the room.
     mutating func reached(_ site: Site) {
+        guard !found else { return }
+        found = true
         tell(aim == .hostages ? "They have found them." : aim == .capture ? "They have found him." : aim == .papers ? "They are in the room." : "They are at it.", weight: 8, about: prize)
     }
     /// What the thing it blew up is called once it is gone.
