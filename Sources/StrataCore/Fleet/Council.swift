@@ -101,7 +101,9 @@ extension Armada {
             let rest = burn + frigates
             let windward = simd_dot(-sea.wind, d) < 0
             add("gauge", windward ? "We have the wind. Line against line." : "Line against line. Fire at their masts.", line(Order(act: .abeam, target: t(0), range: 88)) + rest)
-            if lines.count > 1 {
+            // Nobody sails up the wind through a line, or round its head: that is for whoever can bear down on them.
+            let abreast = d - foe.face * simd_dot(d, foe.face), down = simd_length(abreast) > 40 ? simd_dot(simd_normalize(abreast), simd_normalize(sea.wind)) > -0.2 : windward
+            if lines.count > 1, down {
                 add("break", "Cut their line in two places.", [(lines[0], Order(act: .pierce, target: t(1)))] + line(Order(act: .pierce, target: t(2)), 1) + rest)
                 // Only as long as the head of their line can still be rounded.
                 if let f = foes.first, simd_dot(ships[squads[lines[0]].lead].at - ships[squads[f].lead].at, heading(squads[f].face)) > 120 { add("double", "Take their first ships from both sides.", kind: .flank, [(lines[0], Order(act: .abeam, target: t(0), range: 84, hand: -side))] + line(Order(act: .abeam, target: t(0), range: 84, hand: side), 1) + rest) }
@@ -308,6 +310,7 @@ extension Armada {
         case .course: return o.kind == .hold ? [] : [from] + t.route
         case .screen, .scout, .follow, .chase: return []
         case .abeam where t.hand == 0 && lines: return []
+        case .charge where lines && nearest(q.lead, 220, scouts: false) != nil: return []
         default: break
         }
         guard let e = t.target >= 0 && squads[t.target].left > 0 ? t.target : squads.indices.filter({ squads[$0].side != q.side && squads[$0].left > 0 && squads[$0].duty != .scouts && squads[$0].duty != .fire && squads[$0].duty != .hunters })
@@ -320,7 +323,6 @@ extension Armada {
             let way = heading(l.face), hand: Float = simd_dot(ships[q.lead].at - l.at, leftOf(way)) > 0 ? 1 : -1
             from = ships[l.lead].at + way * (150 + max(ships[l.lead].speed, rig(l.lead).speed * 0.5) * (first + waits)) + leftOf(way) * hand * 62
         }
-        if simd_distance(from, way[0]) > 20 { way.append(from) }
         // Where something that goes with them is when one gets to it from there; and how long that takes.
         func meets(_ p: SIMD2<Float>, _ from: SIMD2<Float>, _ since: Float = 0) -> (SIMD2<Float>, Float) {
             var secs: Float = 0

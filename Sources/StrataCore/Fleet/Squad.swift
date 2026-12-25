@@ -552,7 +552,7 @@ extension Armada {
 
     /// Hulls that meet: friends fend off; a bow goes in; oars are shorn off; men go over the side.
     mutating func touch(_ sea: Sea, _ rigs: [Rig], _ dt: Float) {
-        let mesh = Mesh(sea.size, ships)
+        let mesh = Mesh(sea.size, ships), lined = era == .powder || era == .greatWar
         var near: [Int] = []
         for i in ships.indices where ships[i].state != .gone && ships[i].under < 0.5 {
             let li = rigs[Int(ships[i].rig)]
@@ -564,6 +564,12 @@ extension Armada {
                 let (p, u, w) = Armada.between(a.at, heading(a.head) * (li.long - li.wide) * 0.5, b.at, heading(b.head) * (lj.long - lj.wide) * 0.5), far = simd_length(p), room = (li.wide + lj.wide) * 0.5 + (li.bomb > 0 || lj.bomb > 0 ? (abs(a.speed) + abs(b.speed)) * dt * 0.5 : 0)
                 guard far < room else { continue }
                 let out = far > 0.01 ? p / far : leftOf(heading(a.head)), press = room - far, share = lj.long * lj.wide / (li.long * li.wide + lj.long * lj.wide), foes = a.side != b.side && afloat(i) && afloat(j)
+                if a.side == b.side, afloat(i), afloat(j), lined, let small = [i, j].first(where: { [.scouts, .fire].contains(squads[Int(ships[$0].squad)].duty) }), case let big = small == i ? j : i, squads[Int(ships[big].squad)].duty == .line {
+                    // Whoever is in the way of the line is put aside by it, and it keeps its way.
+                    let bow = heading(ships[big].head), off = ships[small].at - ships[big].at
+                    ships[small].at += (out * (small == j ? 1 : -1) + leftOf(bow) * (simd_dot(off, leftOf(bow)) > 0 ? 1 : -1)) * press * 0.8
+                    continue
+                }
                 ships[i].at -= out * press * share * (a.held == Int32(j) ? 0.3 : 0.7)
                 ships[j].at += out * press * (1 - share) * (a.held == Int32(j) ? 0.3 : 0.7)
                 if !foes {
