@@ -162,14 +162,16 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
     const float back = max(t - (s.side >> 26 == STRIKES ? max(tail, 2.6) : tail) / lasts, 0.0);
     const float3 c = inkOf(s.side & 3, inks);
     const uint what = s.side >> 26;
+    // Of shells on their way a camera catches one in three, thin and dim.
+    if (FED && !cools && what != BALL && what != BULLET && i % 3 != 0) return noStroke();
     if (FED && !cools && (what == BALL || what == STRIKES || what == BULLET || what == GUN || what == SHELL || what == STEERED)) {
         // Whatever burns on its way burns itself into the picture; a round shot is a grey streak, and either is broad enough to be followed.
         const float far = max(distance(s.from, s.to), 0.1), up = 4 * t * (1 - t);
         const bool arcs = what == BALL || what == STRIKES || what == SHELL;
         // From near, tracer is a short dash that goes where it was aimed, and not a stick: no longer in the picture than from far.
         const float near = pixelsPerUnit(v) * 1728 / v.out.x;
-        const float gone = max(t - (what == GUN ? min(46.0, 80 / near) : what == BULLET ? min(16.0, 26 / near) : what == STEERED ? 12.0 : what == BALL ? 7.0 : 9.0) / far, 0.0), wide = v.line * (what == BULLET || what == GUN ? (near > 3 ? 0.5 : 0.7) : what == BALL ? 0.8 + 0.6 * up : 1.1 + 0.6 * up);
-        return strokeAt(arcs ? aloft(s, gone) : mix(s.from, s.to, gone), arcs ? aloft(s, t) : mix(s.from, s.to, t), wide, wide * 0.12, what == BALL && blastOf(s.burst) != 3 ? float3(0.42) * daylight(v, flatOf(v)) : (what == BULLET && near > 3 ? float3(3.0, 1.8, 0.7) : float3(3.2, 2.5, 1.5)) / exposureOf(v), corner, v);
+        const float gone = max(t - (what == GUN ? min(46.0, 80 / near) : what == BULLET ? min(16.0, 26 / near) : what == STEERED ? 12.0 : what == BALL ? 7.0 : 9.0) / far, 0.0), wide = v.line * (what == BULLET || what == GUN ? (near > 3 ? 0.5 : 0.7) : what == BALL ? 0.8 + 0.6 * up : 0.45 + 0.25 * up);
+        return strokeAt(arcs ? aloft(s, gone) : mix(s.from, s.to, gone), arcs ? aloft(s, t) : mix(s.from, s.to, t), wide, wide * 0.12, what == BALL && blastOf(s.burst) != 3 ? float3(0.42) * daylight(v, flatOf(v)) : (what == BULLET && near > 3 ? float3(3.0, 1.8, 0.7) : what == BULLET || what == GUN ? float3(3.2, 2.5, 1.5) : float3(0.9, 0.7, 0.45)) / exposureOf(v), corner, v);
     }
     if (what != BALL && what != STRIKES && blastOf(s.burst) != 3) {
         // Drawn among the trails, to cool there, or as it flies.
