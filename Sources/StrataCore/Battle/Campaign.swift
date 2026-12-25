@@ -135,7 +135,8 @@ extension Command {
         guard !imagined else { return }
         campaign!.next = weigh(dice.below(2), after: snapshot(thoughts: false))()
         form(opens: (streets ? 4 : 5) * second)
-        if !streets { for i in campaign!.attack!.waves.joined() + campaign!.attack!.tanks { settle(i, units[i].station) } }
+        for i in campaign!.attack!.waves.joined() + campaign!.attack!.tanks { settle(i, streets ? gather(i) : units[i].station) }
+        if streets { for i in campaign!.attack!.tanks { units[i].station = approach(campaign!.attack!.plan).tank } }
     }
     private func settle(_ i: Int, _ p: SIMD2<Float>) {
         let face = field.camps[units[i].side].face
@@ -220,7 +221,7 @@ extension Command {
         ordered(p, opens, waves, tanks)
     }
     private func ordered(_ p: Campaign.Plan, _ opens: Float, _ waves: [[Int]], _ tanks: [Int]) {
-        campaign!.attack = Campaign.Attack(plan: p, opens: opens, lifts: opens + (streets ? p.smoke ? 21 : 16 : Campaign.shelled(p.how)) * second, over: nil, waves: waves, tanks: tanks, men: (streets ? waves[0] + waves[1] : Array(waves.joined())).reduce(0) { $0 + units[$1].report.men })
+        campaign!.attack = Campaign.Attack(plan: p, opens: opens, lifts: opens + (streets ? 12 : Campaign.shelled(p.how)) * second, over: nil, waves: waves, tanks: tanks, men: (streets ? waves[0] + waves[1] : Array(waves.joined())).reduce(0) { $0 + units[$1].report.men })
         if streets { campaign!.attack!.rooms = Array(repeating: 1 - p.side, count: 2 * field.setting!.keeps[p.sector].rooms) }
         campaign!.tried.append(p)
         campaign!.next = nil
@@ -236,7 +237,7 @@ extension Command {
         if let t = campaign!.attack?.over, !imagined {
             // The lines are quiet. Whose turn it is thinks it over, and is heard.
             if muse == nil, campaign!.next == nil, campaign!.due == .infinity { campaign!.due = t + 1.5; muse = Moot(weigh(1 - campaign!.attack!.plan.side, after: snapshot(thoughts: false))) }
-            if time >= campaign!.due { campaign!.next = campaign!.next ?? muse!.verdict; (muse, campaign!.due) = (nil, .infinity); form(opens: t + Campaign.quiet * second) }
+            if time >= campaign!.due { campaign!.next = campaign!.next ?? muse!.verdict; (muse, campaign!.due) = (nil, .infinity); form(opens: t + (streets ? 9 : Campaign.quiet) * second) }
         }
         guard let a = campaign!.attack else { return }
         let ap = streets ? approach(a.plan) : nil
