@@ -157,7 +157,7 @@ extension Command {
             for (k, l) in siege.ladders.enumerated() where works[l.x].stands > 0 && works[l.x].width < 8 {
                 let top = foot(l.y, -6), up = strength(1, near: top, 34), under = strength(0, near: foot(l.y, 12), 34)
                 // The more there are above, and the fewer below, the sooner it is down again.
-                if up > 0.03, !units.contains(where: { $0.side == 0 && $0.fights && inside($0.report.at) && simd_distance($0.report.at, top) < 46 }) { works[l.x].stands = max(works[l.x].stands - 0.4 * up / (up + 0.2 * under), 0); if works[l.x].stands == 0 { siege.dropped[k] = time } }
+                if up > 0.03, !units.contains(where: { $0.side == 0 && $0.fights && inside($0.report.at) && simd_distance($0.report.at, top) < 46 }) { if dice.uniform() < 0.34 * up / (up + 0.2 * under) { (works[l.x].stands, siege.dropped[k]) = (0, time) } }
             }
             // And whoever is at the foot of a wall that is still manned has stones, pots and fire on his head.
             for (i, u) in units.enumerated() where u.side == 1 && u.report.men >= 8 && (siege.tasks[i].role == .wall || siege.tasks[i].role == .keep && siege.tasks[i].site > 0) {
@@ -191,7 +191,7 @@ extension Command {
                     if u.side == 0, u.fights, inside(u.report.at) { over += u.strength }
                     if u.side == 1, u.fights, !within(u.report.at, hold.inner) { own += u.strength }
                 }
-                if keepers(siege) < siege.stand.yield * siege.keepers || over > 1.4 * own + 1 { siege.yielded = time; bid(1, .keep, weight: 8) }
+                if !siege.thrown, over > 0.3 && keepers(siege) < siege.stand.yield * siege.keepers || over > 1.4 * own + 1 { siege.yielded = time; bid(1, .keep, weight: 8) }
             }
             // The keep is taken from within its own ward, not from before it.
             if !units.contains(where: { $0.side == 0 && $0.fights && within($0.report.at, hold.inner) }) { seats[1].threat = 0 }
@@ -358,7 +358,9 @@ extension Command {
         // Before where he means to get in: the middle of the stretch, or the corner the mine is under.
         let about = round(plan.way == .mine ? (hold.towers[plan.site] ?? hold.towers[(plan.site + 1) % hold.towers.count]).map { works[$0].a } ?? site.mid : site.mid)
         // Where there is a way in, that is the way: the one the plan made, or any other.
-        let open = way(through: site), entry = open ?? (siege.lodged || plan.way == .escalade && siege.storms.count < 2 ? hold.stretches.lazy.compactMap { self.way(through: $0) }.first : nil), inner = hold.inner.compactMap { way(through: $0) }.first
+        // Up ladders they do not wait until one stands: they are at the foot of the wall when it does.
+        let foremost = plan.way == .escalade && since > 0 && !siege.thrown ? siege.ladders.indices.last { siege.dropped[$0] < 0 && site.works.contains(siege.ladders[$0].y) }.map { siege.ladders[$0].y } : nil
+        let open = way(through: site) ?? foremost, entry = open ?? (siege.lodged || plan.way == .escalade && siege.storms.count < 2 ? hold.stretches.lazy.compactMap { self.way(through: $0) }.first : nil), inner = hold.inner.compactMap { way(through: $0) }.first
         // How much comes at each stretch, for the besieged to tell where they are wanted.
         let alarm: [Float] = s.side == 0 ? [] : hold.stretches.map { k in strength(0, near: k.mid + k.out * 30, 85) * (way(through: k) != nil ? 4 : 1) }
         var ladder = 0, column = [0, 0, 0], shot = 0, spare = 0

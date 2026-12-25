@@ -32,7 +32,7 @@ package struct Siege: Codable {
     }
     /// What he makes of being thrown back: another try, or none; and why.
     struct Verdict: Codable { var storm: Storm?, why: Why }
-    enum Why: Int, Codable { case few, drawn, open, noWay, noMen, odds }
+    enum Why: Int, Codable { case few, drawn, open, noWay, noMen, odds, late }
 
     /// Seconds of battle in a day, and days before the storm.
     package static let day: Float = 36, days: Float = 3
@@ -70,7 +70,7 @@ package struct Siege: Codable {
     /// What a mine has undermined, and the tick each piece of it goes in.
     var doomed: [SIMD2<Int>] = []
     /// How much of a division must be left for it to go on, and of those who were fresh when the wall was won for them to go on against the keep.
-    static var bears: Float { tune["bears"] ?? 0.58 }
+    static var bears: Float { tune["bears"] ?? 0.61 }
     static var spent: Float { tune["spent"] ?? 0.5 }
     nonisolated(unsafe) package static var tune: [String: Float] = [:]
     /// How hard the towers hit whoever comes up between them: 1 is two shots a second into each ladder's foot from either hand, each as often as not.
@@ -113,7 +113,7 @@ extension Siege {
     /// that the place is taken about as often as it is held (`sieges` in the workbench counts it, at the table and with the soldiers).
     /// `walls`: how hard the walls hit back (Siege.walls): oil and stones do little to a legion under its shields, and much to spearmen without armour.
     private static func odds(_ era: Era) -> (within: Float, walls: Float) {
-        let o: (Float, Float) = switch era { case .bronze: (0.19, 0.25); case .antiquity: (0.38, 1.6); case .medieval: (0.28, 0.6); default: (0.22, 0.7) }
+        let o: (Float, Float) = switch era { case .bronze: (0.28, 0.5); case .antiquity: (0.42, 1.6); case .medieval: (0.34, 0.8); default: (0.27, 0.9) }
         return (tune["within"] ?? o.0, tune["walls"] ?? o.1)
     }
     /// Both armies, unit by unit, each with what it is for: fifteen to thirty thousand without, three to eight within, by the seed. `men`: what a side would
