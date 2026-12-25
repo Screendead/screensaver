@@ -27,7 +27,7 @@ static inline float3 frontLight(constant Look& v, texture2d<float> umbra, float2
 
 // What years of wheels, rain and mending leave on whatever is paved, for the camera.
 static inline float frontStain(float2 at) { return 0.62 + 0.62 * frontGrain(at * 0.021, 91) + 0.34 * frontGrain(at * 0.15, 92) + 0.28 * frontGrain(at * 1.1, 93); }
-// The same of a street, for the camera: what was dug up and laid again in darker or paler stuff, the scars of pipes, cracks, lids, wet in the low places, and what blows about.
+// The same of a street, for the camera: what was dug up and laid again in darker or paler stuff, the scars of pipes, lids, wet in the low places, and what blows about.
 static float3 frontPaved(float2 at, float px) {
     const float fine = frontGrain(at * 1.3, 93), mid = frontGrain(at * 0.19, 92);
     float tone = 0.86 + 0.16 * frontGrain(at * 0.006, 91) + 0.10 * mid + 0.16 * (fine - 0.5);
@@ -38,8 +38,6 @@ static float3 frontPaved(float2 at, float px) {
     // A trench that was filled in again, along the street or across it.
     const float cut = abs((fract((u.y < 0.5 ? at.y : at.x) / 97 + 0.37) - 0.5) * 97);
     tone *= 1 - 0.13 * saturate((0.8 - cut) * px + 0.5) * step(0.45, frontGrain(float2(u.y < 0.5 ? at.x : at.y, 3) / 60, 96));
-    // Cracks, where the ground under it has gone.
-    tone *= 1 - 0.20 * saturate((0.22 - abs(frontGrain(at * 0.045, 97) - 0.5) * 30) * px + 0.5) * smoothstep(0.5, 0.7, frontGrain(at * 0.011, 98));
     // Damp, oil.
     const float damp = smoothstep(0.66, 0.80, 0.6 * frontGrain(at * 0.031, 99) + 0.4 * mid);
     tone *= 1 - 0.20 * damp;
