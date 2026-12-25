@@ -55,7 +55,7 @@ extension Age {
         Sort("Paratroops", Drill(pace: 30, rush: 42, reach: 5, blow: 0.5, beat: 14, health: 2.4, gap: 6, men: 12, sight: 300, hides: 18, limber: 140,
                                  bars: (0.78, 0.24, 0.24, 0.78), worth: 20, heads: 10, pierce: 1, low: 0.3, arm: .raiders, knows: open, dress: Dress.rifle.rawValue)),
     ], beats: [(0, 3, 1.2), (0, 4, 0.9), (0, 5, 1.2), (8, 3, 1), (9, 3, 1.5), (9, 4, 1.5), (9, 6, 3), (9, 7, 3)],
-       usual: [(.foot, 0.38, 1.2), (.rifles, 0.17, 0.74), (.horse, 0.27, 0.95), (.guns, 0.13, 0.65), (.rangers, 0.05, 1.7)], phantoms: 3, raiders: 4, sting: 0.2, wild: 1.8)
+       usual: [(.foot, 0.38, 1.2), (.rifles, 0.17, 0.74), (.horse, 0.27, 0.95), (.guns, 0.13, 0.65), (.rangers, 0.05, 1.7)], phantoms: 3, raiders: 4, sting: 0.16, wild: 1.8)
 
     /// Missile teams that see first beat tanks, tanks and carriers beat foot in the open, guns and rockets beat whoever stays where he is.
     static let jets = Age(.jets, [
@@ -105,5 +105,5 @@ extension Age {
         Sort("Ground Robots", Drill(pace: 36, rush: 52, reach: 6, blow: 1.2, beat: 14, health: 1.6, weight: 5, gap: 8, men: 5, sight: 300, hides: 14, wide: 1.5, limber: 60,
                                     bars: (1, 0.5, 0, 0), worth: 50, heads: 20, long: 2.25, turn: 2, armour: 0.9, pierce: 3, arm: .raiders, knows: open, craft: Craft.robot.rawValue)),
     ], beats: [(0, 2, 1), (0, 3, 1.2), (6, 2, 3), (6, 3, 3), (6, 4, 3)],
-       usual: [(.foot, 0.37, 1.55), (.rifles, 0.2, 1.13), (.horse, 0.27, 0.97), (.guns, 0.11, 0.53), (.rangers, 0.05, 1.2)], phantoms: 0, raiders: 4, sting: 0.2, wild: 1.8)
+       usual: [(.foot, 0.37, 1.55), (.rifles, 0.2, 1.13), (.horse, 0.27, 0.97), (.guns, 0.11, 0.53), (.rangers, 0.05, 1.2)], phantoms: 0, raiders: 4, sting: 0.17, wild: 1.8)
 }

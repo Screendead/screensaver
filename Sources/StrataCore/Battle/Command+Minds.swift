@@ -193,7 +193,7 @@ extension Command {
         if streets { return prowl(s, c, i) }
         if afield {
             if escape(i) { return }
-            if units[i].drill.tank { return duel(s, c, i) }
+            if units[i].drill.tank || units[i].drill.rifle { return duel(s, c, i) }
             if units[i].drill.chariot { return sweep(s, c, i) }
             if units[i].drill.elephant { return trample(s, c, i) }
             if arrayed, units[i].arm == .foot { return block(s, c, i) }

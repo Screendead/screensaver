@@ -4,6 +4,8 @@ import simd
 extension Drill {
     /// Whether it fights from inside armour with a gun that reaches for hundreds of metres.
     var tank: Bool { arm == .horse && long > 0 && missile >= Missile.bullet.rawValue }
+    /// Whether its men fight on foot with something that shoots flat: rifles, machine guns, guns and missiles against tanks.
+    var rifle: Bool { arm == .foot && missile == Missile.bullet.rawValue || arm == .rifles && missile >= Missile.bullet.rawValue }
     var chariot: Bool { craft == Craft.chariot.rawValue }
 }
 
@@ -37,9 +39,9 @@ extension Command {
 
     /// Tanks. They stop where they can see the enemy and he is well within range, at a crest or the edge of a wood if there is one, a good way from each other, and
     /// shoot. They go on by halves, one shooting while the other drives; whoever is getting the worst of it backs off behind smoke with his face to the enemy; and they
-    /// close only on somebody who is broken.
+    /// close only on somebody who is broken. Men with rifles do the same on foot, from cover to cover, and storm whoever is broken or alone against many.
     func duel(_ s: Staff, _ c: Int, _ i: Int) {
-        let u = units[i], k = s.corps[c], here = u.at, range = u.drill.range
+        let u = units[i], k = s.corps[c], here = u.at, range = u.drill.range, tank = u.drill.tank
         mates(s, i)
         var foe = -1, close = Float.infinity, against: Float = 0, along: Float = u.strength, whole = false
         for g in s.known where time - g.time < 20 && units[g.unit].report.men >= 1 {
@@ -51,13 +53,13 @@ extension Command {
         (units[i].foe, units[i].quarry, units[i].charges, units[i].holdsFire, units[i].gait) = (close, nil, false, false, 0)
         guard foe >= 0, close < range * 1.7 else {
             units[i].way = onward(s, c, i)
-            units[i].shape = simd_distance(here, u.station) > 160 || pours(k) ? .column : .line
+            units[i].shape = tank && (simd_distance(here, u.station) > 160 || pours(k)) ? .column : u.drill.knows(.line) ? .line : .loose
             units[i].look = u.front
             return
         }
         let enemy = s.sightings[foe].at, to = simd_normalize(enemy - here + 0.01), near = min(range, 700)
         units[i].look = to
-        units[i].shape = .line
+        units[i].shape = u.drill.knows(.line) ? .line : .loose
         /// The best of the places round about: how gladly he would stand at each, and nobody else there already.
         func pick(_ steps: [Float], _ worth: (SIMD2<Float>) -> Float) -> SIMD2<Float>? {
             var best = worth(here) + 0.3 - crowd(here), at: SIMD2<Float>?
@@ -72,7 +74,7 @@ extension Command {
         func crowd(_ p: SIMD2<Float>) -> Float {
             var sum: Float = 0
             for f in s.own where f.unit != i {
-                let v = units[f.unit], bound = v.way.last ?? f.at, room = f.half + u.extent.y + (v.drill.long > 0 ? 34 : 14), d = min(simd_distance(bound, p), simd_distance(f.at, p) + 10)
+                let v = units[f.unit], bound = v.way.last ?? f.at, room = f.half + u.extent.y + (v.drill.long > 0 && u.drill.long > 0 ? 34 : tank ? 14 : 5), d = min(simd_distance(bound, p), simd_distance(f.at, p) + 10)
                 if d < room { sum += 2.2 * (1 - d / room) }
             }
             return sum
@@ -80,14 +82,14 @@ extension Command {
         // The worst of it: too few left, or too few beside him. He goes on backing until he has got out of it.
         let beaten = broken(i) || u.report.men < 0.55 * Float(u.men) && whole || whole && along < 0.45 * against
         if beaten, close < range * 0.95 {
-            if units[i].smoke == 0 { units[i].smoke = Unit.smokes }
+            if tank, units[i].smoke == 0 { units[i].smoke = Unit.smokes }
             units[i].way = pick([130, 70]) { p in simd_dot(p - here, -to) / 60 + self.lie.cover[self.lie.square(p)] * 0.5 }.map { [$0] } ?? []
-            units[i].gait = u.drill.pace * 0.72
+            units[i].gait = u.drill.pace * (tank ? 0.72 : 1.3)
             return
         }
-        if !whole, close < range, along > against {
-            units[i].way = close > 60 ? [enemy - to * 40] : []
-            units[i].charges = close > 60
+        if !whole && along > against || u.arm == .foot && along > 2.4 * against && close < 0.6 * near, close < range {
+            units[i].way = close > 60 ? [enemy - to * (tank ? 40 : 10)] : []
+            units[i].charges = close > (tank ? 60 : 20)
             return
         }
         // One half drives while the other shoots; and nobody turns back from where he is going before he is there.
@@ -101,7 +103,9 @@ extension Command {
             if self.field.clear(p, enemy) { v += 0.7 }
             v += 0.45 * min(max(self.lie.prominence[q] / 12, -1), 1)
             // At the edge of a wood, not in the middle of it.
+            if !tank { v += 0.9 * min(self.lie.cover[q], 0.6) + (self.field.built.isEmpty ? 0 : 0.7 * self.field.sheltered(p, from: enemy)) } else {
             v += self.lie.cover[q] > 0.15 && self.field.cover[self.field.index(simd_clamp(ahead, .zero, SIMD2<Float>(self.field.size) - 1))] < 0.12 ? 0.5 : -0.5 * self.lie.cover[q]
+            }
             if pouring { v += (bold ? 0.9 : 0.35) * min(max((now - far[q]) / 110, -1), 1) } else { v -= max(simd_distance(p, u.station) - 180, 0) / 90 }
             return v
         }.map { [$0] } ?? []

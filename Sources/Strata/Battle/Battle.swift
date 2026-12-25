@@ -82,7 +82,7 @@ package final class Battle: Fight {
         rigs = Rigs(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
                       fear: lab.number("fear", 0.035), calm: lab.number("calm", 0.08), dread: lab.number("dread", 0.32),
-                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22), cut: lab.number("cut", 0.028),
+                      shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22) * command.sting, cut: lab.number("cut", 0.028),
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace, kinds: UInt32(command.era.troops.count), rigs: UInt32(rigs.count))
         ground = Ground(lab, field)
         havoc = Havoc(lab, field, minded: command.afield ? Battle.late + 1 : 0)
