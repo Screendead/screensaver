@@ -26,7 +26,7 @@ extension Command {
     /// Whoever is to go round marches by night and lies hidden half way; the guns go up to the best height near their line, all of them before the sector that is to be
     /// broken through, and are dug in; whoever is to hold raises works before his first line. By night these are only begun: the men raise them when they have come.
     func dispose(_ s: Staff) {
-        let done = time >= 0, digs = era.digs, massed = s.idea.flatMap { i -> SIMD2<Float>? in
+        let done = time >= 0, digs = era.digs, massed = arrayed ? nil : s.idea.flatMap { i -> SIMD2<Float>? in
             guard i.kind == .through, let atlas, case let ways = atlas.approaches(of: s.side, to: i.foe), !ways.isEmpty else { return nil }
             return atlas.spots[ways[min(i.main, ways.count - 1)].near]
         }

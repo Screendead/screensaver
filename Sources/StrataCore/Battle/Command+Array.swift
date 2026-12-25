@@ -49,25 +49,35 @@ extension Command {
         // What stands in front, from the front: chariots, bowmen and bombards, foot, engines, horse; and within each whoever his marshal had foremost.
         func row(_ i: Int) -> Int { units[i].drill.chariot ? 0 : units[i].arm == .foot ? 2 : units[i].arm == .horse ? 4 : bows.contains(i) ? 1 : 3 }
         let foremost = Dictionary(uniqueKeysWithValues: mine.map { ($0, within(units[$0].station)) })
-        // The sectors of the corps are kept apart by the ground each asked for; only what lies on something else moves.
-        for i in mine.filter({ !units[$0].drill.elephant }).sorted(by: { (s.deeps($0, units), row($0), foremost[$0]!.y, $0) < (s.deeps($1, units), row($1), foremost[$1]!.y, $1) }) {
-            units[i].shape = ordered(units[i])
-            let e = units[i].extent, half = e.y + Command.lane.x / 2, deep = e.x + Command.lane.y, want = foremost[i]!
-            var best = Float.infinity, chosen: SIMD2<Float>?
-            // Rather further back than aside, and only forward if there is no other ground.
-            for n in 0..<76 {
-                let back = n % 2 == 0 ? n / 2 : -(n + 1) / 2, y = want.y + Float(back) * cell, far = Float(back) * cell * (back < 0 ? -2.5 : 1.3)
-                guard Float(n / 2) * cell * 1.3 < best else { break }
-                for k in 0..<140 {
-                    let x = want.x + Float(k % 2 == 0 ? k / 2 : -(k + 1) / 2) * cell, cost = far + abs(x - want.x)
-                    guard cost < best else { if k % 2 == 0 { break }; continue }
-                    if room(SIMD2(x, y), half, deep) { (best, chosen) = (cost, SIMD2(x, y)); break }
+        let order = mine.filter { !units[$0].drill.elephant }.sorted { (s.deeps($0, units), row($0), foremost[$0]!.y, $0) < (s.deeps($1, units), row($1), foremost[$1]!.y, $1) }
+        for i in order { units[i].shape = ordered(units[i]) }
+        // The sectors of the corps are kept apart by the ground each asked for; only what lies on something else moves. An army too large for its ground closes up its
+        // lanes, so that nobody stands on anybody.
+        var drawn: [SIMD2<Float>] = [], crammed = Int.max
+        for lane in [Command.lane, Command.lane * 0.5, SIMD2(3, 3)] where crammed > 0 {
+            taken = [Bool](repeating: false, count: wide * tall)
+            var spots: [SIMD2<Float>] = [], without = 0
+            for i in order {
+                let e = units[i].extent, half = e.y + lane.x / 2, deep = e.x + lane.y, want = foremost[i]!
+                var best = Float.infinity, chosen: SIMD2<Float>?
+                // Rather further back than aside, and only forward if there is no other ground.
+                for n in 0..<220 {
+                    let back = n % 2 == 0 ? n / 2 : -(n + 1) / 2, y = want.y + Float(back) * cell, far = Float(back) * cell * (back < 0 ? -2.5 : 1.3)
+                    guard Float(n / 2) * cell * 1.3 < best else { break }
+                    for k in 0..<220 {
+                        let x = want.x + Float(k % 2 == 0 ? k / 2 : -(k + 1) / 2) * cell, cost = far + abs(x - want.x)
+                        guard cost < best else { if k % 2 == 0 { break }; continue }
+                        if room(SIMD2(x, y), half, deep) { (best, chosen) = (cost, SIMD2(x, y)); break }
+                    }
                 }
+                if chosen == nil { without += 1 }
+                let q = chosen ?? want
+                _ = room(q, half, deep, take: true)
+                spots.append(q)
             }
-            let q = chosen ?? want
-            _ = room(q, half, deep, take: true)
-            station(i, place(q), face, now: true)
+            if without < crammed { (drawn, crammed) = (spots, without) }
         }
+        for (i, q) in zip(order, drawn) { station(i, place(q), face, now: true) }
         for (n, i) in beasts.enumerated() {
             units[i].shape = .line
             let x = ((Float(n) + 0.5) / Float(beasts.count) - 0.5) * camp.width * 0.9
