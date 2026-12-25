@@ -41,7 +41,9 @@ package struct Unit: Codable {
     /// The nearest of its own, whom it keeps clear of until it is near the enemy; -1 for none. And how near he is, as far as its captain knows.
     var beside = SIMD8<Int32>(repeating: -1), foe = Float.greatestFiniteMagnitude
     /// Whether it still keeps its distance from the others of its side.
-    var orderly: Bool { foe > 240 && !charges && report.engaged < 0.04 }
+    var orderly: Bool { (foe > 240 || drill.tank) && !charges && report.engaged < 0.04 }
+    /// Whether nobody else can go through it: it stands shoulder to shoulder, or has a body.
+    var solid: Bool { drill.long > 0 || drill.range == 0 && shape != .loose }
     /// Seconds since the enemy came between it and its seat.
     package var cut: Float = 0
     /// Seconds since it was caught between enemies on two sides.
@@ -58,6 +60,10 @@ package struct Unit: Codable {
     package var strength: Float { report.men * drill.worth / 500 }
     /// How fast it is to go, whatever its drill says; 0 for as that has it. And whether it goes over the top, where a line stays a line.
     package var gait: Float = 0, level = false
+    /// Whether it is on its way out of a fire; and the seconds until it can lay smoke again: for the first few of them nobody sees it to aim at.
+    var flees = false, smoke: Float = 0
+    static let smokes: Float = 30
+    package var screened: Bool { smoke > Unit.smokes - 7 }
     /// Whether its line is the long thin one of an assault, so many ranks deep and its men so much further apart.
     package var spread = false
     /// Whether they keep as close to each other as a room needs.
@@ -82,7 +88,7 @@ package struct Unit: Codable {
         let gap = scared > 0 && arm != .guns ? drill.gap * 1.5 : drill.gap
         func files(_ deep: Float) -> Float { max((n / deep).rounded(.up), 1) }
         switch shape {
-        case .column: return (max(min(drill.long > 0 ? 1 : drill.men < 40 && drill.heads > 1 ? 2 : arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
+        case .column: return (max(min(drill.chariot ? files(drill.deep) : drill.long > 0 ? 1 : drill.men < 40 && drill.heads > 1 ? 2 : arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
         case .line: return spread ? (files(Unit.spread.deep), gap * Unit.spread.gap) : (files(drill.deep), gap)
         case .block: return (max((n * 1.8).squareRoot().rounded(.up), 1), tight ? 3.4 : gap)
         case .loose: return (files(drill.men < 40 && drill.missile > 0 ? drill.deep : 4), gap * 1.7)

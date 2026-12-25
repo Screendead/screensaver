@@ -118,14 +118,45 @@ constant uint ROUND = 1 << 8, HEADING = 0x1fe00, REACH = 0xfe0000, RALLIED = 1 <
 static inline uint headed(float2 o) { return (uint(atan2(o.y, o.x) / (2 * M_PI_F) * 256 + 256.5) & 255) << 9; }
 static inline float2 headingOf(uint wait) { const float a = float((wait >> 9) & 255) * (2 * M_PI_F / 256); return float2(cos(a), sin(a)); }
 
-template <bool RICH>
+// How hot it burns where a man stands or means to go.
+static inline float heatAt(texture2d<float> blaze, float2 at) { return blaze.read(uint2(clamp(at / HEARTH, float2(0), float2(blaze.get_width(), blaze.get_height()) - 1))).r; }
+// Which way he goes who has fire before him or about him: out of it by the shortest way, sooner against the wind than with it, and otherwise round it.
+static inline float2 shun(texture2d<float> blaze, texture2d<float> shore, constant Rules& r, float2 at, float2 want, float2 wind, float ahead, float rush, uint who) {
+    const float go = length(want);
+    if (heatAt(blaze, at) > AFIRE) {
+        float best = 1e9;
+        float2 out = 0;
+        for (int k = 0; k < 16; k++) {
+            const float a = k * M_PI_F / 8;
+            const float2 way = float2(cos(a), sin(a));
+            for (int far = 1; far <= 12; far++) {
+                if (!r.open && room(shore, at + way * far * HEARTH, r) < 1) break;
+                if (heatAt(blaze, at + way * far * HEARTH) > AFIRE) continue;
+                const float cost = far * (1 + 0.25 * dot(way, wind)) - (go > 1 ? 1.5 * dot(way, want / go) : 0);
+                if (cost < best) { best = cost; out = way; }
+                break;
+            }
+        }
+        return best < 1e9 ? out * rush : want;
+    }
+    if (go < 1 || heatAt(blaze, at + want / go * ahead) <= AFIRE) return want;
+    for (int k = 1; k <= 10; k++) {
+        const float a = ((k + who) & 1 ? 1 : -1) * ((k + 1) / 2) * 0.5;
+        const float2 way = float2(cos(a) * want.x - sin(a) * want.y, sin(a) * want.x + cos(a) * want.y);
+        if (heatAt(blaze, at + way / go * ahead) <= AFIRE) return way;
+    }
+    return 0;
+}
+
+// FIRE: whether they mind what burns.
+template <bool RICH, bool FIRE>
 kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* men [[buffer(1)]], const device uint* start [[buffer(2)]], constant Post* posts [[buffer(3)]],
                  constant Drill* drills [[buffer(4)]], const device Sense* senses [[buffer(5)]], const device uint* wounds [[buffer(6)]], const device Burst* bursts [[buffer(7)]],
                  constant float2* trails [[buffer(8)]], constant float2* flights [[buffer(9)]], device atomic_int* musters [[buffer(10)]], const device uint* numbers [[buffer(11)]],
                  device Grave* graves [[buffer(12)]], device atomic_uint* heads [[buffer(13)]], const device ushort* roads [[buffer(14)]], const device float2* stands [[buffer(15)]],
                  constant Post* before [[buffer(16)]], const device uint* hosts [[buffer(17)]],
                  const device Rig* rigs [[buffer(18)]], device Rig* driven [[buffer(19)]], device Crew* crews [[buffer(20)]], constant uint* rigOf [[buffer(21)]], device Shot* shots [[buffer(22)]],
-                 constant Rules& r [[buffer(23)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], texture2d<float> lodge [[texture(2)]], texture2d<float> lanes [[texture(3)]],
+                 constant Rules& r [[buffer(23)]], texture2d<float> land [[texture(0)]], texture2d<float> shore [[texture(1)]], texture2d<float> lodge [[texture(2)]], texture2d<float> lanes [[texture(3)]], texture2d<float> blaze [[texture(4)]], constant float2& wind [[buffer(24)]],
                  uint i [[thread_position_in_grid]]) {
     if (i >= start[r.cells.x * r.cells.y]) { men[i].mood = 0; return; }
     Soldier a = sorted[i];
@@ -278,12 +309,20 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
             way &= ~ROUND;
         } else if (way & HUNTS) want = headingOf(way) * d.rush * (0.7 + 0.4 * unit(pcg3(uint3(self, a.unit, 14)).x));
         else if (way & ROUND) want = headingOf(way) * hurry;
+        else if (FIRE && rides && arm == HORSE && d.turn < 1.2) {
+            // What beasts draw or carry cannot turn on the spot: it keeps the pace of its file, bears over to its place in it rather than making for it, and stands where the
+            // file stands, near enough.
+            const float2 ahead = p.shape == COLUMN && abs(o.x) > 0.5 ? float2(stand.off.y, -stand.off.x) / o.x : gait > 2 ? drift / gait : p.face;
+            const float2 bear = want + ahead * 34;
+            want = gait < 2 && far < 45 ? 0 : normalize(bear) * clamp(gait + dot(want, ahead) * 1.1, far > 60 ? d.pace : 0.0, hurry);
+        }
         else {
             want = drift * (p.shape == COLUMN ? 0.0 : 1.0) + want * min(hurry, min(sqrt(d.limber * far), far * 4)) / max(far, 0.01);
             want *= min(1.0, hurry * 1.1 / max(length(want), 0.01));
         }
         if (p.flags & VICTOR && !rides) want += 7 * gauss2(uint3(a.unit << 8 | self, r.n / 7, 6));
     }
+    if (FIRE && !(p.flags & ABOARD)) want = shun(blaze, rides ? lanes : shore, r, a.at, want, wind, rides ? d.long_ + 14 : 11, d.rush, a.unit);
     want *= ease;
     if (rides) {
         Rig q = rigs[own];
@@ -313,6 +352,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         q.at = next;
         q.side = p.colours;
         q.harm = min(1 - a.health, 0.75f);
+        if (FIRE) q.flags = (q.flags & ~SMOKING) | (p.flags & SCREENED ? SMOKING : 0);
         const bool engine = d.armour > 1.5;
         q.heat = clamp((q.heat - (engine ? 0.25 : 0.0)) * 0.93 + (engine ? 0.25 : 0.0) + (did == 2 ? d.missile >= BULLET ? 0.7 : d.missile == BALL ? 1.0 : 0.0 : 0.0), 0.0, 1.8);
         if (d.missile == BOULDER || d.missile == BOLT) q.beat = did == 2 ? floor(q.beat) + 1 : min(q.beat + 1 / d.load, floor(q.beat) + 0.97);
@@ -364,8 +404,9 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
     if (s.near < 5) atomic_fetch_add_explicit(&m[6], 1, memory_order_relaxed);
 }
 
-template [[host_name("move")]] kernel decltype(moveOf<false>) moveOf<false>;
-template [[host_name("moveRich")]] kernel decltype(moveOf<true>) moveOf<true>;
+template [[host_name("move")]] kernel decltype(moveOf<false, false>) moveOf<false, false>;
+template [[host_name("moveRich")]] kernel decltype(moveOf<true, false>) moveOf<true, false>;
+template [[host_name("moveField")]] kernel decltype(moveOf<true, true>) moveOf<true, true>;
 
 // The armies as they are drawn up.
 kernel void enlist(device Soldier* men [[buffer(0)]], const device uint* unitOf [[buffer(1)]], constant Post* posts [[buffer(2)]], constant Drill* drills [[buffer(3)]],

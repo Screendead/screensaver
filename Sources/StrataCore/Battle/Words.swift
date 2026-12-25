@@ -44,6 +44,8 @@ enum Word {
     case losing(Spot), giving(Spot), bare, behind, spent(Spot), weak, costly(Spot), solid(Spot), stuck(Spot), finished(String), silence(Spot)
     // What he answers.
     case go(Party, Spot), after(Party, Spot), round(Party, Spot), seize(Party), back(Party), home(Spot), stand, again
+    // How a day ends: no further; away, behind a rearguard; that they are going, and after them; and to whoever went round and found them waiting.
+    case halt, lost, retreat, fleeing, pursue, screen, relieve(Party)
     // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
     case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, thrown, keep, drawOff, nightfall
@@ -125,6 +127,13 @@ enum Word {
         case .home(let p): return say("Then come back from \(p.name).", "Then fall back from \(p.name).", "Then fall back from \(p.name).", "Pull out of \(p.name).")
         case .stand: return say("All of you, stand by me.", "Everyone, back to the camp.", "Everyone, fall back on headquarters.", "Everyone, fall back to me.")
         case .again: return say("Send another man.", "Send another rider.", "Send a runner.", "Try them again.")
+        case .halt: return say("No further. Hold what we have.", "No further. Hold what we have.", "Stop the attack. Hold what we have.", "Stop the attack. Hold what you've got.")
+        case .relieve(let who): return say("\(whom(who)), the attack is yours now.", "\(whom(who)), take over the attack.", "\(whom(who)), take over the attack.", "\(whom(who)), you take over the attack.")
+        case .lost: return say("The day is lost.", "The day is lost.", "We cannot win this.", "We can't win this.")
+        case .retreat: return say("Sound the retreat. The rearguard stands.", "Sound the retreat. The rearguard will cover it.", "General retirement. Rearguard to cover.", "All units pull out. Rearguard, hold them off.")
+        case .fleeing: return say("They are leaving the field.", "They are leaving the field.", "They are pulling out.", "They're pulling out.")
+        case .pursue: return "\(whom(.horse)), after them. " + say("The rest, into their camp.", "The line will advance.", "General advance.", "Everyone else, forward.")
+        case .screen: return say("Hold them there. We go another way.", "Hold them there. We go another way.", "Hold them there. We go another way.", "Pin them there. We go another way.")
 
         case .assault(let way, let wall):
             switch way {

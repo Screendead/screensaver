@@ -116,6 +116,19 @@ final class Works: Layer {
         e.setVertexBytes(&all, length: MemoryLayout<All>.stride, index: 3)
         e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         e.setFragmentBytes(&all, length: MemoryLayout<All>.stride, index: 1)
-        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: (look.optic == Optic.satellite.number ? 3 : 2) * count)
+        // The camera's shadows are laid in its shadow pass: here only the side each work shows, and the work.
+        if look.optic == Optic.satellite.number { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 2 * count, baseInstance: count) }
+        else { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 2 * count) }
+    }
+    func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
+        guard count > 0 else { return }
+        var look = look, all = All(count: UInt32(count), era: 0)
+        e.setRenderPipelineState(gpu.shape("workVertex", "workShadeFragment", .r8Unorm, .most))
+        e.setVertexBuffer(laid, offset: 0, index: 0)
+        e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
+        battle.command.houses.map(\.ink).withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
+        e.setVertexBytes(&all, length: MemoryLayout<All>.stride, index: 3)
+        e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: count)
     }
 }

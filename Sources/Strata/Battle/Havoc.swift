@@ -16,6 +16,8 @@ final class Havoc {
     let cinders: MTLBuffer
     /// The cells that burn, and the draw of their flames.
     let hearths: MTLBuffer, lit: MTLBuffer
+    /// How much of each square of the staff's map burnt in each tick not yet reported; nothing where nobody minds a fire.
+    let alight: [MTLBuffer]
     /// Units a second.
     let wind: SIMD2<Float>
     let head: MTLBuffer
@@ -24,7 +26,10 @@ final class Havoc {
     /// The officers at the last tick and the one before it.
     private var officers: [StrataCore.Officer] = [], before: [StrataCore.Officer] = [], fallen = 0
 
-    init(_ lab: Lab, _ field: Field) {
+    /// `minded`: the ticks for which command waits to hear of a fire, and one more; 0 if it never does.
+    init(_ lab: Lab, _ field: Field, minded: Int) {
+        alight = (0..<minded).map { _ in lab.buffer(field.ways.stand.count * 4, shared: true) }
+        for b in alight { memset(b.contents(), 0, b.length) }
         let g = field.size / Havoc.hearth, cells = Havoc.hearth / Field.cell
         var dice = StrataCore.Dice(lab.seed, 41)
         wind = field.wind * dice.uniform(5, 13)
@@ -56,7 +61,13 @@ final class Havoc {
     }
 
     /// The end of a tick, once the men have moved.
-    func tick(_ p: Pass, _ battle: Battle) {
+    /// What burnt in the tick that command now hears of.
+    func hear(_ slot: Int, _ command: Command) {
+        guard !alight.isEmpty else { return }
+        command.smell(UnsafeBufferPointer(start: alight[slot].contents().bindMemory(to: UInt32.self, capacity: alight[slot].length / 4), count: alight[slot].length / 4))
+    }
+    func clear(_ slot: Int) { if !alight.isEmpty { memset(alight[slot].contents(), 0, alight[slot].length) } }
+    func tick(_ p: Pass, _ battle: Battle, _ slot: Int) {
         let r = battle.rules
         if atlas == nil { atlas = Atlas(battle.lab.gpu.device, battle.command) }
         if let b = atlas.tick(battle.command, r.n, now: battle.seconds, pace: battle.pace, seen: battle.seen) { p.run("ruin", SIMD2(Havoc.bursting, 1), buffers: [cinders, head], b, wind) }
@@ -66,6 +77,7 @@ final class Havoc {
         p.run("rake", SIMD2(1, 1), buffers: [lit])
         p.run("burn", fires[0].size, textures: fires, buffers: [battle.bursts, cinders, head, hearths, lit], r, wind)
         fires.swapAt(0, 1)
+        if !alight.isEmpty { p.run("alight", fires[0].size, textures: [blaze], buffers: [alight[slot]], r) }
 
         let c = battle.command, now = battle.seconds
         before = officers.count == c.officers.count ? officers : c.officers

@@ -111,9 +111,12 @@ final class Scape {
             }
 
             var e = target([laid])
-            bind(e, "wholeVertex", "umbraFragment", both: false, [ground.rise])
-            e.setFragmentBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
-            lay(e, 3, 1)
+            // About a place under siege the camera takes the hills for swells of the ground (scapeFragment), which throw no shadows.
+            if look.optic != Optic.satellite.number || ground.environs[12].x == 0 {
+                bind(e, "wholeVertex", "umbraFragment", both: false, [ground.rise])
+                e.setFragmentBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
+                lay(e, 3, 1)
+            }
             if ground.lineCount > 0 {
                 for (vertex, corners) in [("lineCastVertex", 4), ("rubbleVertex", 4), ("wallCastVertex", 12)] { bind(e, vertex, "castFragment", ground.lines, both: false); lay(e, corners, ground.lineCount) }
             }
@@ -125,6 +128,7 @@ final class Scape {
             bind(e, "wholeVertex", "scapeFragment", both: true, [ground.relief, ground.bedrock, ground.wet, ground.land, ground.rise, ground.grain, laid, wear, blaze])
             e.setFragmentBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
             e.setFragmentBytes(&country, length: MemoryLayout<Ground.Country>.stride, index: 2)
+            ground.environs.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
             lay(e, 3, 1)
             e.setFragmentBytes(&country, length: MemoryLayout<Ground.Country>.stride, index: 1)
             if ground.lineCount > 0 { bind(e, "courseVertex", "courseFragment", ground.lines, both: true, [ground.grain]); lay(e, 4, ground.lineCount) }

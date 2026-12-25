@@ -258,9 +258,9 @@ package final class Council {
 
     /// Whether one side should change something in the midst of it: send one corps elsewhere, or, if it is `turning`, the whole army. Each change is tried against
     /// a few things the enemy may be up to, and the likeliest again against others, since the best of many tries is mostly lucky. Nil if none is clearly better than going on.
-    func again(_ side: Int, _ all: [Counter], going now: [[Leg]], idea: Idea?, at time: Float, turning: Bool, _ dice: inout Dice, fight: (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> Choice? {
+    func again(_ side: Int, _ all: [Counter], going now: [[Leg]], idea: Idea?, at time: Float, turning: Bool, barred: [Idea] = [], _ dice: inout Dice, fight: (_ orders: [[[Leg]]], _ luck: UInt32) -> SIMD4<Float>) -> Choice? {
         var changes = errands(side, all, now, idea).map { e in var l = now; l[e.corps] = e.legs; return Choice(idea: idea, legs: l, value: 0.03, why: e.why, spot: Int32(e.spot)) }
-        if turning { changes += turns(side, all, now, idea, at: time, &dice) }
+        if turning { changes += turns(side, all, now, idea, at: time, barred: barred, &dice) }
         /// What each of these is worth more than going on. The enemy goes on as he does, or does anything he might still think of.
         func gains(_ list: [Int], _ hands: [Bool]) -> [Float] {
             var gain = [Float](repeating: 0, count: list.count)
@@ -289,7 +289,7 @@ package final class Council {
 
     /// What the whole army might do instead, and as `value` what that must be worth: one or two other plans; for whoever is the weaker, to let them come, or to stand
     /// together about its seat; or to go on, but with a corps that has had enough taken out of the line.
-    private func turns(_ side: Int, _ all: [Counter], _ now: [[Leg]], _ idea: Idea?, at time: Float, _ dice: inout Dice) -> [Choice] {
+    private func turns(_ side: Int, _ all: [Counter], _ now: [[Leg]], _ idea: Idea?, at time: Float, barred: [Idea], _ dice: inout Dice) -> [Choice] {
         let mine = all.filter { $0.side == side && !$0.show && $0.corps < now.count }, home = [Leg(spot: Int32(side), kind: .strike)]
         guard let foe = idea?.foe, foe != side, !mine.isEmpty else { return [] }
         func strength(_ s: Int) -> Float { all.reduce(0) { $0 + ($1.side == s && !($1.show && s == side) ? $1.strength : 0) } }
@@ -302,7 +302,8 @@ package final class Council {
         }
         if k > 0 {
             let wait = even < 0.9 ? [Idea(kind: .counter, foe: foe, main: dice.below(k), hour: 12, feint: 0)] : []
-            for i in wait + ideas(side, all, &dice).filter({ $0.kind != .counter }).prefix(2) where i != idea {
+            // What has failed already is not tried again.
+            for i in wait + ideas(side, all, &dice).filter({ $0.kind != .counter }).prefix(2) where i != idea && !barred.contains(where: { $0.kind == i.kind && $0.foe == i.foe && $0.main == i.main }) {
                 var legs = orders(i, side, all, now: time)
                 while legs.count < now.count { legs.append([]) }
                 out.append(Choice(idea: i, legs: legs, value: 0.05, why: .turn, spot: Int32(foe)))

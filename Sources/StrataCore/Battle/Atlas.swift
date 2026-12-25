@@ -43,15 +43,21 @@ final class Atlas {
                 guard far[first + 2][ways.footing(spots[first])] < 2 * straight + 160 else { (spots, asked, far, next, breadth) = (Array(spots.prefix(first)), Array(asked.prefix(first)), Array(far.prefix(first)), Array(next.prefix(first)), Array(breadth.prefix(first))); continue }
                 avenues.append(Avenue(ends: SIMD2(a, b), mouths: SIMD2(first, first + 2), gate: first + 1, round: 0))
             }
+            // In an open battle of any age but powder's, no way round one enemy leads over the ground of another.
+            // Nor does one hug the edge of the field, where nobody can see what comes of it: it keeps a tenth of the field's breadth from it, or there is none.
+            let open = !field.engagement.era.passed && field.setting == nil && field.stronghold == nil, others = open ? (0..<sides).filter { $0 != a && $0 != b }.map { field.camps[$0] } : []
+            let brim = SIMD2<Float>(field.size) / 10
+            func edge(_ p: SIMD2<Float>) -> Bool { open && (any(p .< brim) || any(p .> SIMD2<Float>(field.size) - brim)) }
             for side in [-1, 1] as [Float] {
                 // Not through the middle, nor by the other end.
                 let middle = (from + to) / 2
                 for q in 0..<squares {
                     let d = stand[q] - middle, x = simd_dot(d, right) * side
-                    dread[q] = abs(simd_dot(d, ahead)) > straight(from, to) / 2 + 330 || x > wide / 2 + 40 ? 0 : x < 0 ? 30 : 8
+                    dread[q] = others.contains { $0.off(stand[q]) < 240 } ? 80 : edge(stand[q]) ? 60 : abs(simd_dot(d, ahead)) > straight(from, to) / 2 + 330 || x > wide / 2 + 40 ? 0 : x < 0 ? 30 : 8
                 }
                 router.distances(to: spots[b], into: down, dread: dread)
                 let way = road(from: spots[a], down: down)
+                guard !way.contains(where: { p in others.contains { $0.off(p) < 200 } }), way.filter(edge).count * 8 < way.count else { continue }
                 guard way.count > 12, let widest = way.indices.max(by: { simd_dot(way[$0] - middle, right) * side < simd_dot(way[$1] - middle, right) * side }), simd_dot(way[widest] - middle, right) * side > wide / 2 + 30 else { continue }
                 func at(_ along: Float) -> Int { way.indices.min { abs(simd_dot(way[$0] - middle, ahead) - along) < abs(simd_dot(way[$1] - middle, ahead) - along) }! }
                 let reach = straight(from, to) / 2 + 60, first = spots.count

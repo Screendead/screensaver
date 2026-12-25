@@ -82,6 +82,19 @@ fragment float4 reekFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     const float puffs = saturate(0.18 + 1.10 * abs(2 * n1.g - 1) + 0.70 * abs(2 * n2.r - 1) + 0.26 * abs(2 * n3.r - 1)), thick = s.r + s.g + s.b, body = thick * (0.42 + 1.25 * puffs);
     const float4 ahead = HANGS(at - SUNWARD * 6), past = HANGS(at + SUNWARD * 6);
     #undef HANGS
+    if (FED && dust.a < 0.75) {
+        // Dust is no smoke: it starts at the feet and hangs low, thin enough to see the men through it, is drawn out along the wind, and is the ground's own colour, a little
+        // paler, with the sun on the side it comes from. Smoke stands in it as it would anywhere.
+        const float2 way = wind / max(length(wind), 1e-3), along = float2(dot(blown, way), dot(blown, float2(-way.y, way.x)));
+        const float streaks = grain.sample(again, along / float2(310, 64)).r + 0.6 * (grain.sample(again, along / float2(120, 23) + 0.4).g - 0.5), smoke = s.r + s.b;
+        const float veil = 0.40 * (1 - exp(-1.5 * s.g * saturate(1.7 * streaks - 0.25))), pall = 0.94 - 0.94 * exp(-1.9 * max(smoke * (0.42 + 1.25 * puffs) - 0.09 * (1 - puffs), 0.0));
+        const float3 sky = skylight(v), sun = sunlight(v) * mix(0.28, 1.0, flatOf(v));
+        const float towards = saturate(0.55 + 2.5 * (past.g - ahead.g)), lit = saturate(0.50 + 1.1 * (puffs - 0.40) + 0.9 * clamp((past.r + past.b) - (ahead.r + ahead.b), -0.5, 0.5));
+        const float3 pale = mix(float3(dot(dust.rgb, GREYS)), dust.rgb, 0.55) * 0.78 * (sky + sun * (0.55 + 0.45 * towards));
+        float3 dark = (s.r * float3(0.78, 0.78, 0.77) + s.b * float3(0.075, 0.070, 0.066)) / max(smoke, 1e-3) * (sky * (0.75 + 0.5 * puffs) + sun * (0.30 + 0.70 * lit));
+        dark += float3(1.3, 0.36, 0.04) / exposureOf(v) * min(s.a, 1.0) * smoothstep(0.45, 0.9, puffs + 0.5 * (n3.g - 0.5)) * 0.35 * step(0.25, dust.a);
+        return float4(dark * pall + pale * veil * (1 - pall), pall + veil * (1 - pall));
+    }
     // Thin smoke is torn to wisps; thick smoke hides what is under it.
     float a = 0.94 - 0.94 * exp(-1.9 * max(body - 0.09 * (1 - puffs), 0.0));
     const float3 parts = s.rgb / max(thick, 1e-3), skin = parts.r * float3(0.78, 0.78, 0.77) + parts.g * dust.rgb + parts.b * float3(0.075, 0.070, 0.066);
