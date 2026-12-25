@@ -47,6 +47,8 @@ enum Word {
     // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
     case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, thrown, keep, drawOff, nightfall
+    // Trenches: why an attack is made as it is, how it is ordered, and how it ended.
+    case wind, dark, theirs(Spot), wire(Spot), shells(Spot), gas(Spot), tanks(Spot), across(Spot), retake, over(Spot), won(Spot), regained(Spot), thrownBack(Spot), nobody
     // News that needs no answer. `wings`: what flies, against whom, and where.
     case taken(Spot), gone(Spot), straw(Spot), mine(Spot), powder, general, marshal(Spot), lead, camp, cut(Spot), victory, wings(Craft, Arm, Spot)
 
@@ -135,6 +137,21 @@ enum Word {
         case .keep: return "The wall is lost. Back to the keep."
         case .drawOff: return "Too many are dead. Give it up."
         case .nightfall: return "It is getting dark. Give it up."
+
+        case .wind: return "The wind is blowing their way."
+        case .dark: return "It is dark enough."
+        case .theirs(let p): return "They are in our trench \(p.at)."
+        case .wire(let p): return "Their wire \(p.at) is not cut."
+        case .shells(let p): return "Shell it. Then over the top \(p.at)."
+        case .gas(let p): return "Gas. Then over the top \(p.at)."
+        case .tanks(let p): return "Tanks first \(p.at). Then over the top."
+        case .across(let p): return "A few of you, across \(p.at). Quietly."
+        case .retake: return "Take it back, before they settle in."
+        case .over(let p): return "Over the top \(p.at)."
+        case .won(let p): return "Their trench \(p.at) is ours."
+        case .regained(let p): return "We have our trench \(p.at) again."
+        case .thrownBack(let p): return "They threw us back \(p.at)."
+        case .nobody: return "Hardly anybody came back."
 
         case .taken(let p): return say("\(p.start) is ours.", "\(p.start) is ours.", "We have taken \(p.name).", "We've got \(p.name).")
         case .gone(let p): return say("\(p.start) is lost.", "We have lost \(p.name).", "We have lost \(p.name).", "We've lost \(p.name).")

@@ -199,6 +199,37 @@ extension Command {
         else if let w = left.first(where: { staffs[$0].idea?.foe == side }) ?? left.first { news(w, .finished(houses[side].name), at: seats[side].at, weight: 9) }
     }
 
+    // MARK: Trenches
+
+    /// The part of the front that an attack is about.
+    private func ground(_ a: Campaign.Attack) -> (spot: Spot, at: SIMD2<Float>) {
+        let p = place(a.plan.how == .counter ? a.plan.side : 1 - a.plan.side, 0, middle(a.plan.sector))
+        return (part(p), p)
+    }
+    /// The map of the trenches is calm, and nothing is ringed on it.
+    private func tell(_ side: Int, _ word: Word, _ says: Word? = nil, at: SIMD2<Float>, weight: Int, after: Float = 0, stale: Float) {
+        guard !mute else { return }
+        telling.tell(Telling.News(side: side, words: word.said(era), says: says?.said(era), at: at, weight: weight, after: after, stale: stale, ringed: false), to: tent, now: clock)
+    }
+    /// An attack has been ordered: why so, if there is a reason, and what is to be done. Not until a while after the last line, and not once they are on their way.
+    func ordered(_ a: Campaign.Attack, soon: Bool = false) {
+        let (p, at) = ground(a), how: (Word, Word?)
+        switch a.plan.how {
+        case .short: how = (.over(p), nil)
+        case .long: how = (.wire(p), .shells(p))
+        case .gas: how = (.wind, .gas(p))
+        case .tanks: how = (.tanks(p), nil)
+        case .raid: how = (.dark, .across(p))
+        case .counter: how = (.theirs(p), .retake)
+        }
+        tell(a.plan.side, how.0, how.1, at: at, weight: 6, after: telling.over + (soon ? 0 : 8), stale: clock + (a.lifts - time) / Campaign.second + 2)
+    }
+    /// And how it ended, as he hears of it who ordered it. `left`: how many of its men there still are.
+    func decided(_ a: Campaign.Attack, taken: Bool, left: Float) {
+        let (p, at) = ground(a)
+        tell(a.plan.side, taken ? (a.plan.how == .counter ? .regained(p) : .won(p)) : left < 0.3 * a.men ? .nobody : .thrownBack(p), at: at, weight: 7, stale: clock + 6)
+    }
+
     /// A battle that has no night begins with who is who, and with what each general means to do.
     func overture(_ chances: [Int?]) {
         introduce()
@@ -212,7 +243,8 @@ extension Command {
             if let n = chances[s.side] { telling.write(s.side, .odds, Word.odds(n).said(era), row: 1, from: from + 1.5, until: from + 5.8) }
             from += 6.2
         }
-        // A siege has met from the first day.
-        (telling.over, telling.met) = (from, besieging != nil)
+        // A siege has met from the first day, and so have trenches.
+        (telling.over, telling.met) = (from, besieging != nil || campaign != nil)
+        if let a = campaign?.attack { ordered(a, soon: true) }
     }
 }
