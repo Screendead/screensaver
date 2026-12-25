@@ -19,8 +19,8 @@ struct RaidPoint { float2 at, uv; float4 ink; };
 struct RaidTrace { float2 at; float age, size; uint kind, ink; float2 spare; };
 
 constant uint R_WALL = 0, R_WINDOW = 1, R_FENCE = 2, R_LOW = 3, R_KERB = 4, R_PROP = 5, R_RAIL = 6, R_SHORE = 7, R_CONTOUR = 8, R_LAMP = 9, R_TREE = 10, R_DOOR = 11, R_ROUTE = 12, R_ROUND = 13, R_CHALK = 14, R_SHOT = 15;
-constant uint POSE_UP = 0, POSE_CROUCH = 1, POSE_DOWN = 2, POSE_ASLEEP = 3, POSE_YIELDS = 4, POSE_SITS = 5;
-constant uint MAN_ARMED = 1, MAN_UNKNOWN = 2;
+constant uint POSE_UP = 0, POSE_CROUCH = 1, POSE_DOWN = 2, POSE_ASLEEP = 3, POSE_YIELDS = 4, POSE_SITS = 5, POSE_PRONE = 6;
+constant uint MAN_ARMED = 1, MAN_UNKNOWN = 2, MAN_TOLD = 4, MAN_TEAM = 8;
 // The elements' colours, by which the leader calls them: red, blue, gold, green, grey, violet, rose, white.
 constant float3 ELEMENT[8] = { float3(1, 0.06, 0.1), float3(0.1, 0.42, 1), float3(1, 0.72, 0.04), float3(0.1, 1, 0.3), float3(0.55, 0.6, 0.65), float3(0.6, 0.2, 1), float3(1, 0.35, 0.6), float3(0.9, 0.95, 1) };
 static inline float3 raidInk(uint ink, constant float4* inks) { return ink < 8 ? ELEMENT[ink] : ink == 10 ? float3(0.85, 0.9, 1) : inks[ink - 8].rgb; }
@@ -107,10 +107,10 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
     // The survey draws the plan a stroke at a time, its pen white hot; a photograph has it all from the first.
     float t = map && l.found >= 0 && l.kind <= R_DOOR ? saturate((r.survey - l.found) / 0.03) : 1;
     switch (l.kind) {
-        case R_WALL: ink = float3(0.30, 0.62, 1.0) * 1.15; aside = (twin ? 0.11 : -0.11) * px; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.26 * px, 1.0); skin = float3(0.36, 0.35, 0.33) * sun; warmth = 0.34; } break;
-        case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.9; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } if (FED) skin *= 0.4; break;
-        case R_FENCE: ink = float3(0.12, 0.3, 0.5); dash = float2(6, 3) * v.line; if (twin) t = 0; skin = float3(0.2) * sun; warmth = 0.24; wide = v.line * 0.6; break;
-        case R_LOW: ink = float3(0.14, 0.32, 0.55); if (twin) t = 0; if (!map) { wide = max(0.3 * px, 1.0); skin = float3(0.26, 0.25, 0.22) * sun; } break;
+        case R_WALL: ink = float3(0.30, 0.62, 1.0) * 0.56; aside = (twin ? 0.11 : -0.11) * px; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.26 * px, 1.0); skin = float3(0.36, 0.35, 0.33) * sun; warmth = 0.34; } break;
+        case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.45; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } if (FED) skin *= 0.4; break;
+        case R_FENCE: ink = float3(0.12, 0.3, 0.5) * 0.55; dash = float2(6, 3) * v.line; if (twin) t = 0; skin = float3(0.2) * sun; warmth = 0.24; wide = v.line * 0.6; break;
+        case R_LOW: ink = float3(0.14, 0.32, 0.55) * 0.55; if (twin) t = 0; if (!map) { wide = max(0.3 * px, 1.0); skin = float3(0.26, 0.25, 0.22) * sun; } break;
         case R_KERB: ink = float3(0.05, 0.10, 0.18); if (twin || !map) t = 0; wide = v.line * 0.6; break;
         case R_PROP: ink = float3(0.10, 0.22, 0.4); if (twin || !map) t = 0; wide = v.line * 0.6; break;
         case R_RAIL: ink = float3(0.10, 0.2, 0.34); if (twin) t = 0; skin = float3(0.2, 0.19, 0.18) * sun; wide = v.line * 0.7; warmth = 0.3; break;
@@ -119,10 +119,10 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
         case R_LAMP: ink = float3(1.0, 0.7, 0.2) * (0.25 + 1.2 * r.power); if (twin || FED) t = 0; skin = float3(1.0, 0.8, 0.5) * 2 * r.power / exposureOf(v); warmth = 0.3 + 0.6 * r.power; wide = v.line; break;
         case R_TREE: ink = float3(0.03, 0.2, 0.08); if (twin || !map) t = 0; break;
         // A door's leaf, where it is; and what it leaves of itself when it is blown in.
-        case R_DOOR: ink = float3(0.5, 0.85, 1.0); if (twin) t = 0; wide = v.line * (map ? 1.0 : 0.0) + (map ? 0.0 : max(0.09 * px, 1.0)); skin = float3(0.24, 0.16, 0.09) * sun; warmth = 0.26; break;
+        case R_DOOR: ink = float3(0.5, 0.85, 1.0) * 0.55; if (twin) t = 0; wide = v.line * (map ? 1.0 : 0.0) + (map ? 0.0 : max(0.09 * px, 1.0)); skin = float3(0.24, 0.16, 0.09) * sun; warmth = 0.26; break;
         // The team's ways in, dashes that run towards the door; a guard's round, dotted; marks in chalk.
         case R_ROUTE: ink = raidInk(l.ink, inks) * 1.6; dash = float2(9, 5) * v.line; if (twin) t = 0; t *= saturate(age / 0.9); wide = v.line; chart = true; break;
-        case R_ROUND: ink = raidInk(l.ink, inks) * 0.55; dash = float2(5, 1.4) * v.line; if (twin) t = 0; t *= saturate(age / 0.6); wide = v.line * 0.9; chart = true; break;
+        case R_ROUND: ink = raidInk(l.ink, inks) * 0.3; dash = float2(5, 1.4) * v.line; if (twin) t = 0; t *= saturate(age / 0.6); wide = v.line * 0.9; chart = true; break;
         case R_CHALK: ink = raidInk(l.ink, inks) * 1.5; if (twin) t = 0; t *= saturate(age / 0.4); wide = v.line * 0.9; chart = true; break;
         // A shot: a short streak that is gone before the eye has it.
         default: {
@@ -155,17 +155,18 @@ fragment float4 raidHatchFragment(RaidHatch in [[stage_in]], constant Look& v [[
 // People: shoulders, a head, what they carry, and feet that go. 6 to 20 pixels of each, so every part is a flat shape with a hard edge.
 struct RaidBody { float4 at [[position]]; float2 p; float px [[flat]]; float stride [[flat]]; float fired [[flat]]; float notice [[flat]]; uint pose [[flat]]; uint flags [[flat]]; uint shade [[flat]];
                   float3 ink [[flat]]; float3 head [[flat]]; float3 skin [[flat]]; float lit [[flat]]; float fade [[flat]]; float time [[flat]]; };
-constant float RAID_GROWN = 1.5;        // how many times life size a man is drawn
+// How many times life size a man is drawn: on the map he is what matters, and the largest thing but the walls.
+static inline float raidGrown(constant Look& v) { return v.optic == STRATEGIC ? 2.25 : 1.5; }
 vertex RaidBody raidManVertex(const device RaidMan* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant uint& shade [[buffer(3)]],
                               uint corner [[vertex_id]], uint i [[instance_id]]) {
     const RaidMan m = men[i];
     // On a photograph a shadow first, thrown by the lamps' side of the night; elsewhere there is none.
     if (shade && (v.optic != SATELLITE || m.lit < 0.05)) return { float4(0, 0, -9, 1) };
     const float2 q = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * 1.25, across = float2(-m.face.y, m.face.x);
-    const float2 at = m.at + (shade ? float2(0.22, 0.3) * RAID_GROWN : float2(0)) + (m.face * q.x + across * q.y) * RAID_GROWN;
+    const float2 at = m.at + (shade ? float2(0.22, 0.3) * raidGrown(v) : float2(0)) + (m.face * q.x + across * q.y) * raidGrown(v);
     const float3 ink = m.side == 2 ? float3(0.8, 0.85, 0.9) : inks[m.side].rgb;
     const float3 cloth = m.side == 0 ? float3(0.022, 0.024, 0.026) : m.side == 1 ? float3(0.12, 0.11, 0.07) : float3(0.3, 0.26, 0.22);
-    return { float4(onScreen(at, v), 0, 1), q, pixelsPerUnit(v) * RAID_GROWN, m.stride, m.fired, m.notice, m.pose, m.flags, shade, ink, m.side == 0 && m.element < 8 ? ELEMENT[m.element] : ink, cloth, m.lit, raidFade(v), v.time };
+    return { float4(onScreen(at, v), 0, 1), q, pixelsPerUnit(v) * raidGrown(v), m.stride, m.fired, m.notice, m.pose, m.flags, shade, ink, m.side == 0 && m.element < 8 ? ELEMENT[m.element] : ink, cloth, m.lit, raidFade(v), v.time };
 }
 static inline float raidBox(float2 p, float2 mid, float2 half_, float round_) {
     const float2 d = abs(p - mid) - half_ + round_;
@@ -175,19 +176,21 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     const float2 p = in.p;        // metres of his own: x the way he faces, y to his left
     const bool lies = in.pose == POSE_DOWN || in.pose == POSE_ASLEEP, low = in.pose == POSE_CROUCH || in.pose == POSE_SITS || in.pose == POSE_YIELDS;
     // His feet, one before and one behind as he goes; his body; his head; his weapon, on the right, or held up and away if he has given in.
-    const float swing = lies ? 0.0 : 0.2 * sin(in.stride * 4.4);
+    // One who lies behind his rifle is as long as one who has fallen, and as bright as one who stands.
+    const bool flat = lies || in.pose == POSE_PRONE;
+    const float swing = flat ? 0.0 : 0.2 * sin(in.stride * 4.4);
     float feet = min(length(p - float2(swing, 0.11)), length(p - float2(-swing, -0.11))) - 0.075;
-    float body = lies ? raidBox(p, float2(-0.2, 0), float2(0.5, 0.17), 0.15) : raidBox(p, float2(low ? -0.05 : 0.0, 0), float2(low ? 0.17 : 0.12, 0.26), 0.11);
-    const float head = length(p - float2(lies ? 0.42 : 0.03, 0)) - 0.115;
-    float arm = in.flags & MAN_ARMED && !lies ? raidBox(p, float2(0.38, -0.13), float2(0.3, 0.028), 0) : 9.0;
+    float body = flat ? raidBox(p, float2(-0.2, 0), float2(0.5, 0.17), 0.15) : raidBox(p, float2(low ? -0.05 : 0.0, 0), float2(low ? 0.17 : 0.12, 0.26), 0.11);
+    const float head = length(p - float2(flat ? 0.42 : 0.03, 0)) - 0.115;
+    float arm = in.flags & MAN_ARMED && !lies ? raidBox(p, float2(flat ? 0.8 : 0.38, -0.13), float2(0.3, 0.028), 0) : 9.0;
     if (in.pose == POSE_YIELDS) arm = min(length(p - float2(0.06, 0.36)), length(p - float2(0.06, -0.36))) - 0.07;
-    if (lies) feet = 9;
+    if (flat) feet = 9;
     const float d = min(min(body, head), min(arm, feet));
     if (in.shade) { const float a = saturate(0.5 - d * in.px) * 0.55 * saturate(in.lit * 2) * in.fade; return float4(0, 0, 0, a); }
     // A flash at the muzzle for a thirtieth of a second, a hard-edged star; the barrel stays hot.
     const float2 o = p - float2(0.78, -0.13);
     const float star = length(o) - 0.13 - 0.3 * pow(abs(cos(atan2(o.y, o.x) * 2.5 + in.stride)), 6.0);
-    float3 ink = in.ink * (lies ? 0.22 : in.pose == POSE_YIELDS ? 0.5 : 1.5), skin = in.skin * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit);
+    float3 ink = in.ink * (lies ? 0.22 : in.pose == POSE_YIELDS ? 0.5 : in.flags & MAN_TEAM ? 2.0 : 1.4), skin = in.skin * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit);
     float warmth = lies && in.pose == POSE_DOWN ? 0.5 : 0.62;
     if (head < 0) { ink = mix(in.head, float3(1), 0.25) * (lies ? 0.3 : 2.4); skin *= 1.5; warmth = 0.78; }
     else if (arm < min(body, feet)) { ink = in.ink * 0.9; skin = float3(0.02) * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit); warmth = 0.2 + 0.9 * exp(-in.fired / 2.5); if (in.pose == POSE_YIELDS) warmth = 0.6; }
@@ -195,6 +198,10 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     // One who is dazed flickers no more than twice a second; one who is making somebody out goes white.
     if (in.notice > 0.05 && !lies) ink = mix(ink, float3(3.2, 3.0, 2.6), saturate(in.notice) * 0.8);
     if (in.flags & MAN_UNKNOWN) ink *= 0.3;
+    // Whoever acts has all his light, and whoever waits less than half of it.
+    if (!lies) ink *= mix(in.flags & MAN_TEAM ? 0.6 : 0.4, 1.0, float((in.flags >> 8) & 255) / 255);
+    // Whoever the line that stands is about has more than his own.
+    if (in.flags & MAN_TOLD) ink = mix(in.ink, float3(1), 0.55) * 3.6;
     float a = saturate(0.5 - d * in.px);
     float3 c = seen(v, ink, skin, warmth);
     if (in.fired < 0.045 && star < 0) { c = seen(v, float3(4, 3.2, 1.6), float3(4, 3.4, 2.2) / exposureOf(v), 2.5); a = 1; }

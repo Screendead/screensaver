@@ -18,10 +18,23 @@ final class RaidEasel: Easel {
     private var picture: MTLTexture!
     private let feed = Feed()
     private let plan: MTLBuffer, planned: Int, still: MTLTexture, lettering: Lettering
+    /// What is told of it, in the one place it has for words; and for each team's number, since when it has been on the picture, since when off it, and where.
+    private let teller: Teller
+    private var tags: [Int: (since: Float, lost: Float?, at: SIMD2<Float>)] = [:]
 
     init(_ raid: Raid) {
         self.raid = raid
         lettering = Lettering(raid.lab.gpu.device, raid.engagement.era)
+        // The words stand where least lies under them: in a corner, or at the middle of the upper or the lower edge.
+        let site = raid.site, block = SIMD2<Float>(470, 158 + 46) * site.size.x / 1728
+        let rooms = site.rooms.flatMap { r in [r.box.mid, SIMD2(Float(r.box.x0), Float(r.box.y0)), SIMD2(Float(r.box.x1), Float(r.box.y0)), SIMD2(Float(r.box.x0), Float(r.box.y1)), SIMD2(Float(r.box.x1), Float(r.box.y1))].map { SIMD3($0, 2) } }
+        let busy = rooms + site.posts.map { SIMD3($0.at, 1) } + raid.routes.joined().joined().map { SIMD3($0, 0.3) } + (site.ways + site.perches + [site.lz, site.prize]).map { SIMD3($0, 2) }
+        func cost(_ seat: SIMD2<Float>) -> Float {
+            let x = seat.x / site.size.x, middle = SIMD2(x < 0.36 ? seat.x + block.x / 2 : x > 0.64 ? seat.x - block.x / 2 : seat.x, seat.y < site.size.y / 2 ? seat.y + block.y / 2 : seat.y - block.y / 2)
+            return busy.reduce(0) { $0 + (all(abs(SIMD2($1.x, $1.y) - middle) .< block / 2 + 2) ? $1.z : 0) }
+        }
+        let seats = [SIMD2<Float>(0.03, 0.03), SIMD2(0.97, 0.03), SIMD2(0.03, 0.97), SIMD2(0.97, 0.97), SIMD2(0.5, 0.03), SIMD2(0.5, 0.97)].map { $0 * site.size }
+        teller = Teller(raid.lab.gpu.device, raid.engagement.era, inks: raid.inks, names: raid.names, size: site.size, seats: [seats.min { cost($0) < cost($1) }!], busy: busy)
         let lines = raid.site.lines.map { Line(a: $0.a, b: $0.b, found: $0.found, kind: $0.kind) }
         (plan, planned) = (lines.withUnsafeBytes { raid.lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }, lines.count)
         // Nothing bends a raid's picture.
@@ -60,36 +73,45 @@ final class RaidEasel: Easel {
             let t = d.north ? SIMD2<Float>(1, 0) : SIMD2(0, 1), hinge = d.at - t * 0.5
             under.append(Line(a: hinge, b: hinge + (m.doors[i] == 0 ? t : d.through * 0.92), found: found(d.at), kind: Kind.door))
         }
+        let sets = Float(Mission.sets)
         for p in m.people where p.side == 1 && p.known && p.able && chart {
             let born = Float(min(p.spotted, m.n)), post = p.unit >= 0 ? site.posts[p.unit] : nil
             if let post, post.round.count > 1 { trail(post.round, kind: Kind.round, ink: Ink.garrison, born: born, closed: post.round.count > 2) }
-            // Found: four corners in chalk about him.
-            let at = p.at - p.step * (1 - part)
+            // Found: four corners about him, until the team sets out; one it means to take keeps his, in red.
+            guard p.marked || now < sets + 36 else { continue }
+            let at = p.at - p.step * (1 - part), fades: Float = p.marked ? gone : now >= sets ? sets : -1
             for c in [SIMD2<Float>(-1, -1), SIMD2(1, -1), SIMD2(1, 1), SIMD2(-1, 1)] {
-                under.append(Line(a: at + c * 0.85, b: at + c * 0.85 - SIMD2(c.x * 0.35, 0), found: gone, born: born, kind: p.marked ? Kind.chalk : Kind.round, ink: p.marked ? 0 : Ink.white))
-                under.append(Line(a: at + c * 0.85, b: at + c * 0.85 - SIMD2(0, c.y * 0.35), found: gone, born: born, kind: p.marked ? Kind.chalk : Kind.round, ink: p.marked ? 0 : Ink.white))
+                under.append(Line(a: at + c * 0.85, b: at + c * 0.85 - SIMD2(c.x * 0.35, 0), found: fades, born: born, kind: p.marked ? Kind.chalk : Kind.round, ink: p.marked ? 0 : Ink.white))
+                under.append(Line(a: at + c * 0.85, b: at + c * 0.85 - SIMD2(0, c.y * 0.35), found: fades, born: born, kind: p.marked ? Kind.chalk : Kind.round, ink: p.marked ? 0 : Ink.white))
             }
         }
-        // What it is all about: the room hatched, or a ring about the thing.
-        if m.n > Mission.survey - 90, m.secured.map({ now < Float($0) + 30 }) ?? true {
-            let born = Float(Mission.survey - 90), left = m.secured.map { max(1 - (now - Float($0)) / 30, 0) } ?? 1
-            if site.goal >= 0, map {
+        // What it is all about, the one thing that stands out from the first moment: the room hatched and drawn round, or a ring about the thing; brighter still while it is spoken of.
+        if optic != .satellite, m.secured.map({ now < Float($0) + 30 }) ?? true {
+            let left = m.secured.map { max(1 - (now - Float($0)) / 30, 0) } ?? 1, f = min(now / 45, 1) * left * (now / 30 < m.roomUntil ? 2.2 : 1)
+            if site.goal >= 0 {
                 let b = site.rooms[site.goal].box, c = [SIMD2(Float(b.x0), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y1)), SIMD2(Float(b.x0), Float(b.y1))]
-                let f = min((now - born) / 30, 1) * 0.6 * left, ink = SIMD4<Float>(0.5 * f, 0.55 * f, 0.7 * f, 0.7)
+                let ink = SIMD4<Float>(0.8 * f, 0.84 * f, 1.0 * f, 0.7)
                 for k in [0, 1, 2, 0, 2, 3] { hatch.append(Point(at: c[k], uv: SIMD2(c[k].x + c[k].y + 0.7, 0), ink: ink)) }
-            } else if site.goal < 0, optic != .satellite { ring(m.prize, 4.5, kind: Kind.chalk, ink: Ink.white, born: born, into: &under) }
+                if left >= 1 { for k in 0..<4 { under.append(Line(a: c[k], b: c[(k + 1) % 4], born: 10, kind: Kind.chalk, ink: Ink.white)) } }
+            } else if left >= 1 { ring(m.prize, 4.5, kind: Kind.chalk, ink: Ink.white, born: 10, into: &under) }
         }
-        // The council: each way in is laid over the plan in its turn, and then only the one the leader has settled on.
-        if !m.schemes.isEmpty, m.n > Mission.survey, chart {
-            let first = Mission.survey + 20, each = (Mission.sets - 240 - first) / m.schemes.count, turn = (m.n - first) / max(each, 1)
-            let shown = turn < m.schemes.count ? turn : m.chosen, born = Float(turn < m.schemes.count ? first + turn * each : first + m.schemes.count * each)
-            for (k, way) in raid.routes[shown].enumerated() { trail(way, kind: Kind.route, ink: UInt32(k == raid.routes[shown].count - 1 && way.last == site.perches.first ? 7 : k), born: born + Float(k) * 6) }
-            if turn >= m.schemes.count {
-                for (k, entry) in m.schemes[m.chosen].entries.enumerated() { ring(entry.stack, 1.6, kind: Kind.chalk, ink: UInt32(k), born: born + 30, steps: 10, into: &under) }
-                if m.kit.air, !site.afloat { ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: born + 40, into: &under) }
-                // The marksmen's arcs.
+        // The council: each way in is laid over the plan in its turn, and then only the one the leader has settled on, until the team sets out.
+        let first = Mission.survey + 20, each = (Mission.sets - 240 - first) / max(m.schemes.count, 1), turn = (m.n - first) / max(each, 1), settled = turn >= m.schemes.count
+        let born = Float(settled ? first + m.schemes.count * each : first + turn * each)
+        if !m.schemes.isEmpty, m.n > Mission.survey, optic != .satellite {
+            if m.n < Mission.sets {
+                // Each drawn once, from where the team comes to what it is after.
+                for (k, way) in raid.routes[settled ? m.chosen : turn].enumerated() {
+                    let all = max(zip(way, way.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }, 1)
+                    var far: Float = 0
+                    for (a, b) in zip(way, way.dropFirst()) { under.append(Line(a: a, b: b, born: born + Float(k) * 6 + far / all * 40, kind: Kind.route, ink: UInt32(k))); far += simd_distance(a, b) }
+                }
+            }
+            if settled, chart { for (k, entry) in m.schemes[m.chosen].entries.enumerated() { ring(entry.stack, 1.6, kind: Kind.chalk, ink: UInt32(k), born: born + 30, steps: 10, into: &under) } }
+            // The marksmen's arcs.
+            if settled, now < sets + 30 {
                 for p in site.perches.prefix(m.people.filter { $0.side == 0 }.count >= 12 ? 1 : 0) {
-                    let aim = simd_normalize(site.rooms[0].box.mid - p), dim = quiet ? Float(1) : max(1 - (now - gone) / 30, 0), ink = SIMD4<Float>(0.16 * dim, 0.17 * dim, 0.2 * dim, 6)
+                    let aim = simd_normalize(site.rooms[0].box.mid - p), dim = min((sets + 30 - now) / 30, 1), ink = SIMD4<Float>(0.16 * dim, 0.17 * dim, 0.2 * dim, 6)
                     for k in 0..<8 {
                         let a = (Float(k) / 8 - 0.5) * 0.9, b = (Float(k + 1) / 8 - 0.5) * 0.9
                         func ray(_ a: Float) -> SIMD2<Float> { let d = SIMD2(aim.x * cos(a) - aim.y * sin(a), aim.x * sin(a) + aim.y * cos(a)); return d * 60 * site.reach(p, p + d * 60, m.north, m.west) }
@@ -98,12 +120,34 @@ final class RaidEasel: Easel {
                 }
             }
         }
-        // What every guard who is up can see, as far as the walls let him: arcs a pace apart, brighter as he makes somebody out.
+        // Once it has set out, each team's way is what is still before it: what has been walked is gone from the picture.
+        if m.phase >= .approach, m.phase < .out, optic != .satellite {
+            for (k, e) in m.elements.enumerated() {
+                var way: [SIMD2<Float>] = []
+                let lead = e.men.first { m.people[$0].able }.map { m.people[$0].at - m.people[$0].step * (1 - part) }
+                if e.task == .lands { if k < raid.routes[m.chosen].count, e.entry.kind != .roof { way = raid.routes[m.chosen][k] } } else {
+                    if e.task == .creeps {
+                        // From as far as its foremost half has got.
+                        var left = max(e.fronts[0], e.fronts[1]), last = e.start
+                        for p in e.way { let d = simd_distance(last, p); if left < d { if way.isEmpty { way.append(last + (p - last) * (d > 0 ? left / d : 0)) }; way.append(p); left = 0 } else { left -= d }; last = p }
+                    } else if [.stacks, .waits, .enters, .clears].contains(e.task), let lead { way = [lead] }
+                    // And on through the house, door by door, to what it has come for.
+                    if !way.isEmpty, e.entry.job == .strike, site.goal >= 0, e.rooms.count > 1 {
+                        for i in max(e.at, 1)..<e.rooms.count { if let d = site.door(between: e.rooms[i - 1], and: e.rooms[i]) { way.append(site.doors[d].at) } }
+                        if e.rooms.last == site.goal, e.at < e.rooms.count { way.append(site.rooms[site.goal].box.mid) }
+                    }
+                }
+                for (a, b) in zip(way, way.dropFirst()) { under.append(Line(a: a, b: b, born: sets - 90, kind: Kind.route, ink: UInt32(e.colour))) }
+            }
+        }
+        // Where it is fetched, once it has sent for that.
+        if let called = m.called, m.kit.air, !site.afloat, m.victor == nil, optic != .satellite { ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: Float(called), into: &under) }
+        // What every guard who is up can see, as far as the walls let him: arcs a pace apart, all but dark unless he makes somebody out.
         if map {
             let ink = inks[1]
             for p in m.people where p.side == 1 && p.able && p.mode != .rises && (p.known || !quiet) {
                 let at = p.at - p.step * (1 - part), wide: Float = p.mode == .fights || p.mode == .holds || p.mode == .seeks ? 1.2 : 0.95, reach: Float = 10
-                let light = SIMD4<Float>(ink.x, ink.y, ink.z, 0) * (0.1 + 1.2 * min(p.notice, 1)) + SIMD4(0, 0, 0, 2.5)
+                let light = SIMD4<Float>(ink.x, ink.y, ink.z, 0) * (0.05 + 1.1 * p.glow) + SIMD4(0, 0, 0, 2.5)
                 var last: SIMD2<Float>?
                 for k in 0...10 {
                     let a = (Float(k) / 10 - 0.5) * 2 * wide, d = SIMD2(p.face.x * cos(a) - p.face.y * sin(a), p.face.x * sin(a) + p.face.y * cos(a)), end = d * reach * site.reach(at, at + d * reach, m.north, m.west)
@@ -120,14 +164,16 @@ final class RaidEasel: Easel {
             for (i, p) in m.people.enumerated() where p.mode != .gone && (p.mode == .down || p.mode == .sleeps) == lying {
                 // On the map nobody is there until the survey has found him; whom it has not found, the team does not know of, and he is drawn faintly.
                 let unknown = map && p.side == 1 && !p.known && quiet
-                if map, m.n < Mission.survey, unknown || (p.side == 2 && m.n < Mission.survey - 90) { continue }
+                if map, m.n < Mission.survey, unknown { continue }
                 let carried = p.mode == .down && m.people.contains { $0.load == i }
-                let pose: UInt32 = p.mode == .down ? 2 : p.mode == .sleeps ? 3 : p.mode == .yields ? 4 : p.mode == .bound || p.mode == .sits ? 5 : p.crouch ? 1 : 0
+                // A marksman lies at his perch.
+                let prone = p.side == 0 && p.duty == Mission.Person.marksman && p.crouch && simd_length_squared(p.step) < 1e-6
+                let pose: UInt32 = p.mode == .down ? 2 : p.mode == .sleeps ? 3 : p.mode == .yields ? 4 : p.mode == .bound || p.mode == .sits ? 5 : prone ? 6 : p.crouch ? 1 : 0
                 let armed = p.side < 2 && p.mode != .yields && p.mode != .sleeps && p.mode != .rises && p.mode != .sits
                 let element = p.side == 0 && p.unit >= 0 && p.unit < m.elements.count ? UInt32(m.elements[p.unit].colour) : 255
                 men.append(Man(at: p.at - p.step * (1 - part) + (carried ? SIMD2(0.3, 0.2) : .zero), face: p.face, stride: p.stride, fired: (now - Float(p.fired)) / 30, lit: m.power ? site.lit[site.cell(p.at)] : 0,
                                notice: p.side == 1 && quiet ? p.notice : p.stun > m.n ? 0.5 : 0, side: UInt32(p.side), element: element, pose: pose,
-                               flags: (armed ? 1 : 0) | (unknown ? 2 : 0)))
+                               flags: (armed ? 1 : 0) | (unknown ? 2 : 0) | (i == m.spoken && now / 30 < m.spokenUntil ? 4 : 0) | (p.side == 0 ? 8 : 0) | UInt32(min(max(p.side == 2 ? 1 : p.glow, 0), 1) * 255) << 8))
             }
         }
         var traces = m.traces.map { Trace(at: $0.at, age: (now - Float($0.born)) / 30, size: $0.kind == 0 ? 0.3 : $0.kind == 1 ? 4.5 : 7, kind: UInt32($0.kind), ink: 0) }
@@ -174,7 +220,12 @@ final class RaidEasel: Easel {
         Pieces.draw(e, gpu, pieces, look, inks)
         strips(e, "raidLineVertex", "raidStrokeFragment", over, each: 2)
         strips(e, "blastVertex", "blastFragment", bursts)
-        if optic != .satellite { words(now, look); lettering.draw(e, gpu, look) }
+        // Words and numbers are on the map and on the picture by warmth; the camera's own has nothing on it but what was there.
+        if optic != .satellite {
+            numbers(now, part)
+            lettering.draw(e, gpu, look)
+            teller.draw(m.telling, [], standards: [m.people.first { $0.side == 0 && $0.duty == Mission.Person.leader && $0.able }.map { $0.at - $0.step * (1 - part) }], e, gpu, look)
+        }
         e.endEncoding()
 
         // The map as it is; the others through the camera.
@@ -187,39 +238,25 @@ final class RaidEasel: Easel {
         last.endEncoding()
     }
 
-    /// What there is to read: what the survey has found, what the leader weighs and settles on, and what is said over the wireless as it is said.
-    private func words(_ now: Float, _ look: Look) {
-        let m = raid.mission, site = raid.site, white = SIMD4<Float>(0.8, 0.86, 1, 1), corner = SIMD2<Float>(site.size.x * 0.02, site.size.y * 0.035)
-        func pen(_ age: Float, lasts: Float) -> Float { age < 0 ? 0 : age < 0.6 ? age / 0.6 : age < lasts ? 1 : 1 + (age - lasts) / 0.5 }
-        func ink(_ k: Int) -> SIMD4<Float> { k < 8 ? [SIMD4<Float>(1, 0.06, 0.1, 1), SIMD4(0.1, 0.42, 1, 1), SIMD4(1, 0.72, 0.04, 1), SIMD4(0.1, 1, 0.3, 1), SIMD4(0.55, 0.6, 0.65, 1), SIMD4(0.6, 0.2, 1, 1), SIMD4(1, 0.35, 0.6, 1), SIMD4(0.9, 0.95, 1, 1)][k] : white }
-        let t = now / 30, survey = Float(Mission.survey) / 30, sets = Float(Mission.sets) / 30
-        // Once the mark is called, what was written for the plan is taken away again, letter by letter.
-        let gone: Float = m.phase < .assault ? -1 : Float(m.mark ?? 0), chart = gone < 0 || now < gone + 36
-        func much(_ age: Float, lasts: Float) -> Float { gone < 0 ? pen(age, lasts: lasts) : max(pen(age, lasts: lasts), 1 + (now - gone) / 30) }
-        if chart {
-            // The place, and whom the survey has found there so far.
-            let seen = m.people.filter { $0.side == 1 && $0.known }.count, what = site.aim == .hostages ? "HOSTAGES" : site.aim == .capture ? "THE MAN" : site.aim == .papers ? "PAPERS" : "TARGET"
-            lettering.write("\(site.theme)".uppercased() + (seen > 0 ? ": \(seen) SEEN" : ""), at: corner, ink: white, size: 13, much: much(t - 1.5, lasts: sets - 6), hang: SIMD2(-1, -1))
-            lettering.write(what, at: site.goal >= 0 ? SIMD2(site.rooms[site.goal].box.mid.x, Float(site.rooms[site.goal].box.y0) - 0.4) : m.prize + SIMD2(0, -5), ink: white, size: 10, much: much(t - survey + 2.5, lasts: 400), hang: SIMD2(0, 1))
-        }
-        if !m.schemes.isEmpty, chart {
-            let first = Float(Mission.survey + 20) / 30, each = Float((Mission.sets - 240 - Mission.survey - 20) / m.schemes.count) / 30, under = corner + SIMD2(0, 13 * 1.6 * look.span.x / 1728)
-            for (k, s) in m.schemes.enumerated() {
-                let age = t - first - Float(k) * each
-                lettering.write(String(format: "%d  %@   %.0f IN 10", k + 1, s.name, s.odds * 10), at: under, ink: white, size: 13, much: much(age, lasts: each - 0.7), hang: SIMD2(-1, -1))
-            }
-            let settled = t - first - Float(m.schemes.count) * each
-            lettering.write("BY " + m.schemes[m.chosen].name, at: under, ink: white, size: 13, much: much(settled, lasts: m.phase == .approach ? sets - first - Float(m.schemes.count) * each + 6 : 400), hang: SIMD2(-1, -1))
-            if settled > 1 {
-                for (k, e) in m.schemes[m.chosen].entries.enumerated() { lettering.write("\(k + 1) " + Mission.Element.names[k], at: e.stack + SIMD2(0, -2), ink: ink(k), size: 9, much: much(settled - 1 - 0.3 * Float(k), lasts: 400), hang: SIMD2(0, 1)) }
-                if m.kit.air, !site.afloat { lettering.write("LZ", at: site.lz, ink: white, size: 9, much: much(settled - 2.5, lasts: 400)) }
+    /// Each team's number in its colour, and nothing beside it: at its way in while the plan stands, and over its men once they are on the picture.
+    private func numbers(_ now: Float, _ part: Float) {
+        let m = raid.mission, sets = Float(Mission.sets), up = SIMD2<Float>(0, -2.4)
+        func ink(_ k: Int) -> SIMD4<Float> { [SIMD4<Float>(1, 0.06, 0.1, 1), SIMD4(0.1, 0.42, 1, 1), SIMD4(1, 0.72, 0.04, 1), SIMD4(0.1, 1, 0.3, 1), SIMD4(0.55, 0.6, 0.65, 1), SIMD4(0.6, 0.2, 1, 1), SIMD4(1, 0.35, 0.6, 1), SIMD4(0.9, 0.95, 1, 1)][k % 8] }
+        if !m.schemes.isEmpty, now < sets + 15 {
+            let settled = Float(Mission.survey + 20 + m.schemes.count * ((Mission.sets - 260 - Mission.survey) / m.schemes.count))
+            let entries = m.schemes[m.chosen].entries
+            for (k, e) in entries.enumerated() where now > settled + 30 {
+                lettering.write("\(k + 1)", at: e.stack + up + SIMD2(1.8 * Float(entries[..<k].filter { simd_distance($0.stack, e.stack) < 2 }.count), 0), ink: ink(k), size: 15, much: now < sets ? min((now - settled - 30) / 12, 1) : 1 + (now - sets) / 15, light: 2.6, hang: SIMD2(0, 1))
             }
         }
-        // What is said, where it is said, for as long as it takes to read.
-        for s in m.says {
-            let colour = s.side == 1 ? raid.inks[1] : m.elements.first { e in s.words.hasPrefix(e.name) }.map { ink($0.colour) } ?? m.people.indices.first { m.people[$0].side == 0 && simd_distance(m.people[$0].at, s.from) < 3 }.map { m.people[$0].unit }.flatMap { $0 >= 0 && $0 < m.elements.count ? ink(m.elements[$0].colour) : nil } ?? raid.inks[0]
-            let down = s.rank == 0 && !s.up
-            lettering.write(s.words, at: down ? s.to + SIMD2(0, 2.4) : s.from + SIMD2(0, -1.6), ink: colour, size: down ? 11 : 9, much: pen((now - Float(s.sent)) / 30, lasts: 2.6), hang: SIMD2(0, down ? -1 : 1))
+        var placed: [SIMD2<Float>] = []
+        for (k, e) in m.elements.enumerated() {
+            let here = e.men.filter { m.people[$0].able }.map { m.people[$0].at - m.people[$0].step * (1 - part) }
+            if !here.isEmpty { tags[k] = (tags[k]?.since ?? now, nil, here.reduce(.zero, +) / Float(here.count)) } else if let t = tags[k], t.lost == nil { tags[k] = (t.since, now, t.at) }
+            guard let t = tags[k] else { continue }
+            let aside = SIMD2(1.8 * Float(placed.filter { simd_distance($0, t.at) < 2.5 }.count), 0)
+            placed.append(t.at)
+            lettering.write("\(k + 1)", at: t.at + up + aside, ink: ink(e.colour), size: 15, much: t.lost.map { 1 + (now - $0) / 15 } ?? min((now - t.since) / 12, 1), light: 2.6, hang: SIMD2(0, 1))
         }
     }
 }

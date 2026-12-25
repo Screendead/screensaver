@@ -56,13 +56,15 @@ func raids() {
                 var m = Mission(site, e, seed: seed)
                 m.council(site, plays: Int(a.set["plays"] ?? 8), threads: 1)
                 let met = Date()
-                var was = "", slowest = 0.0
+                var was = "", slowest = 0.0, read: Float = -1
                 while m.victor == nil, m.n < 12600 {
                     m.tick(site)
                     if m.wonders == m.n { let t = Date(); m.answer = m.pondered(site); slowest = max(slowest, Date().timeIntervalSince(t)) }
                     // --marks 1: what every element does, whenever one of them does something else.
                     let now = m.elements.map { "\($0.name) \($0.task) \($0.at)/\($0.rooms.count) \($0.men.filter { m.people[$0].able }.count)" }.joined(separator: ", ")
                     if a.marks, now != was { was = now; print(String(format: "%6.1f s  ", Double(m.n) / 30) + now) }
+                    // And what is told of it, as it is written.
+                    if a.marks { for l in m.telling.lines.sorted(by: { ($0.born, $0.row) < ($1.born, $1.row) }) where l.born > read { read = l.born; print(String(format: "%6.1f s  told from %.1f to %.1f%@: %@", Double(m.n) / 30, l.born, l.gone, l.struck == nil ? "" : ", struck out", l.words)) } }
                 }
                 let down = m.people.filter { $0.side == 0 && $0.mode == .down }.count, guards = m.people.filter { $0.side == 1 }
                 let end = m.victor == nil ? "nothing came of it: \(m.phase), \(m.elements.map { "\($0.name) \($0.task)" }.joined(separator: ", "))" : m.ended
