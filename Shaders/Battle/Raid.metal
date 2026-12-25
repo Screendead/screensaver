@@ -120,7 +120,7 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
     float t = map && l.found >= 0 && l.kind <= R_DOOR ? saturate((r.survey - l.found) / 0.03) : 1;
     switch (l.kind) {
         case R_WALL: ink = float3(0.30, 0.62, 1.0) * 0.56; aside = (twin ? 0.11 : -0.11) * px; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.26 * px, 1.0); skin = float3(0.36, 0.35, 0.33) * sun; warmth = 0.34; } if (FED) skin *= 0.5; break;
-        case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.45; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } if (FED) { const float2 mid = (a + b) / 2; a += leanOf(v, mid, 1.9); b += leanOf(v, mid, 1.9); wide = max(1.1 * length(leanOf(v, mid, 1.3)) * px, 1.2); skin = (float3(1.0, 0.74, 0.44) * 0.75 * min(l.found, 1.0) + float3(3.0, 2.8, 2.4) * max(l.found - 1, 0.0)) / exposureOf(v) + float3(0.02) * sun; } break;
+        case R_WINDOW: ink = float3(0.2, 0.9, 1.0) * 0.45; aside = (twin ? 0.07 : -0.07) * px; wide = v.line * 0.6; if (!map) { if (twin) t = 0; aside = 0; wide = max(0.12 * px, 1.0); skin = float3(0.10, 0.16, 0.2); warmth = 0.2; } if (FED) { const float2 mid = (a + b) / 2; a += leanOf(v, mid, 1.9); b += leanOf(v, mid, 1.9); wide = max(1.1 * length(leanOf(v, mid, 1.3)) * px, 1.2); skin = (float3(1.0, 0.74, 0.44) * 0.32 * min(l.found, 1.0) + float3(1.1, 0.95, 0.7) * max(l.found - 1, 0.0)) / exposureOf(v) + float3(0.02) * sun; } break;
         case R_FENCE: ink = float3(0.12, 0.3, 0.5) * 0.55; dash = float2(6, 3) * v.line; if (twin) t = 0; skin = float3(0.2) * sun; warmth = 0.24; wide = v.line * 0.6; break;
         case R_LOW: ink = float3(0.14, 0.32, 0.55) * 0.55; if (twin) t = 0; if (!map) { wide = max(0.3 * px, 1.0); skin = float3(0.26, 0.25, 0.22) * sun; } break;
         case R_KERB: ink = float3(0.05, 0.10, 0.18); if (twin || !map) t = 0; wide = v.line * 0.6; break;
@@ -143,11 +143,14 @@ vertex RaidStroke raidLineVertex(const device RaidLine* lines [[buffer(0)]], con
             const float2 d = (b - a) / max(far, 1e-3);
             b = a + d * min(head, far); a += d * tail;
             ink = mix(raidInk(l.ink, inks), float3(1, 0.9, 0.7), 0.4) * 3.6; skin = float3(1.6, 1.3, 0.8) / exposureOf(v); warmth = 1.3; wide = v.line * 0.9;
+            // For a camera, tracer: a short dim dash on its way, never a ruled line.
+            if (FED) { a = l.a + d * max(min(head, far) - 2.6, 0.0); skin = float3(0.85, 0.5, 0.2) / exposureOf(v); wide = v.line * 0.55; }
         }
     }
     // What the leader drew is drawn once and goes once: `found` is then the tick at which it begins to go.
     if (chart && l.found >= 0) fade *= saturate(1 - since(uint(l.found), v));
-    if (t <= 0 || fade <= 0) return noRaidStroke();
+    // What the leader drew is on his map, and no camera sees it.
+    if (t <= 0 || fade <= 0 || (FED && chart)) return noRaidStroke();
     if (t < 1) { b = mix(a, b, t); ink = mix(float3(4, 3.4, 2.4), ink, t * t); }
     return raidStroke(a, b, wide, aside, dash, (chart ? marked(v, ink) : seen(v, ink, skin, warmth)) * fade, corner, v);
 }
@@ -173,7 +176,7 @@ vertex RaidBody raidManVertex(const device RaidMan* men [[buffer(0)]], constant 
                               constant RaidView& r [[buffer(4)]], texture2d<float> glow [[texture(0)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const RaidMan m = men[i];
     // On a photograph a shadow first, thrown by the lamps' side of the night; elsewhere there is none.
-    if (shade && (v.optic != SATELLITE || m.lit < 0.05)) return { float4(0, 0, -9, 1) };
+    if (shade && (v.optic != SATELLITE || (!FED && m.lit < 0.05))) return { float4(0, 0, -9, 1) };
     const float2 q = float2(corner & 1 ? 1 : -1, corner & 2 ? 1 : -1) * 1.25, across = float2(-m.face.y, m.face.x);
     const float2 at = m.at + (shade ? float2(0.22, 0.3) * raidGrown(v) : float2(0)) + (m.face * q.x + across * q.y) * raidGrown(v);
     if (FED && shade) {
@@ -201,12 +204,15 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     if (in.pose == POSE_YIELDS) arm = min(length(p - float2(0.06, 0.36)), length(p - float2(0.06, -0.36))) - 0.07;
     if (flat) feet = 9;
     const float d = min(min(body, head), min(arm, feet));
-    if (in.shade) { const float a = saturate(0.5 - d * in.px) * 0.55 * saturate(in.lit * 2) * in.fade; return float4(0, 0, 0, a); }
+    if (in.shade) { const float a = saturate(0.5 - d * in.px) * 0.55 * (FED ? max(saturate(in.lit * 2), 0.6) : saturate(in.lit * 2)) * in.fade; return float4(0, 0, 0, a); }
     // A flash at the muzzle for a thirtieth of a second, a hard-edged star; the barrel stays hot.
     const float2 o = p - float2(0.78, -0.13);
-    const float star = length(o) - 0.13 - 0.3 * pow(abs(cos(atan2(o.y, o.x) * 2.5 + in.stride)), 6.0);
+    // To a camera a flash has no points.
+    const float star = FED ? length(o * float2(0.7, 1.3)) - 0.2 : length(o) - 0.13 - 0.3 * pow(abs(cos(atan2(o.y, o.x) * 2.5 + in.stride)), 6.0);
     float3 ink = in.ink * (lies ? 0.22 : in.pose == POSE_YIELDS ? 0.5 : in.flags & MAN_TEAM ? 2.0 : 1.4), skin = in.skin * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit);
     float warmth = lies && in.pose == POSE_DOWN ? 0.5 : 0.62;
+    // By night a man in the open is paler than the ground he stands on, or no camera would find him.
+    if (FED) skin = max(skin, float3(0.13, 0.125, 0.115) * (daylight(v, flatOf(v)) * 0.45 + RAID_LAMP * in.lit) * (lies ? 0.6 : 1.0));
     if (head < 0) { ink = mix(in.head, float3(1), 0.25) * (lies ? 0.3 : 2.4); skin *= 1.5; warmth = 0.78; }
     else if (arm < min(body, feet)) { ink = in.ink * 0.9; skin = float3(0.02) * (daylight(v, flatOf(v)) + RAID_LAMP * in.lit); warmth = 0.2 + 0.9 * exp(-in.fired / 2.5); if (in.pose == POSE_YIELDS) warmth = 0.6; }
     else if (feet < body) { ink *= 0.55; warmth = 0.5; }
@@ -251,11 +257,12 @@ fragment float4 raidTraceFragment(RaidMark in [[stage_in]], constant Look& v [[b
     } else if (FED && in.kind == 5) {
         // A flash behind a window, on the ground outside.
         const float near = saturate(1 - far / in.size);
-        return float4(float3(1.0, 0.92, 0.78) * 0.10 * near * near * in.age, 0);
+        return float4(float3(1.0, 0.92, 0.78) * 0.016 * near * near * near * in.age * (0.5 + lattice(in.p * 0.9, in.seed)), 0);
     } else if (FED && in.kind == 6) {
         // What the rotor throws up: rings of dust that run outwards.
-        const float x = far / in.size, puff = lattice(in.p * 0.35 - in.p / max(far, 0.1) * v.time * 2.5, 71) * 0.6 + lattice(in.p * 1.1 - in.p / max(far, 0.1) * v.time * 5, 72) * 0.4;
-        a = 0.75 * in.age * smoothstep(1.0, 0.55, x + 0.35 * (puff - 0.5)) * smoothstep(0.05, 0.4, x) * smoothstep(0.25, 0.7, puff); skin = float3(0.30, 0.27, 0.22) * daylight(v, flatOf(v));
+        const float2 out_ = in.p / max(far, 1.0);
+        const float x = far / in.size, puff = lattice(in.p * 0.22 + float2(v.time * 0.5, 0) + out_ * 0.6, 71) * 0.6 + lattice(in.p * 0.6 - float2(0, v.time * 0.8), 72) * 0.4;
+        a = 0.38 * in.age * smoothstep(1.0, 0.55, x + 0.35 * (puff - 0.5)) * smoothstep(0.05, 0.4, x) * smoothstep(0.25, 0.7, puff); skin = float3(0.30, 0.27, 0.22) * daylight(v, flatOf(v));
     } else if (in.kind == 4) {
         // A tree's crown, on a photograph and by its warmth.
         a = v.optic == STRATEGIC ? 0.0 : saturate((in.size * (0.72 + 0.26 * lattice(in.p * 1.1 + 9, in.seed)) - far) * px + 0.5);
