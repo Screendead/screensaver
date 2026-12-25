@@ -115,10 +115,11 @@ final class FleetChart: Easel {
         }
 
         // Smoke, soft as it is, is drawn at half the size.
+        let steam = Armada.Puff.Kind.steam.rawValue
         let puffs = (0..<a.puffs.count).map { a.puffs[(a.puff + $0) % a.puffs.count] }.filter { $0.born <= now && now - $0.born < $0.life }
         if optic != .strategic {
             let e = target(cb, haze, .clear)
-            list(e, "fleetPuffVertex", "fleetPuffFragment", puffs, into: haze.pixelFormat)
+            list(e, "fleetPuffVertex", "fleetPuffFragment", optic == .satellite ? puffs.filter { $0.kind != steam } : puffs, into: haze.pixelFormat)
             e.endEncoding()
         }
 
@@ -170,6 +171,8 @@ final class FleetChart: Easel {
         }, look, inks)
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.muzzle, .hit, .ram, .melee, .arrows, .launch].map(\.rawValue).contains($0.kind) })
         if optic != .strategic { whole(e, "fleetHazeFragment", [haze]) }
+        // The camera has all smoke as one cloud, and the trails of missiles, which are none, by themselves.
+        if optic == .satellite { list(e, "fleetPuffVertex", "fleetPuffFragment", puffs.filter { $0.kind == steam }) }
         list(e, "fleetDartVertex", "strokeFragment", a.shots.filter { $0.born <= clock && clock < $0.lands }.map { s in
             Dart(from: s.from, to: s.to, born: s.born, lands: s.lands, side: UInt32(s.side), kind: UInt32(s.kind.rawValue))
         })
