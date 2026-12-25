@@ -101,7 +101,7 @@ func contrast() {
     let w = image.width, h = image.height, shape = Double(w) / Double(h), field = SIMD2<Double>(b.command.field.size)
     var light = [UInt8](repeating: 0, count: w * h)
     light.withUnsafeMutableBytes { CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)!, bitmapInfo: 0)!.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h)) }
-    let (middle, across) = fixed ?? (a.whole ? nil : b.gazed(shape: shape)) ?? (field / 2, min(field.x, field.y * shape) * 0.985), px = Double(w) / across
+    let (middle, across) = fixed ?? (a.optic == .thermal ? b.gunner.view(1, shape: shape) : nil) ?? (field / 2, min(field.x, field.y * shape) * 0.985), px = Double(w) / across
     let half = SIMD2(Double(w), Double(h)) / 2
     var men: [SIMD2<Int>] = []
     for m in b.people {

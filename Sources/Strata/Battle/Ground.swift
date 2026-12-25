@@ -199,7 +199,7 @@ package final class Ground {
             for k in 0..<times {
                 look.time += k > 0 ? 2 : 0
                 let cb = queue.makeCommandBuffer()!
-                scape.develop(cb, lab, look, ground, rules, blaze: blank, wear: blank)
+                scape.develop(cb, lab, look, ground, rules, blaze: blank, wear: blank, moves: false)
                 cb.commit()
                 cb.waitUntilCompleted()
                 least = min(least, (cb.gpuEndTime - cb.gpuStartTime) * 1000)

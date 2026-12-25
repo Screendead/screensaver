@@ -138,7 +138,7 @@ final class Told: Layer {
         teller = Teller(battle.lab.gpu.device, battle.engagement.era, inks: c.houses.map(\.ink), names: c.houses.map(\.name), size: SIMD2<Float>(c.field.size), seats: c.seats.map(\.at), busy: camps + c.thoroughfares.map { SIMD3($0, 1) } + c.battlegrounds.map { SIMD3($0, 3) }, wide: c.scenes.isEmpty ? 470 : 900, labels: c.labels) { [unowned battle] shape in
             // A siege is seen whole and then from near; a city house by house.
             let field = SIMD2<Double>(SIMD2<Float>(battle.command.field.size)), whole = (field / 2, min(field.x, field.y * shape) * 0.985)
-            if battle.command.besieging != nil { return [battle.framed(1, shape: shape, steady: true)!, whole] }
+            if battle.command.besieging != nil { return [battle.framed(1, shape: shape, nearest: true)!, whole] }
             return battle.command.scenes.map { Glide.view($0, shape, field) } + [whole]
         }
     }

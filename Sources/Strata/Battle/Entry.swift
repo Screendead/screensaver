@@ -74,11 +74,6 @@ final class Entry {
         lines.withUnsafeBytes { bind("spanVertex", "entryRopeFragment", $0) }
         e.setVertexBytes(&coat, length: 16, index: 3)
         strips(lines.count)
-        if !men.isEmpty {
-            men.withUnsafeBytes { bind("entryShadeVertex", "entryShadeFragment", $0) }
-            e.setVertexBytes(&larger, length: 4, index: 3)
-            strips(men.count)
-        }
         for list in [men, roped] where !list.isEmpty {
             list.withUnsafeBytes { bind("entryManVertex", "trooperFragment", $0, points: true) }
             e.setVertexBytes(&larger, length: 4, index: 3)

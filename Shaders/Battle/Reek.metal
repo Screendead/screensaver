@@ -85,7 +85,7 @@ fragment float4 reekFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     const float puffs = saturate(0.18 + 1.10 * abs(2 * n1.g - 1) + 0.70 * abs(2 * n2.r - 1) + 0.26 * abs(2 * n3.r - 1)), thick = s.r + s.g + s.b, body = thick * (0.42 + 1.25 * puffs);
     const float4 ahead = HANGS(at - SUNWARD * 6), past = HANGS(at + SUNWARD * 6);
     #undef HANGS
-    if (FED) {
+    if (v.optic == SATELLITE) {
         // Dust is no smoke: it starts at the feet and hangs low, thin enough to see the men through it, is drawn out along the wind, and is the ground's own colour, a little
         // paler, with the sun on the side it comes from. Smoke stands in it as it would anywhere.
         const float2 way = wind / max(length(wind), 1e-3), along = float2(dot(blown, way), dot(blown, float2(-way.y, way.x)));
