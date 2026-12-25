@@ -52,9 +52,8 @@ func raids() {
     for t in 0..<threads {
         DispatchQueue.global().async(group: group) {
             for i in stride(from: t, to: a.count, by: threads) {
-                let seed = a.seed &+ UInt32(i), site = Site.make(seed: seed, grid: a.size, e, place: a.set["place"].map { Int($0) }), began = Date()
-                var m = Mission(site, e, seed: seed)
-                m.council(site, plays: Int(a.set["plays"] ?? 8), threads: 1)
+                let seed = a.seed &+ UInt32(i), began = Date()
+                var (site, m) = Mission.begin(seed: seed, grid: a.size, e, place: a.set["place"].map { Int($0) }, plays: Int(a.set["plays"] ?? 8), threads: 1)
                 let met = Date()
                 var was = "", slowest = 0.0, read: Float = -1
                 while m.victor == nil, m.n < 12600 {

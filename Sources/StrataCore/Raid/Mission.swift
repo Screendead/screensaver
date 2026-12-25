@@ -81,6 +81,8 @@ package struct Mission: Codable {
     /// Whom the line that stands is about, and until when, in the onlooker's seconds: he has all his light meanwhile; likewise the room it is all about. And
     /// which team has what they came for, and goes out first.
     package var spoken = -1, spokenUntil: Float = 0, roomUntil: Float = 0, escort = -1
+    /// The how manyth place made from the seed this is; whether the barracks have got up; whether a drone has looked in; how many of those it came for were aboard when that was last told.
+    package var attempt = 0, woke = false, peeked = false, aboard = 0
     /// Whether this is not the raid itself but one that its leader plays through in his head.
     package var dreamt = false
     /// Where what the team has come for is just now; where the garrison last knew of the team; how many of the team have got away, and of those they came for.
@@ -91,7 +93,7 @@ package struct Mission: Codable {
     package var din = Din()
     private enum CodingKeys: String, CodingKey {
         case era, aim, n, phase, dice, people, elements, craft, doors, breaks, power, cut, alarm, crier, alarmed, help, mark, secured, called, fuse, cleared, when, schemes, chosen, wonders, choices, answer
-        case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved, telling, rushed, concluded, outside, spoken, spokenUntil, roomUntil, escort
+        case shots, bangs, traces, says, victor, ended, fled, dreamt, prize, contact, left, saved, telling, rushed, concluded, outside, spoken, spokenUntil, roomUntil, escort, attempt, woke, peeked, aboard
     }
 
     package init(_ site: Site, _ e: Engagement, seed: UInt32) {
@@ -132,6 +134,18 @@ package struct Mission: Codable {
                 } }
             }
         }
+        // And nobody walks along the windows of the quarters, where thirty men will be up within a quarter of a minute.
+        for room in site.rooms where room.use == .barracks {
+            let b = room.box
+            for y in b.y0..<b.y1 { for x in b.x0..<b.x1 where x == b.x0 || y == b.y0 || x == b.x1 - 1 || y == b.y1 - 1 {
+                let k = y * site.w + x, at = SIMD2(Float(x) + 0.5, Float(y) + 0.5)
+                guard site.north[k] == Site.Edge.window || site.north[k + site.w] == Site.Edge.window || site.west[k] == Site.Edge.window || site.west[k + 1] == Site.Edge.window else { continue }
+                for cy in max(y - 14, 0)...min(y + 14, site.h - 1) { for cx in max(x - 14, 0)...min(x + 14, site.w - 1) where site.room[cy * site.w + cx] < 0 {
+                    let c = SIMD2(Float(cx) + 0.5, Float(cy) + 0.5), d = simd_distance(c, at)
+                    if d < 14, site.clear(at, c, site.north, site.west) { dear[cy * site.w + cx] += (1 - d / 14) * 2 }
+                } }
+            } }
+        }
     }
 
     package func light(_ site: Site, _ p: SIMD2<Float>) -> Float { (power ? site.lit[site.cell(p)] : 0) + site.night }
@@ -152,7 +166,7 @@ package struct Mission: Codable {
         for i in people.indices where people[i].side == 1 {
             let p = people[i], d = simd_distance(p.at, at)
             guard p.mode != .down, p.mode != .gone, p.mode != .yields, d < reach, d < reach * 0.5 || site.clear(p.at, at, north, west) else { continue }
-            if p.mode == .sleeps { if loud { people[i].mode = .rises; people[i].wait = n + 100 + dice.below(170) }; continue }
+            if p.mode == .sleeps { if loud { people[i].mode = .rises; people[i].wait = n + 300 + dice.below(150) }; continue }
             (people[i].threat, people[i].wary) = (at, n)
             if loud { contact = at; if alarm == nil { (alarm, crier) = (n + 40, -1) } } else if p.mode == .stands || p.mode == .walks || p.mode == .sits, d > 1.5 { curious.append((d, i)) }
         }
@@ -229,7 +243,7 @@ package struct Mission: Codable {
             let r = people[k].at - p.at, along = simd_dot(r, dir)
             if along > 0.5, along < d + 1, abs(r.x * dir.y - r.y * dir.x) < 0.45 { people[i].shot = n + 5; return }
         }
-        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.58) : gunner ? 0.24 : p.mode == .holds ? 0.37 : 0.27) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
+        var chance: Float = (p.side == 0 ? (sharp ? 0.9 : 0.58) : gunner ? 0.24 : p.mode == .holds ? 0.33 : 0.16) / (sharp ? 1 : 1 + d / 16) * (1 - 0.65 * min(p.pinned, 1))
         if simd_length(p.step) * 30 > 1.5 { chance *= 0.6 }
         if simd_length(q.step) * 30 > 2.5 { chance *= 0.75 }
         // Whoever crouches, or has something between him and the muzzle, is half as easy to hit; and a guard shoots at a flash in the dark.
@@ -239,6 +253,8 @@ package struct Mission: Codable {
         shots.append(Shot(from: from, to: hit ? q.at : from + (past - from) * site.reach(from, past, north, west), born: n, side: p.side, hit: hit))
         let quiet = p.side == 0 && kit.quiet
         noise(site, gunner ? .automatic : .rifle, at: p.at, reach: quiet ? 13 : 95, loud: !quiet, power: quiet ? 0.2 : 1)
+        // Whoever of the garrison shoots at a man knows where the enemy is, and so do all who hear him.
+        if p.side == 1 { contact = q.at }
         people[i].fired = n
         people[i].shot = n + (gunner ? 3 : sharp ? 55 : p.side == 0 ? 10 : 11) + dice.below(6)
         people[j].pinned = min(q.pinned + (hit ? 1 : 0.3), 1.5)

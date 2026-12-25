@@ -37,7 +37,7 @@ extension Mission {
         }
         let from = Float(first + schemes.count * each) / 30 + 0.45, until = Float(Mission.sets) / 30 - 0.4
         telling.write(0, .says, "\(schemes[chosen].said), then.", row: 0, from: from, until: until)
-        if schemes[chosen].cut { telling.write(0, .news, "First the lights go out.", row: 1, from: from + 1.8, until: until) }
+        if schemes[chosen].cut { telling.write(0, .news, "The lights go out as they go in.", row: 1, from: from + 1.8, until: until) }
         telling.over = until
     }
 
@@ -52,25 +52,27 @@ extension Mission {
         if now(Mission.survey - 150) {
             let guards = people.reduce(0) { $0 + ($1.side == 1 ? 1 : 0) }
             let what = aim == .hostages ? (held == 1 ? "One hostage" : Mission.capital(Mission.number(held)) + " hostages") : aim == .capture ? "One man to take" : aim == .papers ? "Papers to take"
-                : site.theme == .island ? "A radar to blow up" : site.theme == .battery ? "Guns to blow up" : site.theme == .railyard ? "Fuel wagons to blow up" : "Something to blow up"
+                : site.theme == .island ? "A radar to blow up" : site.theme == .battery ? "A gun to blow up" : site.theme == .railyard ? "Fuel wagons to blow up" : "Something to blow up"
             tell("\(what), \(guards) guards. We are \(team).", weight: 9, about: prize)
         }
         if now(Mission.survey + 20) { weigh() }
-        if now(Mission.sets + 40) { tell(craft.contains { $0.role == .boat } ? "They come over the water." : "They come on foot, through the dark.", weight: 8) }
+        if now(Mission.sets + 40) { tell(craft.contains { $0.role == .boat } ? "They come over the water." : "They come on foot, by night.", weight: 8) }
         guard let victor, !concluded else { return }
         concluded = true
         let won = aim == .hostages ? (saved == held ? (held == 1 ? "The hostage is home." : held == 2 ? "Both are home." : "All \(Mission.number(held)) are home.") : "\(Mission.capital(Mission.number(saved))) of \(Mission.number(held)) are home.")
             : aim == .capture ? "He is ours." : aim == .papers ? "The papers are ours." : "Done, and gone again."
         let lost = ended.contains("got away") ? "They got away with them." : ended.contains("without") ? "We came back without them." : ended.contains("nobody") ? "Nobody came back."
             : ended.contains("driven") ? "We were driven off." : ended.contains("time") ? "It took too long." : "The team is lost."
-        tell(victor == 0 ? won : lost, weight: 9, voice: .says)
+        // And what it cost.
+        let gone = team - left
+        tell((victor == 0 ? won : lost) + (victor == 0 || left > 0 ? (gone == 0 ? " None of us is lost." : " We lost \(Mission.number(gone)).") : ""), weight: 9, voice: .says)
     }
     /// What the team has come for is before it.
     mutating func reached(_ site: Site) {
         tell(aim == .hostages ? "They have found them." : aim == .capture ? "They have found him." : aim == .papers ? "They are in the room." : "They are at it.", weight: 8, about: prize)
     }
     /// What the thing it blew up is called once it is gone.
-    func gone(_ site: Site) -> String { site.theme == .island ? "The radar is gone." : site.theme == .battery ? "The guns are gone." : site.theme == .railyard ? "The wagons burn." : "It is gone." }
+    func gone(_ site: Site) -> String { site.theme == .island ? "The radar is gone." : site.theme == .battery ? "The gun is gone." : site.theme == .railyard ? "The wagons burn." : "It is gone." }
     /// Time has run out on the team: the theatre's verdict.
     package mutating func timeout(to side: Int) {
         guard victor == nil else { return }

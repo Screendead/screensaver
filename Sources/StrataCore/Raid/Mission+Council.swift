@@ -56,6 +56,9 @@ extension Mission {
         // quarters, if they stand apart, else before the gate that help would come by.
         var hold = by(door: first), reserve = by(door: first)
         (hold.job, hold.name, reserve.job, reserve.name) = (.hold, "HOLD THE WAY IN", .reserve, "RESERVE")
+        // Neither stands at the door with those who are to go through it first: one a few steps back from it, the other farther still.
+        let back = simd_normalize(site.ways[hold.from] - hold.stack + 1e-3)
+        (hold.stack, reserve.stack) = (site.near(hold.stack + back * 5, room: -1), site.near(reserve.stack + back * 10, room: -1))
         let quarters = site.doors.first { ($0.a < 0 || $0.b < 0) && hops[max($0.a, $0.b)] == 99 && site.rooms[max($0.a, $0.b)].use == .barracks }
         let other = site.doors[far], watch = quarters.map { $0.at + $0.through * ($0.a < 0 ? -1 : 1) } ?? (site.road.count > 1 ? site.road[1] : other.at + other.through * (other.a < 0 ? -1.2 : 1.2))
         var spot = site.near(watch + simd_normalize(site.ways[0] - watch) * 10, room: -1)
@@ -78,12 +81,28 @@ extension Mission {
         return out
     }
 
-    /// The raid as its leader believes it to be: of the guards the survey did not find he reckons with every other one, wherever they may be.
+    /// A raid as it begins: the place, and the plan. Nobody sets out on one whose best way in has less than an even chance, or would cost a third of the team: the place
+    /// is then made again from the seed, twice at most (each costs a council), and if none of them will do, the best of them is what there is.
+    package static func begin(seed: UInt32, grid: SIMD2<Int>, _ e: Engagement, place: Int? = nil, plays: Int = 8, threads: Int = 4) -> (Site, Mission) {
+        var best: (Site, Mission, Float)?
+        for attempt in 0..<3 {
+            let site = Site.make(seed: seed, grid: grid, e, place: place, attempt: attempt)
+            var m = Mission(site, e, seed: seed)
+            m.attempt = attempt
+            m.council(site, plays: plays, threads: threads)
+            let odds = m.schemes.isEmpty ? 0 : m.schemes[m.chosen].odds, cost = m.schemes.isEmpty ? 1 : m.schemes[m.chosen].cost
+            if odds >= 0.5, cost < 1 / 3 { return (site, m) }
+            if best.map({ odds - cost > $0.2 }) ?? true { best = (site, m, odds - cost) }
+        }
+        return (best!.0, best!.1)
+    }
+
+    /// The raid as its leader believes it to be. He has been told how many they are, so he reckons with every one of them, also those the survey did not find.
     private func believed(_ scheme: Gambit, luck: UInt32) -> Mission {
         var m = self
         (m.schemes, m.chosen, m.dice, m.dreamt) = ([scheme], 0, Dice(luck, 79), true)
         (m.n, m.phase) = (Mission.sets - 4, .council)
-        for i in m.people.indices where m.people[i].side == 1 { if m.people[i].spotted < Mission.survey { m.people[i].known = true } else if m.dice.uniform() < 0.5 { m.people[i].mode = .gone } }
+        for i in m.people.indices where m.people[i].side == 1 { if m.people[i].spotted < Mission.survey { m.people[i].known = true } }
         return m
     }
     /// Thinks again, in the middle of it: each of the `choices` played on from here for a minute and a half, a few times over, with what he knows and other luck.
