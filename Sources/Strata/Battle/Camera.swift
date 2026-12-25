@@ -127,7 +127,7 @@ extension Battle {
     func gazed(_ g: inout Gaze, shape: Double, now: Float) -> (SIMD2<Double>, Double)? {
         if command.field.stronghold != nil { return framed(0, shape: shape, steady: true) }
         let field = SIMD2<Float>(command.field.size), camps = command.field.camps.prefix(command.sides), across = min(Double(field.x), Double(field.y) * shape) * 0.985 * Double(lab.number("near", 0.58))
-        if let c = command.campaign, let a = c.attack {
+        if engagement.action == .trenches, let a = command.campaign?.attack {
             // A front is too long to be seen from near: the camera has the sector of the attack there is, from before its first shell.
             let y = (Float(a.plan.sector) + 0.5) / Float(Campaign.sectors) * field.y, sector = [-0.12, 0, 0.12].map { (at: SIMD2(field.x / 2, y + $0 * field.y), much: Float(1)) }
             return g.rests(on: sector[1].at, across: across, field: field, shape: shape, fight: sector, now: now, patience: 0.2)
