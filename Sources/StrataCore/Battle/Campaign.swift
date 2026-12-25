@@ -271,6 +271,14 @@ extension Command {
         for s in staffs { let o = s.corps[1].marshal, to = s.side == a.plan.side && a.over == nil ? streets ? units[a.waves[1].first ?? 0].report.at : place(from(a.plan).of, 1, middle(a.plan.sector)) : officers[o].at, d = to - officers[o].at, far = simd_length(d); if far > 1 { officers[o].at += d / far * min(70 * dt, far) } }
     }
 
+    /// The officer's whistle, a second of the onlooker's before his men climb out: but those who creep over by night go without a sound.
+    package func whistled(_ d: inout Din) {
+        guard let a = campaign?.attack, !streets, a.over == nil, a.plan.how != .raid else { return }
+        let at = a.lifts - Campaign.second, tick: Float = 1 / 30, first = (a.waves.first ?? []).filter { units[$0].report.men >= 1 }
+        guard time >= at, time - tick < at, !first.isEmpty else { return }
+        d.add(.whistle, at: first.reduce(SIMD2<Float>()) { $0 + units[$1].report.at } / Float(first.count) / SIMD2<Float>(field.size), moment: 0)
+    }
+
     /// What one company does.
     private func order(_ i: Int, _ a: Campaign.Attack) {
         let t = campaign!.tasks[i], u = units[i], here = u.report.at, face = field.camps[u.side].face, live = a.over == nil && time >= a.opens, mine = a.plan.side == u.side, goal = goal(a.plan)

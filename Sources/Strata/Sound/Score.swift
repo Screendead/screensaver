@@ -45,6 +45,8 @@ final class Score {
     /// For each part of the field and voice, the tick before which no other volley, burst or bout is begun there: one lasts a second or two. And the
     /// ticks at which the machine guns' bursts now sounding end.
     private var again: [Int: Int] = [:], bursting: [Int] = []
+    /// The tick before which nobody else is heard to call.
+    private var silent = 0
     /// The largest burst this fight has shown, in points, which the others are measured by; the thick of the fight, where the eye is; and how many
     /// big things a second are seen of late, by size.
     private var largest: Float = 4, eye = SIMD2<Float>(0.5, 0.5), rates = [Float](repeating: 0, count: 8)
@@ -73,7 +75,7 @@ final class Score {
 
     init(_ synth: Synth) { (self.synth, bank) = (synth, synth.bank) }
     /// A new fight: its first tick begins at once.
-    func reset(seed: UInt32) { (cursor, ticks, dice, was, again, bursting, largest, eye) = (0, 0, seed &* 747_796_405 | 1, [:], [:], [], 4, [0.5, 0.5]); rates = [Float](repeating: 0, count: 8); rounds = [Int](repeating: 0, count: 16) }
+    func reset(seed: UInt32) { (cursor, ticks, dice, was, again, bursting, largest, eye) = (0, 0, seed &* 747_796_405 | 1, [:], [:], [], 4, [0.5, 0.5]); rates = [Float](repeating: 0, count: 8); rounds = [Int](repeating: 0, count: 16); silent = 0 }
 
     private struct Heard { var gain: Float, pan: Float, far: Float }
     /// How a place on the field reaches the ears of someone a little above the near edge of it: softer and duller the farther, and no later.
@@ -138,6 +140,9 @@ final class Score {
         default: return 0.015
         }
     }
+    /// How loud the loudest sample of a call is beside a gun's: a tone that is held is far louder to the ear than a clap as high, so that by these all
+    /// come out as the loudest cannons do. Measured, in LUFS over 0.4 s.
+    private func call(_ v: Voice) -> Float { v == .whistle ? 0.42 : v == .bell ? 0.35 : 0.75 }
     private func small(_ v: Voice) -> Bool {
         v == .musket || v == .rifle || v == .round || v == .suppressed || v == .strings || v == .hiss || v == .patter || v == .stones || v == .melee || v == .musketry || v == .rifles || v == .rattle
     }
@@ -309,9 +314,14 @@ final class Score {
             // Blades and shields: from above as bouts of real blows, a second or two each, wherever they meet, in a trench as before a shield wall.
             case .clash: if !above { mass(n.power > 0.5 ? .clink : .knock, .melee, n) } else { blows.append(n) }
             case .thud where !above: mass(.thud, .falls, n)
-            // Word given, where there is a recording of it: the houses' own calls were tones, and are gone.
+            // Word given, where there is a recording of it: the houses' own calls were tones, and are gone. The whistle before a wave, the recall from a
+            // wall, the alarm: heard from anywhere, one at a time, with four seconds to itself.
+            case .whistle where !sea, .trumpet where !sea, .bell where !sea:
+                guard ticks >= silent else { break }
+                silent = ticks + Int(4 * s.pace) + 1
+                let v: Voice = n.sound == .whistle ? .whistle : n.sound == .bell ? .bell : .trumpet
+                one(v, n, level: mix.gun * call(v), hold: -1, thick: 0)
             case .drum where !above: one(.drum, n, power: min(n.power * 2, 1))
-            case .bell where !above: one(.bell, n)
             case .flare where !above: one(.flare, n)
             case .telephone where !above:
                 let h = hears(n.at, s)
