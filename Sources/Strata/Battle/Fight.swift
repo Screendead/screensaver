@@ -38,6 +38,8 @@ package protocol Fight: AnyObject {
     var likeness: UInt64 { get }
     /// What whoever looks on is told.
     var telling: Telling? { get }
+    /// What each side has left, for whoever looks on.
+    var tally: Tally { get }
     /// How it goes, in a line; and what a bug report should say of it.
     var story: String { get }
     var account: [String: Any] { get }

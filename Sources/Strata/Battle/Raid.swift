@@ -11,6 +11,7 @@ final class Raid: Fight {
     let lab: Lab, engagement: Engagement, site: Site, inks: [SIMD4<Float>], names: [String], sun: Float
     private(set) var mission: Mission
     var telling: Telling? { mission.telling }
+    var tally: Tally { mission.tally(site) }
     /// The place as the shaders read it: what each cell is made of, whose room it is, what stands in it; and the light of its lamps, four samples to the metre.
     let cells: MTLTexture, glow: MTLTexture, shore: MTLTexture
     /// Each plan's ways, as the leader would draw them: every element's from where it comes to the room it is after.

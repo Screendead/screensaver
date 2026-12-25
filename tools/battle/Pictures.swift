@@ -8,13 +8,13 @@ import simd
 // What the verbs share: the battle asked for, a target to draw it on, PNGs, and a line on how it goes.
 
 let device = MTLCreateSystemDefaultDevice()
-func theatre(_ truce: Truce? = nil) -> Theatre {
+func theatre(_ truce: Truce? = nil, _ wish: Wish? = nil) -> Theatre {
     guard let device, let gpu = GPU(device: device, library: "Battle") else { print("no GPU, or no Battle.metallib beside me"); exit(1) }
     // Given minds take the place of those who would have commanded, side by side.
     var league = a.league
     let armies = a.armies ?? (a.minds.isEmpty ? nil : 2)
     if let armies, !a.minds.isEmpty { for (k, h) in league.contenders(a.seed, sides: armies).enumerated() { league.houses[h].genome = genome(a.minds[k % a.minds.count]) } }
-    guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), wish: Wish(era: a.era, action: a.action, terrain: a.landform, armies: armies), league: league, overrides: a.set, truce: truce, curtain: a.curtain || a.verb == "live") else { print("the battle failed to start"); exit(1) }
+    guard let t = Theatre(gpu: gpu, seed: a.seed, aspect: Double(a.size.x) / Double(a.size.y), wish: wish ?? Wish(era: a.era, action: a.action, terrain: a.landform, armies: armies), league: league, overrides: a.set, truce: truce, curtain: a.curtain || a.verb == "live") else { print("the battle failed to start"); exit(1) }
     t.optic = a.optic
     if let b = t.fight as? Battle { print("\(b.command.soldiers) men in \(b.command.units.count) units") }
     return t
