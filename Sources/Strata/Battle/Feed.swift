@@ -48,10 +48,10 @@ final class Feed {
 /// cut, once, to where it is now.
 struct Gaze {
     private var at: SIMD2<Double>?, gone: Float?
-    private static let patience: Float = 7
 
-    /// `first`: the middle of that ground. `across`: how much of it is seen, in units. `fight`: where there is fighting just now, and how much; `now`: the onlooker's seconds.
-    mutating func rests(on first: SIMD2<Float>, across: Double, field: SIMD2<Float>, shape: Double, fight: [(at: SIMD2<Float>, much: Float)], now: Float) -> (SIMD2<Double>, Double) {
+    /// `first`: the middle of that ground. `across`: how much of it is seen, in units. `fight`: where there is fighting just now, and how much; `now`: the onlooker's seconds;
+    /// `patience`: for how many of them it may be out of sight.
+    mutating func rests(on first: SIMD2<Float>, across: Double, field: SIMD2<Float>, shape: Double, fight: [(at: SIMD2<Float>, much: Float)], now: Float, patience: Float = 7) -> (SIMD2<Double>, Double) {
         let half = SIMD2(across, across / shape) / 2, whole = SIMD2<Double>(field)
         func within(_ p: SIMD2<Float>) -> SIMD2<Double> { simd_clamp(SIMD2<Double>(p), simd_min(half, whole / 2), simd_max(whole - half, whole / 2)) }
         let here = at ?? within(first)
@@ -59,7 +59,7 @@ struct Gaze {
         let much = fight.reduce(0) { $0 + $1.much }, seen = fight.reduce(0) { $0 + (all(abs(SIMD2<Double>($1.at) - here) .< half) ? $1.much : 0) }
         guard much > 0, seen < 0.35 * much else { gone = nil; return (here, across) }
         gone = min(gone ?? now, now)
-        if now - gone! > Gaze.patience { (at, gone) = (within(fight.reduce(SIMD2<Float>()) { $0 + $1.at * $1.much } / much), nil) }
+        if now - gone! > patience { (at, gone) = (within(fight.reduce(SIMD2<Float>()) { $0 + $1.at * $1.much } / much), nil) }
         return (at!, across)
     }
 }
