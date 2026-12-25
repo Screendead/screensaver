@@ -18,7 +18,7 @@ let usage = """
         --scene name                a scene played from a script, for fights nobody fights yet (tools/battle/Scenes.swift); no name lists them (no GPU)
   map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
-                                   --marks 1: and how many men are astray, or tremble
+                                   --marks 1: and how many men are astray, or tremble, stand where it burns, or sit in vehicles hull against hull
         --corps 1                  and what each corps has been told and how far it has come
         --away 40                  and puts the battle away after that many seconds, to take it up again
   war   --secs 900                 battles one after another as the saver shows them, --away s as well; logs each one's end
@@ -176,7 +176,7 @@ case "play":
         if a.corps, let c = (t.fight as? Battle)?.command, case let cut = c.dispatches.filter({ $0.lost != nil }), !cut.isEmpty { print("        \(cut.count) messages lost on the way just now, \(cut.filter { $0.manner == .wire }.count) by wire") }
         if a.corps, let l = (t.fight as? Battle)?.command.account { print("        " + l) } else if a.corps, let c = (t.fight as? Battle)?.command { for s in 0..<c.sides { for l in c.corps(of: s) { print("        \(c.houses[s].name) " + l) } } }
         if let sky = (t.fight as? Battle)?.command.skies { print("         " + sky.story, (t.fight as! Battle).command.will.map { String(format: "%.2f", $0) }.joined(separator: ":")) }
-        tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) } : nil)
+        tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) + "; " + jostling($0) } : nil)
         s += a.every
     }
     tell(t.fight, digest: true)
