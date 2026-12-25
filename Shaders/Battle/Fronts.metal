@@ -52,7 +52,7 @@ struct SpanOut { float4 at [[position]]; float2 on; float half_ [[flat]]; float 
 struct FrontCoat { float units, points; uint layer, spare; };
 vertex SpanOut spanVertex(const device FrontSpan* spans [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant FrontCoat& coat [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FrontSpan s = spans[i];
-    const float px = pixelsPerUnit(v), far = max(distance(s.a, s.b), 0.01), half_ = max(s.width * 0.5 * (s.kind < 4 ? 1 : mix(0.35, 1.0, s.stands)) + coat.units + coat.points * v.line / px, 0.0), reach = half_ + 1.5 / px;
+    const float px = pixelsPerUnit(v), far = max(distance(s.a, s.b), 0.01), half_ = max(s.width * 0.5 * (s.kind < 4 ? 1 : mix(0.35, 1.0, min(s.stands, 1.0))) + coat.units + coat.points * v.line / px, 0.0), reach = half_ + 1.5 / px;
     const float2 way = (s.b - s.a) / far, on = float2(corner & 2 ? far + reach : -reach, corner & 1 ? reach : -reach);
     return { float4(onScreen(s.a + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on, half_, far, px, s.from, s.stands, s.kind, way, frontInk(s.side, s.since, inks, v) };
 }
@@ -89,6 +89,7 @@ fragment float4 digFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0
         return float4(seen(v, 0, old * mix(float3(0.21, 0.175, 0.125), float3(0.34, 0.30, 0.235), rough) * daylight(v, normalize(float3(side * sign(in.on.y) * 0.45 + out * 0.05, 1)).x * frontSun(v).x + normalize(float3(side * sign(in.on.y) * 0.45, 1)).y * frontSun(v).y + 0.88 * frontSun(v).z), 0.20 + 0.13 * saturate(v.sun)), 1) * a;
     }
     const float a = saturate((in.half_ - d) * in.px + 0.5);
+    if (coat.layer == 3) return float4(in.ink.rgb * 0.11, 1) * a;
     if (coat.layer == 1) return float4(seen(v, mix(float3(0.15, 0.15, 0.16), in.ink.rgb * 0.30, in.ink.a) * mix(0.35, 1.0, in.stands), 0, 0), 1) * a;
     // Down there it is dark but for the wall that faces the sun; boards on the floor.
     const float shade = smoothstep(-0.1, 0.75, dot(side * in.on.y, SUNWARD) / max(in.half_, 0.1)), boards = step(abs(in.on.y), 0.32 * in.half_) * (0.75 + 0.25 * step(0.3, fract(in.on.x / 1.1)));
@@ -272,21 +273,8 @@ fragment float4 flareStar(FlareOut in [[stage_in]], constant Look& v [[buffer(0)
     const float d = length(in.on) * in.px / v.line, a = saturate(1.05 - d + 0.15 * sin(v.time * 31 + in.lit * 60)) * (1 - smoothstep(0.9, 1.0, in.lit));
     return float4(seen(v, float3(4.0, 3.9, 3.4), float3(6, 5.8, 5.0), 4) * a, a);
 }
-// The gallery sappers have driven under the enemy: broken, for nobody up there knows of it.
-struct FrontGallery { float2 from, to; float part; uint side; };
-struct GalleryOut { float4 at [[position]]; float2 on; float far [[flat]]; float px [[flat]]; float3 ink [[flat]]; };
-vertex GalleryOut galleryVertex(const device FrontGallery* all [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
-    const FrontGallery g = all[i];
-    const float px = pixelsPerUnit(v), far = max(distance(g.from, g.to), 0.1);
-    const float2 way = (g.to - g.from) / far, on = float2(corner & 2 ? far * g.part + 8 : -8, corner & 1 ? 8 : -8);
-    return { float4(onScreen(g.from + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on, far * g.part, px, inks[g.side].rgb };
-}
-fragment float4 galleryFragment(GalleryOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
-    const float x = in.on.x, y = in.on.y, line = inked(y * in.px, v.line * 0.45) * step(0.0, x) * step(x, in.far) * step(fract(x / 6), 0.55);
-    // At its head, where they dig.
-    const float head = inked((abs(x - in.far) + abs(y) - 4.5) * in.px * 0.7, v.line * 0.4), a = max(line, head);
-    return float4(marked(v, in.ink * 1.9), 1) * a;
-}
+// On the map a front is a line: whoever's trench it is, brighter where it is manned for what comes now, and for a moment where it has changed hands.
+fragment float4 trenchFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0)]]) { return float4(in.ink.rgb * in.stands, 1) * in.ink.a * saturate((in.half_ - spanOff(in)) * in.px + 0.5); }
 
 // Gas (Cloud, in StrataCore), as the men in it feel it: it burns, and it takes the heart out of them sooner than it kills.
 struct FrontCloud { float2 at; float wide, thick; };
