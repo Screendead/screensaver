@@ -25,22 +25,27 @@ $(BIN): $(SOURCES)
 	cp "$$(swift build -c release --show-bin-path)/voxelreverie" "$@.new"
 	mv -f "$@.new" "$@"
 
+# Written beside it and then moved: whoever runs with the old one still reads from it.
 $(RES)/Saver.metallib: $(SHADERS)
 	@mkdir -p "$(RES)"
-	xcrun metal -O3 -std=metal3.1 Shaders/Saver.metal -o "$@"
+	xcrun metal -O3 -std=metal3.1 Shaders/Saver.metal -o "$(@D)/new-$(@F)"
+	mv -f "$(@D)/new-$(@F)" "$@"
 
 # The workbench has one of its own: the app's must match the app's binary.
 $(RES)/Microscope.metallib build/microscope/Microscope.metallib: $(SCOPE) $(SHARED)
 	@mkdir -p "$(dir $@)"
-	xcrun metal -O3 -std=metal3.1 Shaders/Microscope/Microscope.metal -o "$@"
+	xcrun metal -O3 -std=metal3.1 Shaders/Microscope/Microscope.metal -o "$(@D)/new-$(@F)"
+	mv -f "$(@D)/new-$(@F)" "$@"
 
 $(RES)/Battle.metallib build/battle/Battle.metallib: $(WAR) $(SHARED)
 	@mkdir -p "$(dir $@)"
-	xcrun metal -O3 -std=metal3.1 Shaders/Battle/Battle.metal -o "$@"
+	xcrun metal -O3 -std=metal3.1 Shaders/Battle/Battle.metal -o "$(@D)/new-$(@F)"
+	mv -f "$(@D)/new-$(@F)" "$@"
 
 $(RES)/BattleCamera.metallib build/battle/BattleCamera.metallib: $(WAR) $(SHARED)
 	@mkdir -p "$(dir $@)"
-	xcrun metal -O3 -std=metal3.1 -DCAMERA Shaders/Battle/Battle.metal -o "$@"
+	xcrun metal -O3 -std=metal3.1 -DCAMERA Shaders/Battle/Battle.metal -o "$(@D)/new-$(@F)"
+	mv -f "$(@D)/new-$(@F)" "$@"
 
 $(APP)/Contents/Info.plist: Info.plist
 	@mkdir -p "$(dir $@)"
