@@ -47,8 +47,8 @@ enum Word {
     // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
     case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, thrown, keep, drawOff, nightfall
-    // News that needs no answer.
-    case taken(Spot), gone(Spot), straw(Spot), mine(Spot), powder, general, marshal(Spot), lead, camp, cut(Spot), victory
+    // News that needs no answer. `wings`: what flies, against whom, and where.
+    case taken(Spot), gone(Spot), straw(Spot), mine(Spot), powder, general, marshal(Spot), lead, camp, cut(Spot), victory, wings(Craft, Arm, Spot)
 
     /// As its age would put it: a herald, or whoever ran with it; a staff officer; a man at a field telephone; an operator at a wireless.
     func said(_ era: Era) -> String {
@@ -147,6 +147,9 @@ enum Word {
         case .camp: return say("They are in our camp!", "They are in our camp!", "They are at headquarters!", "They're at the command post!")
         case .cut(let p): return say("Our men \(p.at) are cut off.", "Our men \(p.at) are cut off.", "We are cut off \(p.at).", "We're cut off \(p.at).")
         case .victory: return say("The field is ours.", "The day is ours.", "The field is ours.", "It's over. We won.")
+        case .wings(let craft, let arm, let p):
+            let what = switch craft { case .biplane: "Aeroplanes"; case .diveBomber: "Dive bombers"; case .fighter: "Fighters"; case .gunship: "Gunships"; case .quadcopter: "Drones"; default: "Jets" }
+            return "\(what) are coming for their \(era.calls(arm)) \(p.at)."
         }
     }
 }

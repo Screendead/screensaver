@@ -46,11 +46,14 @@ package struct Unit: Codable {
     package var cut: Float = 0
     /// Seconds since it was caught between enemies on two sides.
     package var beset: Float = 0
+    /// Whether it is still to come by air: nobody finds it on the field until then. Seconds for which it lies scattered because something comes at it from
+    /// above, and how much it has learned to keep out of sight from there, 0 to 1.
+    package var aboard = false, scared: Float = 0, wary: Float = 0
     /// Whether it feels it: horse and light troops live off the land for longer.
     package var lost: Bool { cut > (arm == .horse || arm == .rangers ? 18 : 6) }
 
     package var drill: Drill { troop.drill }
-    package var fights: Bool { report.men >= 1 && !phantom }
+    package var fights: Bool { report.men >= 1 && !phantom && !aboard }
     /// Its strength in battalions of foot.
     package var strength: Float { report.men * drill.worth / 500 }
     /// Whether its camp is a park or picket lines, not rings of men round their fires.
@@ -69,7 +72,7 @@ package struct Unit: Codable {
 
     /// Men in a rank, and units between men.
     package func order(_ n: Float) -> (files: Float, gap: Float) {
-        let gap = drill.gap
+        let gap = scared > 0 && arm != .guns ? drill.gap * 1.5 : drill.gap
         func files(_ deep: Float) -> Float { max((n / deep).rounded(.up), 1) }
         switch shape {
         case .column: return (max(min(drill.long > 0 ? 1 : drill.men < 40 && drill.heads > 1 ? 2 : arm == .guns ? 2 : arm == .horse ? 6 : 10, n), 1), gap)
@@ -107,7 +110,11 @@ package struct Officer: Codable {
 
 /// Something set off by command rather than by a gun: a mine, a magazine, a barrage of rockets.
 package struct Strike {
-    package enum Kind: UInt32 { case shell, mine, magazine, rocket }
+    package enum Kind: UInt32 {
+        case shell, mine, magazine, rocket
+        /// What armour it goes through (ABOVE in Shaders/Battle/Rigs.metal).
+        var pierce: Float { [1.5, 3.2, 2.4, 3.2][Int(rawValue)] }
+    }
     /// It flies from one place to the other in `delay` seconds, and bursts there `size` units wide either side.
     package var from: SIMD2<Float>, to: SIMD2<Float>, delay: Float, size: Float, side: Int, kind: Kind
 }

@@ -151,7 +151,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
             // What bursts beside a body does little to it if it is not made for that.
             const float gap = max(besides(rigs[own].at, rigs[own].head, float2(d.long_, d.wide), b.at).far, 0.0) / b.size;
             if (gap > 1.5) continue;
-            hurt += b.hurt * max(1 - gap * gap, 0.0) * through(b.kind >> 8 ? drills[(b.kind >> 8) - 1].pierce : 1.5, d, dot(normalize(o + 1e-3), rigs[own].head)) / d.health;
+            hurt += b.hurt * max(1 - gap * gap, 0.0) * through(b.kind >> 8 ? drills[(b.kind >> 8) - 1].pierce : ABOVE[min(b.kind, 4u)], d, b.kind >> 8 ? dot(normalize(o + 1e-3), rigs[own].head) : 1) / d.health;
             shock += r.shock * 0.12 * max(1 - gap, 0.0);
             continue;
         }
@@ -162,6 +162,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
         shock += r.shock * (1 - far / 3);
         fled = o;
     }
+    if (p.flags & ABOARD) { hurt = shock = 0; thrown = fled = 0; }
     if (p.flags & PHANTOM && (hurt > 0 || s.near < 2.8)) hurt = 9;
     a.health -= hurt;
     bool broken = a.mood & BROKEN, back = false;
@@ -337,7 +338,9 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
     }
     const float2 was = a.at;
     a.at = clamp(next, float2(2.01), r.size - 2.01);
-    a.step = a.at - was;
+    // Who comes by air comes down here or there about his unit's post.
+    if (p.flags & ABOARD) { a.at = clamp(p.at + 13 * clamp(gauss2(uint3(a.rank, a.unit, 5)), -2.0, 2.0), float2(3), r.size - 3); a.speed = 0; }
+    a.step = p.flags & ABOARD ? 0 : a.at - was;
     // A man held up by the press leans on it less.
     const float went = length(a.step) * (1 / DT), meant = length(a.speed);
     if (went < meant && !charging) a.speed *= mix(1.0, went / meant, 0.4);

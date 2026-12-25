@@ -41,6 +41,8 @@ package final class Command {
     var turnings = 0, found: [Int: Int] = [:]
     package internal(set) var relaid: [(SIMD2<Int>, SIMD2<Int>)] = []
     package var surveys = Surveys()
+    /// What flies over it; nil in the ages before anything did, and in trials.
+    package private(set) var skies: Skies?
     /// The siege, where the fight is one (Siege.swift): then nobody draws up in the open, and every unit has its orders from there.
     package internal(set) var besieging: Siege?
     package var era: Era { field.engagement.era }
@@ -146,11 +148,13 @@ package final class Command {
         for u in all where !u.phantom { began[u.side] += Float(u.men) * u.drill.worth }
         (works, laid, surveys.known) = (field.works, field.works.map(\.told), Command.roadworks(field.works))
         schemes = minds.map { _ in Scheme() }
+        if given == nil, Skies.over(field.engagement.era) { skies = Skies(sides: sides, seed: seed, era: field.engagement.era) }
         // In a siege nobody draws up in the open: every unit has its place from the siege.
         if besieging != nil { invest() } else {
             if let orders { obey(orders) } else if night > 0 { encamp(wits, men: men) } else { plan(wits, men: men) }
             if night == 0 { for s in staffs { if dugIn { digIn(s) } else { deploy(s) }; if streets { billet(s) }; if field.setting == nil { dispose(s) } } }
         }
+        skies?.embark(self)
         // In a general's head the works of both sides are laid on the ground at one go: nobody draws them, and there are a hundred such battles to a council.
         if imagined, works.count > laid.count {
             self.field.lay(works, mended: !works.allSatisfy { !$0.bars && !$0.carries })
@@ -178,7 +182,7 @@ package final class Command {
     /// All that its next tick depends on beside the field, to be put away and taken up again.
     struct Kept: Codable {
         var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
-        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], surveys: Surveys, clouds: [Cloud], heard: Heard, tempo: Float, night: Float, eve: Eve?, besieging: Siege?, clock: Float, telling: Telling
+        var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], surveys: Surveys, clouds: [Cloud], heard: Heard, tempo: Float, night: Float, eve: Eve?, besieging: Siege?, clock: Float, telling: Telling, skies: Skies.State?
     }
     package var kept: Data? {
         let e = PropertyListEncoder()
@@ -189,7 +193,7 @@ package final class Command {
     func snapshot(thoughts: Bool) -> Kept {
         Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
              staffs: staffs.map { $0.kept(thoughts: thoughts, worked: thoughts && !works.isEmpty) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: thoughts ? dispatches : [], surveys: surveys, clouds: clouds, heard: heard, tempo: tempo,
-             night: night, eve: eve, besieging: besieging, clock: clock, telling: telling)
+             night: night, eve: eve, besieging: besieging, clock: clock, telling: telling, skies: skies?.s)
     }
     package convenience init?(field: Field, kept: Data) {
         // Not of this field, or not of minds that this build can read.
@@ -203,6 +207,7 @@ package final class Command {
         self.init(field: field, kept: k, minds: minds, lie: lie, atlas: atlas, imagined: true)
         dice = Dice(luck, 7)
         for (s, legs) in zip(staffs, orders) {
+            skies?.heed(s.side, legs)
             (s.thought, s.ponders) = (nil, .infinity)
             for c in s.corps.indices {
                 s.corps[c].mail = []
@@ -219,7 +224,7 @@ package final class Command {
         council = atlas.map(Council.init)
         (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
         (will, bled, holders, schemes, seats, sway) = (k.will, k.bled, k.holders, k.schemes, k.seats, Sway(field.size))
-        (works, dispatches, surveys, clouds, heard, tempo, night, eve, besieging, clock, telling) = (k.works, k.dispatches, k.surveys, k.clouds, k.heard, k.tempo, k.night, imagined ? nil : k.eve, k.besieging, k.clock, k.telling)
+        (works, dispatches, surveys, clouds, heard, tempo, night, eve, besieging, clock, telling, skies) = (k.works, k.dispatches, k.surveys, k.clouds, k.heard, k.tempo, k.night, imagined ? nil : k.eve, k.besieging, k.clock, k.telling, k.skies.map(Skies.init))
         homes = (0..<k.houses.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
         units = .allocate(capacity: k.units.count)
         _ = units.initialize(from: k.units)
@@ -277,7 +282,10 @@ package final class Command {
                 if due(0.5, 11 + 2 * s.side) { tidings(s) }
             }
         }
+        // Whoever reckons in long steps has no use for wings.
+        if let skies { if dt < 0.1 { skies.tick(self) } else { skies.reckon(self, dt) } }
         for i in units.indices {
+            if units[i].scared > 0 { units[i].scared = max(units[i].scared - dt, 0) }
             if units[i].report.men > 0 { march(i, dt) }
             post(i)
         }
@@ -467,7 +475,7 @@ package final class Command {
         (p.side, p.kind, p.shape, p.men, p.first, p.colours) = (UInt32(u.side), u.kind, u.shape.rawValue, UInt32(u.men), UInt32(u.first), UInt32(u.colours))
         if let b = eve?.lodging(i, at: time) { (p.files, p.gap, p.flags) = (Float(b.row), b.pitch, Post.camped) }
         p.flags |= (u.charges ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0) | (u.seen || !staffed ? 0 : Post.hidden)
-            | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0)
+            | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (beaten[u.side] ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0) | (u.aboard ? Post.aboard : 0)
         posts[i] = p
     }
 }

@@ -12,6 +12,7 @@ final class BattleTests: XCTestCase {
         let k = MemoryLayout<Ground.Country>.self, h = MemoryLayout<Ground.Roof>.self, m = MemoryLayout<Ground.Mark>.self
         let fs = MemoryLayout<Fronts.Span>.self, fh = MemoryLayout<Fronts.House>.self, fp = MemoryLayout<Fronts.Spot>.self, fc = MemoryLayout<Fronts.Coat>.self, ff = MemoryLayout<Flares.Flare>.self, fg = MemoryLayout<Flares.Gallery>.self, fw = MemoryLayout<Flares.Gas>.self
         let rv = MemoryLayout<RaidEasel.View>.self, rl = MemoryLayout<RaidEasel.Line>.self, rm = MemoryLayout<RaidEasel.Man>.self, rp = MemoryLayout<RaidEasel.Point>.self, rt = MemoryLayout<RaidEasel.Trace>.self, rb = MemoryLayout<RaidEasel.Burst>.self
+        let sw = MemoryLayout<SkiesLayer.Wisp>.self, st = MemoryLayout<SkiesLayer.Tuft>.self, sf = MemoryLayout<SkiesLayer.Fall>.self
         return [
             ("Post", p.stride), ("Post.face", p.offset(of: \.face)!), ("Post.aim", p.offset(of: \.aim)!), ("Post.around", p.offset(of: \.around)!), ("Post.files", p.offset(of: \.files)!),
             ("Post.gap", p.offset(of: \.gap)!), ("Post.pace", p.offset(of: \.pace)!), ("Post.side", p.offset(of: \.side)!), ("Post.kind", p.offset(of: \.kind)!),
@@ -32,6 +33,9 @@ final class BattleTests: XCTestCase {
             ("Tree", t.stride), ("Tree.size", t.offset(of: \.size)!), ("Tree.shade", t.offset(of: \.shade)!),
             ("Letter", MemoryLayout<Lettering.Letter>.stride), ("Letter.from", MemoryLayout<Lettering.Letter>.offset(of: \.from)!), ("Letter.ink", MemoryLayout<Lettering.Letter>.offset(of: \.ink)!),
             ("Piece", c.stride), ("Piece.head", c.offset(of: \.head)!), ("Piece.aim", c.offset(of: \.aim)!), ("Piece.lift", c.offset(of: \.lift)!), ("Piece.harm", c.offset(of: \.harm)!), ("Piece.craft", c.offset(of: \.craft)!), ("Piece.flags", c.offset(of: \.flags)!),
+            ("Wisp", sw.stride), ("Wisp.lift", sw.offset(of: \.lift)!), ("Wisp.born", sw.offset(of: \.born)!), ("Wisp.kind", sw.offset(of: \.kind)!), ("Wisp.seed", sw.offset(of: \.seed)!),
+            ("Tuft", st.stride), ("Tuft.lift", st.offset(of: \.lift)!), ("Tuft.size", st.offset(of: \.size)!), ("Tuft.side", st.offset(of: \.side)!),
+            ("Fall", sf.stride), ("Fall.head", sf.offset(of: \.head)!), ("Fall.lift", sf.offset(of: \.lift)!), ("Fall.size", sf.offset(of: \.size)!), ("Fall.kind", sf.offset(of: \.kind)!),
             ("Water", w.stride), ("Water.clock", w.offset(of: \.clock)!), ("Water.cells", w.offset(of: \.cells)!), ("Water.metre", w.offset(of: \.metre)!), ("Stern", n.stride), ("Stern.born", n.offset(of: \.born)!),
             ("Stern.mark", n.offset(of: \.mark)!), ("Stern.seen", n.offset(of: \.seen)!), ("Wash", MemoryLayout<Armada.Wash>.stride), ("Wash.force", MemoryLayout<Armada.Wash>.offset(of: \.force)!),
             ("Dart", MemoryLayout<FleetChart.Dart>.stride), ("Dart.born", MemoryLayout<FleetChart.Dart>.offset(of: \.born)!), ("Dart.kind", MemoryLayout<FleetChart.Dart>.offset(of: \.kind)!),

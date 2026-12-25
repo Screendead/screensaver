@@ -28,6 +28,7 @@ using namespace metal;
 #include "Plan.metal"
 #include "Veil.metal"
 #include "Craft.metal"
+#include "Skies.metal"
 #include "Works.metal"
 #include "Board.metal"
 #include "FleetSea.metal"

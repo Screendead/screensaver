@@ -97,10 +97,11 @@ extension Battle {
         if let eve = command.eve, dark {
             for (i, b) in eve.bivouacs.enumerated() where i < eve.left.count && command.time < eve.left[i] && b.fires > 0 { d.add(.fire, at: b.at / size, power: 0.6, many: Float(b.fires) * 0.03) }
         }
-        for s in command.strikes where s.kind == .rocket { d.add(.launch, at: s.from / size, many: 1) }
+        for s in command.strikes where s.kind == .rocket && s.from != s.to { d.add(.launch, at: s.from / size, many: 1) }
         if let victor = command.victor {
             for u in command.units where u.side == victor && !u.phantom && u.report.men > 0 { d.add(.cheer, at: u.report.at / size, many: u.report.men) }
         }
+        command.skies?.sound(&d, command)
         din = d
     }
 }

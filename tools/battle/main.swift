@@ -32,6 +32,7 @@ let usage = """
                                    and whether it holds (no GPU)
   council --seed 3                 what each side's council of war makes of its options, tried on the staff's table (no GPU)
   wits full --against rash --set battles=60,whole=1   what it is worth to have a general who thinks: full, quick, rash or none (no GPU)
+  sky --era jets --count 12         what the war in the air is worth to who alone has it, beside what a corps is worth (no GPU)
   market <a.genome>                what more of each arm is worth to an army; about half the battles each, if the prices are right (no GPU)
   tricks [--minds a.genome] --count 6   how often phantoms, saboteurs, mines and rockets tell, over whole battles on the table (no GPU)
   reckon                           the same duels on the staff's table, beside what the soldiers did (no GPU)
@@ -58,6 +59,7 @@ let usage = """
         --eve 0                    a battle begins at sunrise, every man in his place, and not in camp the night before
         --curtain 1                as the saver shows it: whatever is fought out of sight is over before the light comes up (live, always)
         --minds a.genome,b.genome  who commands each side: a file, or drilled, infant, none
+        --set air=1                only the first side flies (a bit for each); 0 nobody
         --headroom 4               for a screen that shows 4 times white: the picture is saved 4 times darker
         --set sun=0.1              the hour, for a mass battle and for land and sheet: 1 noon, 0 the horizon, -0.3 night
 """
@@ -170,6 +172,7 @@ case "play":
         guard t.run(to: s) else { break }
         if a.corps, let c = (t.fight as? Battle)?.command, case let cut = c.dispatches.filter({ $0.lost != nil }), !cut.isEmpty { print("        \(cut.count) messages lost on the way just now, \(cut.filter { $0.manner == .wire }.count) by wire") }
         if a.corps, let c = (t.fight as? Battle)?.command { for s in 0..<c.sides { for l in c.corps(of: s) { print("        \(c.houses[s].name) " + l) } } }
+        if let sky = (t.fight as? Battle)?.command.skies { print("         " + sky.story, (t.fight as! Battle).command.will.map { String(format: "%.2f", $0) }.joined(separator: ":")) }
         tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) } : nil)
         s += a.every
     }
@@ -250,6 +253,7 @@ case "tricks": tricks()
 case "lesson": lesson()
 case "market": market()
 case "wits": wits()
+case "sky": sky()
 case "council": council()
 case "duel": a.scene.isEmpty ? table() : play(scene: a.scene)
 case "map": map()

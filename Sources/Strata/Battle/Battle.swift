@@ -135,6 +135,8 @@ package final class Battle: Fight {
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
         rigs.harness(self)
         if rigs.count > 0 { layers.append(rigs) }
+        for s in 0..<command.sides where Int(lab.number("air", 15)) >> s & 1 == 0 { command.skies?.ground(s) }
+        if command.skies != nil { layers += [ShieldLayer(), SkiesLayer(lab)] as [any Layer] }
     }
 
     /// Command's posts, but that a unit takes up a new shape, or a new number of files, only as it dresses its ranks. It does so every

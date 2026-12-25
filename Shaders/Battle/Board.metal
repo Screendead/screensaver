@@ -23,6 +23,7 @@ vertex Man soldierVertex(const device Soldier* men [[buffer(0)]], constant Look&
     const Soldier a = men[i];
     if (!(a.mood & LIVING)) return noMan();
     constant Post& p = posts[a.unit];
+    if (p.flags & ABOARD) return noMan();
     constant Drill& kind = drills[kindOf(a.mood)];
     if (kind.long_ > 0) return noMan();
     const uint arm = kind.arm, flash = flashOf(a.mood), hurt = hurtOf(a.mood);
