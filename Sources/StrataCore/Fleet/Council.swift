@@ -284,7 +284,7 @@ extension Armada {
             if a.flies > 0 {
                 there = runners.filter { $0.kind.rawValue >= Runner.Kind.fighter.rawValue && $0.kind != .spy && Int($0.side) == q.side && ($0.phase == .goes || $0.phase == .attacks || $0.phase == .forms) }.map(\.at)
                 if there.isEmpty { if clock > a.flies + 4 { sketches[k].ends = time }; continue }
-            } else if q.next != nil || clock < q.order.hour { sketches[k].stirs = time; continue }
+            } else if q.next != nil || clock < q.order.hour && q.order.act != .dash { sketches[k].stirs = time; continue }
             let far = there.map { a.gone(to: $0) }.max()!
             if far > a.filled { sketches[k].filled = far }
             if far > a.filled + 0.0005 { sketches[k].stirs = time }
@@ -313,19 +313,20 @@ extension Armada {
         guard let e = t.target >= 0 && squads[t.target].left > 0 ? t.target : squads.indices.filter({ squads[$0].side != q.side && squads[$0].left > 0 && squads[$0].duty != .scouts && squads[$0].duty != .fire && squads[$0].duty != .hunters })
             .min(by: { simd_distance(squads[$0].at, from) < simd_distance(squads[$1].at, from) }) else { return [] }
         let foe = squads[e], bow = heading(foe.face), pace = max(ships[foe.lead].speed, rig(foe.lead).speed * 0.5), speed = rig(q.lead).speed * max(t.pace, 0.4) * 0.85, van = ships[foe.lead].at
-        // Those who wait for their hour go up with the great ships meanwhile.
+        // Boats that wait for their hour go up with the great ships meanwhile.
+        var way = [from]
         let waits = max(t.hour - made, 0) + (t.hour > 0 ? 3 : 0)
         if t.act == .dash, waits > 0, let l = squads.first(where: { $0.side == q.side && $0.duty == .line && $0.left > 0 }) {
             let way = heading(l.face), hand: Float = simd_dot(ships[q.lead].at - l.at, leftOf(way)) > 0 ? 1 : -1
             from = ships[l.lead].at + way * (150 + max(ships[l.lead].speed, rig(l.lead).speed * 0.5) * (first + waits)) + leftOf(way) * hand * 62
         }
+        if simd_distance(from, way[0]) > 20 { way.append(from) }
         // Where something that goes with them is when one gets to it from there; and how long that takes.
         func meets(_ p: SIMD2<Float>, _ from: SIMD2<Float>, _ since: Float = 0) -> (SIMD2<Float>, Float) {
             var secs: Float = 0
             for _ in 0..<12 { secs = (secs + simd_distance(p + bow * pace * (first + waits + since + secs), from) / speed) / 2 }
             return (p + bow * pace * (first + waits + since + secs), secs)
         }
-        var way = [from]
         switch t.act {
         case .pierce:
             // Between two ships of theirs, and out on the other side.

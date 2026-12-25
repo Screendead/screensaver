@@ -366,6 +366,11 @@ extension Armada {
         case .abeam, .cross:
             guard let e = enemy else { return (me + mine * 100, 0.5) }
             let t = squads[e], range = s.order.range
+            if s.duty == .wing, let l = squads.first(where: { $0.side == s.side && $0.duty == .line && $0.left > 0 }) {
+                // The fast ones are the head of the line, a little way on in front of it.
+                let way = heading(l.face), post = ships[l.lead].at + way * (Float(s.left) * rig.long * s.gap + 100), off = post - me
+                return (post + way * 70, min(max((ships[l.lead].speed + simd_dot(off, way) * 0.08 + max(simd_length(off) - 120, 0) * 0.04) / rig.speed, 0.15), 1))
+            }
             if s.order.act == .cross, s.done == nil {
                 // Across the head of their line, and then along it.
                 let at = ships[t.lead].at, way = heading(t.face), left = leftOf(way), side: Float = s.order.hand != 0 ? s.order.hand : simd_dot(me - at, left) > 0 ? 1 : -1
@@ -402,11 +407,18 @@ extension Armada {
             return (me + along * 100 + n * min(max(off * 1.1, -130), 130), pull)
         case .pierce:
             guard let e = enemy else { return (me + mine * 100, 0.6) }
+            if s.done != nil { return (me + mine * 60, 1) }
             let alive = fighting(e)
-            guard !alive.isEmpty else { return (me + mine * 100, 0.6) }
-            let gap = alive[min(alive.count / 3, alive.count - 1)], at = ships[gap].at + heading(ships[gap].head) * rig.long * -0.7
-            if simd_dot(at - me, mine) < -6, simd_distance(at, me) < 160 { squads[q].done = squads[q].done ?? clock }
-            return (s.done == nil ? at + simd_normalize(at - me + SIMD2(1e-3, 0)) * 60 : me + mine * 60, 1)
+            guard let first = alive.first else { return (me + mine * 100, 0.6) }
+            // Between two of their ships: the first gap from a third of the way down that has not gone by yet; and to where it will be by the time she is there.
+            let its = heading(ships[alive.first { ships[$0].held < 0 } ?? first].head)
+            func gap(_ k: Int) -> SIMD2<Float> { ships[alive[k]].at - its * rig.long * 0.7 }
+            let k = (min(alive.count / 3, alive.count - 1)..<alive.count).first { simd_dot(me - gap($0), its) > 10 } ?? alive.count - 1, at = gap(k), pace = ships[alive[k]].speed
+            if abs(simd_dot(me - at, leftOf(its))) < 12, simd_distance(at, me) < 70 { squads[q].done = clock }
+            var secs: Float = 0
+            for _ in 0..<6 { secs = min((secs + simd_distance(at + its * pace * secs, me) / max(rig.speed * 0.7, 1)) / 2, 25) }
+            let to = at + its * pace * secs
+            return (to + simd_normalize(to - me + SIMD2(1e-3, 0)) * 60, 1)
         case .charge:
             guard let e = enemy else { return (me + mine * 60, 0.5) }
             let t = ships[squads[e].lead], far = simd_distance(squads[e].at, me)
