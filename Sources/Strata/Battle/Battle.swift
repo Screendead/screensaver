@@ -376,7 +376,7 @@ extension Battle {
         return command.besieging != nil ? 1 : men.indices.max { men[$0] < men[$1] }!
     }
     /// Its night does not count towards how long it may last.
-    package var longest: Int { Int((lab.number("longest", command.besieging == nil ? 240 : Siege.dawn + Siege.last + 30) + command.night) * Float(Battle.rate)) }
+    package var longest: Int { Int((lab.number("longest", command.campaign != nil ? 240 : command.besieging == nil ? 180 : Siege.dawn + Siege.last + 30) + command.night) * Float(Battle.rate)) }
     package func award(to side: Int) { command.award(to: side) }
     package var plans: [Int?]? { command.kinds }
     package var patient: Bool { get { command.patient } set { command.patient = newValue } }

@@ -27,7 +27,7 @@ extension Command {
     /// How high the sun stands over trenches, or a city: 1 at noon, 0 on the horizon. The last attacks upon trenches are made by night.
     package var light: Float? {
         guard field.setting != nil else { return nil }
-        return dugIn ? max(0.9 * sin(.pi * (time + 14) / 185), -0.3) : 0.16 + 0.6 * (1 - exp(-time / 80))
+        return dugIn ? max(0.9 * sin(.pi * (time + 14) / 125), -0.3) : 0.16 + 0.6 * (1 - exp(-time / 80))
     }
 }
 

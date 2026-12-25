@@ -283,7 +283,7 @@ struct Gazetteer {
         for i in own where lesser(i, { told[$0].name == told[i].name && !told[$0].loose }) { names[i].loose = true }
         self.names = names
     }
-    /// Several of one kind are told apart by where they lie on the picture; if that does not tell them apart, by where they lie among themselves.
+    /// Several of one kind are told apart by where they lie on the picture, as the compass on it has it.
     static func told(_ plain: [Spot], _ at: [SIMD2<Float>], _ size: SIMD2<Float>) -> [Spot] {
         func zone(_ v: Float, _ low: String, _ high: String) -> String { v < 0.42 ? low : v > 0.58 ? high : "" }
         func both(_ down: String, _ across: String) -> String { down.isEmpty || across.isEmpty ? down + across : down + "-" + across }
@@ -296,17 +296,24 @@ struct Gazetteer {
                 let across = spots.map { zone($0.x, "west", "east") }, down = spots.map { zone($0.y, "north", "south") }
                 if let told = (wide.x > wide.y ? [across, down] : [down, across]).appending(zip(down, across).map(both)).first(where: { Set($0).count == same.count }) {
                     which = told[me].isEmpty ? "middle" : told[me]
-                } else if same.count <= 3 {
-                    let axis = wide.x > wide.y ? 0 : 1, rank = same.sorted { at[$0][axis] < at[$1][axis] }.firstIndex(of: i)!
-                    which = same.count == 3 && rank == 1 ? "middle" : axis == 0 ? (rank == 0 ? "west" : "east") : (rank == 0 ? "north" : "south")
-                } else {
-                    let x = (at[i] - low) / simd_max(wide, SIMD2(1, 1)), across = x.x < 0.36 ? "west" : x.x > 0.64 ? "east" : "", down = x.y < 0.36 ? "north" : x.y > 0.64 ? "south" : ""
-                    which = both(down, across)
-                    if which.isEmpty { which = "middle" }
-                }
+                } else { which = parts(spots)[me] }
             }
             return Spot("the " + (which.isEmpty ? "" : which + " ") + plain[i].name, plain[i].how)
         }
+    }
+    /// The part of the picture each lies in, or the next to it if no two are to have the same.
+    private static func parts(_ spots: [SIMD2<Float>]) -> [String] {
+        let names = ["north-west", "north", "north-east", "west", "middle", "east", "south-west", "south", "south-east"]
+        func off(_ i: Int, _ part: Int) -> Float { simd_distance_squared(spots[i], SIMD2(Float(part % 3) * 2 + 1, Float(part / 3) * 2 + 1) / 6) }
+        var part = [Int?](repeating: nil, count: spots.count)
+        for _ in spots {
+            let free = part.contains(nil) && Set(part.compactMap { $0 }).count < 9 ? names.indices.filter { !part.contains($0) } : Array(names.indices)
+            let next = spots.indices.filter { part[$0] == nil }.flatMap { i in free.map { (i, $0) } }.min { off($0.0, $0.1) < off($1.0, $1.1) }!
+            part[next.0] = next.1
+        }
+        // And none would be nearer the truth with another's.
+        for _ in spots { for i in spots.indices { for j in 0..<i where off(i, part[j]!) + off(j, part[i]!) < off(i, part[i]!) + off(j, part[j]!) - 1e-5 { part.swapAt(i, j) } } }
+        return part.map { names[$0!] }
     }
     /// The narrowest place on a way: between rocks, between waters, between houses; or there is room enough, and it is only a road.
     private static func pass(_ field: Field, _ p: SIMD2<Float>) -> Spot {

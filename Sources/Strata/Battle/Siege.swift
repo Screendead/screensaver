@@ -72,4 +72,12 @@ extension Battle {
         let at = simd_clamp(field / 2 + (middle - field / 2) * close, half, simd_max(field - half, half))
         return (at, across)
     }
+    /// What the satellite's camera hangs over from first to last: the whole field, or as near as leaves all that is fought for in the picture.
+    func overhead(_ shape: Double) -> (SIMD2<Double>, Double)? {
+        if command.besieging != nil { return framed(1, shape: shape, nearest: true) }
+        guard let first = command.scenes.first else { return nil }
+        let low = command.scenes.reduce(first, simd_min), high = command.scenes.reduce(first, simd_max), room = SIMD2<Double>(high - low) + SIMD2(320, 260)
+        let field = SIMD2<Double>(command.field.size), across = min(max(room.x, room.y * shape), min(field.x, field.y * shape) * 0.985), half = SIMD2(across, across / shape) / 2
+        return (simd_clamp(SIMD2<Double>(low + high) / 2, half, field - half), across)
+    }
 }
