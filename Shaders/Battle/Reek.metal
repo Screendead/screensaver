@@ -75,9 +75,12 @@ fragment float4 reekFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span, blown = at - wind * 0.8 * v.time;
     #define HANGS(p) mix(before.sample(ground, (p) / r.size), now.sample(ground, (p) / r.size), v.part)
     float4 s = HANGS(at);
-    if (s.r + s.g + s.b < 0.006) discard_fragment();
+    float near = s.r + s.g + s.b;
+    if (FED) for (int k = 0; k < 4; k++) near = max(near, dot(HANGS(at + float2(k & 1 ? 15 : -15, k & 2 ? 15 : -15)).rgb, float3(1)));
+    if (near < 0.006) discard_fragment();
     const float4 n1 = grainAt(grain, blown + float2(0, v.time * 0.4), 210), n2 = grainTurned(grain, blown - float2(v.time * 0.7, 0), 96), n3 = grainAt(grain, blown + float2(v.time * 0.5, v.time * 0.3) + 9 * (n2.rg - 0.5), 37);
-    s = HANGS(at + 16 * (n1.rg - 0.5) + 7 * (n2.gr - 0.5));
+    // What goes up all at once goes up round; a cloud as thick as that is torn the more, or a camera has a ball.
+    s = HANGS(at + (FED ? 1 + 1.7 * smoothstep(0.7, 2.2, near) : 1.0) * (16 * (n1.rg - 0.5) + 7 * (n2.gr - 0.5)));
     // Round where it swells, with creases between.
     const float puffs = saturate(0.18 + 1.10 * abs(2 * n1.g - 1) + 0.70 * abs(2 * n2.r - 1) + 0.26 * abs(2 * n3.r - 1)), thick = s.r + s.g + s.b, body = thick * (0.42 + 1.25 * puffs);
     const float4 ahead = HANGS(at - SUNWARD * 6), past = HANGS(at + SUNWARD * 6);

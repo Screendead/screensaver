@@ -101,6 +101,8 @@ package final class Ground {
         if field.setting?.trace.isEmpty == false { for k in [\Tint.low, \.mid, \.high] { tint[keyPath: k] *= SIMD4(0.5, 0.5, 0.5, 1) } }
         self.tint = tint
         var country = Country(field.landform, seed: field.seed, wind: field.wind)
+        // Nobody ploughs up to the walls of a town on whose hills snow lies.
+        if field.stronghold != nil { country.snow = 9 }
         (country.bottom, country.top) = (tint.bottom, tint.top)
         self.country = country
         var environs = [SIMD2<Float>](repeating: .zero, count: 14 + 64)
