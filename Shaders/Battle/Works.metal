@@ -441,7 +441,7 @@ vertex BreachStrip breachVertex(const device WallFall* falls [[buffer(0)]], cons
     const WallFall f = falls[i];
     float2 outwards = float2(-f.way.y, f.way.x);
     if (dot(outwards, f.at - place) < 0) outwards = -outwards;
-    const float t = since(uint(f.born), v), reach = (f.mine == 1 ? 330 : 240) + f.half_;
+    const float t = since(uint(f.born), v), reach = (f.mine == 1 ? 262 : 190) + f.half_;
     const float2 q = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
     BreachStrip o = { float4(onScreen(f.at + f.way * q.x + outwards * q.y, v), 0, 1), q, f.half_, t, f.mine, pixelsPerUnit(v), v.line, uint(f.seed) + 77 };
     if (t < 0) o.at = float4(0, 0, -9, 1);
@@ -466,7 +466,7 @@ fragment float4 breachFragment(BreachStrip in [[stage_in]], constant Look& v [[b
     // The dust: puffs that roll out and grow, and thin away.
     const float grown = 1 - exp(-t / 1.5), hangs = exp(-max(t - 2.5, 0.0) / 5) * smoothstep(0.0, 0.1, t);
     float cloud = 0;
-    for (uint k = 0; k < 14; k++) {
+    for (uint k = 0; k < 14 && !FED; k++) {
         const float3 u = rand3(uint3(k, in.seed, 7)), w = rand3(uint3(k, in.seed, 8));
         const float turn = (u.y - 0.5) * round_, r = (10 + 22 * w.y) * big * (0.25 + 0.75 * grown);
         const float2 c = float2((u.x * 2 - 1) * in.half_, 0) + float2(sin(turn), cos(turn)) * (8 + 70 * w.x) * big * grown;

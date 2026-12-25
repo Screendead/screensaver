@@ -66,11 +66,11 @@ extension Ground {
 }
 
 /// The ground as a camera sees it, for one display (Shaders/Battle/Scape.metal). It is dear and changes slowly, as the sun climbs and shells and feet wear it: so it is drawn onto a
-/// plate a strip at a time, all of it in about half a second, and every picture begins with the plate. A camera that moves has a second plate, somewhat larger than its picture and drawn about
+/// plate a strip at a time, all of it in half a second or a whole one, and every picture begins with the plate. A camera that moves has a second plate, somewhat larger than its picture and drawn about
 /// where it is by then, which takes the place of the first once it is done; of either it shows what lies in its frame.
 final class Scape {
-    /// One is drawn for each picture, more while the light changes fast, and after so many the plate is new.
-    private static let strips = 32
+    /// One is drawn for each picture, more while the light changes fast, and after so many the plate is new. The country about a place under siege is much the dearest.
+    private var strips = 32
     private struct Plate { var coat: MTLTexture, lie: MTLTexture, center = SIMD2<Float>() }
     /// What the picture begins with.
     private(set) var coat: MTLTexture!, lie: MTLTexture!
@@ -82,7 +82,8 @@ final class Scape {
         let gpu = lab.gpu.through(look), out = SIMD2<Int>(Int(look.out.x), Int(look.out.y)), px = look.out / look.span
         if coat?.size != out || moves != (plates.count > 1) {
             room = moves ? out / 16 : .zero
-            let size = out &+ 2 &* room, strip = SIMD2(size.x, (size.y + Scape.strips - 1) / Scape.strips)
+            strips = ground.environs[12].x == 0 ? 32 : 64
+            let size = out &+ 2 &* room, strip = SIMD2(size.x, (size.y + strips - 1) / strips)
             plates = (0..<(moves ? 2 : 1)).map { _ in Plate(coat: lab.texture(Board.light, size), lie: lab.texture(.rgba8Unorm, size)) }
             (coat, lie) = moves ? (lab.texture(Board.light, out), lab.texture(.rgba8Unorm, out)) : (plates[0].coat, plates[0].lie)
             (laid, coats, lies) = (lab.texture(.rgba8Unorm, strip, drawn: true), lab.texture(Board.light, strip, drawn: true), lab.texture(.rgba8Unorm, strip, drawn: true))
@@ -91,10 +92,10 @@ final class Scape {
         let size = plates[0].coat.size, high = laid.height, off = plates[0].center - look.center
         let whole = last.map { any(abs(off) * px .> SIMD2<Float>(room) + 0.25) || $0.span != look.span || $0.optic != look.optic || abs($0.time - look.time) > 1 || abs($0.sun - look.sun) > 0.05 } ?? true
         // All of it at once if there is none yet, or another place or another optic is to be seen.
-        let many = whole ? Scape.strips : min(1 + Int(abs(look.sun - last!.sun) * 12000), Scape.strips / 2), first = whole ? 0 : next, onto = whole ? 0 : plates.count - 1
+        let many = whole ? strips : min(1 + Int(abs(look.sun - last!.sun) * 12000), strips / 2), first = whole ? 0 : next, onto = whole ? 0 : plates.count - 1
         last = look
         if first == 0 { plates[onto].center = look.center }
-        for i in first..<min(first + many, Scape.strips) {
+        for i in first..<min(first + many, strips) {
             let top = i * high, rows = min(high, size.y - top)
             guard rows > 0 else { continue }
             var part = look, rules = rules, country = ground.country
@@ -151,7 +152,7 @@ final class Scape {
             }
             b.endEncoding()
         }
-        next = (first + many) >= Scape.strips ? 0 : first + many
+        next = (first + many) >= strips ? 0 : first + many
         guard plates.count > 1 else { return }
         if next == 0, !whole { plates.swapAt(0, 1) }
         let from = ((look.center - plates[0].center) * px).rounded(.toNearestOrAwayFromZero), x = min(max(Int(from.x) + room.x, 0), 2 * room.x), y = min(max(Int(from.y) + room.y, 0), 2 * room.y), b = cb.makeBlitCommandEncoder()!

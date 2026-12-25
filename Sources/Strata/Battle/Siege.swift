@@ -44,8 +44,8 @@ final class Breaches: Layer {
 
     func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
         guard let siege = battle.command.besieging else { return }
-        // Its dust is gone after a quarter of a minute of battle.
-        let falls = siege.falls.filter { battle.n - $0.tick < 450 }.enumerated().map { Fallen(at: $1.at, way: $1.way, half: $1.half, born: Float($1.tick), mine: $1.mine ? 1 : $1.quiet ? 2 : 0, seed: Float($0)) }
+        // Its dust is gone within half a minute.
+        let falls = siege.falls.filter { Float(battle.n - $0.tick) < 25 * battle.pace }.enumerated().map { Fallen(at: $1.at, way: $1.way, half: $1.half, born: Float($1.tick), mine: $1.mine ? 1 : $1.quiet ? 2 : 0, seed: Float($0)) }
         guard !falls.isEmpty else { return }
         var look = look, out = SIMD2<Float>(battle.command.field.stronghold!.at)
         e.setRenderPipelineState(gpu.shape("breachVertex", "breachFragment", Board.light))
