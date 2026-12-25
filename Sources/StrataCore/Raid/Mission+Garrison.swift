@@ -191,7 +191,7 @@ extension Mission {
                 if r >= 0, e.task != .lands, simd_distance(people[lead].at, site.rooms[r].box.mid) < 45 {
                     if inside { to = site.rooms[r].box.mid } else if let w = window(site, of: r, nearest: people[lead].at) {
                         to = w
-                        if !peeked, phase == .approach, !alarmed, simd_distance(v.at, w) < 1 { peeked = true; tell("A drone looks in at the window.", weight: 7, about: w) }
+                        if !peeked, phase == .approach, !alarmed, simd_distance(v.at, w) < 1 { peeked = true; tell("A drone looks in at a window.", weight: 7, about: w) }
                     }
                 }
                 let d = to - v.at, far = simd_length(d)
@@ -241,7 +241,7 @@ extension Mission {
     /// Whether the alarm goes, help comes, the charges go up; and whether it is over.
     mutating func umpire(_ site: Site) {
         if let a = alarm, !alarmed, n >= a { if crier >= 0, !people[crier].able { (alarm, crier) = (nil, -1) } else { rouse(site) } }
-        if let h = help, n >= h { help = nil; tell("Help is coming for the guards.", weight: 8); craft.append(Vehicle(role: .lorry, craft: (era == .worldWar ? Craft.halftrack : .truck).rawValue, side: 1, at: site.road[0], path: Array(site.road.dropFirst()), speed: 9)) }
+        if let h = help, n >= h { help = nil; tell(site.gated ? "Help is coming for the guards, by the gate." : "Help is coming for the guards.", weight: 8); craft.append(Vehicle(role: .lorry, craft: (era == .worldWar ? Craft.halftrack : .truck).rawValue, side: 1, at: site.road[0], path: Array(site.road.dropFirst()), speed: 9)) }
         // What has been mined goes up twenty seconds after it was set, or as soon as nobody of the team is near it any more.
         if let f = fuse, n >= f || (n > (secured ?? n) + 240 && !people.contains { $0.side == 0 && $0.able && simd_distance($0.at, prize) < 25 }) {
             fuse = nil

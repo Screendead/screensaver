@@ -22,12 +22,14 @@ extension Command {
         return Spot(abs(off.x) > abs(off.y) ? (off.x < 0 ? "the west" : "the east") : off.y < 0 ? "the north" : "the south", "in", loose: true)
     }
     /// The parts of a front, what lies at the ends of it, and the ways round: called by where they lie on the picture, where the arrows are seen to go, unless two would be called the same.
-    private func quarters(_ side: Int, _ foe: Int) -> (ways: [Spot], ends: [Spot], round: [Approach?]) {
-        guard let atlas else { return ([], [], []) }
+    /// `gates`: the same, but by the place that lies there, if there is one: whoever goes that way goes by it, though those he goes against lie elsewhere before it.
+    private func quarters(_ side: Int, _ foe: Int) -> (ways: [Spot], gates: [Spot], ends: [Spot], round: [Approach?]) {
+        guard let atlas else { return ([], [], [], []) }
         let ways = atlas.approaches(of: side, to: foe), gates = ways.map { atlas.spots[$0.gate] }, round = [atlas.round(true, of: side, to: foe), atlas.round(false, of: side, to: foe)]
         let d = simd_normalize(atlas.spots[foe] - atlas.spots[side] + SIMD2(1e-3, 0)), right = SIMD2(-d.y, d.x), middle = gates.reduce(.zero, +) / Float(max(gates.count, 1))
         let plain = gates.map(part), names = Set(plain.map(\.name)).count == gates.count ? plain : gates.map { quarter($0, among: gates) }
-        return (names, [-1, 1].map { quarter(middle + right * $0 * 200, among: [middle - right * 200, middle + right * 200]) }, round)
+        let known = gates.indices.map { let p = whereabouts(gates[$0]); return p.loose ? names[$0] : p }
+        return (names, Set(known.map(\.name)).count == gates.count ? known : names, [-1, 1].map { quarter(middle + right * $0 * 200, among: [middle - right * 200, middle + right * 200]) }, round)
     }
     /// Where a plan falls on the enemy as its orders have it, from his left end to his right: a way round that somebody takes, or a sector of the front that is broken through, by the
     /// spot half way. Whoever was to go round where there is no way goes through them there. Nowhere in particular if everybody goes at once.
@@ -36,12 +38,12 @@ extension Command {
         let q = quarters(side, i.foe), last = ways.count - 1
         func end(_ e: Int) -> (gate: Int, round: Bool, at: Spot) {
             if let r = q.round[e], legs.contains(where: { $0.contains { $0.kind == .flank && [r.near, r.gate, r.beyond].contains(Int($0.spot)) } }) { return (r.gate, true, q.ends[e]) }
-            return (ways[e * last].gate, false, q.ways[e * last])
+            return (ways[e * last].gate, false, q.gates[e * last])
         }
         switch i.kind {
         case .hook: return [end(i.main == 0 ? 0 : 1)]
         case .pincers: let both = [end(0), end(1)]; return both[0].gate == both[1].gate ? [both[0]] : both
-        default: let k = min(i.main, last); return [(ways[k].gate, false, q.ways[k])]
+        default: let k = min(i.main, last); return [(ways[k].gate, false, q.gates[k])]
         }
     }
     /// A plan in a few words, by what its orders make of it.
@@ -50,7 +52,8 @@ extension Command {
         guard k >= 0 else { return "" }
         if falls.count == 2, falls.contains(where: { !$0.round }) { return (falls.contains(where: \.round) ? Word.oneEnd(foe: foe) : .bothWings(foe: foe)).said(era) }
         let kind = i.kind == .hook || i.kind == .pincers && falls.count == 1 ? falls[0].round ? .hook : .through : i.kind
-        return Word.plan(kind, kind == i.kind ? q.ways[k] : falls[0].at, end: q.ends[i.main == 0 ? 0 : 1], show: q.ways[min(i.feint, q.ways.count - 1)], foe: foe).said(era)
+        // A wing is crushed, and not a place.
+        return Word.plan(kind, kind != i.kind ? falls[0].at : kind == .oblique ? q.ways[k] : q.gates[k], end: q.ends[i.main == 0 ? 0 : 1], show: q.gates[min(i.feint, q.gates.count - 1)], foe: foe).said(era)
     }
 
     /// What a general's scouts have found that matters for what he will do, and where it is. All of it is so.
@@ -75,19 +78,7 @@ extension Command {
             return all.max { a, b in all.filter { simd_distance($0, a) < 120 }.count < all.filter { simd_distance($0, b) < 120 }.count }
         }
         let men = theirs.reduce(0) { $0 + units[$1].men }, own = ours.reduce(0) { $0 + units[$1].men }, gate = atlas.spots[ways[k].gate]
-        // What lies all along between the two camps: water, or a wood.
-        let between: (name: String, at: SIMD2<Float>, water: Bool)? = {
-            let own = field.camps[s.side], from = own.at + own.face * own.depth / 2, to = camp.at + camp.face * camp.depth / 2, right = camp.along
-            var wet = 0, wooded = 0, at = (from + to) / 2, broad = 0
-            for x in [-0.3, -0.15, 0, 0.15, 0.3] as [Float] {
-                let line = stride(from: Float(0), through: 1, by: 0.02).map { simd_mix(from, to, SIMD2(repeating: $0)) + right * x * camp.width }.filter { all($0 .> 0) && all($0 .< SIMD2<Float>(field.size)) }
-                let water = line.filter { field.water[field.index($0)] > 0 }
-                if !water.isEmpty { wet += 1; broad = max(broad, water.count) }
-                if x == 0, !water.isEmpty { at = water[water.count / 2] }
-                if line.filter({ field.cover[field.index($0)] > 0.4 }).count * 3 > line.count { wooded += 1 }
-            }
-            return wet >= 4 ? (Float(broad) * 0.02 * simd_distance(from, to) < 160 ? "the river" : "the water", at, true) : wooded >= 4 ? ("the wood", at, false) : nil
-        }()
+        let between = between(s.side, foe)
         switch idea.kind {
         case .hook, .pincers:
             if round.count == 2, round.allSatisfy({ empty(atlas.spots[$0.gate]) }) { return (.ends, atlas.spots[round[0].gate], 80) }
@@ -109,7 +100,7 @@ extension Command {
         if Float(own) > 1.03 * Float(men) { return (.few, camp.at, 170) }
         if let b = between { return (.between(b.name), b.at, 70) }
         if Float(men) > 1.03 * Float(own) { return (.outnumbered, camp.at, 170) }
-        return empty(gate) && idea.kind != .pincers && idea.kind != .hook ? (.open(q.ways[k]), gate, 80) : (.awake, camp.at, 170)
+        return empty(gate) && idea.kind != .pincers && idea.kind != .hook ? (.open(q.gates[k].beside ? q.ways[k] : q.gates[k]), gate, 80) : (.awake, camp.at, 170)
     }
 
     /// Wherever an army may come along on its way to another, a point every thirty units or so: no place for words.

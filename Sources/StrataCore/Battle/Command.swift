@@ -70,6 +70,7 @@ package final class Command {
     /// What the places of the field are called, and which squares have a road.
     lazy var places = Gazetteer(field)
     lazy var roads = Command.roads(field)
+    lazy var charted = chart()
     /// Where each side's broken men run.
     package let homes: [SIMD2<Float>]
     var began: [Float]

@@ -6,7 +6,11 @@ package struct Spot: Codable {
     package var name: String, how: String
     /// Only a part of the front, which nobody can carry or lose as he can a hill.
     package var loose: Bool
+    /// Only near the place that is named: what happens there does not happen to it.
+    var beside = false
     package init(_ name: String, _ how: String, loose: Bool = false) { (self.name, self.how, self.loose) = (name, how, loose) }
+    /// By it, and not at it.
+    var by: Spot { var s = Spot(name, "by", loose: true); s.beside = true; return s }
     package var at: String { how + " " + name }
     /// Nothing one could point at.
     var dull: Bool { loose || name.hasSuffix("plain") || name.hasSuffix("road") }
@@ -41,9 +45,9 @@ enum Word {
     // What his scouts have found: nobody at a place, or at either end of their line; few of them, or most, in one place; more of an arm than he has; more of them, or fewer; a place that
     // nobody holds; what lies between them; that they are awake. And why he does not take the best plan there is; or that this is the one.
     case open(Spot), ends, thin(Spot), strong(Spot), more(Arm), outnumbered, few, free(Spot), between(String), awake, expected, unlike, agreed
-    // What he hears by day: how it goes somewhere; that nobody guards their camp; that they are behind him; that his men are spent, or too few; that a plan does not come off; that a
+    // What he hears by day: how it goes somewhere, which he never had if he is `driven` back there; that nobody guards their camp; that they are behind him; that his men are spent, or too few; that a plan does not come off; that a
     // house is beaten, or that one alone is left; that he has had no word from his men. `after`: how many of his corps gave way before these.
-    case losing(Spot), giving(Spot), bare, behind, spent(Spot, after: Int), weak, costly(Spot), solid(Spot), stuck(Spot), finished(String), only(String), silence(Spot)
+    case losing(Spot), driven(Spot), giving(Spot), bare, behind, spent(Spot, after: Int), weak, costly(Spot), solid(Spot), stuck(Spot), finished(String), only(String), silence(Spot)
     // What he answers.
     case go(Party, Spot), after(Party, Spot), round(Party, Spot), seize(Party), back(Party), home(Spot), stand, again
     // How a day ends: no further; away, behind a rearguard; that they are going, and after them; and to whoever went round and found them waiting.
@@ -53,7 +57,7 @@ enum Word {
     case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally(String), repulsed(Siege.Way, Siege.Try.End), retry(Siege.Why, Siege.Way, String), leave(Siege.Why), keep, drawOff, nightfall, kept, stormed
     // A city: what a building is worth, how it is to be taken, and how that goes: it is cut off, or not quite; they are in, by the wall or the door; they lose a room again; and the end. Why a building is brought down
     // instead, that it is, and that it was; that nobody was in it any more, or that they were lying in wait.
-    case house(String), storm(Campaign.How), cutOff, gap, inside(Campaign.How), room, held(String), thrownOut, keptOut, hard, fell, felled, slipped, lurking
+    case house(String, String), storm(Campaign.How), cutOff, gap, inside(Campaign.How), room, held(String), thrownOut, keptOut, hard(String), fell, felled(String), slipped, lurking
     // Trenches: why an attack is made as it is, how it is ordered, and how it ended.
     case wind, dark, brief, alone, fewest(Spot), theirs(Spot), wire(Spot), shells(Spot), gas(Spot), tanks(Spot), across(Spot), retake, over(Spot), won(Spot), regained(Spot), thrownBack(Spot), nobody
     // News that needs no answer. `wings`: what flies, against whom, and where.
@@ -73,6 +77,7 @@ enum Word {
             switch p {
             case .horse: return era.calls(.horse).prefix(1).uppercased() + era.calls(.horse).dropFirst()
             case .reserve: return say("Fresh men", "The reserve", "Reserves", "Reserves")
+            case .men(let at) where at.beside: return say("Men ", "Men ", "Men ", "Everyone ") + at.at
             case .men(let at): return say("Men of ", "Men of ", "Men of ", "Everyone in ") + at.name
             }
         }
@@ -112,9 +117,11 @@ enum Word {
         case .awake: return say("They are awake, and waiting.", "They are awake, and waiting for us.", "They know we are here.", "They know we're here.")
         case .expected: return say("But they expect that.", "But they expect that of us.", "But they expect that.", "But that's what they expect.")
 
+        case .losing(let p) where p.beside: return Word.driven(p).said(era)
         case .losing(let p): return p.dull ? say("We are being driven back \(p.at).", "We are losing \(p.name).", "We are losing \(p.name).", "We're losing \(p.name).") : say("\(p.start) is falling.", "\(p.start) is falling.", "\(p.start) is going.", "We're losing \(p.name).")
+        case .driven(let p): return say("We are being driven back \(p.at).", "We are being driven back \(p.at).", "We are being pushed back \(p.at).", "They're pushing us back \(p.at).")
         case .giving(let p): return say("They are giving way \(p.at).", "They are giving way \(p.at).", "They are falling back \(p.at).", "They're falling back \(p.at).")
-        case .bare: return say("Nobody guards their camp.", "Their camp is not guarded.", "Their headquarters is not guarded.", "Their command post is wide open.")
+        case .bare: return say("Nobody guards their \(era.camp).", "Their \(era.camp) is not guarded.", "Their \(era.camp) is not guarded.", "Their \(era.camp) is wide open.")
         case .behind: return say("They are behind us.", "They are behind us.", "They have got behind us.", "They're behind us.")
         case .spent(let p, let after):
             switch after {
@@ -123,6 +130,7 @@ enum Word {
             default: return say("We are broken \(p.at).", "We are broken \(p.at).", "Nobody is left \(p.at).", "We've lost everyone \(p.at).")
             }
         case .weak: return say("We are too few now.", "There are too few of us left.", "There are not enough of us left.", "There aren't enough of us left.")
+        case .costly(let p) where p.beside: return say("Too many of us are dying \(p.at).", "We are losing too many \(p.at).", "We are losing too many \(p.at).", "We're losing too many \(p.at).")
         case .costly(let p): return say("Too many of us are dying \(p.at).", "\(p.start) is costing us too many.", "\(p.start) is costing us too many.", "We're losing too many \(p.at).")
         case .solid(let p): return say("They are too strong \(p.at).", "They are too strong \(p.at).", "They are too strong \(p.at).", "They're too strong \(p.at).")
         case .stuck(let p): return say("They will not break \(p.at).", "They will not break \(p.at).", "We are not getting through \(p.at).", "We're not getting through \(p.at).")
@@ -139,7 +147,7 @@ enum Word {
         case .seize(let who): return say("\(whom(who)), take it, and their \(chief).", "\(whom(who)), take it, and their \(chief).", "\(whom(who)), go and take it.", "\(whom(who)), go and get it.")
         case .back(let who): return say("\(whom(who)), back to me.", "\(whom(who)), back to me.", "\(whom(who)), come back. At once.", "\(whom(who)), get back here.")
         case .home(let p): return say("Then come back from \(p.name).", "Then fall back from \(p.name).", "Then fall back from \(p.name).", "Pull out of \(p.name).")
-        case .stand: return say("All of you, stand by me.", "Everyone, back to the camp.", "Everyone, fall back on headquarters.", "Everyone, fall back to me.")
+        case .stand: return say("All of you, stand by me.", "Everyone, back to the \(era.camp).", "Everyone, fall back on \(era.camp).", "Everyone, fall back to me.")
         case .again: return say("Send another man.", "Send another rider.", "Send a runner.", "Try them again.")
         case .counterstroke: return say("Now. Strike back.", "Now we strike back.", "Now we hit back.", "Now. Hit back.")
         case .halt: return say("No further. Hold what we have.", "No further. Hold what we have.", "Stop the attack. Hold what we have.", "Stop the attack. Hold what you've got.")
@@ -148,22 +156,22 @@ enum Word {
         case .half: return say("Half the army is broken.", "Half the army is broken.", "Half of us are gone.", "We've lost half our people.")
         case .retreat: return say("Sound the retreat. The rearguard stands.", "Sound the retreat. The rearguard will cover it.", "General retirement. Rearguard to cover.", "All units pull out. Rearguard, hold them off.")
         case .fleeing: return say("They are leaving the field.", "They are leaving the field.", "They are pulling out.", "They're pulling out.")
-        case .advance: return say("Forward, all of you, into their camp.", "The whole line will advance.", "General advance.", "Everyone, forward.")
-        case .pursue: return "\(whom(.horse)), after them. " + say("The rest, into their camp.", "The line will advance.", "General advance.", "Everyone else, forward.")
+        case .advance: return say("Forward, all of you, into their \(era.camp).", "The whole line will advance.", "General advance.", "Everyone, forward.")
+        case .pursue: return "\(whom(.horse)), after them. " + say("The rest, into their \(era.camp).", "The line will advance.", "General advance.", "Everyone else, forward.")
         case .screen: return say("Hold them there.", "Hold them there.", "Hold them there.", "Pin them there.")
 
         case .assault(let way, let wall):
             switch way {
-            case .breach: return "Batter down the \(wall) wall."
-            case .mine: return "Dig under the \(wall) wall, and " + say("bring it down.", "blow it up.", "blow it up.", "blow it up.")
-            case .escalade: return "Ladders to the \(wall) wall, at first light."
-            case .ram: return "A ram to the \(wall) gate."
+            case .breach: return "Batter down the \(wall)."
+            case .mine: return "Dig under the \(wall), and " + say("bring it down.", "blow it up.", "blow it up.", "blow it up.")
+            case .escalade: return "Ladders to the \(wall), at first light."
+            case .ram: return "A ram to the \(wall)."
             }
-        case .defence(let s): return s.sally == 1 ? "By night we go out and burn their engines." : s.yield > 0.25 ? "Hold the wall. Then hold the keep." : "Hold the wall to the last man."
+        case .defence(let s): return s.sally == 1 ? "By night we go out and burn their engines." : s.yield > 0.25 ? "Hold the walls. Then hold the keep." : "Hold the walls to the last man."
         case .dawn: return "It is light. Go in."
         case .walls: return "They are coming. Everyone to the walls."
         case .dud: return "The mine has failed. Bring ladders."
-        case .sally(let gate): return "Open the \(gate) gate. Burn their engines."
+        case .sally(let gate): return "Open the \(gate). Burn their engines."
         case .repulsed(let way, let end):
             switch way {
             case .escalade: return end == .shut ? "They threw our ladders down." : "They threw us off the wall."
@@ -171,7 +179,7 @@ enum Word {
             case .breach, .mine: return "They threw us back out of the breach."
             }
         case .retry(let why, let way, let wall):
-            let how = way == .escalade ? "Ladders, to the \(wall) wall." : why == .few ? "Fresh men, at once." : "Fresh men, in again."
+            let how = way == .escalade ? "Ladders, to the \(wall)." : why == .few ? "Fresh men, at once." : "Fresh men, in again."
             switch why {
             case .few: return "They are few now. " + how
             case .drawn: return "They are all here. " + how
@@ -190,7 +198,7 @@ enum Word {
         case .kept: return "They are going. We have held."
         case .stormed: return "The keep is ours."
 
-        case .house(let what): return "Whoever has that house has \(what)."
+        case .house(let house, let what): return "Whoever has \(house) has \(what)."
         case .storm(let how):
             switch how {
             case .wall: return "Cut it off. Go in from next door."
@@ -199,16 +207,16 @@ enum Word {
             case .window: return "Look in at every window. Go in where nobody is."
             default: return "Cut it off. Then in by the front door."
             }
-        case .hard: return "They threw us out of that house."
+        case .hard(let house): return "They threw us out of \(house)."
         case .fell: return "Then nobody shall have it. Bring it down."
-        case .felled: return "The house is down. Nobody has it now."
+        case .felled(let house): return "\(house.prefix(1).uppercased() + house.dropFirst()) is down. Nobody has it now."
         case .slipped: return "Nobody is in here. They slipped away."
         case .lurking: return "We are in. They were waiting for us."
         case .cutOff: return "Nobody gets in or out now."
         case .gap: return "We have not closed the back."
         case .inside(let how): return how == .door ? "We are in, by the door." : how == .roof ? "We are in, by the roof." : how == .window ? "We are in, by the window." : "We are in, through the wall."
         case .room: return "They have thrown us out of a room."
-        case .held(let what): return "The house is ours, and \(what) with it."
+        case .held(let house): return "\(house.prefix(1).uppercased() + house.dropFirst()) is ours."
         case .thrownOut: return "They threw us out again."
         case .keptOut: return "We did not get in."
         case .wind: return "The wind is blowing their way."
@@ -237,7 +245,7 @@ enum Word {
         case .general: return "Our \(chief) is dead."
         case .marshal(let p): return say("Our captain \(p.at) has fallen.", "Our marshal \(p.at) has fallen.", "We lost the brigadier \(p.at).", "We lost the colonel \(p.at).")
         case .lead: return say("I lead now. Follow me.", "I lead now. Hold on.", "I am in command now. Carry on.", "I have command. Carry on.")
-        case .camp: return say("They are in our camp!", "They are in our camp!", "They are at headquarters!", "They're at the command post!")
+        case .camp: return say("They are in our \(era.camp)!", "They are in our \(era.camp)!", "They are at \(era.camp)!", "They're at the \(era.camp)!")
         case .cut(let p): return say("Our men \(p.at) are cut off.", "Our men \(p.at) are cut off.", "We are cut off \(p.at).", "We're cut off \(p.at).")
         case .victory: return say("The field is ours.", "The day is ours.", "The field is ours.", "It's over. We won.")
         case .wings(let craft, let arm, let p):
@@ -263,24 +271,30 @@ struct Gazetteer {
             case .pass: return Gazetteer.pass(field, p.at)
             }
         }
-        // Several of one kind are told apart by where they lie on the picture; if that does not tell them apart, by where they lie among themselves.
-        let at = at, size = SIMD2<Float>(field.size)
+        var names = Gazetteer.told(plain, at, SIMD2<Float>(field.size))
+        // A name is that of one place: of two that come out the same the lesser has none.
+        for i in names.indices where names.indices.contains(where: { $0 != i && names[$0].name == names[i].name && (field.places[$0].worth, i) > (field.places[i].worth, $0) }) { names[i].loose = true }
+        self.names = names
+    }
+    /// Several of one kind are told apart by where they lie on the picture; if that does not tell them apart, by where they lie among themselves.
+    static func told(_ plain: [Spot], _ at: [SIMD2<Float>], _ size: SIMD2<Float>) -> [Spot] {
         func zone(_ v: Float, _ low: String, _ high: String) -> String { v < 0.42 ? low : v > 0.58 ? high : "" }
-        names = plain.indices.map { i in
+        func both(_ down: String, _ across: String) -> String { down.isEmpty || across.isEmpty ? down + across : down + "-" + across }
+        return plain.indices.map { i in
             let same = plain.indices.filter { plain[$0].name == plain[i].name }
             var which = ""
             if same.count > 1 {
                 let low = same.reduce(SIMD2(repeating: Float.infinity)) { simd_min($0, at[$1]) }, high = same.reduce(SIMD2(repeating: -Float.infinity)) { simd_max($0, at[$1]) }, wide = high - low
                 let spots = same.map { at[$0] / size }, me = same.firstIndex(of: i)!
                 let across = spots.map { zone($0.x, "west", "east") }, down = spots.map { zone($0.y, "north", "south") }
-                if let told = (wide.x > wide.y ? [across, down] : [down, across]).appending(zip(down, across).map { $0 + $1 }).first(where: { Set($0).count == same.count }) {
+                if let told = (wide.x > wide.y ? [across, down] : [down, across]).appending(zip(down, across).map(both)).first(where: { Set($0).count == same.count }) {
                     which = told[me].isEmpty ? "middle" : told[me]
                 } else if same.count <= 3 {
                     let axis = wide.x > wide.y ? 0 : 1, rank = same.sorted { at[$0][axis] < at[$1][axis] }.firstIndex(of: i)!
                     which = same.count == 3 && rank == 1 ? "middle" : axis == 0 ? (rank == 0 ? "west" : "east") : (rank == 0 ? "north" : "south")
                 } else {
                     let x = (at[i] - low) / simd_max(wide, SIMD2(1, 1)), across = x.x < 0.36 ? "west" : x.x > 0.64 ? "east" : "", down = x.y < 0.36 ? "north" : x.y > 0.64 ? "south" : ""
-                    which = down + across
+                    which = both(down, across)
                     if which.isEmpty { which = "middle" }
                 }
             }
@@ -315,8 +329,8 @@ struct Gazetteer {
         return long > 2 * wide ? Spot(long > 80 ? "long ridge" : "ridge", "on") : Spot(n > 420 ? "high ground" : "hill", "on")
     }
     func name(_ place: Int) -> Spot { names[place] }
-    /// The place near by, if there is one.
-    func near(_ p: SIMD2<Float>, _ reach: Float) -> Spot? { at.indices.filter { simd_distance(at[$0], p) < reach }.min { simd_distance(at[$0], p) < simd_distance(at[$1], p) }.map(name) }
+    /// The place near by, if there is one; or of those one could point at.
+    func near(_ p: SIMD2<Float>, _ reach: Float, plain: Bool = true) -> Spot? { at.indices.filter { simd_distance(at[$0], p) < reach && (plain || !names[$0].dull) }.min { simd_distance(at[$0], p) < simd_distance(at[$1], p) }.map(name) }
 }
 
 private extension Array {

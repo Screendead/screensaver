@@ -33,8 +33,8 @@ final class RaidEasel: Easel {
             let x = seat.x / site.size.x, middle = SIMD2(x < 0.36 ? seat.x + block.x / 2 : x > 0.64 ? seat.x - block.x / 2 : seat.x, seat.y < site.size.y / 2 ? seat.y + block.y / 2 : seat.y - block.y / 2)
             return busy.reduce(0) { $0 + (all(abs(SIMD2($1.x, $1.y) - middle) .< block / 2 + 2) ? $1.z : 0) }
         }
-        let seats = [SIMD2<Float>(0.03, 0.03), SIMD2(0.97, 0.03), SIMD2(0.03, 0.97), SIMD2(0.97, 0.97), SIMD2(0.5, 0.03), SIMD2(0.5, 0.97)].map { $0 * site.size }
-        teller = Teller(raid.lab.gpu.device, raid.engagement.era, inks: raid.inks, names: raid.names, size: site.size, seats: [seats.min { cost($0) < cost($1) }!], busy: busy)
+        let seats = [SIMD2<Float>(0.03, 0.03), SIMD2(0.97, 0.15), SIMD2(0.03, 0.78), SIMD2(0.97, 0.97), SIMD2(0.5, 0.03), SIMD2(0.5, 0.97)].map { $0 * site.size }
+        teller = Teller(raid.lab.gpu.device, raid.engagement.era, inks: raid.inks, names: raid.names, size: site.size, seats: [seats.min { cost($0) < cost($1) }!], busy: busy, labels: raid.labels) { [size = SIMD2<Double>(site.size)] in [(size / 2, min(size.x, size.y * $0) * 0.985)] }
         let lines = raid.site.lines.map { Line(a: $0.a, b: $0.b, found: $0.found, kind: $0.kind) }
         (plan, planned) = (lines.withUnsafeBytes { raid.lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count)! }, lines.count)
         // Nothing bends a raid's picture.
@@ -267,7 +267,7 @@ final class RaidEasel: Easel {
         if optic != .satellite {
             numbers(now, part)
             lettering.draw(e, gpu, look)
-            teller.draw(m.telling, [], standards: [m.people.first { $0.side == 0 && $0.duty == Mission.Person.leader && $0.able }.map { $0.at - $0.step * (1 - part) }], e, gpu, look)
+            teller.draw(m.telling, [], standards: [m.people.first { $0.side == 0 && $0.duty == Mission.Person.leader && $0.able }.map { $0.at - $0.step * (1 - part) }], labels: raid.labels, e, gpu, look)
         }
         e.endEncoding()
 

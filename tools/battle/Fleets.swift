@@ -26,7 +26,7 @@ private struct Sense {
         let great = f.ships.indices.filter { f.ships[$0].state == .fights && f.rig($0).worth > 0.3 }
         if f.n == 1 { ashore = f.ships.filter { sea.depth(at: $0.at) < sea.draught }.count }
         if f.n % 30 == 0 { for i in great where sea.depth(at: f.ships[i].at) < sea.draught { let q = f.squads[Int(f.ships[i].squad)]; aground["\(q.side) \(q.name)", default: 0] += 1 } }
-        for l in f.telling.lines where l.born <= f.time && told.insert("\(l.side) \(l.words) \(l.born)").inserted && tells { print(String(format: "    %5.1f s  ", f.time) + (l.side == 0 ? "A" : "                                        B") + " \(l.voice): \(l.words)") }
+        for l in f.telling.lines where l.born <= f.time && told.insert("\(l.side) \(l.words) \(l.born)").inserted && tells { print(String(format: "    %5.1f s  ", f.time) + (l.side == 0 ? "A" : "                                        B") + " \(l.voice): \(checked(l.words, l.side, sea.labels))") }
         // Anything in the air or in the water before the plan it belongs to has been read.
         let out = f.runners.filter { $0.kind != .none && ![.none, .spy, .helicopter, .interceptor].contains($0.kind) }.count
         if early.isEmpty, out > 0 { early.append(f.time) }
