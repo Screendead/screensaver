@@ -31,6 +31,15 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
     const float2 u = in.from / in.size;
     float4 c = 0;
     const float2 dir = in.from / max(far, 1e-3);
+    if (FED) {
+        // What a camera has of a burst: for a few hundredths of a second a light with no shape, and then earth and smoke that spread, thin and are gone.
+        if (in.kind == 4) return 0;
+        const float puff = 0.5 * lattice(in.from / (0.9 + 0.02 * in.size) + own.yz * 40, in.seed) + 0.3 * lattice(in.from * 0.7 + own.zx * 30, in.seed + 1) + 0.2 * lattice(in.from * 2.9, in.seed + 3);
+        const float cloud = smoothstep(0.25, 0.9, 1.25 - far / (in.size * (0.45 + 0.9 * in.x)) + 1.1 * (puff - 0.5)) * 0.62 * (1 - in.x) * (1 - in.x);
+        const float lit = in.age < 0.07 ? smoothstep(1.0, 0.2, far / (in.size * 0.55 * (0.7 + 0.6 * puff))) * (1 - in.age / 0.07) : 0;
+        const float3 smoke = mix(float3(0.09, 0.08, 0.07), float3(0.30, 0.29, 0.27), puff) * (daylight(v, flatOf(v)) + float3(0.02));
+        return float4(mix(smoke * cloud, float3(3.2, 2.8, 2.0) / exposureOf(v), lit), max(cloud, lit));
+    }
     // Fire: hot in the middle, thrown out in jets, eaten away by its own unevenness, in flat steps of heat with nothing between them.
     const float open = (1 - exp(-in.age * 14)) * (1 + 0.45 * in.x), wide = in.kind == 3 ? 0.7 : in.kind == 2 ? 1.3 : 1.0;
     if (length(u) < 2.1 && in.x < 0.95 && in.kind != 4) {
