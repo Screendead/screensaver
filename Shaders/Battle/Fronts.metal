@@ -23,15 +23,40 @@ static inline float frontGrain(float2 p, uint s) {
 // The way to the sun, or by night to the moon.
 static inline float3 frontSun(constant Look& v) { const float s = heightOf(v); return float3(-SUNWARD * sqrt(1 - s * s), s); }
 // The light on what lies flat at a place on the screen, where the sun may not come.
-static inline float3 frontLight(constant Look& v, texture2d<float> umbra, float2 at) { return v.optic == SATELLITE ? skylight(v) * (FED ? 1.5 : 1.0) + sunlight(v) * flatOf(v) * (1 - umbra.read(uint2(at)).r) : float3(1); }
+static inline float3 frontLight(constant Look& v, texture2d<float> umbra, float2 at) { return v.optic == SATELLITE ? skylight(v) * (FED ? 1.2 : 1.0) + sunlight(v) * flatOf(v) * (1 - umbra.read(uint2(at)).r) : float3(1); }
 
 // What years of wheels, rain and mending leave on whatever is paved, for the camera.
 static inline float frontStain(float2 at) { return 0.62 + 0.62 * frontGrain(at * 0.021, 91) + 0.34 * frontGrain(at * 0.15, 92) + 0.28 * frontGrain(at * 1.1, 93); }
+// The same of a street, for the camera: what was dug up and laid again in darker or paler stuff, the scars of pipes, cracks, lids, wet in the low places, and what blows about.
+static float3 frontPaved(float2 at, float px) {
+    const float fine = frontGrain(at * 1.3, 93), mid = frontGrain(at * 0.19, 92);
+    float tone = 0.86 + 0.16 * frontGrain(at * 0.006, 91) + 0.10 * mid + 0.16 * (fine - 0.5);
+    float3 tint = float3(1);
+    const float2 cell = floor(at / 41), u = rand3(uint3(uint2(int2(cell) + 4096), 94)).xy, w = rand3(uint3(uint2(int2(cell) + 4096), 95)).xy;
+    // A patch.
+    if (u.x < 0.42) { const float2 d = float2(3 + 11 * w.x, 2 + 6 * w.y) - abs(at - (cell + 0.3 + 0.4 * u.yx) * 41); tone *= 1 + (u.y < 0.6 ? -0.16 : 0.12) * saturate(min(d.x, d.y) * px + 0.5); }
+    // A trench that was filled in again, along the street or across it.
+    const float cut = abs((fract((u.y < 0.5 ? at.y : at.x) / 97 + 0.37) - 0.5) * 97);
+    tone *= 1 - 0.13 * saturate((0.8 - cut) * px + 0.5) * step(0.45, frontGrain(float2(u.y < 0.5 ? at.x : at.y, 3) / 60, 96));
+    // Cracks, where the ground under it has gone.
+    tone *= 1 - 0.20 * saturate((0.22 - abs(frontGrain(at * 0.045, 97) - 0.5) * 30) * px + 0.5) * smoothstep(0.5, 0.7, frontGrain(at * 0.011, 98));
+    // Damp, oil.
+    const float damp = smoothstep(0.66, 0.80, 0.6 * frontGrain(at * 0.031, 99) + 0.4 * mid);
+    tone *= 1 - 0.20 * damp;
+    tint = mix(tint, float3(0.92, 0.97, 1.06), damp);
+    // A lid.
+    const float2 lid = at - (cell + 0.2 + 0.6 * w.yx) * 41;
+    if (w.x < 0.7) tone *= 1 - 0.45 * saturate((0.95 - length(lid)) * px + 0.5) + 0.3 * saturate((0.35 - abs(length(lid) - 0.75)) * px);
+    // Paper, glass, leaves: more in one place than in another.
+    const float2 g = floor(at / 1.9), s = rand3(uint3(uint2(int2(g) + 16384), 100)).xy;
+    if (s.x < 0.10 * smoothstep(0.45, 0.75, frontGrain(at * 0.05, 101))) tone *= 1 + (s.y < 0.6 ? 0.9 : -0.4) * saturate((0.28 - length(at - (g + 0.2 + 0.6 * s.yx) * 1.9)) * px + 0.5);
+    return tone * tint;
+}
 // The paving of a city, over all of the field but its water.
 fragment float4 cityFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)]], constant float2& size [[buffer(1)]], texture2d<float> wet [[texture(0)]], texture2d<float> umbra [[texture(6)]]) {
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     const float dry = saturate(0.5 - smoothAt(wet, at, size).x * pixelsPerUnit(v)), grain = frontGrain(at * 0.09, 3) * 0.5 + frontGrain(at * 0.8, 4) * 0.3 + frontGrain(at * 0.013, 5) * 0.2;
-    return float4(seen(v, 0, float3(0.135, 0.132, 0.128) * mix(0.72, 1.2, grain) * (FED ? frontStain(at) : 1.0) * frontLight(v, umbra, in.at.xy), 0.12 + 0.13 * saturate(v.sun) + 0.05 * grain), 1) * dry;
+    return float4(seen(v, 0, float3(0.135, 0.132, 0.128) * (FED ? frontPaved(at, pixelsPerUnit(v)) * 0.92 : float3(mix(0.72, 1.2, grain))) * frontLight(v, umbra, in.at.xy), 0.12 + 0.13 * saturate(v.sun) + 0.05 * grain), 1) * dry;
 }
 struct PlotOut { float4 at [[position]]; float2 on; uint kind [[flat]]; float tone [[flat]]; };
 vertex PlotOut plotVertex(const device FrontPlot* plots [[buffer(0)]], constant Look& v [[buffer(1)]], uint i [[vertex_id]]) {
@@ -46,7 +71,17 @@ fragment float4 plotFragment(PlotOut in [[stage_in]], constant Look& v [[buffer(
     if (in.kind == 2) { const float2 q = abs(fract(in.on / 3.2) - 0.5); c = float3(0.27, 0.255, 0.225) * mix(0.93, 1.06, fine) * (max(q.x, q.y) > 0.46 ? 0.86 : 1.0); }
     if (in.kind == 3) c = float3(0.13, 0.115, 0.10) * mix(0.6, 1.35, fine);
     if (in.kind == 4) c = mix(float3(0.10, 0.10, 0.06), float3(0.155, 0.145, 0.12), smoothstep(0.3, 0.6, broad + 0.3 * in.tone)) * mix(0.8, 1.15, fine);
-    if (FED) c *= frontStain(in.on + 300);
+    if (FED && in.kind == 2) {
+        // A square: setts in bands, worn pale where everybody crosses, with its lamps, each a dot and a thin shadow, and a fountain where there is room for one.
+        const float px = pixelsPerUnit(v), band = floor(in.on.y / 9.5);
+        c = float3(0.185, 0.175, 0.158) * mix(0.9, 1.1, fine) * (0.90 + 0.14 * unit(pcg3(uint3(uint(int(band) + 4096), 5, 5)).x)) * (1 - 0.10 * saturate((0.25 - abs(fract(in.on.y / 9.5) - 0.5) * 9.5 + 4.5) * px));
+        c *= frontPaved(in.on + 700, px) * (0.9 + 0.25 * smoothstep(0.4, 0.7, frontGrain(in.on * 0.017, 13)));
+        const float2 fall = shadowOf(v), q = in.on - (floor(in.on / 34) + 0.5) * 34, f = in.on - (floor(in.on / 190) + 0.5) * 190;
+        c *= 1 - 0.75 * saturate((0.22 - offLine(q, 0, fall * 9)) * px + 0.5);
+        c = mix(c, float3(0.05), saturate((0.45 - length(q)) * px + 0.5));
+        const float far = length(f);
+        if (far < 12) c = far < 7.2 ? mix(float3(0.035, 0.05, 0.05) + float3(0.02, 0.03, 0.04) * frontGrain(in.on * 0.8 + v.time * 0.6, 14), float3(0.30, 0.29, 0.27), saturate((1.3 - far) * px + 0.5)) : far < 8.6 ? float3(0.30, 0.29, 0.27) * mix(0.85, 1.1, fine) : c * (0.82 + 0.18 * smoothstep(8.6, 12.0, far));
+    } else if (FED) c *= in.kind == 0 ? 0.86 * frontPaved(in.on + 300, pixelsPerUnit(v)) * (1 - 0.10 * saturate((0.16 - abs(fract(in.on.x / 2.4) - 0.5) * 2.4 + 1.2) * pixelsPerUnit(v) * 0.5)) : frontStain(in.on + 300);
     return float4(seen(v, 0, c * frontLight(v, umbra, in.at.xy), (in.kind == 1 || in.kind == 4 ? 0.09 : 0.17) + 0.12 * saturate(v.sun) + 0.04 * fine), 1);
 }
 
@@ -55,7 +90,7 @@ struct SpanOut { float4 at [[position]]; float2 on; float half_ [[flat]]; float 
 struct FrontCoat { float units, points; uint layer, spare; };
 vertex SpanOut spanVertex(const device FrontSpan* spans [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant FrontCoat& coat [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
     const FrontSpan s = spans[i];
-    const float px = pixelsPerUnit(v), far = max(distance(s.a, s.b), 0.01), half_ = max(s.width * 0.5 * (s.kind < 4 ? 1 : (s.kind >= 10 ? 1.0 : mix(0.35, 1.0, min(s.stands, 1.0)))) + coat.units + coat.points * v.line / px, 0.0), reach = half_ + 1.5 / px;
+    const float px = pixelsPerUnit(v), far = max(distance(s.a, s.b), 0.01), half_ = max(s.width * 0.5 * (s.kind < 4 ? 1 : (s.kind >= 10 ? 1.0 : mix(0.35, 1.0, min(s.stands, 1.0)))) + coat.units + coat.points * v.line / px, 0.0), reach = half_ + 1.5 / px + (FED && s.kind == F_KERB ? 9 * length(shadowOf(v)) + 1.5 : 0);
     const float2 way = (s.b - s.a) / far, on = float2(corner & 2 ? far + reach : -reach, corner & 1 ? reach : -reach);
     return { float4(onScreen(s.a + way * on.x + float2(-way.y, way.x) * on.y, v), 0, 1), on, half_, far, px, s.from, s.stands, s.kind, way, frontInk(s.side, s.since, inks, v) };
 }
@@ -68,6 +103,14 @@ fragment float4 spanFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(
         if (v.optic == THERMAL || in.half_ < 13) return 0;
         const float a = inked(y * in.px, max(0.3 * in.px, v.line * 0.12)) * step(fract(x / 9), 0.45) * ends * (v.optic == STRATEGIC ? 1 : 0.6);
         return float4(seen(v, float3(0.045, 0.05, 0.065), float3(0.42) * day, 0), 1) * a;
+    }
+    if (FED && in.kind == F_KERB) {
+        // A kerb of stone, the gutter beside it darker than the street, and along it the lamps: each a dot with a thin shadow as long as it is high.
+        const float2 fall = float2(dot(shadowOf(v), in.way), dot(shadowOf(v), float2(-in.way.y, in.way.x))) * 9, q = float2((fract(in.on.x / 27 + 0.5) - 0.5) * 27, y - 0.9);
+        const float kerb = saturate((0.32 - abs(y)) * in.px + 0.5), gutter = 0.30 * saturate((1.3 - abs(y)) * in.px) * (0.5 + frontGrain(float2(x, 7) * 0.4, 71));
+        const float post = saturate((0.42 - length(q)) * in.px + 0.5), cast = 0.7 * saturate((0.2 - offLine(q, 0, fall)) * in.px + 0.5) * (1 - umbra.read(uint2(in.at.xy)).r);
+        const float a = max(max(kerb, gutter), max(post, cast)) * ends;
+        return float4((post > 0.5 ? float3(0.045) : kerb > max(gutter, cast) ? float3(0.215, 0.205, 0.19) : float3(0.03)) * day, 1) * a;
     }
     if (in.kind == F_KERB) return float4(seen(v, float3(0.058, 0.062, 0.080), float3(0.17, 0.165, 0.155) * day, 0.24), 1) * inked(y * in.px, v.optic == STRATEGIC ? v.line * 0.16 : max(0.3 * in.px, 0.5));
     if (in.kind == F_RAIL || in.kind == F_TRAM) {
@@ -117,8 +160,15 @@ vertex HoleOut holeVertex(const device packed_float3* holes [[buffer(0)]], const
     const float2 on = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
     return { float4(onScreen(h.xy + on, v), 0, 1), on, h.z, px, unit(pcg3(uint3(i, 9, 9)).x) };
 }
-fragment float4 holeFragment(HoleOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
+fragment float4 holeFragment(HoleOut in [[stage_in]], constant Look& v [[buffer(0)]], constant uint& paved [[buffer(1)]]) {
     const float2 way = in.on / max(length(in.on), 0.01);
+    if (FED && paved) {
+        // On paving a shell leaves soot that thins away, paler in the middle where it broke the stone, and bits of that about it.
+        const float x = length(in.on) / in.r * (0.85 + 0.3 * frontGrain(way * 0.9 + in.tone * 90, 25)), bits = step(0.82, frontGrain(in.on * 1.9 + in.tone * 40, 26)) * smoothstep(1.5, 0.5, x);
+        const float a = 0.62 * smoothstep(1.45, 0.35, x) * (0.75 + 0.5 * frontGrain(in.on * 0.4 + in.tone * 70, 27));
+        const float3 c = mix(mix(float3(0.022, 0.021, 0.020), float3(0.13, 0.12, 0.105), smoothstep(0.45, 0.0, x)), float3(0.20, 0.19, 0.17), bits);
+        return float4(c * daylight(v, flatOf(v)), 1) * max(a, 0.8 * bits) * saturate(in.r * in.px - 0.5);
+    }
     // For the camera each has an outline of its own, as the ground gave way.
     const float2 bent = way * 1.7 + in.tone * 90;
     const float d = length(in.on) * (FED ? 0.72 + 0.42 * frontGrain(bent, 25) + 0.22 * frontGrain(bent * 2.6, 26) : 1 + 0.10 * sin(3 * atan2(in.on.y, in.on.x) + 6 * in.tone)), x = d / in.r, facing = dot(way, SUNWARD);
@@ -251,12 +301,14 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
     }
     if (FED) {
         // Years of rain and soot: no two alike, and hardly a colour left; here and there a patch that was mended.
-        const float worn = frontGrain(on * float2(0.33, 0.33) + in.seed * 3, 48), patch_ = step(0.80, frontGrain(floor(on / 4.5) + in.seed, 49));
-        c = mix(float3(dot(c, float3(0.3, 0.6, 0.1))), c, 0.42) * float3(1.06, 1.0, 0.94) * (0.62 + 0.75 * fract(in.tone * 23)) * mix(0.62, 1.25, worn) * (1 + 0.35 * patch_);
+        const float worn = frontGrain(on * float2(0.33, 0.33) + in.seed * 3, 48), patch_ = smoothstep(0.62, 0.74, frontGrain(on / 6.5 + in.seed, 49));
+        // A flat roof is felt laid in strips, each lapped over the next, and dark where the rain stands.
+        const float lap = abs(fract(lengthwise.y / 3.3) - 0.5) * 3.3, laid = (0.93 + 0.10 * step(0.5, fract(lengthwise.y / 6.6 + in.tone))) * (1 - 0.25 * saturate((0.14 - lap) * px + 0.5)) * (1 - 0.24 * smoothstep(0.56, 0.74, frontGrain(on * 0.07 + in.seed, 54))) * mix(0.93, 1.07, worn);
+        c = mix(float3(dot(c, float3(0.3, 0.6, 0.1))), c, 0.42) * float3(1.06, 1.0, 0.94) * (0.62 + 0.75 * fract(in.tone * 23)) * (roof == R_FLAT || roof == R_TOWER ? laid * 0.8 : mix(0.62, 1.25, worn) * (1 + 0.22 * patch_));
     }
-    if (FED && (roof == R_GABLE || roof == R_HIP)) {
-        // Dormers, chimneys, skylights and leaning sheds, each with its shadow down the tiles; and tiles that sag, so that no slope is one tone.
-        n = normalize(n + float3(0.28 * (float2(frontGrain(on * 0.21 + in.seed, 52), frontGrain(on * 0.21 + in.seed, 53)) - 0.5), 0));
+    if (FED && (roof == R_GABLE || roof == R_HIP || roof == R_FLAT)) {
+        // Dormers, chimneys, skylights and leaning sheds, each with its shadow down the tiles; and tiles that sag, so that no slope is one tone. On a flat roof vents and lights.
+        if (roof != R_FLAT) n = normalize(n + float3(0.28 * (float2(frontGrain(on * 0.21 + in.seed, 52), frontGrain(on * 0.21 + in.seed, 53)) - 0.5), 0));
         const float2 fall = float2(dot(SUNWARD, in.way), dot(SUNWARD, side)), cell = floor(on / 4.4);
         for (int k = 0; k < 4; k++) {
             const float2 q = cell + float2(k & 1, k >> 1) - step(fract(on / 4.4), 0.5), u = rand3(uint3(uint2(int2(q) + 512), uint(in.seed) + 7)).xy, mid = (q + 0.5 + 0.5 * (u - 0.5)) * 4.4, o = on - mid;
@@ -273,9 +325,10 @@ fragment float4 houseFragment(HouseOut in [[stage_in]], constant Look& v [[buffe
     const float3 dust = mix(float3(0.10, 0.085, 0.072), float3(0.30, 0.26, 0.22), fine * 0.6 + stain * 0.4), rubble = dust * daylight(v, sun.z) * (edge < 1.5 && !broken ? 1.25 : mix(0.35, 0.95, frontGrain(on * 0.5 + in.seed, 47)));
     lit = mix(lit, rubble, open);
     // Whose it is shows in a cloth hung from the ridge.
-    if (in.ink.a > 0.5 && open < 0.5) { const float2 cloth = float2(2.6, 1.5) - abs(lengthwise - float2(hl.x * 0.3, hl.y * 0.45)); lit = mix(lit, (FED ? coatOf(v, in.ink.rgb) * 1.1 : in.ink.rgb * 0.5) * daylight(v, sun.z), saturate((min(cloth.x, cloth.y) - (FED ? 0.5 : 0.0)) * px + 0.5)); }
+    if (in.ink.a > 0.5 && open < 0.5) { const float2 cloth = (FED ? float2(1.5, 1.0) : float2(2.6, 1.5)) - abs(lengthwise - float2(hl.x * 0.3, hl.y * 0.45)); lit = mix(lit, (FED ? coatOf(v, in.ink.rgb) * 1.1 : in.ink.rgb * 0.5) * daylight(v, sun.z), saturate((min(cloth.x, cloth.y) - (FED ? 0.5 : 0.0)) * px + 0.5)); }
     const float warm = mix(0.19 + 0.12 * saturate(v.sun) * (0.6 + 0.4 * dot(n, sun)) + 0.03 * stain, 0.23 + 0.05 * fine, open) + 0.05 * saturate(1 - edge * 0.6);
-    return float4(seen(v, 0, lit, warm), 1) * inside;
+    // Where a roof has come down the camera sees in.
+    return float4(seen(v, 0, lit, warm), 1) * inside * (FED ? 1 - 0.8 * open * (1 - rim) : 1.0);
 }
 
 // A star shell under its parachute: what it lights, with an edge to it, and itself. `lit`: 0 as it bursts to 1 as it goes out.

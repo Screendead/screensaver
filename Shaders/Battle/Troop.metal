@@ -53,6 +53,7 @@ static inline bool hollow(Soldier a, constant Post& p) {
 // Where a man is seen to stand, from his place in the rank: a pace this way or that, and with those beside him where the ground bends the rank.
 static inline float2 strayOf(float2 at, float2 own, constant Look& v, float2 seen_) {
     if (!FED) return (own - 0.5) * 0.5;
+    if (seen_.y < 0) return (own - 0.5) * 1.3 * seen_.x + 4.0 * (float2(lattice(at / 11, 201), lattice(at / 11, 202)) - 0.5) + 1.6 * (float2(lattice(at / 3.7, 203), lattice(at / 3.7, 204)) - 0.5);
     return (own - 0.5) * 1.3 * seen_.x * seen_.y + (seen_.y - 1) * 1.5 * (float2(lattice(at / 1.3, 205), lattice(at / 1.3, 206)) - 0.5) + 4.0 * (float2(lattice(at / 11, 201), lattice(at / 11, 202)) - 0.5) + 1.6 * (float2(lattice(at / 3.7, 203), lattice(at / 3.7, 204)) - 0.5);
 }
 vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant Post* posts [[buffer(3)]],
@@ -73,6 +74,8 @@ vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], constant L
     if (arm != GUNS) { at += strayOf(a.at, own.xy, v, seen_); along = normalize(along + 0.35 * (own.yz - 0.5)); }
     if (ago >= 0 && ago < 0.16 && flash <= 8) at += normalize(a.speed + p.face) * 1.1 * sin(M_PI_F * ago / 0.16);
     const bool fires = ago >= 0 && ago < 0.075 && flash > 8 && !quiet(drill);
+    // Of whoever is under a roof the camera sees the fire at his muzzle and nothing else.
+    if (FED && seen_.y < 0 && !fires) return noTrooper();
     // How warm his barrel still is: a gun's cools for as long as it takes to load, and longer.
     const uint load = max(uint(drill.load) * (p.flags & CUT ? 2 : 1), 1u);
     const float left = arm == GUNS && p.aim.x >= 0 ? exp(-(float((v.n + pcg3(uint3(p.first, a.rank, 5)).x) % load) + v.part) / v.rate / 5) : 0;
@@ -81,7 +84,7 @@ vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], constant L
     // Who has learnt to lie down does so wherever he stops.
     const float lies = drill.low < 1 && !(a.mood & BROKEN) ? 1 - smoothstep(3, 9, b.pace) : 0;
     const float reach = colours ? 7.5 : dress && arm != HORSE ? (px > 1.5 ? 2.9 : 1.5) + (fires ? 2.0 : 0.0) : (arm == HORSE ? 2.7 : arm == GUNS ? 3.6 : px > 3 ? 2.4 : 1.0) + (fires ? 2.0 : 0.0);
-    return { float4(onScreen(at, v), 0, 1), 2 * (reach * px + 1), reach + 1 / px, along, coatOf(v, inkOf(p.colours, inks)) * (FED ? 0.55 + 0.9 * own.x : 0.80 + 0.4 * own.x), own, float2(fires ? 1 - ago / 0.075 : 0, left), px, arm, p.flags & PHANTOM ? 0.45 : 1.0, colours ? wind / max(length(wind), 1e-3) : float2(0), dress, lies };
+    return { float4(onScreen(at, v), 0, 1), 2 * (reach * px + 1), reach + 1 / px, along, coatOf(v, inkOf(p.colours, inks)) * (FED ? 0.55 + 0.9 * own.x : 0.80 + 0.4 * own.x), own, float2(fires ? 1 - ago / 0.075 : 0, left), px, arm, FED && seen_.y < 0 ? 0.0 : p.flags & PHANTOM ? 0.45 : 1.0, colours ? wind / max(length(wind), 1e-3) : float2(0), dress, lies };
 }
 static inline float ovalOf(float2 q, float2 half_, float px) { return saturate((1 - length(q / half_)) * min(half_.x, half_.y) * px + 0.5); }
 static inline float barOf(float2 q, float2 half_, float px) { const float2 d = (half_ - abs(q)) * px + 0.5; return saturate(d.x) * saturate(d.y); }
@@ -158,7 +161,7 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
     return float4(c, a);
 }
 
-// `seen_`: how many times his true size a man is drawn, where there are few and the camera would lose them; and how ragged the ranks stand, 1 as drilled men do.
+// `seen_`: how many times his true size a man is drawn, where there are few and the camera would lose them; and how ragged the ranks stand, 1 as drilled men do, less than nothing to draw only the fire at their muzzles.
 // Every man's shadow, from his feet to that of his hat.
 struct Shade { float4 at [[position]]; float2 on; float2 size [[flat]]; float px [[flat]]; };
 vertex Shade trooperShadeVertex(const device Soldier* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant Post* posts [[buffer(3)]], constant Drill* drills [[buffer(4)]], constant float2& seen_ [[buffer(6)]], uint corner [[vertex_id]], uint i [[instance_id]]) {

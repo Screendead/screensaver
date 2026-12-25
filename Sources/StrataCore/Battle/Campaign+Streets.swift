@@ -465,7 +465,12 @@ extension Command {
     }
     /// What there is to look at next, as soon as it is about to begin: the building, and something of what it commands.
     package var quarter: SIMD2<Float>? {
-        guard streets, let a = campaign?.attack, time >= a.opens - 3 * second else { return nil }
+        guard let a = campaign?.attack, time >= a.opens - 3 * second else { return nil }
+        return scene
+    }
+    /// The same for a camera, which hangs still and so is there before anything begins.
+    package var scene: SIMD2<Float>? {
+        guard streets, let a = campaign?.attack else { return nil }
         let k = set.keeps[a.plan.sector], d = k.commands - k.at, far = simd_length(d)
         return k.at + d / max(far, 1) * min(far * 0.35, 60)
     }
