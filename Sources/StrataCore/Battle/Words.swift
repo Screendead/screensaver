@@ -45,7 +45,7 @@ enum Word {
     // What he answers.
     case go(Party, Spot), after(Party, Spot), round(Party, Spot), seize(Party), back(Party), home(Spot), stand, again
     // How a day ends: no further; away, behind a rearguard; that they are going, and after them; and to whoever went round and found them waiting.
-    case halt, lost, retreat, fleeing, pursue, screen, relieve(Party)
+    case halt, lost, half, retreat, fleeing, pursue, screen, relieve(Party)
     // A siege: how he means to get in, by which wall, and how they mean to keep him out; that it begins, and they come; that the mine has failed; a sally; that he was thrown back; that the
     // outer wall is lost; that he gives up, for want of men or of light.
     case assault(Siege.Way, String), defence(Siege.Stand), dawn, walls, dud, sally, repulsed(Siege.Way, Siege.Try.End), retry(Siege.Why, Siege.Way, String), leave(Siege.Why), keep, drawOff, nightfall
@@ -113,8 +113,8 @@ enum Word {
         case .spent(let p, let after):
             switch after {
             case ..<1: return say("We can stand no longer \(p.at).", "We cannot hold on \(p.at).", "We are done for \(p.at).", "We've had it \(p.at).")
-            case 1: return say("Our men run \(p.at) too.", "We have given way \(p.at) too.", "We have given way \(p.at) too.", "They've broken us \(p.at) too.")
-            default: return "And now \(p.at)."
+            case 1: return say("Our men run \(p.at).", "We have given way \(p.at).", "We have given way \(p.at).", "They've broken us \(p.at).")
+            default: return say("We are broken \(p.at).", "We are broken \(p.at).", "Nobody is left \(p.at).", "We've lost everyone \(p.at).")
             }
         case .weak: return say("We are too few now.", "There are too few of us left.", "There are not enough of us left.", "There aren't enough of us left.")
         case .costly(let p): return say("Too many of us are dying \(p.at).", "\(p.start) is costing us too many.", "\(p.start) is costing us too many.", "We're losing too many \(p.at).")
@@ -124,6 +124,8 @@ enum Word {
         case .only(let house): return "Only \(house) is left."
         case .silence(let p): return say("No word from the men \(p.at).", "No answer from \(p.name).", "The line to \(p.name) is dead.", "\(p.start) doesn't answer.")
 
+        // Whoever is there already.
+        case .go(.men(let at), let p) where at.name == p.name: return "\(whom(.men(at))), " + say("stand.", "stand your ground.", "hold on.", "hold on.")
         case .go(let who, let p): return "\(whom(who)), to \(p.name)."
         case .after(.men(let at), let p) where at.name == p.name: return "\(whom(.men(at))), forward."
         case .after(let who, let p): return say("\(whom(who)), break them \(p.at).", "\(whom(who)), break through \(p.at).", "\(whom(who)), push on \(p.at).", "\(whom(who)), push \(p.at). Now.")
@@ -136,10 +138,11 @@ enum Word {
         case .halt: return say("No further. Hold what we have.", "No further. Hold what we have.", "Stop the attack. Hold what we have.", "Stop the attack. Hold what you've got.")
         case .relieve(let who): return say("\(whom(who)), the attack is yours now.", "\(whom(who)), take over the attack.", "\(whom(who)), take over the attack.", "\(whom(who)), you take over the attack.")
         case .lost: return say("The day is lost.", "The day is lost.", "We cannot win this.", "We can't win this.")
+        case .half: return say("Half the army is broken.", "Half the army is broken.", "Half of us are gone.", "We've lost half our people.")
         case .retreat: return say("Sound the retreat. The rearguard stands.", "Sound the retreat. The rearguard will cover it.", "General retirement. Rearguard to cover.", "All units pull out. Rearguard, hold them off.")
         case .fleeing: return say("They are leaving the field.", "They are leaving the field.", "They are pulling out.", "They're pulling out.")
         case .pursue: return "\(whom(.horse)), after them. " + say("The rest, into their camp.", "The line will advance.", "General advance.", "Everyone else, forward.")
-        case .screen: return say("Hold them there. We go another way.", "Hold them there. We go another way.", "Hold them there. We go another way.", "Pin them there. We go another way.")
+        case .screen: return say("Hold them there.", "Hold them there.", "Hold them there.", "Pin them there.")
 
         case .assault(let way, let wall):
             switch way {

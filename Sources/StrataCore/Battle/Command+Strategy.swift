@@ -257,13 +257,15 @@ extension Command {
         }
     }
 
+    private func told(_ s: Staff, _ new: Choice) -> [Fortune.Told] { s.corps.indices.filter { $0 < new.legs.count && !new.legs[$0].isEmpty && new.legs[$0] != bidden(s.corps[$0]) }.map { Fortune.Told($0, new.legs[$0]) } }
+    /// The same, only asked: nobody is told why he thinks again if nothing will come of it.
+    func heeded(_ s: Staff, _ new: Choice) -> Bool { !mortal || fortunes[s.side].spent == nil && fortunes[s.side].pursues == nil && told(s, new).contains { !fortunes[s.side].told.contains($0) } }
     /// Whether a general's second thoughts are worth giving out: not if they tell every corps what it has been told before, for that did not come off. A plan he
     /// turns away from he does not come back to.
     private func heeds(_ s: Staff, _ new: Choice) -> Bool {
         guard mortal else { return true }
-        let told = s.corps.indices.filter { $0 < new.legs.count && !new.legs[$0].isEmpty && new.legs[$0] != bidden(s.corps[$0]) }.map { Fortune.Told($0, new.legs[$0]) }
-        guard fortunes[s.side].spent == nil, fortunes[s.side].pursues == nil, told.contains(where: { !fortunes[s.side].told.contains($0) }) else { return false }
-        fortunes[s.side].told += told
+        guard heeded(s, new) else { return false }
+        fortunes[s.side].told += told(s, new)
         if let old = s.idea, new.idea != old { fortunes[s.side].failed.append(old) }
         return true
     }

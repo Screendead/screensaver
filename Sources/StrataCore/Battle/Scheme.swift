@@ -23,10 +23,14 @@ package struct Scheme: Codable {
         package var slim = false
         /// Of the general's map, those still ahead of it; and the corps that carry it out.
         var spots: [Int32], corps: [Int] = []
+        /// Whether its troops are locked in the fight, and it reaches no further than they push; where they were a while ago, and when; and whether they have hardly moved since.
+        var shut: Bool? = nil, post: SIMD2<Float>? = nil, since: Float? = nil, slow: Bool? = nil
     }
     package var bodies: [Body] = []
     /// When he last changed his mind.
     package var made: Float = 0
+    /// The corps his last order named, if it was for one of them.
+    var told: Int? = nil
     /// Great bodies so far.
     var serial = 0
 }
