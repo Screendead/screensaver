@@ -58,6 +58,8 @@ MUTANTS = [
     ('CommandTests/testABattlePutAwayGoesOnAsIfItHadStayed', S + 'Battle/Command.swift', 'will: will, bled: bled,', 'will: will, bled: will,'),
     ('CommandTests/testAHouseKeepsItsArmsWhenItsLineDiesOut', S + 'Battle/House.swift', 'child.replaceSubrange(Minds.arms, with: houses[h].genome[Minds.arms])', '_ = child'),
     ('CommandTests/testTheRouterFindsTheShortestWays', S + 'Battle/Router.swift', 'let e = d + min(c, 4000)', 'let e = d + min(c, 24)'),
+    ('FleetTests/testNoShipIsMovedButByHerOwnWayOrABlow', S + 'Fleet/Seamanship.swift', '* 0.15, 0) * 3, 5) * dt', '* 0.15, 0) * 30, 500) * dt'),
+    ('FleetTests/testNobodyIsMusteredOnTopOfAnother', S + 'Fleet/Armada.swift', '130 - 45 * Float(strikes / 2)', '130'),
     ('BattleTests/testLayoutsMatchTheShader', C + 'Battle/Battle.swift', 'soldier = 48', 'soldier = 64'),
     ('BattleTests/testABattlePutAwayGoesOnAsIfItHadStayed', C + 'Battle/Battle+Kept.swift', 'heads, numbers, ground.relief', 'heads, ground.relief'),
     ('BattleTests/testNobodyJumpsAsATickEnds', 'Shaders/Battle/Guise.metal', 's.at = s.man.at - s.man.step * (1 - v.part);', 's.at = s.man.at;'),
