@@ -116,8 +116,8 @@ extension Command {
                 // By day, before the storm, only now and then at the men on the wall.
                 if siege.began == nil, g.aim < 0 { g.next = time + 2.5 * g.every }
                 let far = simd_distance(to, g.at), stray = SIMD2(dice.normal(), dice.normal()) * (2 + 0.012 * far)
-                strikes.append(Strike(from: g.at, to: to + stray, delay: max(far / 110, 0.4), size: g.burst, side: 0, kind: .shell))
-                (g.loosed, g.shots, g.head, g.lands) = (time, g.shots + 1, simd_normalize(to - g.at), time + max(far / 110, 0.4))
+                strikes.append(Strike(from: g.at, to: to + stray, delay: max(far / 180, 0.3), size: g.burst, side: 0, kind: .shell))
+                (g.loosed, g.shots, g.head, g.lands) = (time, g.shots + 1, simd_normalize(to - g.at), time + max(far / 180, 0.3))
             }
             siege.engines[e] = g
         }

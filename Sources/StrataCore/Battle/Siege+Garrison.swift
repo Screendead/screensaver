@@ -51,8 +51,8 @@ extension Command {
     /// Once a second, whoever commands within looks where they come, and sends one company at the most.
     func dispose(_ siege: inout Siege) {
         if siege.yielded != nil { withdraw(&siege); return }
-        // Nobody is sent on within twenty of the onlooker's seconds.
-        let patience = 20 * siege.pace(time) / 30, all = units.indices.filter { units[$0].side == 1 && siege.tasks[$0].role == .reserve && units[$0].report.men >= 0.3 * Float(units[$0].men) }
+        // Nobody is sent on within thirty of the onlooker's seconds.
+        let patience: Float = 5, all = units.indices.filter { units[$0].side == 1 && siege.tasks[$0].role == .reserve && units[$0].report.men >= 0.3 * Float(units[$0].men) }
         // He sees where the wall is battered.
         if siege.barred != nil, siege.began == nil, let i = all.first(where: { siege.tasks[$0].site < 0 }), case let y = second(behind: siege.storm.site), siege.tasks[i].to != y.at { tell(i, &siege, to: y.at, face: y.out) }
         let at = presses(siege)
@@ -136,7 +136,7 @@ extension Command {
             } else { (t.to, t.face) = (home, look) }
         } else if time >= t.since, simd_distance(here, t.to!) < 14 {
             // As long as it takes to put it down, or to pick it up.
-            t.since = time + 4 * siege.pace(time) / 30
+            t.since = time + 1
             if t.step == 0 {
                 let gate = hold.stretches.indices.filter { hold.stretches[$0].gate != nil }.max { simd_dot(hold.stretches[$0].out, hold.out) < simd_dot(hold.stretches[$1].out, hold.out) }
                 let wants = ([siege.began != nil || siege.barred != nil ? siege.storm.site : siege.stand.behind] + [gate].compactMap { $0 }), k = hold.stretches[wants[t.site % wants.count]]
