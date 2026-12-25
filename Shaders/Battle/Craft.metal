@@ -184,7 +184,10 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
     } else {
         // Metal under the open sky is a little colder than the ground, and its edges catch what warmth there is.
         const float hour = 0.17 + 0.16 * smoothstep(-0.05, 0.6, v.sun), body = stuff.warmth * (1 - 0.75 * wreck);
-        o.light = float4(max(hour * (part.kind == CRAFT_LINE && part.wide <= 0 ? 0.6 : 0.85 + 0.6 * dot(skin, float3(0.33))), body) + hot, 0, 0, there);
+        // Whose it is: the breath of its side's colour that the men have (g, b and gloss carry it).
+        const float3 tint = mix(float3(1), ink / max(max(ink.r, max(ink.g, ink.b)), 1e-3), 0.24);
+        o.light = float4(max(hour * (part.kind == CRAFT_LINE && part.wide <= 0 ? 0.6 : 0.85 + 0.6 * dot(skin, float3(0.33))), body) + hot, tint.g, tint.b, there);
+        o.gloss = tint.r;
         o.lit = 3;
     }
     return o;
@@ -195,7 +198,7 @@ static inline float4 craftLight(CraftSeen in, constant Look& v) {
     if (in.lit == 2) return float4(in.light.rgb, a);
     if (in.lit == CRAFT_SMOKES) return float4(in.light.rgb, a * pow(saturate(1 - length_squared(in.slope)), 1.5));
     const float3 n = normalize(float3(in.slope, 1));
-    if (in.lit == 3) return float4(heatOf(in.light.r * (0.80 + 0.20 * n.z) + 0.10 * (1 - n.z)), a);
+    if (in.lit == 3) return float4(heatOf(in.light.r * (0.80 + 0.20 * n.z) + 0.10 * (1 - n.z)) * float3(in.gloss, in.light.g, in.light.b), a);
     const float z = heightOf(v), glint = saturate(dot(n, normalize(float3(-SUNWARD * sqrt(1 - z * z), z + 1))));
     return float4(min(in.light.rgb * daylight(v, facingOf(v, -in.slope)) + in.gloss * 0.55 * pow(glint, 60.0) * sunlight(v), 3.0), a);
 }

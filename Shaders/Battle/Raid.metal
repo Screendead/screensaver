@@ -225,6 +225,8 @@ fragment float4 raidManFragment(RaidBody in [[stage_in]], constant Look& v [[buf
     if (in.flags & MAN_TOLD) ink = mix(in.ink, float3(1), 0.55) * 3.6;
     float a = saturate(0.5 - d * in.px);
     float3 c = seen(v, ink, skin, warmth);
+    // By their warmth all are alike: each has a breath of the colour he is drawn in on the map.
+    if (v.optic == THERMAL) c *= mix(float3(1), in.ink / max(max(in.ink.r, max(in.ink.g, in.ink.b)), 1e-3), 0.3);
     if (in.fired < 0.045 && star < 0) { c = seen(v, float3(4, 3.2, 1.6), float3(4, 3.4, 2.2) / exposureOf(v), 2.5); a = 1; }
     return float4(c * a * in.fade, a * in.fade);
 }
