@@ -212,7 +212,11 @@ final class Fronts: Layer {
             e.setVertexBytes(&shades, length: 4, index: 3)
             strips(e, n)
         }
-        if let cars, look.optic != 0 || city { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu.through(look), cars, runs, look, inks, shadows: false) } }
+        if let cars, look.optic != 0 || city { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { 
+            // On the map a car is there to say that this is a street, and no more.
+            let dim = look.optic == 0 ? inks + Array(repeating: SIMD4<Float>(0.055, 0.060, 0.076, 1), count: max(10 - inks.count, 0)) : inks
+            Pieces.draw(e, gpu.through(look), cars, runs, look, dim, shadows: false)
+        } }
         if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
         if let snags, look.optic != 0 { draw("snagVertex", shadow ? "snagShade" : "snagFragment", snags, setting.snags.count) }
         if look.optic == Optic.satellite.number, !shadow, roofs.count > 0 {
