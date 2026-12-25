@@ -119,17 +119,22 @@ vertex HoleOut holeVertex(const device packed_float3* holes [[buffer(0)]], const
 }
 fragment float4 holeFragment(HoleOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float2 way = in.on / max(length(in.on), 0.01);
-    const float d = length(in.on) * (1 + 0.10 * sin(3 * atan2(in.on.y, in.on.x) + 6 * in.tone)), x = d / in.r, facing = dot(way, SUNWARD);
+    // For the camera each has an outline of its own, as the ground gave way.
+    const float2 bent = way * 1.7 + in.tone * 90;
+    const float d = length(in.on) * (FED ? 0.72 + 0.42 * frontGrain(bent, 25) + 0.22 * frontGrain(bent * 2.6, 26) : 1 + 0.10 * sin(3 * atan2(in.on.y, in.on.x) + 6 * in.tone)), x = d / in.r, facing = dot(way, SUNWARD);
     if (v.optic == STRATEGIC) {
         // As the contours are: the rim that faces the light, and little of the other.
         const float a = inked((d - in.r) * in.px, v.line * 0.13) * smoothstep(0.6, 1.8, in.r * in.px / v.line) * mix(0.12, 1.0, smoothstep(-0.5, 0.9, facing));
         return float4(float3(0.12, 0.105, 0.10), 1) * a;
     }
-    const float slope = x < 1 ? 0.75 * x : -0.5 * saturate((1.45 - x) / 0.45), a = x < 1 ? 1 : saturate((1.45 - x) / 0.45);
+    const float old = FED ? smoothstep(0.05, 0.85, fract(in.tone * 57)) : 0;
+    const float slope = (x < 1 ? 0.75 * x : -0.5 * saturate((1.45 - x) / 0.45)) * (FED ? 1 - 0.75 * old : 1.0);
+    // The oldest are hardly more than a dip that the rain has filled in.
+    const float a = (x < 1 ? 1 : saturate((1.45 - x) / 0.45)) * (FED ? 1 - 0.72 * old : 1.0);
     const float3 n = normalize(float3(-way * slope, 1));
     const bool pond = in.tone > 0.72 && x < 0.5;
     const float3 mud = mix(float3(0.10, 0.08, 0.055), float3(0.235, 0.20, 0.15), smoothstep(0.55, 1.05, x) * (0.6 + 0.4 * in.tone)) * (FED ? 0.45 + 0.7 * frontGrain(in.on * 0.45 + in.tone * 50, 24) : 1.0);
-    return float4(seen(v, 0, pond ? float3(0.075, 0.085, 0.085) * daylight(v, 0.9) : mud * daylight(v, dot(n, frontSun(v))), pond ? 0.12 : 0.17 + 0.17 * saturate(v.sun)), 1) * a * 0.85 * saturate(in.r * in.px - 0.5);
+    return float4(seen(v, 0, pond ? float3(0.075, 0.085, 0.085) * daylight(v, 0.9) + (FED ? skylight(v) * (0.25 + 0.5 * fract(in.tone * 31)) : 0) : mud * daylight(v, dot(n, frontSun(v))), pond ? 0.12 : 0.17 + 0.17 * saturate(v.sun)), 1) * a * 0.85 * saturate(in.r * in.px - 0.5);
 }
 
 // How high its walls stand, for a camera.
@@ -317,9 +322,15 @@ fragment float4 wasteFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
     const float2 e = float2(1.6, 0);
     const float2 slope = float2(frontGrain((at + e.xy) * 0.17 + broad * 3, 84) - frontGrain((at - e.xy) * 0.17 + broad * 3, 84), frontGrain((at + e.yx) * 0.17 + broad * 3, 84) - frontGrain((at - e.yx) * 0.17 + broad * 3, 84)) * 0.42;
     float3 mud = mix(float3(0.070, 0.053, 0.036), float3(0.165, 0.130, 0.090), broad * 0.7 + 0.3 * fine);
+    float2 lies = slope;
+    if (FED) {
+        const float2 s = float2(0.7, 0);
+        lies = 0.30 * slope * frontGrain(at * 0.03, 89) + 0.32 * float2(frontGrain((at + s.xy) * 0.62, 90) - frontGrain((at - s.xy) * 0.62, 90), frontGrain((at + s.yx) * 0.62, 90) - frontGrain((at - s.yx) * 0.62, 90)) * frontGrain(at * 0.09, 94);
+        mud *= 0.45 + 0.65 * frontGrain(at * 0.0045 + 9, 95) + 0.55 * frontGrain(at * 0.27, 96);
+    }
     // Wet in the hollows, dry and pale where it drains, with what grass is left: patches of every size.
     if (FED) mud = mix(mud * mix(0.55, 1.35, frontGrain(at * 0.011, 85) * 0.6 + frontGrain(at * 0.06, 86) * 0.4), float3(0.088, 0.092, 0.050), 0.55 * smoothstep(0.58, 0.75, frontGrain(at * 0.022, 87) * 0.7 + frontGrain(at * 0.31, 88) * 0.3));
-    return float4(seen(v, 0, mud * (skylight(v) + sunlight(v) * facingOf(v, slope) * (1 - umbra.read(uint2(in.at.xy)).r)), 0.15 + 0.17 * saturate(v.sun) + 0.03 * broad), 1) * a;
+    return float4(seen(v, 0, mud * (skylight(v) + sunlight(v) * facingOf(v, FED ? lies : slope) * (1 - umbra.read(uint2(in.at.xy)).r)), 0.15 + 0.17 * saturate(v.sun) + 0.03 * broad), 1) * a;
 }
 // What is left of a tree: a trunk seen from its end, and its shadow, which is all one notices.
 vertex SpanOut snagVertex(const device float2* snags [[buffer(0)]], constant Look& v [[buffer(1)]], constant uint& shadow [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {

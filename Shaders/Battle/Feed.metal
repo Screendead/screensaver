@@ -27,8 +27,8 @@ kernel void sense(texture2d<float> picture [[texture(0)]], texture2d<float, acce
     const float past = max(dot(c, GREYS) - 1.1, 0.0);
     // Thousands of feet of air: it takes some of the light on its way up, and sends up the sky's instead, more so where the camera looks through more of it.
     // It is nowhere even, and towards the sun it shines.
-    const float clear_ = 0.86 + 0.08 * off.y - air.y * 0.07 * smoothstep(0.42, 0.75, bankOf((where - drift * 10) / 340 + 40, 402));
-    c = c * clear_ + (skylight(v) * float3(1.0, 0.98, 0.92) + (air.x > 0 ? sunlight(v) * 0.13 * saturate(0.45 - dot(off, SUNWARD)) : 0)) * exposureOf(v) * 1.25 * (1 - clear_);
+    const float clear_ = 0.86 + 0.08 * off.y - air.y * 0.06 * smoothstep(0.42, 0.75, bankOf((where - drift * 10) / 340 + 40, 402));
+    c = c * clear_ + (skylight(v) * float3(1.0, 0.98, 0.92) + (air.x > 0 ? sunlight(v) * 0.05 * saturate(0.45 - dot(off, SUNWARD)) : 0)) * exposureOf(v) * 1.25 * (1 - clear_);
     c *= 1 - 0.13 * far;
     const float day = smoothstep(-0.10, 0.12, v.sun), grey = dot(c, GREYS);
     c = mix(float3(grey), c, mix(0.30, 0.78, day));

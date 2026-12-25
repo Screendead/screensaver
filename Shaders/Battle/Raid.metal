@@ -70,7 +70,8 @@ fragment float4 raidGroundFragment(Whole in [[stage_in]], constant Look& v [[buf
     if (FED && kind < 6) skin *= 0.35 + 0.45 * lattice(at * 0.09, 31) + 0.40 * lattice(at * 0.6, 32) + 0.45 * lattice(at * 2.7, 33);
     // What stands there, seen on its top: a crate, a bed, a shelf.
     if (stands > 0) { skin = (stands > 1 ? float3(0.15, 0.16, 0.15) : float3(0.24, 0.19, 0.13)) * (0.85 + 0.25 * fine); warmth = 0.13; }
-    const float3 light = daylight(v, flatOf(v)) + RAID_LAMP * lamp;
+    // Out of reach of the lamps a camera sees next to nothing.
+    const float3 light = FED ? daylight(v, flatOf(v)) * 0.45 + RAID_LAMP * 1.2 * pow(lamp, 1.7) : daylight(v, flatOf(v)) + RAID_LAMP * lamp;
     return float4(seen(v, float3(0), skin * light, warmth + 0.015 * (fine - 0.5)) * raidFade(v), 1);
 }
 
