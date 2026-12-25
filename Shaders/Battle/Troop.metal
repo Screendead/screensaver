@@ -101,7 +101,7 @@ vertex Trooper trooperVertex(const device Soldier* men [[buffer(0)]], constant L
     if (FED && dress >= 10 && px >= 4 && b.pace > 3) along = normalize(a.step * 30 / b.pace + 0.12 * (own.yz - 0.5));
     float3 gait = gaitOf(a, b.at, along, b.pace, drill, own, px);
     // Where the thermal sight draws men larger, because they are few, it has them brighter too, and more of their side's colour: gait.z says by how much.
-    if (!FED && seen_.x > 1) gait.z = 1;
+    if (!FED && seen_.x > 1) gait.z = saturate((seen_.x - 1) / 0.7);
     if (ago >= 0 && ago < 0.16 && flash <= 8) at += normalize(a.speed + p.face) * 1.1 * sin(M_PI_F * ago / 0.16);
     const bool fires = ago >= 0 && ago < 0.075 && flash > 8 && !quiet(drill);
     // Of whoever is under a roof the camera sees the fire at his muzzle and nothing else.
@@ -216,7 +216,7 @@ fragment float4 trooperFragment(Trooper in [[stage_in]], constant Look& v [[buff
     // A low sun is on one shoulder, and the other is all but black: so a man in drab is found on pale ground and on dark.
     if (FED && in.dress >= 10) skin *= in.gait.y >= 0 ? mix(0.30, 2.3, smoothstep(-0.9, 0.9, -dot(o, SUNWARD))) : mix(0.18, 2.6, smoothstep(-0.40, 0.55, -dot(o, SUNWARD)));
     // To a thermal camera one man is like another: he is given a breath of his side's colour.
-    float3 c = v.optic == THERMAL ? heatOf(warm * (1 + 0.5 * in.gait.z)) * mix(float3(1), in.cloth / max(max(in.cloth.r, max(in.cloth.g, in.cloth.b)), 1e-3), 0.21 + 0.3 * in.gait.z) : skin * (skylight(v) + sunlight(v) * l.r * (0.35 + 0.65 * flatOf(v)));
+    float3 c = v.optic == THERMAL ? heatOf(warm * (1 + 0.5 * in.gait.z)) * mix(float3(1), in.cloth / max(max(in.cloth.r, max(in.cloth.g, in.cloth.b)), 1e-3), 0.21 + 0.2 * in.gait.z) : skin * (skylight(v) + sunlight(v) * l.r * (0.35 + 0.65 * flatOf(v)));
     if (in.solid < 1 && v.optic == THERMAL) c *= 0.25;
     a *= in.solid * (1 - 0.92 * l.g * (1 - flag));
     c *= a;

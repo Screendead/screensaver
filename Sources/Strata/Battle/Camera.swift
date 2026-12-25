@@ -13,8 +13,11 @@ final class Camera {
         let inks = battle.command.houses.map(\.ink), shots = Int(battle.rules.shots), bursts = Int(battle.rules.bursts) * Battle.burstTicks
         // Where men are few they are drawn larger than life for the camera, or nobody would find them.
         // In a city it is near enough for a man to be a man beside a car: nobody there is more than a third larger than life (MAN in Troop.metal is a fifth of that).
+        // By day the ground is warm, and a thermal sight that is to show living men sets its black by the ground: they are drawn a little larger and warmer, it darker (plateFragment).
+        // By night and at sunrise nothing of this is so.
+        let byDay = simd_smoothstep(0.25, 0.5, look.sun)
         let few = [.worldWar, .jets, .drones].contains(battle.engagement.era) ? Float(2.6) : 2
-        let larger: Float = look.optic != Optic.satellite.number ? (look.optic == Optic.thermal.number && battle.engagement.action == .trenches ? few : 1) : lab.number("larger", battle.engagement.action == .streets ? 1.1 : [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
+        let larger: Float = look.optic != Optic.satellite.number ? (look.optic != Optic.thermal.number ? 1 : battle.engagement.action == .trenches ? few : battle.engagement.action == .battle ? 1 + 0.7 * byDay : 1) : lab.number("larger", battle.engagement.action == .streets ? 1.1 : [.worldWar, .jets, .drones].contains(battle.engagement.era) ? 1.9 : battle.engagement.era == .greatWar ? 1.5 : 1.1)
         // Men who have lain three days before a place, or held it, do not stand as on parade.
         var seen = SIMD2(larger, look.optic == Optic.satellite.number && battle.command.besieging != nil ? 2.2 : 1)
         var tale = havoc.tale, wind = havoc.wind, rules = battle.rules, look = look

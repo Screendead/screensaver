@@ -288,7 +288,10 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     const float mud = smoothstep(0.15, 0.75, trod.r + 0.55 * (n2.r - 0.5) + 0.3 * (n1.g - 0.5)) * smoothstep(0.02, 0.12, trod.r);
     skin = mix(skin, c.soil.rgb * (0.72 + 0.8 * fine), 0.88 * mud * (1 - white * 0.5));
     // A crater: what is dug out of the ground since it was made lies dark about it.
-    const float dug = bedrock.sample(ground, q).r - relief.sample(ground, q).r, torn = smoothstep(0.10, 0.55, abs(dug) + 0.5 * (n2.b - 0.4));
+    // For the camera no crater is a disc: its edge is as the ground broke, and what it threw out lies paler to one side of it, each to its own.
+    const float2 qd = FED ? q + (float2(n3.r, n3.g) - 0.5) * 7.0 / r.size + (float2(n2.g, n2.a) - 0.5) * 2.5 / r.size : q, qt = q - turned(6.2831853 * n0.g) * 4.5 / r.size;
+    if (FED) skin = mix(skin, c.soil.rgb * (1.0 + 0.5 * fine), 0.55 * smoothstep(0.15, 0.6, bedrock.sample(ground, qt).r - relief.sample(ground, qt).r + 0.4 * (n3.b - 0.5)));
+    const float dug = bedrock.sample(ground, qd).r - relief.sample(ground, qd).r, torn = smoothstep(0.10, 0.55, abs(dug) + 0.5 * (n2.b - 0.4));
     skin = mix(skin, c.soil.rgb * (0.48 + 0.6 * fine), torn * 0.92);
     skin = mix(skin, float3(0.030, 0.026, 0.024) * (1 + fine), 0.8 * smoothstep(0.35, 0.9, dug));
     const float ash = blaze.sample(ground, q).b;
@@ -495,6 +498,8 @@ fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
     const uint2 id = uint2(in.at.xy);
     float3 c = coat.read(id).rgb / exposureOf(v);
     const float3 l = lie.read(id).rgb;
+    // By day the thermal sight sets its black by the warm ground, so that what lives stands out from it.
+    if (v.optic == THERMAL) c *= mix(1.0, 0.5, smoothstep(0.25, 0.5, v.sun));
     if (v.optic == THERMAL && l.b <= 0) return float4(c, 1);
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     if (v.optic == SATELLITE) {
