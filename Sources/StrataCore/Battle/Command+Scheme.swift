@@ -176,7 +176,8 @@ extension Command {
         // Whoever is to attack, or go round, now or when the hour strikes: together, if they have the same road before them, or go round the same end.
         struct Band { var kind: Scheme.Kind, spots: [Int32], round: [Int32], corps: [Int], weight: Float }
         var bands: [Band] = []
-        let first = s.corps.indices.map { leads(told($0), horse: s.corps[$0].horse, at: s.corps[$0].at, strength: s.corps[$0].strength) }
+        // By night they are taken to be where they are to stand by sunrise.
+        let first = s.corps.indices.map { leads(told($0), horse: s.corps[$0].horse, at: time < 0 ? s.corps[$0].standard : s.corps[$0].at, strength: s.corps[$0].strength) }
         for c in s.corps.indices.sorted(by: { first[$0] > first[$1] }) {
             let k = s.corps[c], legs = ahead(c)
             guard !k.phantom, fit(c), !homeward(c), let last = legs.last, last.kind == .strike || last.kind == .flank else { continue }
