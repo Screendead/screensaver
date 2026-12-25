@@ -113,7 +113,7 @@ extension Siege {
     /// `walls`: how hard the walls hit back (Siege.walls): oil and stones do little to a legion under its shields, and much to spearmen without armour.
     /// `bears`: how much of a division must be left for it to go on (Siege.bears): knights are not spent as freely as others.
     private static func odds(_ era: Era) -> (within: Float, walls: Float, bears: Float) {
-        switch era { case .bronze: (0.3, 0.6, 0.61); case .antiquity: (0.45, 1.6, 0.61); case .medieval: (0.38, 2.2, 0.69); default: (0.31, 1, 0.61) }
+        switch era { case .bronze: (0.3, 0.6, 0.61); case .antiquity: (0.45, 1.6, 0.61); case .medieval: (0.38, 2.2, 0.65); default: (0.31, 1, 0.61) }
     }
     /// Both armies, unit by unit, each with what it is for: fifteen to thirty thousand without, three to eight within, by the seed. `men`: what a side would
     /// bring to a battle in the field, by which a trial can make it a small one.
@@ -146,7 +146,6 @@ extension Siege {
         }
         close()
         out.append((units, parts))
-        let base = units.count
         (units, parts, corps, first) = ([], [], 0, 0)
         // Within: a company to each stretch of wall, the reserve, the keep's own, and a few horse to sally with.
         let walls = hold.stretches.count
@@ -156,8 +155,6 @@ extension Siege {
         raise(.horse, 1, max(within * 0.04, 40), .sally, side: 1); close(horse: true)
         out.append((units, parts))
         (siege.walls, siege.bears) = (odds(era).walls, odds(era).bears)
-        // An engine's crew is counted among all units.
-        _ = base
         return (siege, out)
     }
 }
@@ -211,7 +208,7 @@ extension Command {
             let wide: Float = t.role == .shot ? 100 : t.role == .storm ? 74 : t.role == .horse ? 90 : 44, n = row[line]
             row[line] += 1
             guard t.role != .crew else { continue }
-            let x = Float((n + 1) / 2) * wide * (n % 2 == 0 ? 1 : -1) + (t.role == .storm && t.site == 2 ? 0 : 0)
+            let x = Float((n + 1) / 2) * wide * (n % 2 == 0 ? 1 : -1)
             // Round the place, as the lines run.
             let radius = far + 30 + Float(line) * 38
             var p = before(radius, x / radius)

@@ -537,7 +537,6 @@ extension Command {
         }
         besieging = siege
     }
-    private func sites() -> [Int] { hold.stretches.indices.filter { simd_dot(hold.stretches[$0].out, hold.out) > 0.3 && hold.stretches[$0].gate == nil } }
 
     /// The plans, for whoever looks on: his great arrow from where his columns stand to where they mean to get in and on to the keep, the show he makes, and
     /// where the besieged stand and sally.
