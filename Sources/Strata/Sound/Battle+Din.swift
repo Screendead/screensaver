@@ -87,6 +87,7 @@ extension Battle {
         }
         for s in command.strikes where s.kind == .rocket && s.from != s.to { d.add(.launch, at: s.from / size, many: 1) }
         command.skies?.sound(&d, command)
+        command.besieged(&d)
         din = d
     }
 }

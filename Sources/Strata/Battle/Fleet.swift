@@ -102,7 +102,7 @@ final class FleetPlans {
         arrows.removeAll { x in !a.sketches.contains { $0.made == x.key && $0.side == Int(x.sweep.side) } }
         for s in a.sketches {
             guard let to = FleetPlans.line(s) else { continue }
-            if let i = arrows.firstIndex(where: { $0.key == s.made && Int($0.sweep.side) == s.side }) { (arrows[i].to, arrows[i].sweep.ends) = (to, s.ends) }
+            if let i = arrows.firstIndex(where: { $0.key == s.made && Int($0.sweep.side) == s.side }) { (arrows[i].to, arrows[i].sweep.ends, arrows[i].sweep.sets) = (to, s.ends, s.sets) }
             else { arrows.append(Arrow(key: s.made, squad: s.squad, sweep: Atlas.Sweep(kind: s.kind.rawValue, side: UInt32(s.side), great: s.great ? 1 : 0, seed: UInt32(s.side * 64 + arrows.count), wide: s.wide, made: max(s.made, 0.05), sets: s.sets, ends: s.ends), to: to, line: to, last: to)) }
         }
         arrows.sort { ($0.sweep.great, $0.key) < ($1.sweep.great, $1.key) }

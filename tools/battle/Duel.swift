@@ -423,6 +423,13 @@ func still(_ b: Battle) -> Int {
     return same
 }
 
+/// How many men stand on a square of the staff's map that burns, and how many vehicles have another within a man's length of their hull, wrecks apart.
+func jostling(_ b: Battle) -> String {
+    let c = b.command, all = b.people.filter { !$0.broken && !c.units[$0.unit].phantom }, driven = all.filter { c.units[$0.unit].drill.long > 0 }
+    let close = driven.indices.filter { i in driven.indices.contains { $0 != i && simd_distance(driven[$0].at, driven[i].at) < c.units[driven[i].unit].drill.wide + c.units[driven[$0].unit].drill.wide + 3 } }.count
+    let hot = Dictionary(grouping: all.filter { c.burns($0.at) }, by: \.unit).mapValues(\.count).sorted { ($1.value, $0.key) < ($0.value, $1.key) }
+    return "\(hot.reduce(0) { $0 + $1.value }) in the fire" + (hot.isEmpty ? "" : ", " + hot.prefix(4).map { "\($0.value) of unit \($0.key), \(c.era.troops[c.units[$0.key].troop.slot].name)" + c.plight($0.key) }.joined(separator: ", ")) + "; \(close) of \(driven.count) vehicles hull to hull"
+}
 /// Men in hand who stand about far from their unit: how many, and where most of them are.
 func lost(_ b: Battle) -> [Battle.Man] {
     b.people.filter { m in

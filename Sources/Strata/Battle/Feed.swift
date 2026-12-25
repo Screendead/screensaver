@@ -4,10 +4,11 @@ import StrataCore
 
 /// The last step of any fight's picture that is not a map (Shaders/Battle/Feed.metal and `expose` in Scape.metal): by daylight an aircraft's camera, by warmth what its thermal sight shows.
 final class Feed {
-    private var signal: MTLTexture?
+    private var signal: MTLTexture?, sky: MTLTexture?
 
-    func take(_ cb: MTLCommandBuffer, _ lab: Lab, _ picture: MTLTexture, _ look: Look, into out: MTLTexture) {
-        var look = look
+    /// `air`: how dark the shadows of clouds are that pass over the land, and how thick the mist lies on it.
+    func take(_ cb: MTLCommandBuffer, _ lab: Lab, _ picture: MTLTexture, _ look: Look, air: SIMD2<Float> = SIMD2(), into out: MTLTexture) {
+        var look = look, air = air
         let gpu = lab.gpu.through(look), e = cb.makeComputeCommandEncoder()!, group = MTLSize(width: 16, height: 16, depth: 1)
         guard look.optic == Optic.satellite.number else {
             e.setComputePipelineState(gpu.pipeline("expose")!)
@@ -24,11 +25,20 @@ final class Feed {
             (d.usage, d.storageMode, d.mipmapLevelCount) = ([.shaderRead, .shaderWrite], .private, 5)
             signal = gpu.device.makeTexture(descriptor: d)
         }
+        if sky == nil { sky = lab.texture(.rg16Float, SIMD2(192, 124)) }
+        if air.x > 0 {
+            e.setComputePipelineState(gpu.pipeline("overcast")!)
+            e.setTexture(sky, index: 0)
+            e.setBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+            e.setBytes(&air, length: 8, index: 1)
+            e.dispatchThreads(MTLSize(width: 192, height: 124, depth: 1), threadsPerThreadgroup: group)
+        }
         var across = Float(step)
         e.setComputePipelineState(gpu.pipeline("sense")!)
-        e.setTextures([picture, signal], range: 0..<2)
+        e.setTextures([picture, signal, sky], range: 0..<3)
         e.setBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         e.setBytes(&across, length: 4, index: 1)
+        e.setBytes(&air, length: 8, index: 2)
         e.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: group)
         e.endEncoding()
         let b = cb.makeBlitCommandEncoder()!

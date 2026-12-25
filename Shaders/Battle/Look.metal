@@ -13,6 +13,7 @@ struct Look {
     uint optic;                  // STRATEGIC, SATELLITE, THERMAL (Optic.metal)
     float sun;                  // how high the sun stands: 1 at noon, 0 on the horizon, below that it is night
     float metre;                // units in a metre
+    float2 sunward;             // for a camera: which way the light travels over the field
 };
 // Seconds since something came about in tick `born`, for whoever looks on: what happens in a tick is seen between the last one and it.
 static inline float since(uint born, constant Look& v) { return (float(v.n) + v.part - float(born)) / v.rate; }

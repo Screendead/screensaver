@@ -77,6 +77,7 @@ package final class Battle: Fight {
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
         count = command.soldiers
         works = Works(lab, command, slots: Battle.late + 1)
+        if let siege = command.besieging { command.fortify(lab.number("walls", siege.walls)) }
         paths = Works.paths(lab, command)
         rigs = Rigs(lab, command)
         rules = Rules(size: size, cells: SIMD2(Int32(field.size.x / 4), Int32(field.size.y / 4)), seed: lab.seed, shots: 32768, bursts: 64, units: UInt32(units),
@@ -84,7 +85,7 @@ package final class Battle: Fight {
                       shove: lab.number("shove", 0.25), blast: lab.number("blast", 30), wrath: lab.number("wrath", 0.02), shock: lab.number("shock", 0.22), cut: lab.number("cut", 0.028),
                       squares: paths.squares, goals: paths.goals, open: paths.open ? 1 : 0, pace: pace, kinds: UInt32(command.era.troops.count), rigs: UInt32(rigs.count))
         ground = Ground(lab, field)
-        havoc = Havoc(lab, field)
+        havoc = Havoc(lab, field, minded: command.afield ? Battle.late + 1 : 0)
         lodge = Fronts.lodgings(lab, field)
         lanes = engagement.action == .streets ? Paths.shore(lab, field.grid, field.driven.map { !$0 }) : nil
         reek = Reek(lab, field)
@@ -130,7 +131,7 @@ package final class Battle: Fight {
 
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         if let f = Flares(field) { layers.append(f) }
-        if command.besieging != nil { layers.append(Leaguer()) }
+        if command.besieging != nil { layers.append(Leaguer()); layers.append(Breaches()) }
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
         rigs.harness(self)
@@ -161,6 +162,7 @@ package final class Battle: Fight {
         command.trails.withUnsafeBytes { trails[slot].contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         memset(musters[slot].contents(), 0, musters[slot].length)
         works.clear(slot)
+        havoc.clear(slot)
         memset(heard[slot].contents(), 0, heard[slot].length)
     }
     /// Goes on from where another left off.
@@ -191,6 +193,7 @@ package final class Battle: Fight {
             reports[i] = Report(men: in_hand, broken: Float(v[1]), at: p[i].at + middle, spread: spread, nerve: Float(v[5]) / (256 * in_hand), engaged: Float(v[6]) / in_hand)
         }
         works.hear(slot, command)
+        havoc.hear(slot, command)
     }
     /// For whoever listens off the main thread's own time, as the workbench does: waits for the last tick's work, and has `din` say what there was to hear in it.
     package func settle() {
@@ -254,12 +257,12 @@ package final class Battle: Fight {
         if case let gas = Flares.gas(command), !gas.isEmpty, let b = gas.withUnsafeBytes({ lab.gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) {
             p.run("choke", all, buffers: [sorted, start, drills, b], UInt32(gas.count), rules)
         }
-        p.run(rigs.plain ? "move" : "moveRich", all, textures: [ground.land, paths.shore, lodge, lanes ?? paths.shore],
+        p.run(rigs.plain ? "move" : command.afield ? "moveField" : "moveRich", all, textures: [ground.land, paths.shore, lodge, lanes ?? paths.shore, havoc.blaze],
               buffers: [sorted, men, start, posts[slot], drills, senses, wounds, bursts, trails[slot], flights, musters[slot], numbers, graves, heads, paths.roads, paths.stands,
-                        was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules)
+                        was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules, havoc.wind)
         p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot], drills], rules)
         // The plans that havoc draws are made by generals: a scripted battle has none.
-        havoc.tick(p, self)
+        havoc.tick(p, self, slot)
         for l in layers { l.tick(p, self) }
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()

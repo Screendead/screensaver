@@ -49,6 +49,16 @@ extension Command {
         }
         return out
     }
+    /// A road as a general draws it for his army: from its beginning to its end with one bend, through the place where it goes furthest out of the straight.
+    private func bend(_ way: [SIMD2<Float>]) -> [SIMD2<Float>] {
+        guard way.count > 2, let a = way.first, let b = way.last, simd_distance(a, b) > 1 else { return way }
+        let d = simd_normalize(b - a), n = SIMD2(-d.y, d.x), m = way.max { abs(simd_dot($0 - a, n)) < abs(simd_dot($1 - a, n)) }!
+        let c = abs(simd_dot(m - a, n)) < 0.08 * simd_distance(a, b) ? (a + b) / 2 : 2 * m - (a + b) / 2, steps = max(Int(long(way) / 16), 2)
+        return (0...steps).map { i in
+            let t = Float(i) / Float(steps), p = (1 - t) * (1 - t) * a + 2 * t * (1 - t) * c + t * t * b
+            return simd_clamp(p, SIMD2(8, 8), SIMD2<Float>(field.size) - 8)
+        }
+    }
     private func long(_ way: [SIMD2<Float>]) -> Float { zip(way, way.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } }
     /// A way without its first units, and no longer than `most`.
     private func cut(_ way: [SIMD2<Float>], _ first: Float, _ most: Float = .infinity) -> [SIMD2<Float>] {
@@ -97,7 +107,9 @@ extension Command {
             let k = s.corps[c]
             guard !k.phantom, k.strength > 0.3, let last = k.legs.last, last.kind == .strike || last.kind == .flank else { continue }
             let kind: Scheme.Kind = k.legs.contains { $0.kind == .flank } ? .flank : .strike
-            let spots = road(atlas, from: k.at, by: k.ahead.filter { $0.kind == .strike || $0.kind == .flank }.map(\.spot)).spots
+            // Where armies are led as armies are, the arrow of whoever goes round ends where his blow falls, not at the far end of all he may do after it.
+            let ahead = k.ahead.filter { $0.kind == .strike || $0.kind == .flank }, upTo = mortal && kind == .flank ? (ahead.lastIndex { $0.kind == .flank } ?? -1) + 2 : ahead.count
+            let spots = road(atlas, from: k.at, by: ahead.prefix(upTo).map(\.spot)).spots
             if let b = bands.firstIndex(where: { $0.kind == kind && oneRoad($0.spots, spots) }) { bands[b].corps.append(c); bands[b].weight += k.strength }
             else { bands.append(Band(kind: kind, spots: spots, corps: [c], weight: k.strength, lead: k.strength)) }
         }
@@ -116,7 +128,7 @@ extension Command {
             let lead = mortal ? before(b).map { old in b.corps.filter(old.corps.contains) } ?? Array(b.corps.prefix(1)) : b.corps
             guard let m = mass(s.side, lead.flatMap { Array(s.corps[$0].units) }) else { continue }
             done.formUnion(b.corps)
-            let (spots, all) = road(atlas, from: m.at, by: b.spots), start = cut(all, 0, 110)
+            let (spots, road) = road(atlas, from: m.at, by: b.spots), all = mortal ? bend(road) : road, start = cut(all, 0, 110)
             guard let to = start.last, simd_distance(to, m.at) > 1 else { continue }
             let way = cut(all, front(m.at, m.units, simd_normalize(to - m.at)))
             // It has as good as arrived.

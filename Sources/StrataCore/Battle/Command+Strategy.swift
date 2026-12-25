@@ -174,10 +174,12 @@ extension Command {
         let n = field.ways.stand.count
         withUnsafeTemporaryAllocation(of: Float.self, capacity: n) { dread in
             // Where there are more armies than two, nobody's way to one of them leads over another's ground.
+            // And nobody steals round along the edge of the field.
+            let brim = SIMD2<Float>(field.size) / 10
             let others = mortal && sides > 2 ? s.idea.map { i in (0..<sides).filter { $0 != s.side && $0 != i.foe }.map { field.camps[$0] } } ?? [] : []
             for q in 0..<n {
                 let p = SIMD2(Float(q % lie.squares.x) + 0.5, Float(q / lie.squares.x) + 0.5) * Float(Field.square), v = s.chart.read(p)
-                dread[q] = others.contains { $0.off(p) < 220 } ? 4 : min(1.2 * v[3] / 4 + 1.5 * v[2], 4) * (1 - 0.6 * lie.cover[q])
+                dread[q] = others.contains { $0.off(p) < 220 } || mortal && (any(p .< brim) || any(p .> SIMD2<Float>(field.size) - brim)) ? 4 : min(1.2 * v[3] / 4 + 1.5 * v[2], 4) * (1 - 0.6 * lie.cover[q])
             }
             router.distances(to: at, into: far, dread: dread.baseAddress!)
         }

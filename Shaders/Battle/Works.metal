@@ -144,6 +144,9 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
     const bool dug = rough;
     const float clods = dug ? 0.6 * lattice(in.p / 3.1, in.seed) + 0.4 * lattice(in.p / 1.2, in.seed + 5) : 0.5;
     if (dug) out += (clods - 0.35) * min(half_, 3.0) * 1.5;
+    // And no wall that has stood for two hundred years is as wide here as there: it has been mended, and has crumbled at its foot.
+    const bool wall = FED && (kind == W_WALL || kind == W_TOWER);
+    if (wall) out += 2.0 * (lattice(in.p / 13, in.seed + 20) - 0.5) + 1.5 * (lattice(in.p / 2.6, in.seed + 21) - 0.4);
     if (any(in.cast != 0)) {
         // The ground its top's shadow passes over, from the work to where it ends.
         const float2 b = in.a + in.way * in.long_, c = in.cast;
@@ -155,7 +158,9 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
             const float on = saturate((half_ - off) * px + 0.5);
             return float4(face * on, on);
         }
-        const float a = saturate((half_ - off) * px + 0.5) * 0.62 * smoothstep(0.0, 0.12, v.sun);
+        float a = saturate((half_ - off) * px + 0.5) * 0.62 * smoothstep(0.0, 0.12, v.sun);
+        // What is low and broken throws a broken shadow.
+        if (dug) a *= 0.75 * smoothstep(0.40, 0.64, 0.55 * lattice(in.p / 14, in.seed + 9) + 0.30 * lattice(in.p / 5, in.seed + 10) + 0.15 * clods);
         return float4(0, 0, 0, a);
     }
     // Dug and set up, a work grows from one end to the other as men make it; built, it wears where it is struck.
@@ -180,6 +185,14 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
                 const float merlon = step(0.5, fract(x / 4.2)) * smoothstep(half_ * 0.55, half_ * 0.62, kind == W_TOWER ? far : y);
                 const bool door = kind == W_GATE && x > half_ * 0.5 && x < in.long_ - half_ * 0.5;
                 skin = (door ? timber * (open ? 0.35 : 1.0) * (0.8 + 0.2 * step(0.5, fract(y / 2.2))) : stone * (kind != W_TOWER && y < -0.1 * half_ ? 0.72 : 1.0) * (1 - 0.22 * merlon)) * day;
+                if (wall) {
+                    // Mended with other stone where it was breached once, darker where rain runs; along part of it a gallery of planks; one tower in three lost its top and has a roof of boards.
+                    const float bay = floor(x / 23 + u.y), mend = rand3(uint3(uint(bay + 64), in.seed, 9)).x;
+                    if (kind == W_WALL && mend > 0.72) skin = mix(skin, float3(0.27, 0.215, 0.165) * (0.6 + 0.7 * lattice(in.p / 1.8, in.seed + 22)) * day, smoothstep(0.30, 0.42, lattice(in.p / 5, in.seed + 23)));
+                    if (kind == W_WALL && mend < 0.30 && y > 0.15 * half_) skin = timber * (0.45 + 0.5 * rand3(uint3(uint(x / 1.1 + 512), in.seed, 10)).x) * day;
+                    if (kind == W_TOWER && u.z > 0.66) skin = timber * 0.8 * (0.7 + 0.4 * step(0.5, fract(y / 1.6))) * (y > 0 ? 0.7 : 1.15) * day;
+                    skin *= mix(0.55, 1.12, smoothstep(0.25, 0.65, lattice(float2(x / 2.2, y / 9), in.seed + 24)));
+                }
                 a = body * (door && open ? 0.5 : 1.0); warmth = door ? 0.38 : mix(0.24, 0.43, sunny); break;
             }
             case W_HOUSE: {
@@ -233,10 +246,73 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
         const float eaten = 0.55 * lattice(in.p / 14, in.seed + 9) + 0.30 * lattice(in.p / 5, in.seed + 10) + 0.15 * clods, side = dot(left * sign(y), SUNWARD);
         skin = mix(float3(0.150, 0.122, 0.084), float3(0.082, 0.088, 0.046), smoothstep(0.45, 0.62, lattice(in.p / 7, in.seed + 11))) * (0.55 + 0.7 * clods) * daylight(v, saturate(v.sun * (1 - 0.55 * side * saturate(abs(y) / max(half_, 0.5)))));
         if (kind != W_PARAPET) skin *= mix(1.0, 0.45, saturate((half_ * 0.5 - far) / 1.5 + 0.5));
-        a *= 0.8 * smoothstep(0.36, 0.56, eaten);
+        a *= 0.72 * smoothstep(0.42, 0.66, eaten);
     }
     // Stone is pale; earth and timber wear their side's colour, dimly, so that the men stand out against them.
     const float3 ink = (kind >= W_WALL && kind != W_HOUSE ? mix(in.ink, float3(0.62, 0.6, 0.56), 0.6) * 1.1 : in.ink * 0.62) * glow;
     return float4(seen(v, ink, skin, warmth) * a, a);
+}
+
+// A wall coming down, or a mine going up (Breaches in Siege.swift): for a moment the biggest thing there is to see. Stone is thrown out before the wall and
+// comes to rest, and the dust of it rolls out over the ditch and hangs there. On the map all of it is sharp: blocks, specks, and one ring going out.
+struct WallFall { float2 at, way; float half_, born, mine, seed; };
+struct BreachStrip {
+    float4 at [[position]];
+    float2 q;                                   // from the middle of what fell: along the wall, and outwards
+    float half_ [[flat]], t [[flat]], mine [[flat]], px [[flat]], line [[flat]];
+    uint seed [[flat]];
+};
+vertex BreachStrip breachVertex(const device WallFall* falls [[buffer(0)]], constant Look& v [[buffer(1)]], constant float2& place [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const WallFall f = falls[i];
+    float2 outwards = float2(-f.way.y, f.way.x);
+    if (dot(outwards, f.at - place) < 0) outwards = -outwards;
+    const float t = since(uint(f.born), v), reach = (f.mine == 1 ? 330 : 240) + f.half_;
+    const float2 q = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
+    BreachStrip o = { float4(onScreen(f.at + f.way * q.x + outwards * q.y, v), 0, 1), q, f.half_, t, f.mine, pixelsPerUnit(v), v.line, uint(f.seed) + 77 };
+    if (t < 0) o.at = float4(0, 0, -9, 1);
+    return o;
+}
+fragment float4 breachFragment(BreachStrip in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const bool mine = in.mine == 1;
+    const float t = in.t, big = mine ? 2.0 : 1.4, round_ = mine ? 6.28 : 2.8;
+    const float2 q = in.q;
+    // The stones, each a block that tumbles as it flies and lies still where it lands; after a while they are the rubble the work itself shows.
+    float stone = 0;
+    if (t < 5) {
+        for (uint k = 0; k < 36; k++) {
+            const float3 u = rand3(uint3(k, in.seed, 5)), w = rand3(uint3(k, in.seed, 6));
+            const float turn = (u.y - 0.5) * round_, flown = 1 - exp(-t * (1.5 + 1.5 * w.y)), spin = (1 - flown) * 9 * (w.y - 0.5) + u.z * 6;
+            const float2 at = float2((u.x * 2 - 1) * in.half_, 0) + float2(sin(turn), cos(turn)) * (14 + 84 * w.x * w.x) * big * flown;
+            const float2 d = float2x2(cos(spin), -sin(spin), sin(spin), cos(spin)) * (q - at);
+            stone = max(stone, saturate(0.5 + ((0.8 + 1.7 * w.z * w.z) * big - max(abs(d.x), abs(d.y))) * in.px));
+        }
+        stone *= 1 - smoothstep(3.5, 5.0, t);
+    }
+    // The dust: puffs that roll out and grow, and thin away.
+    const float grown = 1 - exp(-t / 1.5), hangs = exp(-max(t - 2.5, 0.0) / 5) * smoothstep(0.0, 0.1, t);
+    float cloud = 0;
+    for (uint k = 0; k < 14; k++) {
+        const float3 u = rand3(uint3(k, in.seed, 7)), w = rand3(uint3(k, in.seed, 8));
+        const float turn = (u.y - 0.5) * round_, r = (10 + 22 * w.y) * big * (0.25 + 0.75 * grown);
+        const float2 c = float2((u.x * 2 - 1) * in.half_, 0) + float2(sin(turn), cos(turn)) * (8 + 70 * w.x) * big * grown;
+        cloud += smoothstep(r, r * 0.4, distance(q, c)) * (0.5 + 0.5 * w.z);
+    }
+    cloud = saturate(cloud * 0.75) * hangs;
+    // A mine is fire for a moment.
+    const float flame = 30 * big * saturate(t / 0.15 + 0.2), fire = mine && t < 0.5 ? (v.optic == STRATEGIC ? saturate(0.5 + (flame * (1 - t / 0.5) - length(q)) * in.px) : smoothstep(flame, 0.0, length(q)) * saturate(1 - t / 0.5)) : 0;
+    if (v.optic == STRATEGIC) {
+        // One ring goes out from it, and is gone within two seconds.
+        const float wide = (12 + 150 * (1 - exp(-t * 1.8))) * big, ring = in.mine == 2 ? 0 : saturate(1 - abs(length(q) - wide) * in.px / (2.2 * in.line)) * saturate(1 - t / 2.0);
+        const float speck = saturate(0.5 + (max(0.55, 1.1 / in.px) - offSpeck(q + 400, 2.4, cloud * 0.6, in.seed)) * in.px);
+        const float3 pale = float3(0.62, 0.6, 0.56);
+        const float a = max(max(stone, speck * 0.9), max(ring, fire));
+        const float3 ink = fire > max(stone, ring) ? float3(4.0, 1.6, 0.4) : stone >= max(speck, ring) ? pale * 3.2 : ring > speck ? pale * 2.4 : pale * 1.15;
+        return float4(ink * a, a);
+    }
+    const float3 light = daylight(v, flatOf(v));
+    const float a = max(max(stone, cloud * 0.9), fire);
+    const float3 skin = fire > max(stone, cloud) ? float3(3.0, 1.7, 0.5) : stone > cloud * 0.9 ? 0.22 * light : float3(0.46, 0.42, 0.36) * light;
+    const float warmth = fire > max(stone, cloud) ? BRIGHTEST : stone > cloud * 0.9 ? 0.3 : 0.44;
+    return float4(seen(v, 0, skin, warmth) * a, a);
 }
 #endif
