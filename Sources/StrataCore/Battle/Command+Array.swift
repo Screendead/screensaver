@@ -210,7 +210,7 @@ extension Command {
     /// A corps that waits goes in where the line beside it buckles: straight behind those who give way, and past them at whoever drives them back.
     func relieve(_ s: Staff, _ c: Int) {
         let k = s.corps[c]
-        func buckles(_ o: Int) -> Bool { let b = s.corps[o]; return !b.phantom && b.strength > 0 && b.engaged > 0.02 && (b.nerve < 0.86 || b.strength < 0.76 * b.whole) }
+        func buckles(_ o: Int) -> Bool { let b = s.corps[o]; return !b.phantom && !b.horse && b.strength > 0 && b.engaged > 0.02 && (b.nerve < 0.86 || b.strength < 0.76 * b.whole) }
         if let o = k.relieves {
             // Until those are gone whom it went in for, or nobody is left to fight there.
             guard s.corps[o].strength > 0.1 * s.corps[o].whole, s.corps[o].engaged > 0.005 || k.engaged > 0.005 else { s.corps[c].relieves = nil; return }
