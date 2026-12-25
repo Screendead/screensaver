@@ -521,7 +521,7 @@ package final class Command {
         if let t = u.target { (p.aim, p.around) = (units[t].report.at, units[t].report.spread) }
         (p.side, p.kind, p.shape, p.men, p.first, p.colours) = (UInt32(u.side), u.kind, u.shape.rawValue, UInt32(u.men), UInt32(u.first), UInt32(u.colours))
         if let b = eve?.lodging(i, at: time) { (p.files, p.gap, p.flags) = (Float(b.row), b.pitch, Post.camped) }
-        p.flags |= (u.charges && u.held < 1 ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0) | (u.seen || !staffed ? 0 : Post.hidden)
+        p.flags |= (u.charges && (u.held < 1 || u.foe < 110) ? Post.charge : 0) | (u.holdsFire ? Post.holdFire : 0) | (u.phantom ? Post.phantom : 0) | (u.seen || !staffed ? 0 : Post.hidden)
             | (u.lost ? Post.cut : 0) | (u.beset > 1.5 ? Post.beset : 0) | (runs(i) ? Post.beaten : 0) | (victor == u.side ? Post.victor : 0) | (u.aboard ? Post.aboard : 0) | (u.level ? Post.level : 0) | (u.screened ? Post.smoke : 0) | (hemmed(i) ? Post.hemmed : 0)
         posts[i] = p
     }
