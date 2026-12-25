@@ -391,7 +391,8 @@ extension Mission {
                 let a = Float(j) * 1.1 + Float(k), spot = site.near(e.exit + SIMD2(cos(a), sin(a)) * (foot ? 0.5 : 3 + 0.7 * Float(k)), room: -1), near = simd_distance(people[i].at, spot) < 2.5 || simd_distance(people[i].at, e.exit) < 4
                 // Whoever is to lead somebody goes to him first, and then no faster than he can follow.
                 let mine = people.first { $0.side == 2 && $0.mode == .led && $0.unit == i }
-                if let mine, simd_distance(mine.at, people[i].at) > 3 { order(i, to: site.near(mine.at, room: site.roomAt(mine.at)), gait: 3); continue }
+                // He waits for him where he is, and goes back for him only if he has lost him.
+                if let mine, simd_distance(mine.at, people[i].at) > 3 { order(i, to: simd_distance(mine.at, people[i].at) > 6 ? site.near(mine.at, room: site.roomAt(mine.at)) : people[i].at, gait: 3, look: mine.at); continue }
                 order(i, to: people[i].load >= 0 || !busy.contains(i) ? spot : people[i].dest, gait: mine != nil ? 2.3 : 3, crouch: near, look: near ? prize : nil)
                 if people[i].load >= 0 { people[i].dest = spot }
                 guard near, ready, !awaited || people[i].load >= 0, !busy.contains(i) || people[i].load >= 0 else { continue }
@@ -420,7 +421,9 @@ extension Mission {
             }
             let e = elements[people[l].unit]
             if e.task == .leaves, fetched(site, e), simd_distance(people[h].at, e.exit) < 6, simd_distance(people[l].at, e.exit) < 9 { people[h].mode = .gone; saved += 1; continue }
-            (people[h].dest, people[h].gait) = (simd_distance(people[h].at, people[l].at) < 6 ? people[l].at - people[l].face * 1.1 : people[h].at, 2.6)
+            // Straight to whoever leads him, and a step short of him: a place behind his back is on the other side of him whenever he turns round.
+            let far = simd_distance(people[h].at, people[l].at)
+            (people[h].dest, people[h].gait) = (far < 7 && far > 1.3 ? people[l].at : people[h].at, 2.6)
         }
         // Each of those it came for is told as he goes aboard.
         if saved > aboard {
