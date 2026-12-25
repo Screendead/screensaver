@@ -7,7 +7,7 @@ import StrataCore
 final class Fleet: Fight {
     let lab: Lab, engagement: Engagement, sea: Sea, houses: [House], navy: Navy
     private(set) var armada: Armada
-    let plans = FleetPlans()
+    let plans = FleetPlans(), teller: Teller
     /// How deep it is, once for all; and the waves of a wind at rest, from which any moment of them follows.
     let depth: MTLTexture, swells: [MTLTexture]
     static let waves = 256
@@ -29,6 +29,7 @@ final class Fleet: Fight {
             guard let data = put.parts.first, let a = try? PropertyListDecoder().decode(Armada.self, from: data), a.n == put.n else { return nil }
             armada = a
         } else { armada = Armada(sea, era: e.era, seed: lab.seed, houses: houses.map(\.name)) }
+        teller = Teller(lab.gpu.device, e.era, inks: houses.map(\.ink), names: houses.map(\.name), size: sea.size, seats: sea.gates.map(\.at), busy: [])
         func filled(_ format: MTLPixelFormat, _ size: SIMD2<Int>, _ bytes: Int, _ values: UnsafeRawBufferPointer) -> MTLTexture {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size.x, height: size.y, mipmapped: false)
             d.storageMode = .shared

@@ -7,7 +7,7 @@ extension Ground {
     struct Country {
         var dry: SIMD4<Float>, lush: SIMD4<Float>, soil: SIMD4<Float>, rock: SIMD4<Float>, sand: SIMD4<Float>, leaf: SIMD4<Float>, deep: SIMD4<Float>, roof: SIMD4<Float>
         var farms: Float = 0, crag: Float = 0.62, snow: Float = 9, strata: Float = 0, ripple: Float = 0, fir: Float = 0.15, dust: Float = 0.3, stony: Float = 0, scrub: Float = 0.5, crown: Float = 1
-        var bottom: Float = 0, top: Float = 1, turn: Float, paved: UInt32 = 0
+        var bottom: Float = 0, top: Float = 1, turn: Float, paved: UInt32 = 0, under = SIMD2<Float>(), aloft: Float = 0
 
         init(_ l: Landform, seed: UInt32, wind: SIMD2<Float>) {
             func of(_ r: Float, _ g: Float, _ b: Float) -> SIMD4<Float> { SIMD4(r, g, b, 1) }
@@ -75,7 +75,7 @@ final class Scape {
     private var next = 0, last: Look?
 
     func develop(_ cb: MTLCommandBuffer, _ lab: Lab, _ look: Look, _ ground: Ground, _ rules: Battle.Rules, blaze: MTLTexture, wear: MTLTexture) {
-        let gpu = lab.gpu, size = SIMD2<Int>(Int(look.out.x), Int(look.out.y)), high = (size.y + Scape.strips - 1) / Scape.strips
+        let gpu = lab.gpu.through(look), size = SIMD2<Int>(Int(look.out.x), Int(look.out.y)), high = (size.y + Scape.strips - 1) / Scape.strips
         if coat?.size != size {
             (coat, lie) = (lab.texture(Board.light, size), lab.texture(.rgba8Unorm, size))
             let strip = SIMD2(size.x, high)
@@ -90,6 +90,7 @@ final class Scape {
             let top = i * high, rows = min(high, size.y - top)
             guard rows > 0 else { continue }
             var part = look, rules = rules, country = ground.country
+            if look.optic == Optic.satellite.number { (country.under, country.aloft) = (look.center, 1.8 * look.span.x) }
             part.span.y = look.span.y * Float(high) / look.out.y
             part.center.y = look.center.y - look.span.y / 2 + look.span.y * (Float(top) + Float(high) / 2) / look.out.y
             part.out.y = Float(high)
@@ -127,6 +128,7 @@ final class Scape {
             lay(e, 3, 1)
             e.setFragmentBytes(&country, length: MemoryLayout<Ground.Country>.stride, index: 1)
             if ground.lineCount > 0 { bind(e, "courseVertex", "courseFragment", ground.lines, both: true, [ground.grain]); lay(e, 4, ground.lineCount) }
+            if ground.roofCount > 0, country.aloft > 0 { bind(e, "roofFlankVertex", "roofFlankFragment", ground.roofs, both: true); lay(e, 24, ground.roofCount) }
             if ground.roofCount > 0 { bind(e, "roofVertex", "roofFragment", ground.roofs, both: true, [ground.grain]); lay(e, 4, ground.roofCount) }
             if ground.treeCount > 0 { bind(e, "crownVertex", "crownFragment", ground.trees, both: true, [ground.grain]); lay(e, 4, ground.treeCount) }
             e.endEncoding()

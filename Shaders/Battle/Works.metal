@@ -70,7 +70,7 @@ template [[host_name("shieldRich")]] kernel decltype(shieldOf<true>) shieldOf<tr
 
 // A work as the GPU is told of it (Works.Laid). kind: Work.Kind, and from bit 8 that it is open, that it is down, that it carries men over.
 struct Laid { float2 a, b; float half_, stands; uint kind, side; };
-constant uint WORK_OPEN = 256, WORK_FALLEN = 512, WORK_CARRIES = 1024, WORK_ELSEWHERE = 2048;
+constant uint WORK_OPEN = 256, WORK_FALLEN = 512, WORK_CARRIES = 1024, WORK_ELSEWHERE = 2048, WORK_FLANK = 4096;
 // What the bursts of this tick do to each work, in 256ths of a field gun's shell (Command.battered): whole numbers, which add up the same in any order.
 kernel void batter(const device Burst* bursts [[buffer(0)]], const device Laid* works [[buffer(1)]], device atomic_uint* worn [[buffer(2)]], constant Rules& r [[buffer(3)]],
                    uint2 id [[thread_position_in_grid]]) {
@@ -100,23 +100,27 @@ struct WorkStrip {
     uint kind [[flat]], seed [[flat]];
     float3 ink [[flat]];
 };
-// Each work twice: first its shadow, which only the satellite sees, then itself.
+// Each work twice: first its shadow, which only the satellite sees, then itself; and for the satellite between the two the side it shows, which its top is moved away from.
 vertex WorkStrip workVertex(const device Laid* works [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant WorksLook& all [[buffer(3)]],
                             uint corner [[vertex_id]], uint i [[instance_id]]) {
     const bool shadow = i < all.count;
-    const uint k = shadow ? i : i - all.count;
+    const bool flank = FED && !shadow && i < 2 * all.count;
+    const uint k = FED ? i % all.count : shadow ? i : i - all.count;
     const Laid w = works[k];
     const uint kind = w.kind & 255;
-    const float px = pixelsPerUnit(v), far = distance(w.a, w.b), reach = w.half_ * 1.3 + (2 + v.line) / px;
+    const float px = pixelsPerUnit(v), far = distance(w.a, w.b), reach = w.half_ * 1.3 + (2 + v.line) / px + (FED && kind <= W_PIT ? 5 : 0);
     const float2 way = far > 0.01 ? (w.b - w.a) / far : float2(1, 0), left = float2(-way.y, way.x);
     const float high = W_HIGH[kind] * (w.kind & WORK_FALLEN ? 0.2 : kind >= W_WALL ? 1.0 : w.stands);
-    const float2 cast = shadow ? shadowOf(v) * high : 0;
+    const float2 leans = FED && kind >= W_WALL && kind != W_HOUSE ? leanOf(v, (w.a + w.b) * 0.5, high) : float2(0), cast = shadow ? shadowOf(v) * high : flank ? leans : 0;
     WorkStrip out = { float4(0, 0, -9, 1), 0, w.a, way, cast, far, w.half_, w.stands, px, v.line, w.kind, k, w.side < 4 ? inkOf(w.side, inks) : float3(0.5, 0.47, 0.42) };
+    if (flank) out.kind |= WORK_FLANK;
+    if (flank && !any(leans != 0)) return out;
     if (w.kind & WORK_ELSEWHERE || shadow && (v.optic != SATELLITE || high <= 0 || v.sun <= 0)) return out;
     // A shadow reaches from the work to where its top is thrown: the box round both.
     const float2 low = min(min(w.a, w.b), min(w.a, w.b) + cast) - reach, top = max(max(w.a, w.b), max(w.a, w.b) + cast) + reach;
-    out.p = shadow ? float2(corner & 2 ? top.x : low.x, corner & 1 ? top.y : low.y) : w.a + way * (corner & 2 ? far + reach : -reach) + left * (corner & 1 ? reach : -reach);
+    out.p = shadow || flank ? float2(corner & 2 ? top.x : low.x, corner & 1 ? top.y : low.y) : w.a + way * (corner & 2 ? far + reach : -reach) + left * (corner & 1 ? reach : -reach);
     out.at = float4(onScreen(out.p, v), 0, 1);
+    if (FED && !shadow && !flank) out.at = float4(onScreen(out.p + leans, v), 0, 1);
     return out;
 }
 // How far a place is from a line.
@@ -128,25 +132,36 @@ static inline float offSpeck(float2 q, float size, float part, uint seed) {
     return u.z < part ? distance(q, (c + 0.25 + 0.5 * u.xy) * size) : 1e3;
 }
 fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffer(0)]], constant WorksLook& all [[buffer(1)]]) {
-    const float2 left = float2(-in.way.y, in.way.x), o = in.p - in.a;
+    // For the camera a line dug in a night wanders.
+    const bool rough = FED && !(in.kind & WORK_FALLEN) && (in.kind & 255) <= W_PIT;
+    const float2 left = float2(-in.way.y, in.way.x), o = in.p - in.a + (rough ? left * (6 * (lattice(in.p / 19, in.seed) - 0.5) + 3 * (lattice(in.p / 6, in.seed + 1) - 0.5)) : 0);
     const float x = dot(o, in.way), y = dot(o, left), px = in.px, line = in.line, half_ = in.half_, far = length(o - in.way * clamp(x, 0.0, in.long_));
     const uint kind = in.kind & 255;
     const bool fallen = in.kind & WORK_FALLEN, open = in.kind & WORK_OPEN, square = kind == W_HOUSE || kind == W_BRIDGE;
     // How far outside its ground a place is, in units.
-    const float out = square && !fallen ? max(abs(y) - half_, max(-x, x - in.long_)) : far - half_;
+    float out = square && !fallen ? max(abs(y) - half_, max(-x, x - in.long_)) : far - half_;
+    // Earth that men threw up in a night has no straight edge, and is of two minds about where it ends.
+    const bool dug = rough;
+    const float clods = dug ? 0.6 * lattice(in.p / 3.1, in.seed) + 0.4 * lattice(in.p / 1.2, in.seed + 5) : 0.5;
+    if (dug) out += (clods - 0.35) * min(half_, 3.0) * 1.5;
     if (any(in.cast != 0)) {
         // The ground its top's shadow passes over, from the work to where it ends.
         const float2 b = in.a + in.way * in.long_, c = in.cast;
         const float s = dot(c, left) < 0 ? -1 : 1;
         const bool within = s * dot(in.p - in.a, left) > 0 && s * dot(in.p - in.a - c, left) < 0 && s * (c.x * (in.p.y - in.a.y) - c.y * (in.p.x - in.a.x)) < 0 && s * (c.x * (in.p.y - b.y) - c.y * (in.p.x - b.x)) > 0;
         const float off = within ? 0 : min(min(offLine(in.p, in.a, b), offLine(in.p, in.a + c, b + c)), min(offLine(in.p, in.a, in.a + c), offLine(in.p, b, b + c)));
+        if (FED && in.kind & WORK_FLANK) {
+            const float3 face = W_STONE[min(all.era, 7u)] * mix(0.55, 0.95, lattice(in.p / 1.7, in.seed)) * (skylight(v) * 0.7 + sunlight(v) * 0.45 * saturate(dot(normalize(c), SUNWARD)));
+            const float on = saturate((half_ - off) * px + 0.5);
+            return float4(face * on, on);
+        }
         const float a = saturate((half_ - off) * px + 0.5) * 0.62 * smoothstep(0.0, 0.12, v.sun);
         return float4(0, 0, 0, a);
     }
     // Dug and set up, a work grows from one end to the other as men make it; built, it wears where it is struck.
     const float made = kind >= W_WALL && kind != W_RUBBLE ? 1 : saturate((in.stands * in.long_ - x) * px + 0.5) * step(0.01, in.stands);
     const float3 u = rand3(uint3(in.seed, 7, 3));
-    const float3 stone = W_STONE[min(all.era, 7u)] * (0.92 + 0.16 * u.x), earth = float3(0.30, 0.235, 0.16), timber = float3(0.30, 0.22, 0.14), day = daylight(v, saturate(v.sun));
+    const float3 stone = W_STONE[min(all.era, 7u)] * (0.92 + 0.16 * u.x) * (FED ? 0.42 + 0.55 * lattice(in.p / 4.1, in.seed + 3) + 0.25 * lattice(in.p / 0.9, in.seed + 4) : 1.0), earth = float3(0.30, 0.235, 0.16), timber = float3(0.30, 0.22, 0.14), day = daylight(v, saturate(v.sun));
     const float sunny = smoothstep(-0.05, 0.3, v.sun);
     float a = 0, glow = 1, warmth = 0.3;
     float3 skin = earth * day;
@@ -169,7 +184,8 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
             }
             case W_HOUSE: {
                 // A ridged roof: one slope to the sun, the other away from it.
-                const float3 roof = u.y < 0.4 ? float3(0.42, 0.21, 0.13) : u.y < 0.75 ? float3(0.40, 0.34, 0.21) : float3(0.22, 0.24, 0.27);
+                float3 roof = u.y < 0.4 ? float3(0.42, 0.21, 0.13) : u.y < 0.75 ? float3(0.40, 0.34, 0.21) : float3(0.22, 0.24, 0.27);
+                if (FED) roof = mix(float3(dot(roof, float3(0.3, 0.6, 0.1))), roof, 0.32) * (0.26 + 0.55 * lattice(in.p / 2.7, in.seed) + 0.25 * lattice(in.p / 0.8, in.seed + 1));
                 skin = roof * (0.9 + 0.2 * u.z) * daylight(v, saturate(v.sun + 0.35 * sign(y) * dot(left, -SUNWARD)));
                 a = body; warmth = mix(0.3, 0.46, sunny); break;
             }
@@ -211,8 +227,79 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
             default: a = inked(y * px, 0.5 * line) * step(0.22, fract(x / 5.5)) * ends; glow = 0.8;
         }
     }
+    // What was thrown up lies thick here and thin there.
+    if (dug) {
+        // Rain and grass have been at it: what is left is a low swell of the ground's own colour, dark on the side away from the sun, and open wherever men have gone through.
+        const float eaten = 0.55 * lattice(in.p / 14, in.seed + 9) + 0.30 * lattice(in.p / 5, in.seed + 10) + 0.15 * clods, side = dot(left * sign(y), SUNWARD);
+        skin = mix(float3(0.150, 0.122, 0.084), float3(0.082, 0.088, 0.046), smoothstep(0.45, 0.62, lattice(in.p / 7, in.seed + 11))) * (0.55 + 0.7 * clods) * daylight(v, saturate(v.sun * (1 - 0.55 * side * saturate(abs(y) / max(half_, 0.5)))));
+        if (kind != W_PARAPET) skin *= mix(1.0, 0.45, saturate((half_ * 0.5 - far) / 1.5 + 0.5));
+        a *= 0.8 * smoothstep(0.36, 0.56, eaten);
+    }
     // Stone is pale; earth and timber wear their side's colour, dimly, so that the men stand out against them.
     const float3 ink = (kind >= W_WALL && kind != W_HOUSE ? mix(in.ink, float3(0.62, 0.6, 0.56), 0.6) * 1.1 : in.ink * 0.62) * glow;
     return float4(seen(v, ink, skin, warmth) * a, a);
+}
+
+// A wall coming down, or a mine going up (Breaches in Siege.swift): for a moment the biggest thing there is to see. Stone is thrown out before the wall and
+// comes to rest, and the dust of it rolls out over the ditch and hangs there. On the map all of it is sharp: blocks, specks, and one ring going out.
+struct WallFall { float2 at, way; float half_, born, mine, seed; };
+struct BreachStrip {
+    float4 at [[position]];
+    float2 q;                                   // from the middle of what fell: along the wall, and outwards
+    float half_ [[flat]], t [[flat]], mine [[flat]], px [[flat]], line [[flat]];
+    uint seed [[flat]];
+};
+vertex BreachStrip breachVertex(const device WallFall* falls [[buffer(0)]], constant Look& v [[buffer(1)]], constant float2& place [[buffer(2)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
+    const WallFall f = falls[i];
+    float2 outwards = float2(-f.way.y, f.way.x);
+    if (dot(outwards, f.at - place) < 0) outwards = -outwards;
+    const float t = since(uint(f.born), v), reach = (f.mine == 1 ? 330 : 240) + f.half_;
+    const float2 q = float2(corner & 2 ? reach : -reach, corner & 1 ? reach : -reach);
+    BreachStrip o = { float4(onScreen(f.at + f.way * q.x + outwards * q.y, v), 0, 1), q, f.half_, t, f.mine, pixelsPerUnit(v), v.line, uint(f.seed) + 77 };
+    if (t < 0) o.at = float4(0, 0, -9, 1);
+    return o;
+}
+fragment float4 breachFragment(BreachStrip in [[stage_in]], constant Look& v [[buffer(0)]]) {
+    const bool mine = in.mine == 1;
+    const float t = in.t, big = mine ? 2.0 : 1.4, round_ = mine ? 6.28 : 2.8;
+    const float2 q = in.q;
+    // The stones, each a block that tumbles as it flies and lies still where it lands; after a while they are the rubble the work itself shows.
+    float stone = 0;
+    if (t < 5) {
+        for (uint k = 0; k < 36; k++) {
+            const float3 u = rand3(uint3(k, in.seed, 5)), w = rand3(uint3(k, in.seed, 6));
+            const float turn = (u.y - 0.5) * round_, flown = 1 - exp(-t * (1.5 + 1.5 * w.y)), spin = (1 - flown) * 9 * (w.y - 0.5) + u.z * 6;
+            const float2 at = float2((u.x * 2 - 1) * in.half_, 0) + float2(sin(turn), cos(turn)) * (14 + 84 * w.x * w.x) * big * flown;
+            const float2 d = float2x2(cos(spin), -sin(spin), sin(spin), cos(spin)) * (q - at);
+            stone = max(stone, saturate(0.5 + ((0.8 + 1.7 * w.z * w.z) * big - max(abs(d.x), abs(d.y))) * in.px));
+        }
+        stone *= 1 - smoothstep(3.5, 5.0, t);
+    }
+    // The dust: puffs that roll out and grow, and thin away.
+    const float grown = 1 - exp(-t / 1.5), hangs = exp(-max(t - 2.5, 0.0) / 5) * smoothstep(0.0, 0.1, t);
+    float cloud = 0;
+    for (uint k = 0; k < 14; k++) {
+        const float3 u = rand3(uint3(k, in.seed, 7)), w = rand3(uint3(k, in.seed, 8));
+        const float turn = (u.y - 0.5) * round_, r = (10 + 22 * w.y) * big * (0.25 + 0.75 * grown);
+        const float2 c = float2((u.x * 2 - 1) * in.half_, 0) + float2(sin(turn), cos(turn)) * (8 + 70 * w.x) * big * grown;
+        cloud += smoothstep(r, r * 0.4, distance(q, c)) * (0.5 + 0.5 * w.z);
+    }
+    cloud = saturate(cloud * 0.75) * hangs;
+    // A mine is fire for a moment.
+    const float flame = 30 * big * saturate(t / 0.15 + 0.2), fire = mine && t < 0.5 ? (v.optic == STRATEGIC ? saturate(0.5 + (flame * (1 - t / 0.5) - length(q)) * in.px) : smoothstep(flame, 0.0, length(q)) * saturate(1 - t / 0.5)) : 0;
+    if (v.optic == STRATEGIC) {
+        // One ring goes out from it, and is gone within two seconds.
+        const float wide = (12 + 150 * (1 - exp(-t * 1.8))) * big, ring = in.mine == 2 ? 0 : saturate(1 - abs(length(q) - wide) * in.px / (2.2 * in.line)) * saturate(1 - t / 2.0);
+        const float speck = saturate(0.5 + (max(0.55, 1.1 / in.px) - offSpeck(q + 400, 2.4, cloud * 0.6, in.seed)) * in.px);
+        const float3 pale = float3(0.62, 0.6, 0.56);
+        const float a = max(max(stone, speck * 0.9), max(ring, fire));
+        const float3 ink = fire > max(stone, ring) ? float3(4.0, 1.6, 0.4) : stone >= max(speck, ring) ? pale * 3.2 : ring > speck ? pale * 2.4 : pale * 1.15;
+        return float4(ink * a, a);
+    }
+    const float3 light = daylight(v, flatOf(v));
+    const float a = max(max(stone, cloud * 0.9), fire);
+    const float3 skin = fire > max(stone, cloud) ? float3(3.0, 1.7, 0.5) : stone > cloud * 0.9 ? 0.22 * light : float3(0.46, 0.42, 0.36) * light;
+    const float warmth = fire > max(stone, cloud) ? BRIGHTEST : stone > cloud * 0.9 ? 0.3 : 0.44;
+    return float4(seen(v, 0, skin, warmth) * a, a);
 }
 #endif

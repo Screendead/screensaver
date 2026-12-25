@@ -36,7 +36,7 @@ package final class Battle: Fight {
     /// What else there is to see, lowest first.
     private(set) var layers: [any Layer] = []
     /// Where one looks in a city.
-    var gaze: Gaze?
+    var glide: Glide?
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
     private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer
@@ -132,7 +132,7 @@ package final class Battle: Fight {
 
         if let f = ground.fronts { layers.append(f); works.others = command.field.works.count }
         if let f = Flares(field) { layers.append(f) }
-        if command.besieging != nil { layers.append(Leaguer()) }
+        if command.besieging != nil { layers.append(Leaguer()); layers.append(Breaches()) }
         tell(0)
         lab.now { $0.run("enlist", SIMD2(count, 1), buffers: [men, unitOf, posts[0], drills], rules) }
         rigs.harness(self)
@@ -176,8 +176,13 @@ package final class Battle: Fight {
         let slot = (n - Battle.late) % posts.count
         if let f = flying[slot] {
             if f.status != .completed { f.waitUntilCompleted() }
-            // Work the GPU gave up on counted nobody. That is no news of anybody.
-            if let e = f.error { BugLog.note("battle: the tick \(n - Battle.late) failed on the GPU: \(e.localizedDescription)"); return }
+            // Work the GPU gave up on counted nobody. That is no news of anybody; and the battle is no longer the one its seed makes, which whoever compares it has to know.
+            if let e = f.error {
+                let what = "battle: the tick \(n - Battle.late) failed on the GPU: \(e.localizedDescription)"
+                BugLog.note(what)
+                fputs(what + "\n", stderr)
+                return
+            }
         }
         let m = musters[slot].contents().bindMemory(to: SIMD8<Int32>.self, capacity: reports.count), p = posts[slot].contents().bindMemory(to: Post.self, capacity: reports.count)
         for i in reports.indices {
@@ -258,7 +263,7 @@ package final class Battle: Fight {
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self)
         for l in layers { l.tick(p, self) }
-        if let c = command.campaign, let to = command.quarter { gaze = (gaze ?? Gaze(field: command.field.size, now: seconds)).toward(to, c.count, now: seconds) }
+        if let c = command.campaign, let to = command.quarter { glide = (glide ?? Glide(field: command.field.size, now: seconds)).toward(to, c.count, now: seconds) }
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         reek.tick(cb, self)

@@ -152,7 +152,7 @@ final class Fronts: Layer {
     private func paints(_ inks: [SIMD4<Float>]) -> [SIMD4<Float>] { inks + Array(repeating: SIMD4(0.1, 0.1, 0.12, 1), count: max(4 - inks.count, 0)) }
     private func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ b: MTLBuffer?, _ look: Look, _ inks: [SIMD4<Float>], _ laying: GPU.Laying = .over, into: MTLPixelFormat = Board.light) {
         var look = look
-        e.setRenderPipelineState(gpu.shape(vertex, fragment, into, laying))
+        e.setRenderPipelineState(gpu.through(look).shape(vertex, fragment, into, laying))
         e.setVertexBuffer(b, offset: 0, index: 0)
         e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
         inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
@@ -208,9 +208,13 @@ final class Fronts: Layer {
             e.setVertexBytes(&shades, length: 4, index: 3)
             strips(e, n)
         }
-        if let cars, look.optic != 0 { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu, cars, runs, look, inks, shadows: false) } }
+        if let cars, look.optic != 0 { if shadow { Pieces.shade(e, gpu, cars, runs, look) } else { Pieces.draw(e, gpu.through(look), cars, runs, look, inks, shadows: false) } }
         if city, look.optic != 0 { draw("cityCrownVertex", shadow ? "cityCrownShade" : "cityCrownFragment", trees, field.trees.count) }
         if let snags, look.optic != 0 { draw("snagVertex", shadow ? "snagShade" : "snagFragment", snags, setting.snags.count) }
+        if look.optic == Optic.satellite.number, !shadow, roofs.count > 0 {
+            bind(e, "houseFlankVertex", "houseFlankFragment", made.roofs, look, inks)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 24, instanceCount: roofs.count)
+        }
         if look.optic != 0 || city { draw("houseVertex", shadow ? "houseShade" : "houseFragment", made.roofs, roofs.count) }
     }
     func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { rise(e, look, battle.command.houses.map(\.ink), shadow: true) }
@@ -309,7 +313,7 @@ final class Flares: Layer {
 }
 
 /// On the map a city is seen whole to begin with, and then from nearer (a camera keeps still): the block that is fought for and what lies round it. From one block to the next one's eye goes while it is quiet.
-struct Gaze {
+struct Glide {
     private let whole: SIMD2<Double>
     /// The middle and how near, before and after it last set out, and when that was.
     private var from: SIMD3<Double>, to: SIMD3<Double>, since: Float, count = 0
@@ -319,13 +323,13 @@ struct Gaze {
         from = SIMD3(whole / 2, 1)
         (to, since) = (from, now)
     }
-    func toward(_ p: SIMD2<Float>, _ n: Int, now: Float) -> Gaze {
+    func toward(_ p: SIMD2<Float>, _ n: Int, now: Float) -> Glide {
         guard n != count else { return self }
         var g = self
-        (g.from, g.to, g.since, g.count) = (here(now), SIMD3(SIMD2<Double>(p), Gaze.near), now, n)
+        (g.from, g.to, g.since, g.count) = (here(now), SIMD3(SIMD2<Double>(p), Glide.near), now, n)
         return g
     }
-    private func here(_ now: Float) -> SIMD3<Double> { let x = Double(simd_smoothstep(0, Gaze.takes, now - since)); return from + (to - from) * x }
+    private func here(_ now: Float) -> SIMD3<Double> { let x = Double(simd_smoothstep(0, Glide.takes, now - since)); return from + (to - from) * x }
     /// The middle and the width of the picture.
     func at(_ now: Float, _ shape: Double) -> (SIMD2<Double>, Double) {
         let h = here(now), across = min(whole.x, whole.y * shape) * 0.985 * h.z, half = SIMD2(across, across / shape) / 2

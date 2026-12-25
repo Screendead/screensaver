@@ -195,19 +195,14 @@ package final class Ground {
             (d.colorAttachments[0].texture, d.colorAttachments[0].loadAction, d.colorAttachments[0].storeAction) = (light, .dontCare, .store)
             let e = cb.makeRenderCommandEncoder(descriptor: d)!
             var rules = rules, wind = field.wind * 8
-            e.setRenderPipelineState(gpu.shape("wholeVertex", "plateFragment", Board.light))
+            e.setRenderPipelineState(gpu.through(look).shape("wholeVertex", "plateFragment", Board.light))
             e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
             e.setFragmentBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
             e.setFragmentBytes(&wind, length: 8, index: 2)
             e.setFragmentTextures([scape.coat, scape.lie, blank, ground.grain, blank], range: 0..<5)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             e.endEncoding()
-            let last = cb.makeComputeCommandEncoder()!
-            last.setComputePipelineState(gpu.pipeline("expose")!)
-            last.setTextures([light, out], range: 0..<2)
-            last.setBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
-            last.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1), threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
-            last.endEncoding()
+            Feed().take(cb, lab, light, look, into: out)
             cb.commit()
             cb.waitUntilCompleted()
             return least

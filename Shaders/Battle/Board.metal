@@ -156,15 +156,22 @@ vertex Stroke shotVertex(const device Shot* shots [[buffer(0)]], constant Look& 
     const Shot s = shots[i];
     const float lasts = float(s.lands - s.born), t = (since(s.born, v) * v.rate - momentOf(s.side >> 5)) / lasts;
     // No camera is quick enough for a bullet.
-    if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s) || (v.optic != STRATEGIC && s.burst == 0)) return noStroke();
+    if (s.lands <= s.born || t <= 0 || t > lingers(v) || !flies(s) || (v.optic != STRATEGIC && s.burst == 0) || (cools & 2 && s.burst == 0 && i % 3 != 0)) return noStroke();
     const bool wake = tail > 1;
     // What comes from guns that nobody sees is seen the longer on its way.
     const float back = max(t - (s.side >> 26 == STRIKES ? max(tail, 2.6) : tail) / lasts, 0.0);
     const float3 c = inkOf(s.side & 3, inks);
     const uint what = s.side >> 26;
+    if (FED && !cools && (what == BALL || what == STRIKES || what == BULLET || what == GUN || what == SHELL || what == STEERED)) {
+        // Whatever burns on its way burns itself into the picture; a round shot is a grey streak, and either is broad enough to be followed.
+        const float far = max(distance(s.from, s.to), 0.1), up = 4 * t * (1 - t);
+        const bool arcs = what == BALL || what == STRIKES || what == SHELL;
+        const float gone = max(t - (what == GUN ? 46.0 : what == BULLET ? 16.0 : what == STEERED ? 12.0 : what == BALL ? 7.0 : 9.0) / far, 0.0), wide = v.line * (what == BULLET ? 0.8 : what == BALL ? 0.8 + 0.6 * up : 1.1 + 0.6 * up);
+        return strokeAt(arcs ? aloft(s, gone) : mix(s.from, s.to, gone), arcs ? aloft(s, t) : mix(s.from, s.to, t), wide, wide * 0.12, what == BALL && blastOf(s.burst) != 3 ? float3(0.42) * daylight(v, flatOf(v)) : float3(3.2, 2.5, 1.5) / exposureOf(v), corner, v);
+    }
     if (what != BALL && what != STRIKES && blastOf(s.burst) != 3) {
         // Drawn among the trails, to cool there, or as it flies.
-        const bool wake = cools;
+        const bool wake = cools & 1;
         const float far = max(distance(s.from, s.to), 0.1), px = v.line / pixelsPerUnit(v), up = 4 * t * (1 - t);
         const float3 pale = mix(c, float3(dot(c, float3(0.33))), 0.45);
         // How long each is drawn, in units; how wide, at its head and its tail, in points; and what light it has.

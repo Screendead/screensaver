@@ -15,6 +15,8 @@ struct Cue {
     var bend: Float = 1
     /// A recorded take to play in place of the synthesizer's voice, or none; the pitch to play it at; and, of a loop, how far into it to begin, 0 to 1.
     var take: Int32 = -1, pitch: Float = 1, start: Float = 0
+    /// How much more or less of it the ground gives back than of others of its kind: of its wash, and of its single echoes.
+    var wet: Float = 1, echo: Float = 1
     var era: Int8 = 3, whose: Int8 = 0
 }
 
@@ -266,9 +268,10 @@ final class Synth {
         let pan = min(max(c.pan, -1), 1), turn = (pan * 0.86 + 1) * (.pi / 4), far = max(c.far, 1)
         (p.toLeft, p.toRight) = (cos(turn) * c.gain, sin(turn) * c.gain)
         // The air takes the top off: at 60 m what is above 6 kHz is half gone, at 500 m what is above 1300.
-        p.toDull = 1 - exp(-2 * .pi * min(13000 * 60 / (60 + far), 13000) / Synth.rate)
+        // And nothing at all from what is as near as can be: a recording that has its own distance in it is given whole.
+        p.toDull = far <= 1 ? 1 : 1 - exp(-2 * .pi * min(13000 * 60 / (60 + far), 13000) / Synth.rate)
         let depth = (0.25 + 0.75 * far / (far + 160)) * c.gain
-        (p.send, p.slap, p.over, p.voice) = (wet * depth * 0.5, crack * c.gain, over, c.voice.rawValue)
+        (p.send, p.slap, p.over, p.voice) = (wet * c.wet * depth * 0.5, crack * c.echo * c.gain, over, c.voice.rawValue)
         // A tenth of what a head's width would make it: more, and the two speakers of a laptop, which reach both ears, turn whatever moves into a flanger.
         p.toLag = Int32(pan * 0.0001 * Synth.rate)
         if once {
@@ -375,19 +378,21 @@ struct Space {
 
 /// The last of it: what is loudest makes the rest duck; a stun grenade leaves the ears ringing; nothing leaves louder than the ceiling, and nothing begins or ends with a click.
 struct Master {
-    private static let ahead = 240
+    /// How many samples everything comes out late by, for the limiter to have seen it coming.
+    static let ahead = 240
     var gain: Float = 0, toGain: Float = 0, quick = false
     private var ducked: Float = 1, duckTo: Float = 1, duckFor = 0
     var stun: Float = 0
     private var ringing: Float = 0, deafL: Float = 0, deafR: Float = 0
-    private var hpL: Float = 0, hpR: Float = 0, softL: Float = 0, softR: Float = 0
+    private var hpL: Float = 0, hpR: Float = 0
     private let heldL: UnsafeMutablePointer<Float> = { let p = UnsafeMutablePointer<Float>.allocate(capacity: 256); p.initialize(repeating: 0, count: 256); return p }()
     private let heldR: UnsafeMutablePointer<Float> = { let p = UnsafeMutablePointer<Float>.allocate(capacity: 256); p.initialize(repeating: 0, count: 256); return p }()
     private var at = 0, squeeze: Float = 1, least: Float = 1, held = 0
     /// For the workbench: the samples it held down by more than a decibel, and the most it ever held down by.
     private(set) var held1 = 0, deepest: Float = 1
-    /// The loudest a sample may be: half of full scale. The mix is made to stay under it by itself; this is for the day it does not.
-    static let ceiling: Float = 0.5
+    /// The loudest a sample may be: 1 dB under full scale, as the loudest of a recording. The mix is made to stay under it by itself, a bomb by ducking
+    /// the rest; this is for what does not.
+    static let ceiling: Float = 0.89
 
     mutating func duck(to: Float, for seconds: Float) { (duckTo, duckFor) = (min(duckTo, to), max(duckFor, Int(seconds * Synth.rate))) }
 
@@ -411,11 +416,8 @@ struct Master {
                 (a, b) = (deafL + tone, deafR + tone * 0.92)
             }
             a += ol[i]; b += or[i]
-            // A gentle fall above 3 kHz: nothing in a battle heard from a hill is bright.
-            softL += 0.33 * (a - softL); softR += 0.33 * (b - softR)
-            a = 0.55 * a + 0.45 * softL; b = 0.55 * b + 0.45 * softR
-            // Nothing below 25 Hz: it only takes room.
-            hpL += 0.0033 * (a - hpL); hpR += 0.0033 * (b - hpR)
+            // Nothing that stands still: but a gun's weight, which lies from 30 Hz up, is left whole.
+            hpL += 0.0008 * (a - hpL); hpR += 0.0008 * (b - hpR)
             a = (a - hpL) * gain; b = (b - hpR) * gain
             // The limiter looks 5 ms ahead, so that it has turned down by the time a peak comes.
             let peak = max(abs(a), abs(b)), want = peak > Master.ceiling ? Master.ceiling / peak : 1

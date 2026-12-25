@@ -8,7 +8,8 @@ import StrataCore
 /// are brought into memory, by `prepare`, and held there so that playing them never waits for the disk.
 package final class Bank {
     /// A take: where it lies among the samples and how long it is; whether its end runs into its beginning; how many metres off it was recorded; the ages it
-    /// fits, a bit each; and what its samples are to be multiplied by for its loudest stretch to measure 1.
+    /// fits, a bit each; and what its samples are to be multiplied by: a loop's for its loudest stretch to measure 1, a single take's for its loudest sample
+    /// to. Single takes are not levelled against each other: a bomb is to be so much more than a musket as it was.
     struct Take { var first = 0, frames = 0, loop = false, near: Float = 3, eras: UInt32 = ~0, scale: Float = 0, voice: Int32 = 0 }
     private struct Listing: Decodable {
         struct Entry: Decodable { var voice: String, first: Int, frames: Int, loop: Bool?, near: Float?, eras: [String]?, gain: Float? }
@@ -19,6 +20,9 @@ package final class Bank {
     private let map: UnsafeMutableRawPointer, length: Int
     /// The takes, a voice's single ones before its loops; and for each voice where those begin and how many there are.
     let takes: UnsafeMutablePointer<Take>, count: Int
+    /// How many samples into each single take its sound begins: whoever cut it left a little before the shot, and a shot is heard in the frame it is seen
+    /// in. Found as an age's takes are brought into memory.
+    let onsets: UnsafeMutablePointer<Int32>
     private var singles: [Range<Int>], loops: [Range<Int>]
     // The age whose takes are in memory, the one that has been asked for, and the take of each voice that was played last.
     private var lock = os_unfair_lock(), held = -1, wanted = -1, last = [Int](repeating: -1, count: Voice.allCases.count)
@@ -41,8 +45,10 @@ package final class Bank {
         var found = listing.takes.compactMap { e -> Take? in
             guard let voice = names[e.voice], e.first >= 0, e.frames > 64, (e.first + e.frames) * 2 <= Int(info.st_size) else { return nil }
             let eras = e.eras.map { $0.reduce(UInt32(0)) { $0 | (ages[$1] ?? 0) } } ?? ~0
-            return Take(first: e.first, frames: e.frames, loop: e.loop ?? false, near: max(e.near ?? 3, 0.5), eras: eras == 0 ? ~0 : eras,
-                        scale: pow(10, ((e.gain ?? 0) + 18) / 20) / 32768, voice: voice.rawValue)
+            // Every take's loudest sample is 1 dB under full scale.
+            let loop = e.loop ?? false
+            return Take(first: e.first, frames: e.frames, loop: loop, near: max(e.near ?? 3, 0.5), eras: eras == 0 ? ~0 : eras,
+                        scale: (loop ? pow(10, (min(e.gain ?? 0, 0) + 18) / 20) : 1.122) / 32768, voice: voice.rawValue)
         }
         found.sort { ($0.voice, $0.loop ? 1 : 0, $0.first) < ($1.voice, $1.loop ? 1 : 0, $1.first) }
         guard !found.isEmpty, let map = mmap(nil, Int(info.st_size), PROT_READ, MAP_PRIVATE, fd, 0), map != MAP_FAILED else { return nil }
@@ -50,6 +56,8 @@ package final class Bank {
         count = found.count
         takes = UnsafeMutablePointer<Take>.allocate(capacity: max(count, 1))
         takes.initialize(from: found, count: count)
+        onsets = UnsafeMutablePointer<Int32>.allocate(capacity: max(count, 1))
+        onsets.initialize(repeating: 0, count: max(count, 1))
         (singles, loops) = (Array(repeating: 0..<0, count: Voice.allCases.count), Array(repeating: 0..<0, count: Voice.allCases.count))
         for v in Voice.allCases {
             let all = found.indices.filter { found[$0].voice == v.rawValue }, once = all.filter { !found[$0].loop }
@@ -60,6 +68,7 @@ package final class Bank {
     deinit {
         munmap(map, length)
         takes.deallocate()
+        onsets.deallocate()
     }
 
     /// The bank the saver plays from: in the app itself, or where its other things are kept; the workbench may name other folders to look in first.
@@ -91,6 +100,12 @@ package final class Bank {
                 for k in stride(from: 0, to: long, by: page) { sum &+= Int(at.load(fromByteOffset: k, as: UInt8.self)) }
                 // Held if the system lets so much be held: if not, it is at least there now.
                 mlock(at, long)
+                // A single take begins half a millisecond before its first sample that is a tenth as loud as its loudest.
+                guard !takes[i].loop else { continue }
+                let t = takes[i]
+                var peak: Int32 = 0
+                for k in t.first..<(t.first + t.frames) { peak = max(peak, abs(Int32(samples[k]))) }
+                for k in 0..<t.frames where abs(Int32(samples[t.first + k])) * 10 > peak { onsets[i] = Int32(max(k - 24, 0)); break }
             }
             os_unfair_lock_lock(&lock)
             let current = wanted == age
@@ -121,16 +136,19 @@ package final class Bank {
         defer { os_unfair_lock_unlock(&lock) }
         return held == age
     }
+    /// Whether it has a single take of a voice for an age.
+    func has(_ v: Voice, age: Int) -> Bool { singles[Int(v.rawValue)].contains { takes[$0].eras & (UInt32(1) << UInt32(age)) != 0 } }
     /// Whether it has a loop of a voice for an age.
     func loops(_ v: Voice, age: Int) -> Bool { loop(v, age: age, place: 0) != nil }
-    /// A single take of a voice for an age: by the luck given, likelier the nearer it was recorded to how far off it is heard, and never the one before.
-    func single(_ v: Voice, age: Int, far: Float, luck: Float) -> Int? {
+    /// A single take of a voice for an age: by the luck given, likelier the nearer it was recorded to how far off it is heard, the more so the `sharp`er,
+    /// and never the one before.
+    func single(_ v: Voice, age: Int, far: Float, luck: Float, sharp: Float = 4) -> Int? {
         let bit = UInt32(1) << UInt32(age), range = singles[Int(v.rawValue)]
         var total: Float = 0, fits = 0
         func weight(_ i: Int) -> Float {
             guard takes[i].eras & bit != 0 else { return 0 }
             let octaves = log2(max(far, 1) / takes[i].near)
-            return 1 / (1 + octaves * octaves)
+            return 1 / (1 + sharp * octaves * octaves)
         }
         for i in range where takes[i].eras & bit != 0 { fits += 1 }
         guard fits > 0 else { return nil }
