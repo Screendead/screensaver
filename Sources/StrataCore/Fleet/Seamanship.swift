@@ -67,7 +67,7 @@ extension Armada {
     }
 
     /// Whether she can get out of anybody's way.
-    @inline(__always) private func steers(_ i: Int) -> Bool { (afloat(i) || prize(i)) && ships[i].held < 0 && ships[i].back <= 0 && (ships[i].speed > 1 || ships[i].pace * ships[i].ease > 0.05) }
+    @inline(__always) private func steers(_ i: Int) -> Bool { (afloat(i) || prize(i)) && ships[i].held < 0 && ships[i].back <= 0 && (ships[i].speed > 1 || ships[i].drives > 0.05) }
     /// Whether it is for one to keep clear of the other: if the other cannot; then by what they are there for, by weight, and by the rule of the road.
     private func gives(_ i: Int, _ j: Int, _ rigs: [Rig]) -> Bool {
         guard steers(j) else { return true }
@@ -87,7 +87,7 @@ extension Armada {
         var near: [Int] = [], others: [Other] = []
         for i in ships.indices where (n + i) % 3 == 0 {
             let a = ships[i], rig = rigs[Int(a.rig)], squad = squads[Int(a.squad)]
-            guard afloat(i) || prize(i), a.held < 0, a.back <= 0, a.under < 0.5 else { (ships[i].sheer, ships[i].ease) = (0, 1); continue }
+            guard afloat(i) || prize(i), a.held < 0, a.back <= 0, a.under < 0.5 else { (ships[i].sheer, ships[i].ease, ships[i].least) = (0, 1, 0); continue }
             // As long as it takes to come round, and a little more.
             let secs = 3.2 + 1.6 / max(Armada.turns(a, rig, max(a.speed, rig.speed * 0.5)), 0.05), count = min(max(Int(secs / Armada.step), 8), Armada.steps), ahead = Float(count) * Armada.step
             let hull = (rig.long - rig.wide) * 0.5, closes = rig.ram > 0 || rig.boards || rig.bomb > 0
@@ -107,28 +107,29 @@ extension Armada {
                 if !known[j] {
                     known[j] = true
                     let goes = steers(j)
-                    Armada.reckon(b, other, goes ? b.course + b.sheer : b.head, goes ? b.pace * b.ease : b.back > 0 ? -0.35 : 0, blows, &ways, from: j * Armada.steps, Armada.steps)
+                    Armada.reckon(b, other, goes ? b.course + b.sheer : b.head, goes ? b.drives : b.back > 0 ? -0.35 : 0, blows, &ways, from: j * Armada.steps, Armada.steps)
                 }
                 others.append(Other(from: j * Armada.steps, half: (other.long - other.wide) * 0.5, room: room, margin: margin, reach: reach + margin + room, until: gives(i, j, rigs) ? count : count / 3))
             }
-            func price(_ sheer: Float, _ ease: Float, _ mine: inout [SIMD4<Float>]) -> Float {
-                Armada.reckon(a, rig, a.course + sheer, a.pace * ease, blows, &mine, from: 0, count)
+            func price(_ sheer: Float, _ pace: Float, _ mine: inout [SIMD4<Float>]) -> Float {
+                Armada.reckon(a, rig, a.course + sheer, pace, blows, &mine, from: 0, count)
                 return Armada.danger(mine, hull, others, ways, count)
             }
-            guard !others.isEmpty, price(0, 1, &mine) > 0 else { (ships[i].sheer, ships[i].ease) = (0, 1); continue }
+            guard !others.isEmpty, price(0, a.pace, &mine) > 0 else { (ships[i].sheer, ships[i].ease, ships[i].least) = (0, 1, 0); continue }
             // In line ahead he eases her sooner than he leaves the line.
             let stiff: Float = squad.form == .ahead && !squad.loose && squad.lead != i ? 0.7 : 0.28
             var best: Float = 1e9
-            for ease in rig.drive == .sail ? [Float(1), 0.55, 0.1] : [1, 0.55, 0.1, -0.35] {
+            // Whoever is under way may ease her or go astern; whoever lies still in somebody's way gets under way.
+            for (ease, least) in a.pace < 0.4 ? [(Float(1), Float(0)), (1, 0.6), (1, 1)] : rig.drive == .sail ? [(1, 0), (0.55, 0), (0.1, 0)] : [(1, 0), (0.55, 0), (0.1, 0), (-0.35, 0)] {
                 for sheer in [Float(0), -0.22, 0.22, -0.45, 0.45, -0.8, 0.8, -1.25, 1.25, -1.8, 1.8] {
                     // To the right if it is all one; and he does not change his mind for nothing.
-                    var cost = stiff * abs(sheer) + 0.2 * (1 - ease) + (sheer > 0 ? 0.03 : 0) + 0.07 * abs(sheer - a.sheer) + 0.05 * abs(ease - a.ease)
+                    var cost = stiff * abs(sheer) + 0.2 * (1 - ease) + 0.1 * least + (sheer > 0 ? 0.03 : 0) + 0.07 * abs(sheer - a.sheer) + 0.05 * abs(ease - a.ease)
                     if rig.drive == .sail, abs(turn(up, a.course + sheer)) < 0.95 { cost += 1.5 }
                     guard cost < best else { continue }
-                    cost += price(sheer, ease, &mine)
+                    cost += price(sheer, least > 0 ? max(a.pace, least) : a.pace * ease, &mine)
                     guard cost < best else { continue }
                     for k in [count / 3, count * 2 / 3, count - 1] where sea.depth(at: SIMD2(mine[k].x, mine[k].y)) < sea.draught * 1.4 { cost += 0.8 }
-                    if cost < best { (best, ships[i].sheer, ships[i].ease) = (cost, sheer, ease) }
+                    if cost < best { (best, ships[i].sheer, ships[i].ease, ships[i].least) = (cost, sheer, ease, least) }
                 }
             }
         }
@@ -148,7 +149,7 @@ extension Armada {
         // The water holds a hull that is pushed sideways more than one that is pushed along.
         let wi = Armada.weight(li), wj = Armada.weight(lj), mi = wi * (1 + abs(cross(hi, t.out))), mj = wj * (1 + abs(cross(hj, t.out))), si = wi * li.long * li.long * 0.12, sj = wj * lj.long * lj.long * 0.12
         // Hulls that have gone into each other work free slowly.
-        let free = min(max(t.press - min(li.wide, lj.wide) * 0.15, 0) * 1.5, 2) * dt
+        let free = min(max(t.press - min(li.wide, lj.wide) * 0.15, 0) * 3, 5) * dt
         ships[t.i].at -= t.out * free * mj / (mi + mj)
         ships[t.j].at += t.out * free * mi / (mi + mj)
         let past = hj * b.speed + b.slip + leftOf(t.rj) * (turn(b.headed, b.head) / dt) - hi * a.speed - a.slip - leftOf(t.ri) * (turn(a.headed, a.head) / dt), closing = -simd_dot(past, t.out)

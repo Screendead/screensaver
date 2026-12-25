@@ -237,7 +237,7 @@ extension Armada {
         var d = self
         (d.dream, d.bangs, d.puffs, d.washes, d.pending, d.held, d.musings, d.dispatches, d.sketches, d.telling) = (true, [], [], [], [], [], [nil, nil], [], [], Telling())
         d.dice = Dice(luck, 73)
-        for i in d.ships.indices { (d.ships[i].sheer, d.ships[i].ease) = (0, 1) }
+        for i in d.ships.indices { (d.ships[i].sheer, d.ships[i].ease, d.ships[i].least) = (0, 1, 0) }
         d.haste = 1
         // What nobody has seen might be somewhere else.
         for q in d.squads.indices where d.squads[q].side != s && d.squads[q].ships.allSatisfy({ d.ships[$0].heard < 0 }) {

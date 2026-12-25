@@ -51,7 +51,7 @@ package struct Navy {
     let fleets: [[Muster]]
     /// How many of the fight's own seconds, by which its rigs and its guns are laid down, go by in one of whoever looks on: so many that a ship takes as long for her own length as
     /// she does in life, or nearly.
-    let life: Float
+    package let life: Float
     /// How near two fleets are to each other when a fight begins in earnest; and how far out from their own edges of the sea they are when the light comes up.
     let near: Float, forth: Float
     /// The sun over it, as it begins and as it has gone on for five minutes.

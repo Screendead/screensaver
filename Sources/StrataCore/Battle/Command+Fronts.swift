@@ -8,7 +8,8 @@ extension Command {
     /// Whether they fight in a city.
     var streets: Bool { field.setting?.trace.isEmpty == true }
 
-    /// Ticks a second whoever looks on should see; nil where a battle has no say in it.
+    /// Ticks a second whoever looks on sees, so that all goes as fast as it does in life; and in trenches.
+    package static let life: Float = 5
     package var cadence: Float? { dugIn ? Campaign.pace : nil }
     /// Whether nothing goes on just now that anybody would miss, and nobody speaks: an army marches up by night; a siege has its quiet days; in a city they make ready for the next house.
     package var idle: Bool {

@@ -340,7 +340,7 @@ extension Armada {
                 if era == .powder, ships[i].fire > 0.96, ships[i].state != .sinks, dice.uniform() < dt * 0.10 { blows(i, sea) }
             }
             if ships[i].state == .sinks {
-                ships[i].gone += dt / (rig.bomb > 0 && rig.drive != .sail ? 1.5 : sinks)
+                ships[i].gone += dt / (rig.bomb > 0 && rig.drive != .sail ? 1.5 : sinks * min(max(rig.long / 25, 0.3), 1))
                 if rig.bomb > 0, rig.drive == .sail, ships[i].gone < 0.3 { ships[i].fire = 1 }
                 if ships[i].gone >= 1 {
                     ships[i].state = .gone
@@ -462,7 +462,8 @@ extension Armada {
             if a.fire > 0.08, a.gone < 0.85, dice.uniform() < 0.25 + 0.5 * a.fire {
                 smoke(.fire, a.at + way * dice.uniform(-0.3, 0.3) * rig.long, rig.long * (0.10 + 0.16 * a.fire), life: dice.uniform(12, 24), drift: blow * dice.uniform(0, 3))
             }
-            if a.state == .sinks, a.gone < 0.9, (n + i) % 36 == 0 { bang(.boil, a.at + way * dice.uniform(-0.25, 0.25) * rig.long, rig.long * (0.35 + 0.35 * a.gone), side: Int(a.first)) }
+            // White water where it closes over her.
+            if a.state == .sinks, a.gone < 0.98, (n + i) % 20 == 0 { bang(.boil, a.at + way * (Armada.drowned(a) - 0.5) * rig.long * (i % 2 == 1 ? -1 : 1), rig.wide * dice.uniform(0.9, 1.5) + rig.long * 0.06, side: Int(a.first)) }
             guard rig.drive == .screw, rig.long > 11, a.state != .sinks else { continue }
             // Coal, then oil: thick when they press on.
             if era == .greatWar, (n + i) % 4 == 0 { smoke(.coal, a.at + way * rig.long * 0.08, rig.long * 0.075 + 0.9, life: dice.uniform(8, 13) * (0.5 + 0.5 * a.speed / rig.speed), drift: way * a.speed * haste * 0.3) }

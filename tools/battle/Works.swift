@@ -91,7 +91,7 @@ func sieges() {
             let r = Reckoning(c)
             c.patient = true
             var s: Float = 0
-            while c.victor == nil, c.time < Siege.dawn + Siege.last + Siege.through { s += 30 * Reckoning.step / c.besieging!.pace(c.time); r.tick() }
+            while c.victor == nil, c.time < Siege.dawn + Siege.last + Siege.through { s += c.idle ? 0 : 30 * Reckoning.step / Command.life; r.tick() }
             long = s
         }
         if let v = c.victor { won[v] += 1 }

@@ -35,8 +35,10 @@ package struct Armada: Codable {
         package var gone: Float = 0
         /// Seconds until each of its guns may fire again; a broadside has two, one for each side.
         var load = SIMD4<Float>(repeating: 0)
-        /// How far it bears off from its captain's course, and how much of his pace it makes, to keep clear of others.
-        var sheer: Float = 0, ease: Float = 1
+        /// How far it bears off from its captain's course, and how much of his pace it makes, or how much at the least, to keep clear of others.
+        var sheer: Float = 0, ease: Float = 1, least: Float = 0
+        /// The pace it is driven at.
+        var drives: Float { least > 0 ? max(pace * ease, least) : pace * ease }
         /// The way that blows have given it beside its own, and the swing; when it last ran into anybody.
         package var slip = SIMD2<Float>(), swing: Float = 0, crashed: Float = -99
         /// Which way its guns look, and what they look at; how many salvoes they have had to find its range.
@@ -214,6 +216,8 @@ package struct Armada: Codable {
     /// Taken: a few of those who took it bring it home.
     @inline(__always) func prize(_ i: Int) -> Bool { ships[i].state == .struck && ships[i].side != ships[i].first }
     @inline(__always) func fights(_ i: Int) -> Bool { ships[i].state == .fights }
+    /// How much of her length the sea has closed over.
+    package static func drowned(_ s: Ship) -> Float { min(max((s.gone - 0.15) / 0.83, 0), 1) }
     /// What a side still has that will fight.
     package func strength(_ s: Int) -> Float {
         let rigs = navy.rigs

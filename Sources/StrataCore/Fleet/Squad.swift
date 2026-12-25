@@ -569,7 +569,7 @@ extension Armada {
         let blows = simd_normalize(sea.wind), lands = squads.map { $0.order.act == .land }
         for i in ships.indices where ships[i].state != .gone {
             let rig = rigs[Int(ships[i].rig)], live = afloat(i) || prize(i)
-            var wish = live && ships[i].held < 0 ? Armada.makes(ships[i], rig, ships[i].head, ships[i].pace * ships[i].ease, blows) : 0
+            var wish = live && ships[i].held < 0 ? Armada.makes(ships[i], rig, ships[i].head, ships[i].drives, blows) : 0
             let helm = live ? min(max(turn(ships[i].head, ships[i].course + ships[i].sheer) * 2.4, -1), 1) : 0
             ships[i].head += (helm * Armada.turns(ships[i], rig, ships[i].speed) + ships[i].swing) * dt
             wish *= 1 - 0.3 * abs(helm)

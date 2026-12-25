@@ -80,7 +80,7 @@ package final class Battle: Fight {
         self.lab = lab
         self.command = command
         self.engagement = engagement
-        (life, haste) = (lab.number("pace", 5), lab.number("haste", 60))
+        (life, haste) = (lab.number("pace", Command.life), lab.number("haste", 60))
         pace = command.cadence ?? (command.night > 0 ? haste : life)
         seconds = -1 / pace
         let field = command.field, size = SIMD2<Float>(field.size), units = command.units.count
@@ -126,7 +126,8 @@ package final class Battle: Fight {
         let device = lab.gpu.device
         func filled<T>(_ values: [T]) -> MTLBuffer { values.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: max($0.count, 16))! } }
         // What is shot and thrown keeps the onlooker's time, in which its speed was laid down, eight ticks to a second.
-        drills = filled((command.afield ? command.era.age.fielded : command.era.troops.map(\.drill)).map { var d = $0; d.flight *= 8 / (command.cadence ?? life); return d })
+        let quicker = 8 / (command.cadence ?? life)
+        drills = filled((command.afield ? command.era.age.fielded : command.era.troops.map(\.drill)).map { var d = $0; d.flight *= quicker; return d })
         versus = filled(command.era.age.versus)
         flights = filled(paths.flights)
         wall = command.field.stronghold.map { filled($0.corners) }

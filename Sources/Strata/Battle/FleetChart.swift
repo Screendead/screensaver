@@ -166,12 +166,14 @@ final class FleetChart: Easel {
         if optic == .strategic { list(e, "fleetGrainVertex", "strokeFragment", puffs, each: 3) }
         Pieces.draw(e, gpu, ships.indices.compactMap { i -> Piece? in
             let s = ships[i], r = navy.rigs[Int(s.rig)]
-            guard s.state != .gone, s.gone < 0.92, s.under < 1.5 else { return nil }
-            // The sea closes over her from both ends, under the foam she sends up.
-            let left = min(max((0.92 - s.gone) / 0.5, 0), 1), afloat = left * left * (3 - 2 * left)
-            var p = Piece(r.craft, side: Int(s.side), at: at(s), head: way(s.headed, s.head), aim: SIMD2(cos(s.aim), sin(s.aim)), scale: r.scale * max(afloat, 0.02), heat: s.heat, beat: s.beat, harm: s.gone > 0.02 ? 1 : min(max(1 - s.hull / r.hull, 0), 0.9))
+            guard s.state != .gone, s.under < 1.5 else { return nil }
+            var p = Piece(r.craft, side: Int(s.side), at: at(s), head: way(s.headed, s.head), aim: SIMD2(cos(s.aim), sin(s.aim)), scale: r.scale, heat: s.heat, beat: s.beat, harm: s.gone > 0.02 ? 1 : min(max(1 - s.hull / r.hull, 0), 0.9))
             // Hundreds of men and what they cook and burn: a ship is warmer than the sea.
-            if s.state != .sinks { p.flags |= 256 }
+            if s.state != .sinks { p.flags |= 256 } else {
+                // She settles, and then the sea closes over her from her stern, or from her bow (Craft.metal).
+                p.lift = -1000 + (Armada.drowned(s) - 0.5) * (r.craft.size.x + 4)
+                if i % 2 == 1 { p.flags |= 512 }
+            }
             // Sails are braced to the wind, on whichever side it is.
             if r.drive == .sail { p.aim = FleetChart.brace(p.head, simd_normalize(fleet.sea.wind)) }
             return p
