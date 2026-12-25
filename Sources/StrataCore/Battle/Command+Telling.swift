@@ -29,6 +29,7 @@ extension Command {
             guard let id = telling.passages[i].id, let d = dispatches.first(where: { $0.id == id }), d.lost != nil else { continue }
             (telling.passages[i].lost, telling.passages[i].gone, telling.passages[i].corps) = (clock, clock + 1.5, nil)
         }
+        if streets { housed() }
         telling.tend(to: tent, now: clock)
     }
 
@@ -199,6 +200,31 @@ extension Command {
         else if let w = left.first(where: { staffs[$0].idea?.foe == side }) ?? left.first { news(w, .finished(houses[side].name), at: seats[side].at, weight: 9) }
     }
 
+    // MARK: A city
+
+    /// How a building is being taken, which takes about a minute: what it is worth and how he means to have it, and then three or four things that turn it, each once it is seen to be so.
+    private func housed() {
+        guard let a = campaign?.attack, telling.met, time >= a.opens, let o = objective else { return }
+        if heard.house != campaign!.count { (heard.house, heard.told, heard.rooms) = (campaign!.count, 0, 0) }
+        let side = a.plan.side, keep = field.setting!.keeps[a.plan.sector], ours = a.rooms.filter { $0 == side }.count
+        let what: String
+        switch keep.kind { case .bridge: what = "the bridge"; case .square: what = "the square"; case .station: what = "the station"; case .crossroads: what = "the crossroads" }
+        /// Once, as soon as there is room for it, if it is still so by then.
+        func tell(_ bit: Int, _ word: Word, _ says: Word? = nil, weight: Int = 6) {
+            guard heard.told & bit == 0, telling.open == nil, telling.room(weight, at: clock) else { return }
+            heard.told |= bit
+            telling.tell(Telling.News(side: side, words: word.said(era), says: says?.said(era), later: 3, at: keep.at, weight: weight, stale: clock + 1, ringed: false), to: tent, now: clock)
+        }
+        if ours > 0, a.over == nil { heard.told |= 16 }
+        if a.over != nil { tell(32, a.taken ? .held(what) : a.men * 0.3 > a.waves.prefix(2).joined().reduce(Float(0)) { $0 + units[$1].report.men } ? .nobody : heard.told & 16 != 0 ? .thrownOut : .keptOut, weight: 8); return }
+        if time < a.lifts { tell(1, .house(what), .storm(a.plan.how)) }
+        // Whether they really are where they were sent, and not only that it took too long to wait for them.
+        if a.closed != nil, time < a.lifts, o.closed[3], o.closed[4] { if a.plan.ring < 3 { tell(2, .gap) } else if o.closed[0] { tell(2, .cutOff) } }
+        if time >= a.lifts, ours > 0, ours * 2 <= a.rooms.count { tell(4, .inside(a.plan.how)) }
+        heard.rooms = max(heard.rooms, ours)
+        if ours > 0, ours < heard.rooms { tell(8, .room) }
+    }
+
     // MARK: Trenches
 
     /// The part of the front that an attack is about.
@@ -213,16 +239,17 @@ extension Command {
     }
     /// An attack has been ordered: why so, if there is a reason, and what is to be done. Not until a while after the last line, and not once they are on their way.
     func ordered(_ a: Campaign.Attack, soon: Bool = false) {
+        guard !streets else { return }
         let (p, at) = ground(a), how: (Word, Word?)
         switch a.plan.how {
-        case .short: how = (.over(p), nil)
+        case .short, .wall, .side, .door: how = (.over(p), nil)
         case .long: how = (.wire(p), .shells(p))
         case .gas: how = (.wind, .gas(p))
         case .tanks: how = (.tanks(p), nil)
         case .raid: how = (.dark, .across(p))
         case .counter: how = (.theirs(p), .retake)
         }
-        tell(a.plan.side, how.0, how.1, at: at, weight: 6, after: telling.over + (soon ? 0 : 8), stale: clock + (a.lifts - time) / Campaign.second + 2)
+        tell(a.plan.side, how.0, how.1, at: at, weight: 6, after: telling.over + (soon ? 0 : 8), stale: clock + (a.lifts - time) / second + 2)
     }
     /// And how it ended, as he hears of it who ordered it. `left`: how many of its men there still are.
     func decided(_ a: Campaign.Attack, taken: Bool, left: Float) {
