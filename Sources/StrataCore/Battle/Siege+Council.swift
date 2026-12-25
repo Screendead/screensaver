@@ -19,15 +19,15 @@ extension Command {
             if engines { all.append(Siege.Storm(site: k, way: .breach, show: nil, again: other)); if let far, k == first { all.append(Siege.Storm(site: k, way: .breach, show: far, again: other)) } }
             all.append(Siege.Storm(site: k, way: .mine, show: nil, again: other))
         }
-        all.append(Siege.Storm(site: first, way: .escalade, show: nil, again: nil))
+        all.append(Siege.Storm(site: first, way: .escalade, show: nil, again: hold.moat ? nil : sites.first { $0 != first }))
         if let gated, era != .powder { all.append(Siege.Storm(site: gated, way: .ram, show: nil, again: hold.moat ? nil : first)) }
         return all
     }
-    /// All they might: the reserve behind this stretch or that, a sally by night, into the storm or not at all, and the outer wall held long or given up early.
+    /// All they might: the reserve behind this stretch or that, a sally by night or none, and the outer wall held long or given up early.
     func stands() -> [Siege.Stand] {
         let behind = Array(Set([open.first ?? 0, gated ?? 0])).sorted()
         let engines = besieging?.engines.contains { $0.weight > 1.5 } ?? false
-        return behind.enumerated().flatMap { n, k in [Siege.Stand(behind: k, sally: n % 2 == 0 ? 0 : 2, yield: 0.15), Siege.Stand(behind: k, sally: engines ? 1 : 0, yield: 0.35)] }
+        return behind.flatMap { k in [Siege.Stand(behind: k, sally: 0, yield: 0.15), Siege.Stand(behind: k, sally: engines ? 1 : 0, yield: 0.35)] }
     }
 
     /// The siege from now to its end by these two plans, on the table: what each side has made of it, 1 for the place and a little for every man saved.
@@ -104,26 +104,29 @@ extension Command {
 
     /// What he could do now that he has been thrown back: the same way again with a fresh division, as long as it is open, or ladders where the plan has them.
     private func retries() -> [Siege.Storm] {
-        guard let s = besieging, s.storms.count < 3, time < Siege.dawn + 0.65 * Siege.last, let last = s.storms.last else { return [] }
+        guard let s = besieging, s.storms.count < 3, time < Siege.dawn + 0.7 * Siege.last, let last = s.storms.last else { return [] }
         let bearers = units.indices.contains { units[$0].side == 0 && s.tasks[$0].role == .ladder && units[$0].report.men > 25 }, rams = units.indices.contains { s.tasks[$0].role == .ram && s.tasks[$0].step < 9 && units[$0].report.men > 30 }
         var all: [Siege.Storm] = []
         let site = hold.stretches[last.storm.site], gap = site.works.contains { works[$0].fallen || works[$0].kind == .gate && works[$0].open }
-        if gap || last.storm.way == .ram && rams { all.append(Siege.Storm(site: last.storm.site, way: last.storm.way == .escalade ? .breach : last.storm.way)) }
-        if bearers { for k in [last.storm.again ?? s.storms[0].storm.again, gap ? nil : last.storm.site].compactMap({ $0 }) where !all.contains(where: { $0.site == k && $0.way == .escalade }) { all.append(Siege.Storm(site: k, way: .escalade)) } }
+        // A gate with a burnt ram lying in it is no way in while there are ladders.
+        let plugged = bearers && last.storm.way == .ram && s.wrecks.contains { $0.craft == .ram }
+        if !plugged, gap || last.storm.way == .ram && rams { all.append(Siege.Storm(site: last.storm.site, way: last.storm.way == .escalade ? .breach : last.storm.way)) }
+        let elsewhere = hold.moat ? nil : last.storm.again ?? s.storms[0].storm.again ?? open.first { $0 != last.storm.site }
+        if bearers { for k in [elsewhere, gap && !plugged || last.end == .shut && elsewhere != nil ? nil : last.storm.site].compactMap({ $0 }) where !all.contains(where: { $0.site == k && $0.way == .escalade }) { all.append(Siege.Storm(site: k, way: .escalade)) } }
         return all
     }
     /// Why he does it, from what can be seen: they are few, they are all where he was, or the way is open; or nobody is fresh, no way is open, or it costs too many.
     private func why(_ storm: Siege.Storm?) -> Siege.Why {
         let s = besieging!, site = s.storms.last!.storm.site
-        guard let storm else { return s.storms.count > 2 ? .noMen : time > Siege.dawn + 0.65 * Siege.last ? .late : retries().isEmpty ? .noWay : .odds }
+        guard let storm else { return s.storms.count > 2 ? .noMen : time > Siege.dawn + 0.7 * Siege.last ? .late : retries().isEmpty ? .noWay : .odds }
         var left: Float = 0, all: Float = 0, here: Float = 0, held: Float = 0
         for (i, u) in units.enumerated() where u.side == 1 { left += u.report.men; all += Float(u.men); if s.tasks[i].role == .reserve { held += u.report.men; if simd_distance(u.report.at, hold.stretches[site].mid) < 110 { here += u.report.men } } }
         return left < 0.62 * all ? .few : storm.site != site && here > 0.6 * held ? .drawn : .open
     }
-    /// He thinks it over: each of these fought out on the table four times from how things stand. None of them if not one of the best comes off; unless
-    /// he can see that they are few by now, or it was only that no way was open, and has cost him little: then he has come too far to leave it.
+    /// He thinks it over: each of these fought out on the table four times from how things stand. None of them if not one of the best comes off; but
+    /// nobody leaves after one storm while he has fresh men, nor if he can see that they are few by now, or it was only that no way was open and has cost him little.
     func reconsider() -> () -> Siege.Verdict {
-        let all = retries(), k = snapshot(thoughts: false), (field, minds, lie) = (field, staffs.map(\.minds), lie), luck = seed &* 2_654_435_761 &+ UInt32(time * 10), reasons = all.map(why), none = why(nil), spent = besieging!.storms.last!.end == .broken
+        let all = retries(), k = snapshot(thoughts: false), (field, minds, lie) = (field, staffs.map(\.minds), lie), luck = seed &* 2_654_435_761 &+ UInt32(time * 10), reasons = all.map(why), none = why(nil), spent = besieging!.storms.last!.end == .broken && besieging!.storms.count > 1
         guard !all.isEmpty else { return { Siege.Verdict(storm: nil, why: none) } }
         return {
             let n = all.count * 4, came = UnsafeMutablePointer<SIMD2<Float>>.allocate(capacity: n)
@@ -155,7 +158,7 @@ extension Command {
         switch p.way {
         case .breach: s = "batter \(wall) down and storm the breach"
         case .mine: s = "spring a mine under \(wall) and storm what falls"
-        case .escalade: s = "ladders on every wall at once, at dawn"
+        case .escalade: s = "ladders to \(wall), at dawn"
         case .ram: s = "a ram at the \(compass(p.site)) gate"
         }
         if let show = p.show { s += ", with a show on the \(compass(show))" }
@@ -163,6 +166,6 @@ extension Command {
         return s
     }
     func words(_ p: Siege.Stand) -> String {
-        "the reserve behind the \(compass(p.behind)) wall, " + ["no sally", "a sally by night", "a sally into the storm"][p.sally] + (p.yield > 0.25 ? ", the outer wall given up early" : ", the outer wall held to the last")
+        "the reserve behind the \(compass(p.behind)) wall, " + ["no sally", "a sally by night"][p.sally] + (p.yield > 0.25 ? ", the outer wall given up early" : ", the outer wall held to the last")
     }
 }

@@ -200,7 +200,7 @@ extension Command {
     func triumph(over side: Int) {
         guard !mute, time > 1, staffed else { return }
         let left = (0..<sides).filter { !beaten[$0] && $0 != side }
-        if left.count == 1 { news(left[0], .victory, at: seats[side].at, weight: 10) }
+        if left.count == 1 { news(left[0], besieging == nil ? .victory : left[0] == 1 ? .kept : .stormed, at: seats[side].at, weight: 10) }
         else if let w = left.first(where: { staffs[$0].idea?.foe == side }) ?? left.first { news(w, .finished(houses[side].name), at: seats[side].at, weight: 9) }
     }
 
@@ -280,7 +280,7 @@ extension Command {
         for s in staffs {
             let siege = besieging.map { s.side == 0 ? Word.assault($0.storm.way, compass($0.storm.site)).said(era) : Word.defence($0.stand).said(era) }
             guard let words = siege ?? s.idea.map({ title($0, of: s.side) }), !words.isEmpty else { continue }
-            if let siege = besieging, siege.storm.way != .escalade, s.side == 0 { telling.mark(0, at: field.stronghold!.stretches[siege.storm.site].mid, reach: 46, born: from + 0.3, gone: from + 5) }
+            if let siege = besieging, s.side == 0 { telling.mark(0, at: field.stronghold!.stretches[siege.storm.site].mid, reach: 46, born: from + 0.3, gone: from + 5) }
             telling.turns.append(Telling.Turn(side: s.side, from: from, until: from + 6))
             telling.write(s.side, .says, words, row: 0, from: from, until: from + 5.8)
             if let n = chances[s.side] { telling.write(s.side, .odds, (n > 3 ? Word.odds(n) : .chance).said(era), row: 1, from: from + 1.5, until: from + 5.8) }

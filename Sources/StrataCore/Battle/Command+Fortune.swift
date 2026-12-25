@@ -29,6 +29,8 @@ extension Command {
     /// Whether a unit's men run: its side is beaten, or its corps has given way.
     package func runs(_ i: Int) -> Bool {
         let u = units[i]
+        // Whoever gives up a siege goes in his ranks.
+        if besieging?.leaving != nil, u.side == 0 { return false }
         guard !beaten[u.side], mortal else { return beaten[u.side] }
         let f = fortunes[u.side]
         return f.gave.indices.contains(u.corps) && u.arm != .raiders ? f.gave[u.corps] != nil : f.retreat != nil && f.gave.allSatisfy { $0 != nil }
