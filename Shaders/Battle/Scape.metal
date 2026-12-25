@@ -508,6 +508,12 @@ fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
         const float2 way = wind / max(length(wind), 1e-3), across = float2(-way.y, way.x), a = at - way * v.time * 1.7 + across * v.time * 0.5, b = at - way * v.time * 0.9 - across * v.time * 0.8;
         const float one = grainAt(grain, a, 118).r, two = grainTurned(grain, b, 83).g, wave = one + two - 1;
         if (v.optic == THERMAL) return float4(c * (1 + 0.6 * wave), 1);
+        if (FED) {
+            // From so high a river is one dark tone: the sky lies in it, more towards the sun, and the current draws slow streaks along it.
+            const float streak = 0.6 * lattice(float2(dot(at, way) / 70 - v.time * 0.03, dot(at, across) / 4.2), 231) + 0.4 * lattice(float2(dot(at, way) / 23 - v.time * 0.07, dot(at, across) / 1.7), 232);
+            const float sheen = saturate(0.5 - 0.9 * dot((at - v.center) / v.span, SUNWARD));
+            return float4(c * mix(1.0, 0.50 + 0.22 * streak, saturate(l.b * 6)) + skylight(v) * (0.02 + 0.11 * sheen * sheen + 0.04 * streak + 0.02 * wave) * saturate(l.b * 6), 1);
+        }
         const float glint = grainAt(grain, a, 45).a + grainTurned(grain, b, 38).a + 0.7 * wave - 0.10 * dot((at - v.center) / v.span, SUNWARD);
         c += skylight(v) * (0.05 + 0.16 * max(wave + 0.15, 0.0)) * saturate(l.b * 6);
         c += sunlight(v) * l.r * smoothstep(1.34, 1.46, glint) * 0.8 * saturate(l.b * 8);

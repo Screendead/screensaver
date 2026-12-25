@@ -421,7 +421,7 @@ fragment float4 gasFragment(GasOut in [[stage_in]], constant Look& v [[buffer(0)
         // No cloud is a disc: it is torn at its edge, thick in lumps, and the sun is on one side of each of them.
         const float2 r1 = float2(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y), r2 = float2(0.6 * p.x + 0.8 * p.y, -0.8 * p.x + 0.6 * p.y);
         const float puff = 0.45 * frontGrain(r1 * 0.085 + 3, 76) + 0.33 * frontGrain(r2 * 0.21, 77) + 0.22 * frontGrain(r1 * 0.55, 78), thick = saturate(1.1 - d * (0.7 + 0.6 * curl)) * abs(in.thick);
-        const float a = smoothstep(0.25, 0.95, thick * 1.6 + 0.9 * (puff - 0.5)) * 0.72 * min(1.0, abs(in.thick) * 3), lit = 0.70 + 0.6 * puff;
+        const float a = smoothstep(0.25, 1.15, thick * 1.6 + 0.9 * (puff - 0.5)) * 0.60 * min(1.0, abs(in.thick) * 3), lit = 0.70 + 0.6 * puff;
         return float4((in.thick < 0 ? float3(0.40, 0.40, 0.39) : float3(0.24, 0.255, 0.10)) * daylight(v, flatOf(v)) * lit, 1) * a;
     }
     if (v.optic != STRATEGIC) { const float a = saturate((body * 1.5 - 0.55 * curl) * 1.3) * 0.42; return float4(seen(v, 0, (in.thick < 0 ? float3(0.36) : float3(0.24, 0.255, 0.10)) * daylight(v, flatOf(v)), 0.21), 1) * a; }
