@@ -6,7 +6,7 @@ import StrataCore
 /// A fight between two fleets (StrataCore's Armada), and what every picture of it is made from.
 final class Fleet: Fight {
     let lab: Lab, engagement: Engagement, sea: Sea, houses: [House], navy: Navy
-    private(set) var armada: Armada
+    private(set) var armada: Armada, gunner: Gunner, heats: [Gunner.Heat] = []
     var telling: Telling? { armada.telling }
     let plans = FleetPlans(), teller: Teller
     /// How deep it is, once for all; and the waves of a wind at rest, from which any moment of them follows.
@@ -26,6 +26,7 @@ final class Fleet: Fight {
         (self.lab, engagement, self.houses) = (lab, e, houses)
         let navy = Navy[e.era], sea = Sea(seed: lab.seed, size: lab.grid, era: e.era)
         (self.navy, self.sea) = (navy, sea)
+        gunner = put.flatMap { $0.parts.count > 1 ? try? PropertyListDecoder().decode(Gunner.self, from: $0.parts[1]) : nil } ?? Gunner(over: sea.size, across: 0.30)
         if let put {
             guard let data = put.parts.first, let a = try? PropertyListDecoder().decode(Armada.self, from: data), a.n == put.n else { return nil }
             armada = a
@@ -74,6 +75,9 @@ final class Fleet: Fight {
     func tick(_ cb: MTLCommandBuffer) {
         armada.step(sea)
         plans.tick(armada, at: time)
+        let asks = gunner.asks(at: time)
+        if asks { heats = armada.heats(ahead: Gunner.ahead) }
+        gunner.tick(asks ? heats : nil, at: time, dt: 1 / pace)
     }
     func award(to side: Int) { armada.award(to: side, sea) }
     func easel() -> any Easel { FleetChart(self) }
@@ -81,7 +85,8 @@ final class Fleet: Fight {
         armada.hush()
         let e = PropertyListEncoder()
         e.outputFormat = .binary
-        return (try? e.encode(armada)).map { [$0] }
+        guard let armada = try? e.encode(armada), let gunner = try? e.encode(gunner) else { return nil }
+        return [armada, gunner]
     }
     var likeness: UInt64 { armada.likeness }
     var story: String {

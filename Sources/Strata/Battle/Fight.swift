@@ -34,6 +34,9 @@ package protocol Fight: AnyObject {
     func easel() -> any Easel
     /// All that its next tick starts from, but for what its seed makes again.
     var kept: [Data]? { get }
+    /// Where the thermal sight looks, and what it goes by.
+    var gunner: Gunner { get }
+    var heats: [Gunner.Heat] { get }
     /// A digest of all of it: two fights that agree in it are the same fight.
     var likeness: UInt64 { get }
     /// What whoever looks on is told.

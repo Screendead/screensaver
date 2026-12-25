@@ -9,7 +9,7 @@ import simd
 
 let usage = """
   still <out.png> --at 10,60       pictures after that many seconds of the fight, the night before a battle among them (one file per time)
-  contrast <still.png> --at 60     how far each man who stands alone is told from the ground about him in a still of that moment (--span and --center, or --whole 1, as it was made)
+  contrast <still.png> --at 60     how far each man who stands alone is told from the ground about him in a still of that moment (--view, and --span and --center, as it was made)
   clip  <out.mp4> --from 30 --secs 10 [--fps 60] [--speed 1]   from that many seconds of the fight, for so many of the onlooker's, with its sound
   din   <out.wav> --from 30 --secs 20   what the fight sounds like; --marks 1: through the engine the saver plays through (it plays nowhere)
         --sound cannon [--count 6] [--power 1] [--center x,y]   one sound alone, or --sound all: how loud each is
@@ -58,6 +58,7 @@ let usage = """
                                    (--era and --action: those alone; --view satellite or thermal: no other; at --size 1296x838 some ten minutes)
   seams [<worst.png>] --count 40   whether the picture runs on from tick to tick: how far it jumps as one ends and the next begins, in every fight at its busiest or --at so many
                                    seconds; --whole 1: through every optic; a file: the worst of them, before, after, and four times what differs
+  gaze  [--count 3]                how well the thermal sight chooses where to look, over whole fights: every one, or --era and --action, for so many seeds; --marks 1: every moment
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
   all:  --era powder --action battle --view strategic   the age, the sort of fight and what it is seen through: any pair of the first two, finished or not
@@ -289,6 +290,7 @@ case "raids": raids()
 case "craft": craftSheet()
 case "tour": tour()
 case "seams": seams()
+case "gaze": gaze()
 default:
     print(usage)
     exit(a.verb == "help" ? 0 : 2)

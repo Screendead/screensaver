@@ -38,6 +38,7 @@ fragment float4 blastFragment(Blast in [[stage_in]], constant Look& v [[buffer(0
         const float cloud = smoothstep(0.25, 0.9, 1.25 - far / (in.size * (0.45 + 0.9 * in.x)) + 1.1 * (puff - 0.5)) * 0.62 * (1 - in.x) * (1 - in.x);
         const float lit = in.age < 0.07 ? smoothstep(1.0, 0.2, far / (in.size * 0.55 * (0.7 + 0.6 * puff))) * (1 - in.age / 0.07) : 0;
         const float3 smoke = mix(float3(0.09, 0.08, 0.07), float3(0.30, 0.29, 0.27), puff) * (daylight(v, flatOf(v)) + float3(0.02));
+        if (v.optic == THERMAL) { const float gone = exp(-in.age * 9), a = saturate(cloud * (0.4 + 1.2 * gone)); return float4(mix(heatOf(mix(0.30, 1.0, gone)) * a, heatOf(1.6), lit), max(a, lit)); }
         return float4(mix(smoke * cloud, float3(3.2, 2.8, 2.0) / exposureOf(v), lit), max(cloud, lit));
     }
     // Fire: hot in the middle, thrown out in jets, eaten away by its own unevenness, in flat steps of heat with nothing between them.
@@ -105,7 +106,7 @@ fragment float4 craterFragment(Blast in [[stage_in]], constant Look& v [[buffer(
     const float burns = smoothstep(0.0, 0.18, hot);
     c = mix(c, float4(seen(v, 0, mix(smoke, fire, burns), mix(0.32, 1.1 + 1.3 * saturate(hot), burns)), 1), dense * (v.optic == THERMAL ? max(burns, 0.45) : 1.0));
     // For a frame or two it lights the ground about it.
-    if (FED && in.age < 0.16) { const float near = saturate(1 - far / (in.size * 2.15)); c.rgb += float3(1.0, 0.80, 0.52) * 0.9 / exposureOf(v) * near * near * (1 - in.age / 0.16); }
+    if (v.optic == SATELLITE && FED && in.age < 0.16) { const float near = saturate(1 - far / (in.size * 2.15)); c.rgb += float3(1.0, 0.80, 0.52) * 0.9 / exposureOf(v) * near * near * (1 - in.age / 0.16); }
     if (in.age < 0.075) c = mix(c, float4(seen(v, 0, float3(4.0, 3.3, 2.2) / exposureOf(v), 2.6), 1), saturate((in.size * (0.35 + 0.5 * fine) * (0.6 + 0.4 * smoothstep(0.0, 0.03, in.age)) - far) * px * 0.7 + 0.5));
     return c;
 }

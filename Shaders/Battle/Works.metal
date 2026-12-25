@@ -329,7 +329,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
             const float2 down = normalize(c);
             const float3 face = W_STONE[min(all.era, 7u)] * mix(0.34, 0.56, lattice(float2(dot(in.p, float2(-down.y, down.x)) / 1.3, dot(in.p, down) / 9), 95)) * (skylight(v) * 0.7 + sunlight(v) * 0.45 * saturate(dot(down, SUNWARD)));
             const float on = saturate(((kind == W_TOWER ? towerOf(in.seed, half_).x : half_) - off) * px + 0.5);
-            return float4(face * on, on);
+            return float4(felt(v, face, 0.24) * on, on);
         }
         float a = saturate((half_ - off) * px + 0.5) * 0.62 * smoothstep(0.0, 0.12, v.sun);
         // What is low and broken throws a broken shadow.
@@ -354,7 +354,7 @@ fragment float4 workFragment(WorkStrip in [[stage_in]], constant Look& v [[buffe
         const float body = saturate(-out * px + 0.5) * made;
         if (FED && kind >= W_WALL && kind <= W_HOUSE) {
             const float4 built = workBuilt(in, v, all.era, float2(x, y), far);
-            return float4(built.rgb, 1) * saturate(-built.a * px + 0.5);
+            return float4(felt(v, built.rgb, kind == W_HOUSE ? 0.30 : 0.27), 1) * saturate(-built.a * px + 0.5);
         }
         switch (kind) {
             case W_WALL: case W_TOWER: case W_GATE: {

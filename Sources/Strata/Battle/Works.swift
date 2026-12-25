@@ -117,7 +117,7 @@ final class Works: Layer {
         e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         e.setFragmentBytes(&all, length: MemoryLayout<All>.stride, index: 1)
         // The camera's shadows are laid in its shadow pass: here only the side each work shows, and the work.
-        if look.optic == Optic.satellite.number { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 2 * count, baseInstance: count) }
+        if look.optic != Optic.strategic.number { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 2 * count, baseInstance: count) }
         else { e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 2 * count) }
     }
     func shade(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {

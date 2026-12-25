@@ -9,20 +9,10 @@ vertex Trooper entryManVertex(const device EntryMan* men [[buffer(0)]], constant
     const float px = pixelsPerUnit(v) * larger * m.size, reach = 4.4;
     return { float4(onScreen(m.at + leanOf(v, m.at, m.high), v), 0, 1), 2 * (reach * px + 1), reach + 1 / px, m.along, coatOf(v, inkOf(m.side, inks)) * (0.55 + 0.9 * own.x), own, 0, px, RIFLES, m.there, 12, -1, float3(m.gait) };
 }
-vertex Shade entryShadeVertex(const device EntryMan* men [[buffer(0)]], constant Look& v [[buffer(1)]], constant float4* inks [[buffer(2)]], constant float& larger [[buffer(3)]], uint corner [[vertex_id]], uint i [[instance_id]]) {
-    const EntryMan m = men[i];
-    const float px = pixelsPerUnit(v), unit_ = MAN * larger, square = abs(dot(m.along, SUNWARD)), reach = 0.5 * unit_ + 0.6 / px;
-    const float4 man = float4(unit_, m.gait.y, 0.02 + abs(m.gait.x) * (1 - square), mix(0.14, 0.27, square) * m.there);
-    const float long_ = length(shadowOf(v)) * unit_ * (m.gait.y > 1.5 ? 0.3 : m.gait.y > 0.5 ? 1.1 : 1.76);
-    const float2 on = float2(corner & 2 ? long_ + reach : -reach, corner & 1 ? reach : -reach);
-    return { float4(onScreen(m.at + leanOf(v, m.at, m.high) + SUNWARD * on.x + float2(-SUNWARD.y, SUNWARD.x) * on.y, v), 0, 1), on, float2(long_, 0), px, man };
-}
-// On a roof nothing else gathers shadows: his is laid straight onto it.
-fragment float4 entryShadeFragment(Shade in [[stage_in]]) { return float4(0, 0, 0, 0.62 * manShade(in) * step(0.01, in.man.w)); }
 // A rope, and the line of its shadow where `from` says so.
 fragment float4 entryRopeFragment(SpanOut in [[stage_in]], constant Look& v [[buffer(0)]]) {
     const float a = saturate((max(in.half_, 0.45 / in.px) - spanOff(in)) * in.px + 0.5) * min(1.0, in.half_ * in.px * 2.2 + 0.25);
-    return float4(float3(0.05, 0.045, 0.04) * daylight(v, 0.6) * in.stands, 1) * a * (in.from > 0 ? 0.5 : 0.9);
+    return float4(felt(v, float3(0.05, 0.045, 0.04) * daylight(v, 0.6), 0.3) * in.stands, 1) * a * (in.from > 0 ? 0.5 : 0.9);
 }
 // Where a charge has opened a wall: soot up the wall and over the eaves, the dark of the room behind, and what was the wall thrown out across the street.
 struct EntryHole { float4 at [[position]]; float2 on; float px [[flat]]; float seed [[flat]]; float age [[flat]]; };
@@ -44,5 +34,5 @@ fragment float4 entryHoleFragment(EntryHole in [[stage_in]], constant Look& v [[
     float a = max(lump * 0.95, dust * 0.5);
     c = mix(float3(0.19, 0.175, 0.155) * day * (0.8 + 0.4 * mid), c, saturate(lump * 2));
     c = mix(c, float3(0.012) * day, gap);
-    return float4(c, 1) * max(a, gap);
+    return float4(felt(v, c, 0.34), 1) * max(a, gap);
 }

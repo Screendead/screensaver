@@ -9,7 +9,7 @@ extension Mission: PutAway {}
 /// it is on the CPU (Sources/StrataCore/Raid), thirty ticks to a second and shown at that; side 0 is the team.
 final class Raid: Fight {
     let lab: Lab, engagement: Engagement, site: Site, inks: [SIMD4<Float>], names: [String], sun: Float
-    private(set) var mission: Mission
+    private(set) var mission: Mission, gunner: Gunner, heats: [Gunner.Heat] = []
     var telling: Telling? { mission.telling }
     /// The place as the shaders read it: what each cell is made of, whose room it is, what stands in it; and the light of its lamps, four samples to the metre.
     let cells: MTLTexture, glow: MTLTexture, shore: MTLTexture
@@ -39,6 +39,7 @@ final class Raid: Fight {
             (site, mission) = Mission.begin(seed: lab.seed, grid: lab.grid, e, place: place >= 0 ? Int(place) : nil, plays: Int(lab.number("plays", 8)))
         }
         self.site = site
+        gunner = put.flatMap { $0.parts.count > 1 ? try? PropertyListDecoder().decode(Gunner.self, from: $0.parts[1]) : nil } ?? Gunner(over: site.size, across: 0.42)
         let device = lab.gpu.device, d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: site.w, height: site.h, mipmapped: false)
         cells = device.makeTexture(descriptor: d)!
         let bytes = (0..<site.w * site.h).flatMap { [site.ground[$0].rawValue, UInt8(truncatingIfNeeded: Int(site.room[$0]) + 1), site.block[$0], site.room[$0] >= 0 ? site.rooms[Int(site.room[$0])].use.rawValue : 255] }
@@ -72,6 +73,9 @@ final class Raid: Fight {
     func tick(_ cb: MTLCommandBuffer) {
         if let w = mission.wonders, mission.n >= w + 89 { hear() }
         mission.tick(site)
+        let seconds = Float(n) / pace, asks = gunner.asks(at: seconds)
+        if asks { heats = mission.heats(site) }
+        gunner.tick(asks ? heats : nil, at: seconds, dt: 1 / pace)
         guard mission.wonders == mission.n else { return }
         let (m, site, group) = (mission, site, DispatchGroup())
         thought = group
@@ -87,7 +91,7 @@ final class Raid: Fight {
         return d
     }
     func easel() -> any Easel { RaidEasel(self) }
-    var kept: [Data]? { hear(); return mission.data.map { [$0] } }
+    var kept: [Data]? { hear(); return mission.data.flatMap { m in (try? PropertyListEncoder().encode(gunner)).map { [m, $0] } } }
     var likeness: UInt64 { mission.likeness }
 
     var story: String {

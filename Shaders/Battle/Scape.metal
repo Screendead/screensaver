@@ -358,6 +358,8 @@ fragment Plate scapeFragment(Whole in [[stage_in]], constant Look& v [[buffer(0)
     warm = mix(warm, 0.10 + 0.03 * fine, 0.85 * white);
     warm = mix(warm, mix(0.175, 0.11, day) + 0.012 * (n1.r - 0.5), swims) + 0.028 * min(trod.b, 1.2) * (1 - swims) - 0.03 * mud;
     // Hot earth lies in clods, not in a haze.
+    // No two paces of it are equally warm.
+    warm *= 0.72 + 0.34 * lattice(at / 26, 214) + 0.22 * lattice(at / 6.3, 215) + 0.22 * lattice(at / 1.9, 221);
     warm += 0.95 * trod.a * smoothstep(0.30, 0.62, 0.6 * trod.a + 0.9 * (n2.b - 0.3) + 0.8 * fine);
     // Lava, under a crust that has cracked.
     if (in_.y > -4) {
@@ -501,7 +503,7 @@ fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
     float3 c = coat.read(id).rgb / exposureOf(v);
     const float3 l = lie.read(id).rgb;
     // By day the thermal sight sets its black by the warm ground, so that what lives stands out from it.
-    if (v.optic == THERMAL) c *= 1 - 0.5 * v.warm;
+    if (v.optic == THERMAL) c *= 0.62 * (1 - 0.35 * v.warm);
     if (v.optic == THERMAL && l.b <= 0) return float4(c, 1);
     const float2 at = v.center + (in.at.xy / v.out - 0.5) * v.span;
     if (v.optic == SATELLITE) {
@@ -526,16 +528,4 @@ fragment float4 plateFragment(Whole in [[stage_in]], constant Look& v [[buffer(0
         c += sunlight(v) * l.r * smoothstep(1.34, 1.46, glint) * 0.8 * saturate(l.b * 8);
     }
     return float4(c, 1);
-}
-
-// The last step of a photograph, and of a picture by warmth: the exposure, and how it comes up out of the dark and goes back. The coldest come last and go first.
-kernel void expose(texture2d<float> picture [[texture(0)]], texture2d<float, access::write> out [[texture(1)]], constant Look& v [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
-    float3 c = picture.read(id).rgb * exposureOf(v);
-    const float open = smoothstep(0.0, 1.0, v.dawn) * (1 - smoothstep(0.0, 0.95, v.dusk));
-    if (v.optic == THERMAL) { const float shut = 1 - open; c *= saturate(1 - shut * 1.02 + max(c.g - shut * 1.2, 0.0) * 2); } else c *= open * open;
-    // The picture's three channels are not equally fine, and a grey is to be grey.
-    if (v.optic == THERMAL && all(abs(c - c.g) < 0.04 * c.g)) c = c.g;
-    c *= min(1.0, BRIGHTEST / max(max(c.r, max(c.g, c.b)), 1e-3));
-    c = shown(c, v.headroom);
-    out.write(float4(v.encoded ? linearToSRGB(saturate(c)) : c, 1), id);
 }

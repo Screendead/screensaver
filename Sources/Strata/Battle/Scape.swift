@@ -66,34 +66,42 @@ extension Ground {
 }
 
 /// The ground as a camera sees it, for one display (Shaders/Battle/Scape.metal). It is dear and changes slowly, as the sun climbs and shells and feet wear it: so it is drawn onto a
-/// plate a strip at a time, all of it in about half a second, and every picture begins with the plate.
+/// plate a strip at a time, all of it in about half a second, and every picture begins with the plate. A camera that moves has a second plate, somewhat larger than its picture and drawn about
+/// where it is by then, which takes the place of the first once it is done; of either it shows what lies in its frame.
 final class Scape {
     /// One is drawn for each picture, more while the light changes fast, and after so many the plate is new.
     private static let strips = 32
+    private struct Plate { var coat: MTLTexture, lie: MTLTexture, center = SIMD2<Float>() }
+    /// What the picture begins with.
     private(set) var coat: MTLTexture!, lie: MTLTexture!
-    private var laid: MTLTexture!, coats: MTLTexture!, lies: MTLTexture!
-    private var next = 0, last: Look?
+    private var plates: [Plate] = [], laid: MTLTexture!, coats: MTLTexture!, lies: MTLTexture!
+    private var next = 0, last: Look?, room = SIMD2<Int>()
 
-    func develop(_ cb: MTLCommandBuffer, _ lab: Lab, _ look: Look, _ ground: Ground, _ rules: Battle.Rules, blaze: MTLTexture, wear: MTLTexture) {
-        let gpu = lab.gpu.through(look), size = SIMD2<Int>(Int(look.out.x), Int(look.out.y)), high = (size.y + Scape.strips - 1) / Scape.strips
-        if coat?.size != size {
-            (coat, lie) = (lab.texture(Board.light, size), lab.texture(.rgba8Unorm, size))
-            let strip = SIMD2(size.x, high)
+    /// `moves`: whether it does; then it goes by whole pixels (Look.settle).
+    func develop(_ cb: MTLCommandBuffer, _ lab: Lab, _ look: Look, _ ground: Ground, _ rules: Battle.Rules, blaze: MTLTexture, wear: MTLTexture, moves: Bool) {
+        let gpu = lab.gpu.through(look), out = SIMD2<Int>(Int(look.out.x), Int(look.out.y)), px = look.out / look.span
+        if coat?.size != out || moves != (plates.count > 1) {
+            room = moves ? out / 16 : .zero
+            let size = out &+ 2 &* room, strip = SIMD2(size.x, (size.y + Scape.strips - 1) / Scape.strips)
+            plates = (0..<(moves ? 2 : 1)).map { _ in Plate(coat: lab.texture(Board.light, size), lie: lab.texture(.rgba8Unorm, size)) }
+            (coat, lie) = moves ? (lab.texture(Board.light, out), lab.texture(.rgba8Unorm, out)) : (plates[0].coat, plates[0].lie)
             (laid, coats, lies) = (lab.texture(.rgba8Unorm, strip, drawn: true), lab.texture(Board.light, strip, drawn: true), lab.texture(.rgba8Unorm, strip, drawn: true))
             last = nil
         }
-        let whole = last.map { $0.center != look.center || $0.span != look.span || $0.optic != look.optic || abs($0.time - look.time) > 1 || abs($0.sun - look.sun) > 0.05 } ?? true
+        let size = plates[0].coat.size, high = laid.height, off = plates[0].center - look.center
+        let whole = last.map { any(abs(off) * px .> SIMD2<Float>(room) + 0.25) || $0.span != look.span || $0.optic != look.optic || abs($0.time - look.time) > 1 || abs($0.sun - look.sun) > 0.05 } ?? true
         // All of it at once if there is none yet, or another place or another optic is to be seen.
-        let many = whole ? Scape.strips : min(1 + Int(abs(look.sun - last!.sun) * 12000), Scape.strips / 2), first = whole ? 0 : next
+        let many = whole ? Scape.strips : min(1 + Int(abs(look.sun - last!.sun) * 12000), Scape.strips / 2), first = whole ? 0 : next, onto = whole ? 0 : plates.count - 1
         last = look
-        for i in (first..<(first + many)).map({ $0 % Scape.strips }) {
+        if first == 0 { plates[onto].center = look.center }
+        for i in first..<min(first + many, Scape.strips) {
             let top = i * high, rows = min(high, size.y - top)
             guard rows > 0 else { continue }
             var part = look, rules = rules, country = ground.country
-            if look.optic == Optic.satellite.number { (country.under, country.aloft) = (look.center, 1.8 * look.span.x) }
-            part.span.y = look.span.y * Float(high) / look.out.y
-            part.center.y = look.center.y - look.span.y / 2 + look.span.y * (Float(top) + Float(high) / 2) / look.out.y
-            part.out.y = Float(high)
+            (country.under, country.aloft) = (plates[onto].center, 1.8 * look.span.x)
+            part.span = SIMD2(Float(size.x), Float(high)) / px
+            part.center = plates[onto].center + SIMD2(0, (Float(top) + Float(high) / 2 - Float(size.y) / 2) / px.y)
+            part.out = SIMD2(Float(size.x), Float(high))
             func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ things: MTLBuffer? = nil, both: Bool, _ textures: [MTLTexture] = []) {
                 e.setRenderPipelineState(both ? gpu.plate(vertex, fragment) : gpu.shape(vertex, fragment, .rgba8Unorm, .most))
                 if let things { e.setVertexBuffer(things, offset: 0, index: 0) }
@@ -112,7 +120,7 @@ final class Scape {
 
             var e = target([laid])
             // About a place under siege the camera takes the hills for swells of the ground (scapeFragment), which throw no shadows.
-            if look.optic != Optic.satellite.number || ground.environs[12].x == 0 {
+            if ground.environs[12].x == 0 {
                 bind(e, "wholeVertex", "umbraFragment", both: false, [ground.rise])
                 e.setFragmentBytes(&rules, length: MemoryLayout<Battle.Rules>.stride, index: 1)
                 lay(e, 3, 1)
@@ -132,19 +140,31 @@ final class Scape {
             lay(e, 3, 1)
             e.setFragmentBytes(&country, length: MemoryLayout<Ground.Country>.stride, index: 1)
             if ground.lineCount > 0 { bind(e, "courseVertex", "courseFragment", ground.lines, both: true, [ground.grain]); lay(e, 4, ground.lineCount) }
-            if ground.roofCount > 0, country.aloft > 0 { bind(e, "roofFlankVertex", "roofFlankFragment", ground.roofs, both: true); lay(e, 24, ground.roofCount) }
+            if ground.roofCount > 0 { bind(e, "roofFlankVertex", "roofFlankFragment", ground.roofs, both: true); lay(e, 24, ground.roofCount) }
             if ground.roofCount > 0 { bind(e, "roofVertex", "roofFragment", ground.roofs, both: true, [ground.grain]); lay(e, 4, ground.roofCount) }
             if ground.treeCount > 0 { bind(e, "crownVertex", "crownFragment", ground.trees, both: true, [ground.grain]); lay(e, 4, ground.treeCount) }
             e.endEncoding()
 
             let b = cb.makeBlitCommandEncoder()!
-            for (from, to) in [(coats!, coat!), (lies!, lie!)] {
+            for (from, to) in [(coats!, plates[onto].coat), (lies!, plates[onto].lie)] {
                 b.copy(from: from, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: size.x, height: rows, depth: 1), to: to, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: top, z: 0))
             }
             b.endEncoding()
         }
-        next = (first + many) % Scape.strips
+        next = (first + many) >= Scape.strips ? 0 : first + many
+        guard plates.count > 1 else { return }
+        if next == 0, !whole { plates.swapAt(0, 1) }
+        let from = ((look.center - plates[0].center) * px).rounded(.toNearestOrAwayFromZero), x = min(max(Int(from.x) + room.x, 0), 2 * room.x), y = min(max(Int(from.y) + room.y, 0), 2 * room.y), b = cb.makeBlitCommandEncoder()!
+        for (plate, to) in [(plates[0].coat, coat!), (plates[0].lie, lie!)] {
+            b.copy(from: plate, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: x, y: y, z: 0), sourceSize: MTLSize(width: out.x, height: out.y, depth: 1), to: to, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
+        }
+        b.endEncoding()
     }
+}
+
+extension Look {
+    /// Moves by whole pixels alone, so that a plate drawn for one picture does for the next.
+    mutating func settle() { center = (center * out / span).rounded(.toNearestOrAwayFromZero) * span / out }
 }
 
 extension GPU {

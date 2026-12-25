@@ -37,6 +37,7 @@ package final class Battle: Fight {
     private(set) var layers: [any Layer] = []
     /// Where one looks in a city.
     var glide: Glide?
+    package private(set) var gunner: Gunner, heats: [Gunner.Heat] = []
     /// The men as the last tick left them, and room to sort them in.
     let men: MTLBuffer
     private let sorted: MTLBuffer, figures: MTLBuffer, order: MTLBuffer, tallies: MTLBuffer, rows: MTLBuffer, start: MTLBuffer
@@ -75,6 +76,7 @@ package final class Battle: Fight {
         self.lab = lab
         self.command = command
         self.engagement = engagement
+        gunner = command.gunner
         (life, haste) = (lab.number("pace", 8), lab.number("haste", 60))
         pace = command.cadence ?? (command.night > 0 ? haste : life)
         seconds = -1 / pace
@@ -172,7 +174,7 @@ package final class Battle: Fight {
         memset(heard[slot].contents(), 0, heard[slot].length)
     }
     /// Goes on from where another left off.
-    fileprivate func resume(_ was: Battle) { (n, seconds, pace, clock, also) = (was.n, was.seconds, was.pace, was.clock, was.also) }
+    fileprivate func resume(_ was: Battle) { (n, seconds, pace, clock, also, gunner) = (was.n, was.seconds, was.pace, was.clock, was.also, was.gunner) }
     /// The posts of the last tick, for drawing.
     var latest: MTLBuffer { posts[max(n - 1, 0) % posts.count] }
 
@@ -276,6 +278,9 @@ package final class Battle: Fight {
         p.add(lab.gpu.points("dentVertex", "dentFragment", into: ground.relief.pixelFormat), Int(rules.bursts), into: ground.relief, clearing: false, buffers: [bursts], rules, SIMD2<Float>(ground.relief.size))
         p.end()
         reek.tick(cb, self)
+        let asks = gunner.asks(at: seconds), rate = pace / Float(Battle.rate)
+        if asks { heats = command.heats(&gunner, dt: rate / 2, ahead: Gunner.ahead * rate) }
+        gunner.tick(asks ? heats : nil, at: seconds, dt: 1 / pace)
         flying[slot] = cb
         if let aloud {
             let tick = n
@@ -336,16 +341,16 @@ extension Battle {
                                    wit: [.none, .rash, .quick, .full][min(max(Int(lab.number("wit", 3)), 0), 3)], eve: field.setting == nil && lab.number("eve", 1) > 0), e)
             return
         }
-        guard put.parts.count > 2, put.parts[1].count >= 8, put.parts[1].count % 4 == 0, let command = Command(field: field, kept: put.parts[0]) else { return nil }
+        guard put.parts.count > 3, put.parts[1].count >= 8, put.parts[1].count % 4 == 0, let command = Command(field: field, kept: put.parts[0]), let gunner = try? PropertyListDecoder().decode(Gunner.self, from: put.parts[2]) else { return nil }
         self.init(lab, command, e)
-        guard lab.unpack(Array(put.parts.dropFirst(2)), into: living) else { return nil }
-        n = put.n
+        guard lab.unpack(Array(put.parts.dropFirst(3)), into: living) else { return nil }
+        (n, self.gunner) = (put.n, gunner)
         let clocks = put.parts[1].withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
         (seconds, pace, clock) = (clocks[0], clocks[1], Array(clocks.dropFirst(2)))
     }
     package var kept: [Data]? {
-        guard let command = command.kept, let parts = lab.pack(living) else { return nil }
-        return [command, ([seconds, pace] + clock).withUnsafeBytes { Data($0) }] + parts
+        guard let command = command.kept, let gunner = try? PropertyListEncoder().encode(gunner), let parts = lab.pack(living) else { return nil }
+        return [command, ([seconds, pace] + clock).withUnsafeBytes { Data($0) }, gunner] + parts
     }
 
     package var victor: Int? { command.victor }
