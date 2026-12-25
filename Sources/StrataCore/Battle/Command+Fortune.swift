@@ -89,12 +89,15 @@ extension Command {
                 for i in k.units where units[i].fights && (units[i].beset > 2 || units[i].lost) { turned += units[i].strength }
                 let beside = s.corps.indices.contains { o in o != c && !s.corps[o].phantom && simd_distance_squared(s.corps[o].at, k.at) < 340 * 340 && f.gave[o].map { time - $0 > 1 && time - $0 < 15 } ?? false }
                 let part = k.strength / max(k.whole, 0.1)
-                let breaks: Fortune.Why? = part < (leaving ? 0.8 : 0.67) && k.engaged > 0.03 ? .losses : k.nerve < (leaving ? 0.6 : 0.5) ? .nerve : turned > 0.45 * k.strength ? .turned : beside && k.engaged > 0.03 && part < 0.8 ? .beside : nil
+                let breaks: Fortune.Why? = part < (leaving ? 0.8 : 0.67) && k.engaged > 0.03 ? .losses : k.nerve < (leaving ? 0.6 : 0.45) ? .nerve : turned > 0.45 * k.strength ? .turned
+                    : beside && k.engaged > 0.05 && part < 0.8 && k.nerve < 0.8 ? .beside : nil
                 // Whoever is to leave waits on his own ground until those further out have come back, and then goes, one corps after another; the rearguard goes when
                 // nobody else is left before it.
                 func out(_ c: Int) -> Float { simd_distance_squared(s.corps[c].at, seats[side].at) }
                 let last = !stands().contains { $0 != c && $0 != f.rearguard && s.corps[$0].strength > 0.05 && out($0) > out(c) }
-                let home = leaving && (c == f.rearguard ? stands().count <= 1 : last && (field.camps[side].off(k.at) < 30 || out(c) < 220 * 220) || time > f.retreat! + 20)
+                // Nobody leaves within three seconds of the last who went, so that an army goes as one sees armies go, and not all at once.
+                let since = time - (f.gave.compactMap { $0 }.max() ?? -100), sounded = time - (f.retreat ?? time)
+                let home = leaving && (c == f.rearguard ? stands().count <= 1 && since >= 5 : since >= 3 && sounded >= 4 && (last && (field.camps[side].off(k.at) < 30 || out(c) < 220 * 220) || sounded > 24))
                 guard breaks != nil || home else { continue }
                 (f.gave[c], f.why[c]) = (time, breaks ?? .left)
                 if !leaving, !mute { herald(side, .spent(whereabouts(k.at)), nil, at: k.at, weight: 7) }

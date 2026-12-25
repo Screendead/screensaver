@@ -182,6 +182,7 @@ case "play":
         tell(t.fight, digest: true, marks: a.marks ? (t.fight as? Battle).map { contact($0.command) + "; " + astray($0) + "; " + trembling(t) } : nil)
         s += a.every
     }
+    if let b = t.fight as? Battle { annals(b.command) }
     tell(t.fight, digest: true)
     print(String(format: "%.1f s of the fight in %.1f s", Double(t.fight.n) / Double(Battle.rate), CACurrentMediaTime() - start))
 case "war":
