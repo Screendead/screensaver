@@ -30,8 +30,10 @@ final class Lettering {
     private static let letters = Array(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~—–’“”°·×→←↑↓é".utf16)
     private static let place = Dictionary(uniqueKeysWithValues: letters.enumerated().map { ($1, $0) })
 
-    private let device: MTLDevice, face: Face, sizes: [Float], lining: Bool, lock = NSLock()
-    private var cases: [Int: Case] = [:], measures: [String: SIMD2<Float>] = [:], out = SIMD2<Float>()
+    private let device: MTLDevice, face: Face, lining: Bool, lock = NSLock()
+    /// Those that will be asked for.
+    var sizes: [Float]
+    private var cases: [Int: Case] = [:], measures: [String: SIMD2<Float>] = [:], settings: [String: [(letter: Int, at: Float, end: Float)]] = [:], out = SIMD2<Float>()
     private struct Line { let words: String, at: SIMD2<Float>, ink: SIMD4<Float>, size: Float, much: Float, hang: SIMD2<Float>, figures: Bool }
     private var lines: [Line] = []
 
@@ -54,6 +56,11 @@ final class Lettering {
         out = look.out
         let pixels = Set(sizes.map { Lettering.pixels($0, look) })
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in for p in pixels { _ = self?.cut(p) } }
+    }
+    /// Whether that is done; and has it done, if not.
+    func isReady(for look: Look) -> Bool {
+        ready(for: look)
+        return lock.withLock { sizes.allSatisfy { cases[Lettering.pixels($0, look)] != nil } }
     }
     private static func pixels(_ size: Float, _ look: Look) -> Int { max(Int((size * look.out.x / 1728).rounded()), 6) }
 
@@ -96,9 +103,14 @@ final class Lettering {
 
     /// Where each letter begins and the next one would, and which it is.
     private func set(_ words: String, _ font: CTFont, _ size: Float) -> [(letter: Int, at: Float, end: Float)] {
+        let known = "\(size) \(words)"
+        if let k = settings[known] { return k }
         let line = CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, words as CFString, [kCTFontAttributeName: font] as CFDictionary))
         let text = Array(words.utf16), begins = (0...text.count).map { Float(CTLineGetOffsetForStringIndex(line, $0, nil)) + Float($0) * face.apart * size }
-        return text.indices.map { (Lettering.place[text[$0]] ?? 0, begins[$0], begins[$0 + 1] - ($0 == text.count - 1 ? face.apart * size : 0)) }
+        let out = text.indices.map { (letter: Lettering.place[text[$0]] ?? 0, at: begins[$0], end: begins[$0 + 1] - ($0 == text.count - 1 ? face.apart * size : 0)) }
+        if settings.count > 400 { settings = [:] }
+        settings[known] = out
+        return out
     }
 
     /// `pixels`: the size it was asked for in, on this display.
@@ -138,19 +150,20 @@ final class Lettering {
         return c
     }
 
-    /// Draws all that was written since it last did.
-    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, into format: MTLPixelFormat = Board.light) {
+    /// Draws all that was written since it last did. `together`: none of it lies on any other, so that what is of one size goes in one piece.
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, into format: MTLPixelFormat = Board.light, together: Bool = false) {
         ready(for: look)
         defer { lines.removeAll(keepingCapacity: true) }
         guard !lines.isEmpty else { return }
         var look = look
         e.setRenderPipelineState(gpu.shape("letterVertex", "letterFragment", format))
         e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
-        for l in lines {
+        var out: [Letter] = []
+        for (i, l) in lines.enumerated() {
             let pixels = Lettering.pixels(l.size, look), c = cut(pixels), size = Float(pixels), rows = l.words.split(separator: "\n", omittingEmptySubsequences: false).map { l.figures ? line(figures: String($0), size) : set(String($0), c.font, size) }
             let count = Float(rows.reduce(0) { $0 + $1.count }), box = SIMD2(rows.map { $0.last?.end ?? 0 }.max() ?? 0, Float(rows.count) * Lettering.leading * size)
             let corner = -box * (l.hang + 1) / 2
-            var out: [Letter] = [], n: Float = 0
+            var n: Float = 0
             for (k, row) in rows.enumerated() {
                 // A shorter line hangs as the whole does.
                 let aside = (box.x - (row.last?.end ?? 0)) * (l.hang.x + 1) / 2
@@ -165,6 +178,8 @@ final class Lettering {
                     out.append(Letter(at: l.at, off: SIMD2(corner.x + aside + x.at, base) - c.foot, size: SIMD2(repeating: Float(c.side)), from: from, ink: SIMD4(l.ink.x, l.ink.y, l.ink.z, l.ink.w * (1 + 0.8 * (1 - come)) * come * (1 - gone))))
                 }
             }
+            if together, i + 1 < lines.count, lines[i + 1].size == l.size { continue }
+            defer { out.removeAll(keepingCapacity: true) }
             guard !out.isEmpty, let b = out.withUnsafeBytes({ device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { continue }
             var each = UInt32(out.count)
             e.setVertexBuffer(b, offset: 0, index: 0)

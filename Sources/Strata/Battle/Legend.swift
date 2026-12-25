@@ -43,16 +43,20 @@ final class Legend {
     /// A number with its thousands set off.
     private static func said(_ n: Int) -> String { n < 1000 ? "\(n)" : said(n / 1000) + "," + String(String(n % 1000 + 1000).dropFirst()) }
 
-    /// Lays it on a picture that is finished. `light`, 0 to 1: how far it has come up with it.
-    func draw(_ cb: MTLCommandBuffer, _ gpu: GPU, _ tally: Tally, into out: MTLTexture, headroom: Float, optic: Optic, light: Float) {
-        guard light > 0 else { return }
+    /// Lays it on a picture that is finished. `light`, 0 to 1: how far it has come up with it. `waiting`: for its letters to be cut; else it comes a few pictures later, with the light still low.
+    func draw(_ cb: MTLCommandBuffer, _ gpu: GPU, _ tally: Tally, into out: MTLTexture, headroom: Float, optic: Optic, light: Float, waiting: Bool) {
         let scale = Float(out.width) / 1728, pixels = SIMD2<Int>((size * scale).rounded(.up))
         if sheet?.size != pixels {
             let d = MTLTextureDescriptor.kernel(.rgba16Float, width: pixels.x, height: pixels.y)
             d.usage = [.shaderRead, .renderTarget]
             (sheet, shown) = (gpu.device.makeTexture(descriptor: d)!, nil)
         }
-        if shown != tally { write(cb, gpu, tally, SIMD2<Float>(pixels) / scale); shown = tally }
+        let span = SIMD2<Float>(pixels) / scale, page = Look(center: span / 2, span: span, out: SIMD2<Float>(pixels), line: max(1.25 * scale, 1), part: 1, time: 0, dawn: 1, dusk: 0, headroom: 1, encoded: 0, n: 0, rate: 1, optic: Optic.strategic.number, sun: 1, metre: 1)
+        // Lettering reckons its sizes by a picture as wide as the screen, which the sheet is not.
+        letters.sizes = [words, figure].map { $0 * 1728 / span.x }
+        let ready = letters.isReady(for: page)
+        guard light > 0, ready || waiting else { return }
+        if shown != tally { write(cb, gpu, tally, page); shown = tally }
 
         let d = MTLRenderPassDescriptor(), corner = SIMD2(Int((Legend.off.x * scale).rounded()), out.height - Int((Legend.off.y * scale).rounded()) - pixels.y)
         guard corner.y >= 0, corner.x + pixels.x <= out.width else { return }
@@ -75,21 +79,16 @@ final class Legend {
         e.endEncoding()
     }
 
-    private func write(_ cb: MTLCommandBuffer, _ gpu: GPU, _ tally: Tally, _ span: SIMD2<Float>) {
-        let sheet = sheet!, d = MTLRenderPassDescriptor(), format = sheet.pixelFormat, pale = SIMD4<Float>(0.62, 0.68, 0.76, 1)
+    private func write(_ cb: MTLCommandBuffer, _ gpu: GPU, _ tally: Tally, _ look: Look) {
+        let sheet = sheet!, d = MTLRenderPassDescriptor(), format = sheet.pixelFormat, pale = SIMD4<Float>(0.62, 0.68, 0.76, 1), sizes = letters.sizes
         d.colorAttachments[0].texture = sheet
         d.colorAttachments[0].loadAction = .clear
         d.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
         d.colorAttachments[0].storeAction = .store
-        let e = cb.makeRenderCommandEncoder(descriptor: d)!, scale = Float(sheet.width) / span.x
-        var look = Look(center: span / 2, span: span, out: SIMD2<Float>(sheet.size), line: max(1.25 * scale, 1), part: 1, time: 0, dawn: 1, dusk: 0, headroom: 1, encoded: 0, n: 0, rate: 1, optic: Optic.strategic.number, sun: 1, metre: 1)
-        // Lettering reckons its sizes by a picture as wide as the screen, which the sheet is not.
-        let whole = 1728 / span.x
-        func put(_ words: String, _ x: Float, _ y: Float, _ ink: SIMD4<Float>, _ size: Float, _ light: Float, right: Bool, figures: Bool = false) {
-            letters.write(words, at: SIMD2(x, y), ink: ink, size: size * whole, light: light, hang: SIMD2(right ? 1 : -1, 0), figures: figures)
-        }
+        let e = cb.makeRenderCommandEncoder(descriptor: d)!
+        var look = look
         var marks: [Mark] = [], pieces: [Piece] = []
-        for (s, h) in houses.enumerated() { put(h.name, columns[s], Legend.edge + row / 2, h.ink, words, 1.5, right: true) }
+        for (s, h) in houses.enumerated() { letters.write(h.name, at: SIMD2(columns[s], Legend.edge + row / 2), ink: h.ink, size: sizes[0], light: 1.5, hang: SIMD2(1, 0)) }
         for (k, r) in tally.rows.enumerated() {
             let y = Legend.edge + row * (Float(k) + 1.5), gone = r.many.allSatisfy { ($0 ?? 0) == 0 }, at = SIMD2(Legend.edge + Legend.sign * 0.4, y), light: Float = gone ? 0.35 : 1
             switch r.sign {
@@ -100,8 +99,10 @@ final class Legend {
                 marks.append(Mark(at: at, bar: bars * more, round: round * more, light: light))
             case .craft(let craft): pieces.append(Piece(craft, side: 0, at: at, head: SIMD2(1, 0), scale: min(20 / craft.size.x, 13 / craft.size.y), harm: 0))
             }
-            put(r.name, Legend.edge + Legend.sign, y, pale, words, k == 0 ? 1.4 : gone ? 0.42 : 1, right: false)
-            for (s, n) in r.many.enumerated() { if let n { put(Legend.said(n), columns[s], y, houses[s].ink, figure, n == 0 ? 0.4 : k == 0 ? 2.4 : 1.5, right: true, figures: true) } }
+            letters.write(r.name, at: SIMD2(Legend.edge + Legend.sign, y), ink: pale, size: sizes[0], light: k == 0 ? 1.4 : gone ? 0.42 : 1, hang: SIMD2(-1, 0))
+        }
+        for (k, r) in tally.rows.enumerated() {
+            for (s, n) in r.many.enumerated() { if let n { letters.write(Legend.said(n), at: SIMD2(columns[s], Legend.edge + row * (Float(k) + 1.5)), ink: houses[s].ink, size: sizes[1], light: n == 0 ? 0.4 : k == 0 ? 2.4 : 1.5, hang: SIMD2(1, 0), figures: true) } }
         }
         if !marks.isEmpty {
             e.setRenderPipelineState(gpu.shape("legendMarkVertex", "legendMarkFragment", format))
@@ -112,7 +113,7 @@ final class Legend {
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: marks.count)
         }
         Pieces.draw(e, gpu, pieces, look, [pale], shadows: false, into: format)
-        letters.draw(e, gpu, look, into: format)
+        letters.draw(e, gpu, look, into: format, together: true)
         e.endEncoding()
     }
 }
