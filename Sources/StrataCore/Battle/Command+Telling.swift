@@ -4,7 +4,7 @@ import simd
 /// who are to act on it. All of that is so, and is looked up at the moment it is told; where a cause cannot be named, nothing is written. Nothing of the battle follows from it.
 extension Command {
     /// How strong a side and its enemies truly are about a place, in battalions, how much of the enemies runs, and the middle of either.
-    private func about(_ p: SIMD2<Float>, _ reach: Float, _ side: Int) -> (own: Float, foes: Float, runs: Float, at: SIMD2<Float>, foesAt: SIMD2<Float>) {
+    func about(_ p: SIMD2<Float>, _ reach: Float, _ side: Int) -> (own: Float, foes: Float, runs: Float, at: SIMD2<Float>, foesAt: SIMD2<Float>) {
         var own: Float = 0, foes: Float = 0, runs: Float = 0, at = SIMD2<Float>(), foesAt = SIMD2<Float>()
         for u in units where !u.phantom && u.report.men + u.report.broken > 0 && simd_distance_squared(u.report.at, p) < reach * reach {
             if u.side == side { own += u.strength; at += u.report.at * u.strength } else if !beaten[u.side] { foes += u.strength; foesAt += u.report.at * u.strength; runs += u.report.broken * u.drill.worth / 500 }
@@ -54,18 +54,21 @@ extension Command {
             guard here.own > 1.15 * here.foes, here.foes > 0.2 else { return nil }
             let place = whereabouts(here.foesAt)
             return (here.runs > 0.15 * here.foes ? .giving(place) : .thin(place), here.foesAt, place)
-        case .round: return about(spot, 190, s.side).foes < 0.5 ? (.open(part(spot)), spot, part(spot)) : nil
+        case .round: return roundabout(s, new).map { (.open($0), spot, $0) }
         case .seat: return about(spot, 200, s.side).foes < 2 ? (.bare, spot, part(spot)) : nil
         case .home:
             let near = about(spot, 0.75 * simd_distance(s.at, spot), s.side)
             return near.foes > 1.5 ? (.behind, near.foesAt, part(near.foesAt)) : nil
         case .rest: let k = s.corps[Int(new.spot)]; return (.spent(whereabouts(k.at), after: 0), k.at, whereabouts(k.at))
         case .stand: return s.strength < 0.75 * s.whole ? (.weak, s.at, part(s.at)) : nil
+        case .next where mortal && new.idea.map({ fortunes[$0.foe].retreat != nil }) ?? false: return (.fleeing, seats[new.idea!.foe].at, part(seats[new.idea!.foe].at))
         case .next:
             // That one is beaten has been told (triumph): now it is about who is left.
             let left = (0..<sides).filter { !beaten[$0] && $0 != s.side }
             return s.idea.map { (left.count == 1 ? .only(houses[left[0]].name) : .finished(houses[$0.foe].name), seats[$0.foe].at, part(seats[$0.foe].at)) }
         case .turn:
+            // Whoever goes on with what he said he would do says nothing.
+            guard title(new, of: s) != schemes[s.side].spoken ?? s.idea.map({ title($0, of: s.side) }) else { return nil }
             // Where most of his men are fighting for the old plan.
             guard let main = s.corps.filter({ !$0.phantom && $0.engaged > 0.03 }).max(by: { $0.strength < $1.strength }) else { return nil }
             let there = about(main.at, 240, s.side)
@@ -77,7 +80,7 @@ extension Command {
     /// A little before a general's second thoughts are heard he hears what has set him thinking; or with them, if they were not ready sooner.
     func foretell(_ s: Staff, _ t: Thought) {
         telling.awaits[s.side] = t.due
-        guard telling.met, telling.open == nil, let new = t.choice, new.why != nil, telling.room(new.idea != s.idea ? 9 : 6, at: clock),
+        guard telling.met, telling.open == nil, let new = t.choice, new.why != nil, heeded(s, new), telling.room(new.idea != s.idea ? 9 : 6, at: clock),
               s.corps.indices.contains(where: { $0 < new.legs.count && !new.legs[$0].isEmpty && new.legs[$0] != bidden(s.corps[$0]) }), let (word, at, place) = cause(s, new) else { return }
         let to = tent(s.side), comes = clock + (simd_distance(at, to) < 30 ? 0 : 1), answers = clock + Telling.ahead
         if time >= t.due || telling.lines.contains(where: { $0.born > clock - 4 && $0.gone > clock }) { telling.open = Telling.Open(side: s.side, until: answers + 1, place: place, late: word.said(era), at: at); return }
@@ -91,6 +94,8 @@ extension Command {
     func answer(_ s: Staff, _ new: Choice, _ c: Int) {
         guard let open = telling.open, open.side == s.side, let why = new.why else { return }
         telling.open = nil
+        schemes[s.side].told = why == .turn || why == .next ? nil : c
+        if why == .turn, new.idea?.kind == .counter { heard.said[s.side * 64 + 19] = nil }
         let who = party(s, c), place = open.place
         let words: String
         switch why {
@@ -101,7 +106,10 @@ extension Command {
         case .home: words = Word.back(who).said(era)
         case .rest: words = Word.home(place).said(era)
         case .stand: words = Word.stand.said(era)
-        case .turn, .next: words = new.idea.map { title($0, of: s.side) } ?? ""
+        case .next where mortal && new.idea.map({ fortunes[$0.foe].retreat != nil }) ?? false: words = Word.pursue.said(era)
+        case .turn, .next:
+            words = title(new, of: s)
+            schemes[s.side].spoken = words
         }
         guard let late = open.late else { say(s, c, words, at: clock); return }
         telling.hush(clock)
@@ -174,7 +182,7 @@ extension Command {
             (heard.holders[p], heard.places[p]) = (won, time)
         }
         // Men who are none, seen through; not where one also sees some who are.
-        if let j = s.sightings.indices.first(where: { j in s.sightings[j].empty && units[j].seen && units[j].phantom && time - s.sightings[j].time < 3
+        if let j = s.sightings.indices.first(where: { j in s.sightings[j].empty && !beaten[units[j].side] && (!mortal || fortunes[units[j].side].retreat == nil) && units[j].seen && units[j].phantom && time - s.sightings[j].time < 3
             && !units.contains { $0.side != s.side && $0.fights && !$0.phantom && simd_distance_squared($0.report.at, s.sightings[j].at) < 170 * 170 } }), fresh(s.side, 13, every: 1000) {
             news(s.side, .straw, at: s.sightings[j].at, weight: 6)
         }
@@ -201,7 +209,8 @@ extension Command {
         guard !mute, time > 1, staffed else { return }
         let left = (0..<sides).filter { !beaten[$0] && $0 != side }
         if left.count == 1 { news(left[0], besieging == nil ? .victory : left[0] == 1 ? .kept : .stormed, at: seats[side].at, weight: 10) }
-        else if let w = left.first(where: { staffs[$0].idea?.foe == side }) ?? left.first { news(w, .finished(houses[side].name), at: seats[side].at, weight: 9) }
+        // He says it who stands there.
+        else if case let own = left.map({ about(seats[side].at, 400, $0).own }), let w = own.max() ?? 0 > 0.3 ? left[own.firstIndex(of: own.max()!)!] : left.first(where: { staffs[$0].idea?.foe == side }) ?? left.first { news(w, .finished(houses[side].name), at: seats[side].at, weight: 9) }
     }
 
     // MARK: A city

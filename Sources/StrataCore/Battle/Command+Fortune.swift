@@ -82,10 +82,17 @@ extension Command {
         return out.sorted { $0.0 < $1.0 }
     }
 
+    /// What is told of a corps that has given way there. Each part of the field is named once: what has broken there has broken.
+    private func yielded(_ side: Int, _ at: SIMD2<Float>) -> Word? {
+        let parts = ["the middle", "the north", "the south", "the east", "the west"].map { $0 == part(at).name }, told = parts.indices.reduce(0) { $0 + (heard.said[side * 64 + 40 + $1] == nil ? 0 : 1) }
+        return fresh(side, 40 + (parts.firstIndex(of: true) ?? 0), every: 1000) ? .spent(whereabouts(at), after: told) : nil
+    }
+    /// That he has too few men left, which he says once, and after that where he is losing them.
+    private func waning(_ side: Int, _ at: SIMD2<Float>) -> Word { fresh(side, 18, every: 1000) ? .weak : .losing(whereabouts(at)) }
     /// Another corps takes over an attack from one that can go no further.
     func relieved(_ s: Staff, _ c: Int) {
-        guard !mute, staffed else { return }
         let k = s.corps[c]
+        guard !mute, staffed, fresh(s.side, 17, every: 1000) else { return }
         herald(s.side, .relieve(k.horse ? .horse : .men(whereabouts(k.at))), nil, at: k.at, weight: 6)
     }
 
@@ -135,7 +142,7 @@ extension Command {
             let standing = stands().filter { s.corps[$0].strength > 0.05 }, whole = s.corps.reduce(Float(0)) { $0 + ($1.phantom ? 0 : $1.whole) }
             let given = s.corps.indices.reduce(Float(0)) { $0 + (f.gave[$1] != nil && !s.corps[$1].phantom ? s.corps[$1].whole : 0) }
             // Whoever stands whole behind the others, with nothing on his hands, is what a general has left to send.
-            let fresh = f.retreat != nil || f.pursues != nil ? [] : standing.filter { c in let k = s.corps[c]; return f.sent[c] == nil && k.strength > 0.75 * k.whole && k.engaged < 0.03 && !pours(k) }
+            let spare = f.retreat != nil || f.pursues != nil ? [] : standing.filter { c in let k = s.corps[c]; return f.sent[c] == nil && k.strength > 0.75 * k.whole && k.engaged < 0.03 && !pours(k) }
             func send(_ c: Int, to at: SIMD2<Float>, hears: Word?) {
                 let k = s.corps[c], place = whereabouts(at)
                 f.sent[c] = time
@@ -149,15 +156,15 @@ extension Command {
             for b in s.corps.indices where !f.answered[b] && f.retreat == nil {
                 guard let at = f.fell[b], let t = f.gave[b], f.why[b] != .gone, f.why[b] != .left, time - t < 12 else { continue }
                 f.answered[b] = true
-                let hears = Word.spent(whereabouts(at), after: f.answered.filter { $0 }.count - 1)
-                if let c = fresh.filter({ f.sent[$0] == nil }).min(by: { simd_distance_squared(s.corps[$0].at, at) < simd_distance_squared(s.corps[$1].at, at) }) { send(c, to: at, hears: hears) }
-                else if !mute { herald(side, hears, nil, at: at, weight: 7) }
+                let hears = mute ? nil : yielded(side, at)
+                if let c = spare.filter({ f.sent[$0] == nil }).min(by: { simd_distance_squared(s.corps[$0].at, at) < simd_distance_squared(s.corps[$1].at, at) }) { send(c, to: at, hears: hears ?? .losing(whereabouts(at))) }
+                else if let hears { herald(side, hears, nil, at: at, weight: 7) }
             }
             // A third gone, or the day as good as lost: before anything else, all that is still whole goes in where the fight is.
             let failing = lost > 0.33 || will[side] <= 0 || given > 0.45 * whole
             if failing, f.retreat == nil, f.pursues == nil {
                 let hot = standing.filter { s.corps[$0].engaged > 0.03 }.max { s.corps[$0].strength * s.corps[$0].engaged < s.corps[$1].strength * s.corps[$1].engaged }.map { s.corps[$0].at } ?? s.foesAt
-                for (n, c) in fresh.filter({ f.sent[$0] == nil }).enumerated() { send(c, to: hot, hears: n == 0 ? .weak : nil) }
+                for (n, c) in spare.filter({ f.sent[$0] == nil }).enumerated() { send(c, to: hot, hears: n > 0 || mute ? nil : waning(side, hot)) }
             }
             // Until those have come to blows, or been thrown back, nothing is given up.
             let coming = standing.contains { c in f.sent[c].map { time - $0 < 14 && s.corps[c].engaged < 0.03 && s.corps[c].strength > 0.75 * s.corps[c].whole } ?? false }
@@ -167,7 +174,7 @@ extension Command {
                 (s.thought, s.ponders) = (nil, .infinity)
                 if parts[side] >= best - 0.04, will[side] > 0, given <= 0.45 * whole {
                     for c in standing { bid(s, c, legs: [Leg(spot: spot(near: s.corps[c].at), kind: .hold)]) }
-                    herald(side, .weak, .halt, at: s.at, weight: 8)
+                    if !mute { herald(side, waning(side, s.at), .halt, at: s.at, weight: 8) }
                 }
             }
             // Whoever is the worse off for it goes, and so does whoever has stood a while without being the better; and whoever has lost two fifths, or half his corps.
@@ -178,7 +185,8 @@ extension Command {
                 (f.retreat, f.spent, f.rearguard) = (time, f.spent ?? time, standing.max { worth($0) < worth($1) })
                 (s.thought, s.ponders) = (nil, .infinity)
                 if let c = f.rearguard { bid(s, c, legs: [Leg(spot: spot(near: s.corps[c].at), kind: .hold)]) }
-                herald(side, .lost, .retreat, at: s.at, weight: 9)
+                // Why, unless he has said it before.
+                if !mute { herald(side, given > 0.45 * whole ? .half : fresh(side, 18, every: 1000) ? .weak : .lost, .retreat, at: s.at, weight: 9) }
                 // Whoever stays goes after them. Horse that is near rides in among them without waiting to be told; the line goes forward into their camp.
                 for o in staffs where o.side != side && !beaten[o.side] && fortunes[o.side].retreat == nil && fortunes[o.side].pursues == nil && (sides == 2 || o.idea?.foe ?? side == side || fortunes[o.side].locked == side) {
                     (fortunes[o.side].pursues, fortunes[o.side].quarry) = (time, side)
