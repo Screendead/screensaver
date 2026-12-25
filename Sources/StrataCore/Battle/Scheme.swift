@@ -31,6 +31,8 @@ package struct Scheme: Codable {
     package var made: Float = 0
     /// The corps his last order named, if it was for one of them.
     var told: Int? = nil
+    /// The plan he last gave out by day, in his words.
+    var spoken: String? = nil
     /// Great bodies so far.
     var serial = 0
 }

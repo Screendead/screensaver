@@ -67,6 +67,8 @@ extension Command {
             let left = (0..<sides).filter { !beaten[$0] && $0 != s.side }
             return s.idea.map { (left.count == 1 ? .only(houses[left[0]].name) : .finished(houses[$0.foe].name), seats[$0.foe].at, part(seats[$0.foe].at)) }
         case .turn:
+            // Whoever goes on with what he said he would do says nothing.
+            guard title(new, of: s) != schemes[s.side].spoken ?? s.idea.map({ title($0, of: s.side) }) else { return nil }
             // Where most of his men are fighting for the old plan.
             guard let main = s.corps.filter({ !$0.phantom && $0.engaged > 0.03 }).max(by: { $0.strength < $1.strength }) else { return nil }
             let there = about(main.at, 240, s.side)
@@ -105,7 +107,9 @@ extension Command {
         case .rest: words = Word.home(place).said(era)
         case .stand: words = Word.stand.said(era)
         case .next where mortal && new.idea.map({ fortunes[$0.foe].retreat != nil }) ?? false: words = Word.pursue.said(era)
-        case .turn, .next: words = title(new, of: s)
+        case .turn, .next:
+            words = title(new, of: s)
+            schemes[s.side].spoken = words
         }
         guard let late = open.late else { say(s, c, words, at: clock); return }
         telling.hush(clock)
