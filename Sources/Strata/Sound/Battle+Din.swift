@@ -55,6 +55,8 @@ extension Battle {
                     if drill.craft != Craft.elephant.rawValue { d.add(.wheels, at: at, power: 0.5, many: moving * hurried) }
                 } else if drill.arm == .horse || drill.dress == Dress.rider.rawValue {
                     d.add(.hooves, at: at, power: max(works, 0.25), many: moving * hurried)
+                } else {
+                    d.add(.march, at: at, power: works, many: moving * hurried)
                 }
             }
             if blows > 0 { d.add(.clash, at: at, many: blows) }
@@ -76,7 +78,8 @@ extension Battle {
                 switch what & 255 {
                 case 2: d.add(.bomb, at: at, moment: moment, size: size)
                 case 3: d.add(.magazine, at: at, moment: moment, size: size)
-                default: d.add(age < 3 ? .crash : .blast, at: at, moment: moment, size: size)
+                // Before shells, what a gun or an engine throws does not burst: a ball ploughs into the field, a stone into a wall.
+                default: d.add(age < 3 || age == 3 && size < 8 ? .crash : .blast, at: at, moment: moment, size: size)
                 }
             }
         }
