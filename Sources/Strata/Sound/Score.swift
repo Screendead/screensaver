@@ -178,7 +178,7 @@ final class Score {
             case .bronze: (single, bed) = (0.5, 0.48)
             case .antiquity: (single, bed) = (0.95, 1.5)
             case .medieval: (single, bed) = (0.62, 1.7)
-            case .powder: (single, bed) = (0.52, 0.85)
+            case .powder: (single, bed) = (0.58, 0.85)
             case .drones: (single, bed) = (0.8, 1)
             default: (single, bed) = (0.75, 0.9)
             }
@@ -452,13 +452,13 @@ final class Score {
             // What is seen is heard: every burst as loud as it is large, the largest this fight has shown at full and one a seventh as large 17 dB
             // under it, and as long as it is large: a small one a clap and a quarter of a second, a large one all of itself. Where nobody says how
             // large, as loud as it is said to be. A ball or a stone that only strikes is a thud, under the gun that threw it. A gun that fires is
-            // its clap, in front: at sea all there is, on land half a second of it; and at sea, where great guns and small are seen side by side, as loud as its flash is large.
+            // its clap, in front, a cannon's more than its loudest sample tells, for its blow is short: at sea all there is, on land half a second of it; and at sea, where great guns and small are seen side by side, as loud as its flash is large.
             for (v, n) in shown where v != .magazine && v != .cannon && v != .gun && v != .launch { largest = max(largest, n.size) }
             for (v, n) in seen {
                 let burst = v == .blast || v == .bomb || v == .crash || v == .plates || v == .splash, strike = v == .crash && era == 3 && !sea
                 let size = n.size > 0 ? n.size : v == .bomb ? 15 : 4 + 10 * n.power
                 let heavy = (v == .blast || v == .bomb) && size >= 14 && bank?.has(.bomb, age: age) ?? false
-                let level: Float = v == .magazine ? 1 : !burst ? mix.gun * (n.size > 0 ? min(n.size / 11, 1) : 1) : mix.shell * (n.size > 0 ? min(max(size / largest, 0.14), 1) * (strike ? 0.5 : 1) : 0.3 + 0.7 * min(n.power, 1))
+                let level: Float = v == .magazine ? 1 : !burst ? mix.gun * (v == .cannon ? 1.6 : 1) * (n.size > 0 ? min(n.size / 11, 1) : 1) : mix.shell * (n.size > 0 ? min(max(size / largest, 0.14), 1) * (strike ? 0.5 : 1) : 0.3 + 0.7 * min(n.power, 1))
                 let hold: Float = v == .magazine || v == .catapult ? -1 : !burst ? (sea ? 0 : 0.5) : strike || size < 6 ? 0.2 + 0.15 * luck() : size < 12 ? 0.6 : 0
                 let count = min(Int(n.many + luck()), 10)
                 for k in 0..<count {

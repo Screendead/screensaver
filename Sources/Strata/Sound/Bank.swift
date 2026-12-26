@@ -157,7 +157,7 @@ package final class Bank {
     func has(_ v: Voice, age: Int) -> Bool { singles[Int(v.rawValue)].contains { takes[$0].eras & (UInt32(1) << UInt32(age)) != 0 } }
     /// Whether it has a loop of a voice for an age.
     func loops(_ v: Voice, age: Int) -> Bool { loop(v, age: age, place: 0) != nil }
-    /// Which make of gun a battery has, always the same, of those the age has: a great one of the heavier half, any other of the lighter. A make of which there are fewer than three shots is
+    /// Which make of gun a battery has, always the same, of those the age has: a great one of the heavier half, any other of the lighter, and batteries of neighbouring numbers seldom the same. A make of which there are fewer than three shots is
     /// passed over where there are others: fifteen guns would fire the same shot again and again.
     func make(_ v: Voice, age: Int, battery: Int32, great: Bool) -> Int? {
         let bit = UInt32(1) << UInt32(age)
@@ -167,7 +167,7 @@ package final class Bank {
         }
         let enough = min(makes.map(\.shots).max() ?? 0, 3), fit = makes.filter { $0.shots >= enough }, half = (fit.count + 1) / 2
         guard half > 0 else { return nil }
-        return fit[(great ? 0 : fit.count - half) + Int(UInt32(bitPattern: battery) &* 2_654_435_761 >> 16) % half].make
+        return fit[(great ? 0 : fit.count - half) + Int(UInt64(UInt32(bitPattern: battery) &* 2_654_435_761) * UInt64(half) >> 32)].make
     }
     /// A single take of a voice for an age: by the luck given, likelier the nearer it was recorded to how far off it is heard, the more so the `sharp`er,
     /// and never the one before. Of one `make` alone, if it is said, wherever it was recorded.
