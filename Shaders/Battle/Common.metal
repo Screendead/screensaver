@@ -39,6 +39,7 @@ struct Rules {
     uint kinds;                     // sorts of troops there are, sixteen at most
     uint rigs;                      // bodies there are, wrecks and all (Rigs.metal)
     uint works;                     // something is built on the field (Works.metal)
+    uint tinder;                    // whoever is on the field minds a fire, and so whatever falls and goes up burns where it lies
 };
 constant float CELL = 4, DT = 1.0 / 30;
 // Fire (Blaze.metal) is kept by cells of so many units, and one that burns hotter than this nobody walks into.
@@ -88,7 +89,8 @@ static inline uint kindBy(uint side) { return ((side >> 2) & 7) | ((side >> 22) 
 static inline uint blastOf(uint burst) { return (burst >> 10) & 7; }
 // A burst. 32 bytes. kind: from bit 8 whose troops fired it, counted from 1.
 struct Burst { float2 at; float size, hurt; uint born, side, seed, kind; };
-struct Grave { float2 at; uint born, side; };
+struct Grave { float2 at; uint born, side; };        // side: 256 with it for a gun
+constant uint GUN_LOST = 256;
 
 static inline uint cellOf(float2 at, constant Rules& r) {
     const int2 c = clamp(int2(at / CELL), int2(0), r.cells - 1);

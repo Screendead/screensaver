@@ -33,6 +33,10 @@ package struct Armada: Codable {
         package var hull: Float = 1, crew: Float = 1, drive: Float = 1, fire: Float = 0
         /// How far it has gone down: 0 afloat, 1 out of sight.
         package var gone: Float = 0
+        /// How far what drives it has come down, for the eye: its masts over the side, its funnels.
+        package var ruin: Float = 0
+        /// Nothing drives it any more: it lies where it was stopped, and drifts, and everybody else has to go round it.
+        package var lame: Bool { drive < 0.2 }
         /// Seconds until each of its guns may fire again; a broadside has two, one for each side.
         var load = SIMD4<Float>(repeating: 0)
         /// How far it bears off from its captain's course, and how much of his pace it makes, or how much at the least, to keep clear of others.
@@ -221,8 +225,8 @@ package struct Armada: Codable {
     /// Taken: a few of those who took it bring it home.
     @inline(__always) func prize(_ i: Int) -> Bool { ships[i].state == .struck && ships[i].side != ships[i].first }
     @inline(__always) func fights(_ i: Int) -> Bool { ships[i].state == .fights }
-    /// How much of her length the sea has closed over.
-    package static func drowned(_ s: Ship) -> Float { min(max((s.gone - 0.15) / 0.83, 0), 1) }
+    /// How much of her length the sea has closed over: she lies a hulk for a good while first.
+    package static func drowned(_ s: Ship) -> Float { min(max((s.gone - 0.4) / 0.58, 0), 1) }
     /// What a side still has that will fight.
     package func strength(_ s: Int) -> Float {
         let rigs = navy.rigs
@@ -279,7 +283,7 @@ package struct Armada: Codable {
     package var likeness: UInt64 {
         var h: UInt64 = 0xCBF2_9CE4_8422_2325
         func mix(_ f: Float) { h = (h ^ UInt64(f.bitPattern)) &* 0x100_0000_01B3 }
-        for s in ships { for f in [s.at.x, s.at.y, s.head, s.speed, s.hull, s.crew, s.drive, s.fire, s.gone, s.aim, s.seen, s.heat, Float(s.side), Float(s.state.rawValue), Float(s.target)] { mix(f) } }
+        for s in ships { for f in [s.at.x, s.at.y, s.head, s.speed, s.hull, s.crew, s.drive, s.fire, s.gone, s.ruin, s.aim, s.seen, s.heat, Float(s.side), Float(s.state.rawValue), Float(s.target)] { mix(f) } }
         for r in runners where r.kind != .none { for f in [r.at.x, r.at.y, r.head, r.left] { mix(f) } }
         for s in shots { mix(s.to.x); mix(s.lands) }
         for p in puffs where p.born > 0 { mix(p.at.x); mix(p.born) }

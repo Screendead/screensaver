@@ -210,7 +210,7 @@ kernel void moveOf(const device Soldier* sorted [[buffer(0)]], device Soldier* m
                 driven[own].heat = 1.6;
                 shots[atomic_fetch_add_explicit(&heads[0], 1, memory_order_relaxed) % r.shots] = { a.at, a.at, r.n, r.n + 1 + self % 3, side | (a.unit << 10 | 512 | self) << 5 | STRIKES << 26, unit(pcg3(uint3(own, r.seed, 61)).x) < 0.45 ? 9u : 4u };
             }
-        } else if (!off && !(p.flags & PHANTOM)) graves[atomic_fetch_add_explicit(&heads[2], 1, memory_order_relaxed)] = { a.at, r.n, side };
+        } else if (!off && !(p.flags & PHANTOM)) graves[atomic_fetch_add_explicit(&heads[2], 1, memory_order_relaxed)] = { a.at, r.n, side | (arm == GUNS ? GUN_LOST : 0) };
         a.mood = 0;
         men[i] = a;
         return;

@@ -37,10 +37,10 @@ extension Armada {
     }
     @inline(__always) private func rigs(_ i: Int) -> Rig { rig(i) }
 
-    /// Whether a friend stands in the way.
+    /// Whether a friend stands in the way, or a wreck.
     private func masked(_ i: Int, _ to: SIMD2<Float>, _ rigs: [Rig]) -> Bool {
         let from = ships[i].at, d = to - from, far = simd_length(d), u = d / max(far, 1)
-        for j in ships.indices where j != i && ships[j].side == ships[i].side && afloat(j) {
+        for j in ships.indices where j != i && (ships[j].side == ships[i].side && afloat(j) || !afloat(j) && solid(j)) {
             let o = ships[j].at - from, x = simd_dot(o, u)
             if x > 0, x < far, abs(simd_dot(o, leftOf(u))) < rigs[Int(ships[j].rig)].long * 0.38 { return true }
         }
@@ -110,7 +110,8 @@ extension Armada {
         // End on only half of them bear.
         let bears = abs(simd_dot(heading(a.head), d / max(far, 1))), many = max(Int((Float(g.shots) * (bears > 0.88 ? 0.5 : 1)).rounded()), 1)
         ships[i].load[k] = g.load * dice.uniform(0.9, 1.15)
-        ships[i].found += 1
+        // Whoever lies still is soon found.
+        ships[i].found += e.lame ? 3 : 1
         ships[i].heat = 1
         let found = a.found, u = d / max(far, 1), flight = far / g.speed + 0.2, off_ = g.spread * (0.3 + 0.7 * far / g.range), long = dice.normal() * off_ * 0.9 / (1 + found * 0.7), wide = dice.normal() * off_ * 0.35 / (1 + found * 0.7)
         let lead = e.at + heading(e.head) * e.speed * flight
@@ -270,14 +271,14 @@ extension Armada {
                 if (n + j) % 3 == 0 { bang(.arrows, s.to, 2, side: Int(s.side)) }
                 if dice.uniform() < 0.0035 * Float(dream ? 5 : 1), era == .bronze { ships[j].fire = max(ships[j].fire, 0.12) }
             case .broadside:
-                ships[j].hull -= p * 0.6
+                ships[j].hull -= p * 0.8
                 ships[j].crew -= p * 0.75
-                ships[j].drive = max(ships[j].drive - p * 0.8 * dice.uniform(), 0)
-                if dice.uniform() < 0.004 { ships[j].fire = max(ships[j].fire, 0.1) }
+                ships[j].drive = max(ships[j].drive - p * 2 * dice.uniform(), 0)
+                if dice.uniform() < 0.012 * Float(dream ? rigs[Int(ships[Int(s.by)].rig)].guns[0].shots / 3 : 1) { ships[j].fire = max(ships[j].fire, 0.15) }
                 bang(.hit, s.to, 5, side: Int(s.side), way: simd_normalize(s.to - s.from))
             default:
                 ships[j].hull -= p
-                ships[j].drive = max(ships[j].drive - p * 0.6 * dice.uniform(), 0.15)
+                ships[j].drive = max(ships[j].drive - p * dice.uniform(), min(ships[j].drive, 0.21))
                 ships[j].crew -= p * 0.3
                 if dice.uniform() < (s.kind == .turret ? 0.3 : 0.08) { ships[j].fire = min(ships[j].fire + 0.16, 1) }
                 bang(.burst, s.to, s.kind == .turret ? 11 : 5, side: Int(s.side), way: simd_normalize(s.to - s.from))
@@ -316,12 +317,24 @@ extension Armada {
         }
     }
 
+    /// Her masts go over the side, her oars are matchwood, or her engines stop: she lies where she is.
+    private mutating func stops(_ i: Int, _ rig: Rig) {
+        ships[i].drive = 0.05
+        if rig.drive == .screw {
+            ships[i].fire = min(ships[i].fire + 0.2, 1)
+            bang(.burst, ships[i].at - heading(ships[i].head) * rig.long * 0.12, max(rig.wide * 0.9, 8), side: Int(ships[i].side))
+        } else { bang(.ram, ships[i].at, max(rig.wide * 0.8, 9), side: Int(ships[i].side), way: leftOf(heading(ships[i].head))) }
+    }
+
     /// Fire, water, and what they leave of a ship.
     mutating func damage(_ sea: Sea, _ rigs: [Rig], _ dt: Float) {
-        let sinks: Float = switch era { case .bronze, .antiquity: 9; case .medieval, .powder: 13; case .greatWar: 15; default: 12 }
+        let sinks: Float = switch era { case .bronze, .antiquity: 15; case .medieval, .powder: 22; case .greatWar: 24; default: 22 }
         for i in ships.indices where ships[i].state != .gone {
             let rig = rigs[Int(ships[i].rig)]
             ships[i].heat *= exp(-dt / 5)
+            if ships[i].state == .sinks || ships[i].lame { ships[i].ruin = min(ships[i].ruin + dt * 0.5, afloat(i) ? 0.7 : 1) }
+            // Badly hurt, she loses what drives her sooner or later.
+            if afloat(i), !ships[i].lame, rig.bomb == 0, rig.hull > 0.1, ships[i].hull < 0.45 * rig.hull || ships[i].drive < 0.35, dice.uniform() < dt * 0.09 { stops(i, rig) }
             if ships[i].fire > 0 {
                 let men = min(ships[i].crew / rig.crew, 1)
                 ships[i].fire = min(max(ships[i].fire + dt * (0.045 * ships[i].fire + 0.004 - (afloat(i) ? 0.042 * men : 0)), 0), 1)
@@ -416,6 +429,8 @@ extension Armada {
             } else { ships[i].state = .runs }
             ships[i].quits = .infinity
         }
+        // Who cannot get away gives up, where that is done.
+        for i in ships.indices where ships[i].state == .runs && ships[i].lame && era.number <= Era.powder.number { ships[i].state = .struck }
         // And whoever is caught up with strikes, where ships are taken; the others are let go.
         guard !dream, era == .bronze || era == .antiquity || era == .medieval || era == .powder else { return }
         for i in ships.indices where ships[i].state == .runs {

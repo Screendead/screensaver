@@ -12,6 +12,13 @@ vertex Man graveVertex(const device Grave* graves [[buffer(0)]], constant Look& 
     const float3 u = rand3(uint3(i, g.born, 2));
     if ((v.dusk > 0 && 0.35 + 0.6 * u.x < v.dusk) || 0.5 + 0.5 * u.x > v.dawn) return noMan();
     const float age = since(g.born, v) - u.z / v.rate;
+    // A gun that is lost stays where it was knocked over.
+    if (g.side & GUN_LOST) {
+        if (age < 0) return noMan();
+        const float4 gun = float4(1.5, 0.30, 0.34, 0.95) * max(v.line, 1.1 * pixelsPerUnit(v));
+        const float3 ink = inkOf(g.side & 255, inks);
+        return { float4(onScreen(g.at, v), 0, 1), 2 * length(gun.xy) + 2, length(gun.xy) + 1, turned(6.2831853 * u.y), gun, 0, float4(mix(ink, float3(dot(ink, float3(0.3))), 0.75) * mix(0.55, 1.4, exp(-max(age, 0.0) * 1.2)), 0.8), 0 };
+    }
     const float there = lies(age, toll, u.x);
     if (age < 0 || there <= 0) return noMan();
     const float2 bar = max(float2(0.62, 0.24) * v.line, 0.5);

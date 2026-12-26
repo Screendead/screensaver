@@ -119,10 +119,10 @@ extension Armada {
         return (all.isEmpty ? squads.indices.filter { squads[$0].side != me.side && squads[$0].left > 0 } : all).min { simd_distance(squads[$0].at, me.at) < simd_distance(squads[$1].at, me.at) }
     }
 
-    /// Those of a squadron that still fight. A plain loop: what a closure is handed would be a copy of the whole battle.
+    /// Those of a squadron that still fight and can go with it. A plain loop: what a closure is handed would be a copy of the whole battle.
     func fighting(_ q: Int) -> [Int] {
         var out: [Int] = []
-        for i in squads[q].ships where ships[i].state == .fights { out.append(i) }
+        for i in squads[q].ships where ships[i].state == .fights && !ships[i].lame { out.append(i) }
         return out
     }
     /// What every captain wants of his helm and of his engines, his oars or his sails.
@@ -135,6 +135,7 @@ extension Armada {
             if let o = squads[q].next, n >= squads[q].reads || dream { (squads[q].order, squads[q].leg, squads[q].next, squads[q].loose, squads[q].done, squads[q].back, squads[q].via, squads[q].idle) = (o, 0, nil, false, o.act == .scout ? squads[q].done : nil, nil, nil, 0) }
             let all = fighting(q)
             squads[q].left = all.count
+            for i in squads[q].ships where ships[i].lame { (ships[i].pace, ships[i].back) = (0, 0) }
             guard let first = all.first else { continue }
             squads[q].at = all.reduce(SIMD2<Float>()) { $0 + ships[$1].at } / Float(all.count)
             // Who leads a line is not changed because he is alongside an enemy for a moment.
@@ -579,7 +580,7 @@ extension Armada {
             ships[i].slip *= exp(-dt / (0.6 + rig.long * 0.03))
             ships[i].swing *= exp(-dt / (0.5 + rig.long * 0.03))
             // What nobody steers drifts.
-            if !live { by += sea.wind * 0.12 } else if rig.drive == .sail { by += sea.wind * 0.03 }
+            if !live || ships[i].lame { by += sea.wind * 0.12 } else if rig.drive == .sail { by += sea.wind * 0.03 }
             var to = ships[i].at + by * dt
             if sea.depth(at: to) < sea.draught {
                 to = ships[i].at + sea.seaward(ships[i].at) * min(0.8 + abs(ships[i].speed) * 0.3, 2.4) * dt
@@ -636,6 +637,8 @@ extension Armada {
                         if ships[y].drive < 0.4 { bang(.ram, ships[y].at, 9, side: Int(ships[x].side), way: bow) }
                     }
                 }
+                // Whoever has run up against a hulk and lies there goes astern off it.
+                for (x, y, on) in [(i, j, u), (j, i, w)] where on > 0 && steers(x) && !steers(y) && ships[y].held < 0 && fights(x) && !(foes && Int(ships[x].target) == y) && abs(ships[x].speed) < 0.25 * rigs[Int(ships[x].rig)].speed { ships[x].back = 4 }
                 let (closing, behind) = collide(t, rigs, dt)
                 crash(t, closing, behind, rigs, sea)
                 if foes, li.boards || lj.boards, ships[i].held < 0, ships[j].held < 0, ships[i].back <= 0, ships[j].back <= 0, fights(i), fights(j), simd_length(heading(a.head) * a.speed - heading(b.head) * b.speed) < (li.drive == .oars ? 15 : 9) {

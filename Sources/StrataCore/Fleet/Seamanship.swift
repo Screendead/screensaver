@@ -17,6 +17,7 @@ extension Duty {
 extension Armada {
     /// The speed she comes to, heading so and driven so hard: by what is left to drive her, and by the wind if she sails.
     static func makes(_ a: Ship, _ rig: Rig, _ head: Float, _ pace: Float, _ blows: SIMD2<Float>) -> Float {
+        if a.lame { return 0 }
         var wish = pace * rig.speed * (0.25 + 0.75 * a.drive)
         if rig.drive == .sail {
             let c = simd_dot(heading(head), blows)
@@ -67,7 +68,7 @@ extension Armada {
     }
 
     /// Whether she can get out of anybody's way.
-    @inline(__always) private func steers(_ i: Int) -> Bool { (afloat(i) || prize(i)) && ships[i].held < 0 && ships[i].back <= 0 && (ships[i].speed > 1 || ships[i].drives > 0.05) }
+    @inline(__always) func steers(_ i: Int) -> Bool { (afloat(i) || prize(i)) && !ships[i].lame && ships[i].held < 0 && ships[i].back <= 0 && (ships[i].speed > 1 || ships[i].drives > 0.05) }
     /// Whether it is for one to keep clear of the other: if the other cannot; then by what they are there for, by weight, and by the rule of the road.
     private func gives(_ i: Int, _ j: Int, _ rigs: [Rig]) -> Bool {
         guard steers(j) else { return true }
@@ -96,14 +97,16 @@ extension Armada {
             for j in near where j != i && solid(j) {
                 let b = ships[j], other = rigs[Int(b.rig)], mate = b.squad == a.squad && !squad.loose, foe = b.side != a.side && afloat(j)
                 // Who fights hull to hull goes in among his enemies, but not where two already lie fast to each other; and a boat full of powder is not dodged but shot at.
-                if foe, closes ? b.held < 0 || a.target == Int32(j) : other.bomb > 0 { continue }
+                if foe, closes ? b.held < 0 && !b.lame || a.target == Int32(j) : other.bomb > 0 { continue }
                 let from = squads[Int(b.squad)]
                 // The line keeps its way whoever is not of it.
-                if lined, !foe, afloat(j), squad.duty == .line, from.duty == .scouts || from.duty == .fire { continue }
+                if lined, !foe, steers(j), squad.duty == .line, from.duty == .scouts || from.duty == .fire { continue }
                 let oars: Float = rig.drive == .oars && other.drive == .oars ? 1 : 0.5, room = (rig.wide + other.wide) * oars, reach = (rig.long + other.long) * 0.5
                 guard simd_distance(b.at, a.at) < reach + (abs(a.speed) + abs(b.speed) + 6) * ahead else { continue }
                 // Boats on their last run go in side by side.
-                let margin = rig.bomb > 0 && other.bomb > 0 && squad.loose ? 0.6 : mate ? 1 + room * 0.25 : 2 + room * 0.5 + min(0.15 * abs(a.speed), 4)
+                var margin = rig.bomb > 0 && other.bomb > 0 && squad.loose ? 0.6 : mate && steers(j) ? 1 + room * 0.25 : 2 + room * 0.5 + min(0.15 * abs(a.speed), 4)
+                // A wide berth for a ship on fire: hers may be the next deck it falls on.
+                if b.fire > 0.3 { margin += rig.wide * 1.2 * b.fire }
                 if !known[j] {
                     known[j] = true
                     let goes = steers(j)
@@ -136,7 +139,9 @@ extension Armada {
     }
 
     /// Something to run into: whatever is not far under yet.
-    @inline(__always) func solid(_ i: Int) -> Bool { ships[i].state != .gone && ships[i].under < 0.5 && (ships[i].state != .sinks || ships[i].gone < 0.5) }
+    @inline(__always) func solid(_ i: Int) -> Bool { ships[i].state != .gone && ships[i].under < 0.5 && (ships[i].state != .sinks || ships[i].gone < Armada.under) }
+    /// How far a ship has gone down when others can go over her.
+    package static let under: Float = 0.75
     /// What a hull weighs, beside another: as long as it is, and as deep as it is wide.
     static func weight(_ r: Rig) -> Float { r.long * r.wide * r.wide }
     /// Two hulls that touch: where, from the middle of each; which way it is from one to the other; how far each lies in the other; and how far along itself each is touched, -1 its stern, 1 its bow.

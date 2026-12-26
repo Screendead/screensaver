@@ -140,7 +140,7 @@ final class FleetChart: Easel {
         Pieces.draw(e, gpu, ships.indices.compactMap { i -> Piece? in
             let s = ships[i], r = navy.rigs[Int(s.rig)]
             guard s.state != .gone, s.under < 1.5 else { return nil }
-            var p = Piece(r.craft, side: Int(s.side), at: at(s), head: way(s.headed, s.head), aim: SIMD2(cos(s.aim), sin(s.aim)), scale: r.scale, heat: s.heat, beat: s.beat, harm: s.gone > 0.02 ? 1 : min(max(1 - s.hull / r.hull, 0), 0.9))
+            var p = Piece(r.craft, side: Int(s.side), at: at(s), head: way(s.headed, s.head), aim: SIMD2(cos(s.aim), sin(s.aim)), scale: r.scale, heat: max(s.heat, min(s.fire, 0.6)), beat: s.beat, harm: max(min(max(1 - s.hull / r.hull, 0), 0.82), s.ruin > 0 ? 0.82 + 0.18 * s.ruin : 0))
             // Hundreds of men and what they cook and burn: a ship is warmer than the sea.
             if s.state != .sinks { p.flags |= 256 } else {
                 // She settles, and then the sea closes over her from her stern, or from her bow (Craft.metal).
