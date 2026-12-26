@@ -29,6 +29,17 @@ final class ScoreTests: XCTestCase {
         }
     }
 
+    // A cannonball is the smallest thing that is seen to strike at sea. As loud as it was large, it was 18 dB under the gun that sent it, and nobody heard it.
+    func testABallIsHeardToStrikeThoughItIsSmall() {
+        for sound in [Din.Sound.crash, .splash] {
+            var din = Din()
+            for (k, size) in [Float(5), 17].enumerated() { din.add(sound, at: SIMD2(0.4 + 0.2 * Float(k), 0.5), moment: 0.5, size: size) }
+            let all = heard(din, on: Venue(era: .powder, action: .sea, pace: 30)).sorted { $0.at.x < $1.at.x }
+            XCTAssertEqual(all.count, 2)
+            XCTAssertGreaterThan(20 * log10(all[0].level / all[1].level), -6)
+        }
+    }
+
     // The thermal sight shows a part of the field. A clap without a flash, as loud as those that have one, sets sound and picture against each other.
     func testWhatThePictureDoesNotShowIsHeardBehindWhatItDoes() {
         var din = Din(), venue = Venue(era: .powder, action: .sea, pace: 30)

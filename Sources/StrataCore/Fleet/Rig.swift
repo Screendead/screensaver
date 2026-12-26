@@ -106,8 +106,8 @@ package struct Navy {
             let m: Float = 0.068
             func great(_ n: Int, _ power: Float) -> Gun { Gun(kind: .turret, range: 690, load: 7.5, shots: n, speed: 190, spread: 46, power: power) }
             let torpedo = Gun(kind: .torpedo, range: 230, load: 40, shots: 3, speed: 27, spread: 0.06, power: 0.5)
-            return Navy(metre: m, rigs: [Rig(.dreadnought, m, 3.1, .screw, speed: 12, turn: 2.0, gather: 7, sight: 760, guns: [great(5, 0.045)], ram: 0),
-                                         Rig(.dreadnought, m, 3.3, .screw, speed: 16.5, turn: 2.0, gather: 6, hull: 0.75, worth: 1.1, sight: 800, guns: [great(4, 0.045)]),
+            return Navy(metre: m, rigs: [Rig(.dreadnought, m, 3.1, .screw, speed: 12, turn: 2.0, gather: 7, sight: 760, guns: [great(5, 0.08)], ram: 0),
+                                         Rig(.dreadnought, m, 3.3, .screw, speed: 16.5, turn: 2.0, gather: 6, hull: 0.75, worth: 1.1, sight: 800, guns: [great(4, 0.08)]),
                                          Rig(.cruiser, m, 2.0, .screw, speed: 18, turn: 1.8, gather: 5, hull: 0.4, worth: 0.35, sight: 820, guns: [Gun(kind: .quick, range: 400, load: 3.5, shots: 3, speed: 210, spread: 26, power: 0.02)]),
                                          Rig(.destroyer, m, 2.3, .screw, speed: 24, turn: 1.6, gather: 3, hull: 0.13, worth: 0.12, sight: 600, guns: [Gun(kind: .quick, range: 230, load: 2.4, shots: 2, speed: 230, spread: 14, power: 0.012), torpedo])],
                         fleets: [[Muster(rig: 0, count: 12, duty: .line, form: .ahead, gap: 1.4, name: "BATTLE LINE"), Muster(rig: 1, count: 4, duty: .wing, form: .ahead, gap: 1.5, name: "BATTLE CRUISERS"),

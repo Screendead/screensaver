@@ -39,7 +39,7 @@ extension Armada {
                 if simd_distance(r.at, to) - short < secs * max(r.speed, 20) { return false }
             }
         }
-        guard !ships.contains(where: { $0.state == .sinks }) else { return false }
+        guard !ships.contains(where: { $0.state == .sinks && $0.gone < Armada.under }) else { return false }
         let all = ships.indices.filter(fights), reach = rigs.map { r in (0..<r.guns.count).map { r.guns[$0] }.reduce(r.long) { $1.kind == .flak || $1.kind == .shield ? $0 : max($0, $1.range) } }
         for i in all where ships[i].side == 0 { for j in all where ships[j].side == 1 {
             let a = ships[i], b = ships[j], o = b.at - a.at, far = simd_length(o), to = o / max(far, 1), closes = simd_dot(heading(a.head) * a.speed - heading(b.head) * b.speed, to)

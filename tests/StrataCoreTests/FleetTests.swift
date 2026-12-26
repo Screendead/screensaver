@@ -30,6 +30,34 @@ final class FleetTests: XCTestCase {
         XCTAssertLessThan(worst, 0.6)
     }
 
+    // A ship that had lost her masts went on as fast as before, and one that sank was gone in seconds: there was nothing on the sea to go round.
+    func testAShipThatLiesInTheWayIsGoneRound() {
+        let sea = Sea(seed: 3, size: SIMD2(1728, 1120), era: .worldWar)
+        for state in [Armada.State.fights, .sinks] {
+            var fleet = Armada(sea, era: .worldWar, seed: 3, houses: ["A", "B"])
+            let goes = fleet.squads.first { $0.side == 0 && $0.duty == .line }!.first, lies = fleet.squads.first { $0.side == 0 && $0.duty == .carriers }!.first
+            for i in fleet.ships.indices where i != goes && i != lies { fleet.ships[i].state = .gone }
+            let from = SIMD2<Float>(sea.size.x / 2 - 250, sea.size.y / 2)
+            for (i, x) in [(goes, Float(0)), (lies, 200)] { (fleet.ships[i].at, fleet.ships[i].head) = (from + SIMD2(x, 0), i == goes ? 0 : 1.4) }
+            (fleet.ships[lies].drive, fleet.ships[lies].speed, fleet.ships[lies].state) = (0.05, 0, state)
+            let there = fleet.ships[lies].at
+            var aside: Float = 0
+            for _ in 0..<1800 {
+                (fleet.ships[goes].course, fleet.ships[goes].pace, fleet.haste) = (0, 1, 1)
+                let mesh = Mesh(sea.size, fleet.ships)
+                fleet.n += 1
+                fleet.keepClear(mesh, sea, fleet.navy.rigs)
+                fleet.sail(sea, fleet.navy.rigs, 1 / 30)
+                XCTAssertLessThan(across(fleet, goes, lies), 0, "\(state): over her")
+                aside = max(aside, abs(fleet.ships[goes].at.y - from.y))
+                if fleet.ships[goes].at.x > from.x + 330 { break }
+            }
+            XCTAssertGreaterThan(fleet.ships[goes].at.x, from.x + 330, "\(state): he never got by")
+            XCTAssertGreaterThan(aside, 5)
+            XCTAssertLessThan(simd_distance(fleet.ships[lies].at, there), 60)
+        }
+    }
+
     func testNobodyIsMusteredOnTopOfAnother() {
         for era in [Era.antiquity, .greatWar, .worldWar, .drones] {
             let fleet = Armada(Sea(seed: 1, size: SIMD2(1728, 1120), era: era), era: era, seed: 1, houses: ["A", "B"])

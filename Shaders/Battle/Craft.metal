@@ -183,7 +183,7 @@ vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const dev
     o.at = float4(onScreen(on, v), 0, 1);
     if (chart) {
         const float weight = part.kind == CRAFT_LINE ? part.ink : part.glow;
-        float3 c = mix(ink, float3(dot(ink, float3(0.3))), 0.75 * wreck) * weight * 2.1 * mix(1.0, 0.34, smoothstep(0.5, 1.0, p.harm));
+        float3 c = mix(ink, float3(dot(ink, float3(0.3))), 0.75 * wreck) * weight * 2.1 * mix(1.0, 0.55, smoothstep(0.5, 1.0, p.harm));
         // What is hot burns through whoever's colour it is.
         if (hot > 0.05 && weight > 0) c = mix(c, ember(saturate(1.0 - hot)) * (0.35 + 0.65 * saturate(hot)), smoothstep(0.05, 0.8, hot));
         c *= min(1.0, BRIGHTEST / max(max(c.r, max(c.g, c.b)), 1e-3));

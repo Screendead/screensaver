@@ -7,8 +7,15 @@ kernel void burn(texture2d<float> old [[texture(0)]], texture2d<float, access::w
                  device atomic_uint* head [[buffer(2)]], device Hearth* hearths [[buffer(3)]], device atomic_uint* lit [[buffer(4)]],
                  constant Rules& r [[buffer(5)]], constant float2& wind [[buffer(6)]], uint2 id [[thread_position_in_grid]]) {
     float4 c = old.read(id);
+    const float2 at = (float2(id) + 0.5) * HEARTH;
+    // An aircraft that came down, a dump that went up: it burns where it lies, wherever that is, and men and engines go round it.
+    if (r.tinder) for (uint k = 0; k < r.bursts; k++) {
+        const Burst b = bursts[(r.n % BURST_TICKS) * r.bursts + k];
+        if (b.size <= 0) break;
+        if ((b.kind & 255) == 2 && b.size >= 11 && distance(b.at, at) < b.size * 0.55) { c.g = max(c.g, 0.9); c.r = max(c.r, 0.3); }
+    }
     if (c.g <= 0 && c.r <= 0) { blaze.write(c, id); return; }
-    const float2 at = (float2(id) + 0.5) * HEARTH, downwind = wind / max(length(wind), 1e-3);
+    const float2 downwind = wind / max(length(wind), 1e-3);
     const uint cell = id.y * blaze.get_width() + id.x;
     const float3 luck = rand3(uint3(cell, r.n, r.seed + 31));
     if (c.r <= 0.02 && c.g > 0.05) {

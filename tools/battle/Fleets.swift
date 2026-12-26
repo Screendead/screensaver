@@ -31,8 +31,8 @@ private struct Sense {
         for i in f.ships.indices where f.ships[i].state == .fights || f.ships[i].state == .runs {
             let a = f.ships[i], own = SIMD2(cos(a.head), sin(a.head)) * a.speed * dt, off = simd_length(a.at - a.was - own) * 30
             if off > 3, f.clock - a.crashed > 4, simd_length(a.slip) < 0.5 { shoved += 1; worst = max(worst, off) }
-            for j in f.ships.indices where j > i && f.ships[j].state != .gone && f.ships[j].gone < 0.5 && simd_distance(f.ships[j].at, a.at) < (f.rig(i).long + f.rig(j).long) / 2 && a.under < 0.5 && f.ships[j].under < 0.5 {
-                if Sense.gap(f, i, j) < -0.3 * min(f.rig(i).wide, f.rig(j).wide) { across[Sense.pair(f, i, j), default: 0] += 1 }
+            for j in f.ships.indices where j > i && f.ships[j].state != .gone && f.ships[j].gone < Armada.under && simd_distance(f.ships[j].at, a.at) < (f.rig(i).long + f.rig(j).long) / 2 && a.under < 0.5 && f.ships[j].under < 0.5 {
+                if Sense.gap(f, i, j) < -0.3 * min(f.rig(i).wide, f.rig(j).wide) { across[Sense.pair(f, i, j), default: 0] += 1; if tells, f.n % 90 == 0 { print(String(format: "    %5.1f s  across ", f.time) + Sense.pair(f, i, j) + " " + [i, j].map { k in let s = f.ships[k]; return String(format: "\(k) \(s.state) drive %.2f speed %.1f gone %.2f at %.0f,%.0f", s.drive, s.speed, s.gone, s.at.x, s.at.y) }.joined(separator: " | ")) } }
             }
         }
         for i in f.ships.indices where f.ships[i].crashed == f.clock {

@@ -248,12 +248,22 @@ vertex Trooper fallenVertex(const device Grave* graves [[buffer(0)]], constant L
     const float3 u = rand3(uint3(i, g.born, 2));
     // Until his moment comes he is among the living (seenMan).
     const float age = since(g.born, v) - (g.born == v.n ? fallsAt(g.at, g.born, bursts, most) / v.rate : 0), px = pixelsPerUnit(v);
-    const float there = lies(age, toll, u.x);
+    // A gun that is lost lies there on its side, with one wheel off.
+    const bool gun = g.side & GUN_LOST;
+    const float there = gun ? 1 : lies(age, toll, u.x), reach = gun ? 3.6 : 2.3;
     if (age < 0 || there <= 0) return noTrooper();
+    if (gun) return { float4(onScreen(g.at, v), 0, 1), 2 * (reach * px + 1), reach + 1 / px, turned(6.2831853 * u.y), 0, u, float2(age, there), px, 10, 1 };
     return { float4(onScreen(g.at + (FED ? strayOf(g.at, 0.5, v, 1) : float2(0)), v), 0, 1), 2 * (2.3 * px + 1), 2.3 + 1 / px, turned(6.2831853 * u.y), mix(coatOf(v, inkOf(g.side, inks)), float3(0.06, 0.05, 0.04), 0.5) * (0.42 + 0.22 * u.x), u, float2(age, there), px, 9, 1 };
 }
 fragment float4 fallenFragment(Trooper in [[stage_in]], constant Look& v [[buffer(0)]], texture2d<float> lie [[texture(7)]], float2 p [[point_coord]]) {
     const float2 o = (p - 0.5) * 2 * in.reach, q = float2(dot(o, in.along), dot(o, float2(-in.along.y, in.along.x)));
+    if (in.arm == 10) {
+        const float px = in.px, barrel = barOf(q - float2(0.7, 0.5), float2(1.9, 0.36), px), trail = barOf(q - float2(-1.2, -0.3), float2(1.6, 0.28), px), axle = barOf(q - float2(-0.2, 0.2), float2(0.22, 1.3), px);
+        const float off = length(q - float2(-1.3, 1.9)), wheel = max(saturate((0.85 - off) * px + 0.5) * saturate((off - 0.6) * px + 0.5), barOf(q - float2(-0.3, -1.25), float2(1.0, 0.24), px));
+        const float all = max(max(barrel, trail), max(axle, wheel)), cold = v.sun > 0 ? 0.22 : 0.10;
+        const float3 light = lie.read(uint2(in.at.xy)).rgb, made = mix(float3(0.07, 0.05, 0.035), float3(0.13, 0.095, 0.04), barrel);
+        return float4(v.optic == THERMAL ? heatOf(mix(cold, 0.6, exp(-in.fire.x / 20))) : made * (skylight(v) + sunlight(v) * light.r * flatOf(v)), 1) * all;
+    }
     const float body = max(ovalOf(q - float2(0.4, 0), float2(0.75, 0.48), in.px), 0.85 * barOf(q + float2(0.95, 0.16 * (in.own.x - 0.5)), float2(0.85, 0.27), in.px)), head = ovalOf(q - float2(1.35, 0.2 * (in.own.z - 0.5)), 0.30, in.px), a = max(body, head);
     const float3 l = lie.read(uint2(in.at.xy)).rgb;
     // As warm as the ground, in the end.

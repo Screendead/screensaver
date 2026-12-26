@@ -176,10 +176,11 @@ final class Score {
             switch s.era {
             // Bronze's ships lie side by side, and ten times as many come to blows.
             case .bronze: (single, bed) = (0.5, 0.48)
-            case .antiquity: (single, bed) = (0.95, 1.5)
+            case .antiquity: (single, bed) = (0.65, 1.3)
             case .medieval: (single, bed) = (0.62, 1.7)
             case .powder: (single, bed) = (0.58, 0.85)
-            case .drones: (single, bed) = (0.8, 1)
+            case .greatWar: (single, bed) = (0.48, 0.8)
+            case .drones: (single, bed) = (0.6, 1)
             default: (single, bed) = (0.75, 0.9)
             }
         case .siege:
@@ -451,20 +452,22 @@ final class Score {
             for (_, n) in shown { rates[sort(n.size)] += 1 / 3 }
             // What is seen is heard: every burst as loud as it is large, the largest this fight has shown at full and one a seventh as large 17 dB
             // under it, and as long as it is large: a small one a clap and a quarter of a second, a large one all of itself. Where nobody says how
-            // large, as loud as it is said to be. A ball or a stone that only strikes is a thud, under the gun that threw it. A gun that fires is
+            // large, as loud as it is said to be. A ball or a stone that strikes is heard whatever its size, a few dB under the gun that threw it. A gun that fires is
             // its clap, in front, a cannon's more than its loudest sample tells, for its blow is short: at sea all there is, on land half a second of it; and at sea, where great guns and small are seen side by side, as loud as its flash is large.
             for (v, n) in shown where v != .magazine && v != .cannon && v != .gun && v != .launch { largest = max(largest, n.size) }
             for (v, n) in seen {
                 let burst = v == .blast || v == .bomb || v == .crash || v == .plates || v == .splash, strike = v == .crash && era == 3 && !sea
                 let size = n.size > 0 ? n.size : v == .bomb ? 15 : 4 + 10 * n.power
                 let heavy = (v == .blast || v == .bomb) && size >= 14 && bank?.has(.bomb, age: age) ?? false
-                let level: Float = v == .magazine ? 1 : !burst ? mix.gun * (v == .cannon ? 1.6 : 1) * (n.size > 0 ? min(n.size / 11, 1) : 1) : mix.shell * (n.size > 0 ? min(max(size / largest, 0.14), 1) * (strike ? 0.5 : 1) : 0.3 + 0.7 * min(n.power, 1))
-                let hold: Float = v == .magazine || v == .catapult ? -1 : !burst ? (sea ? 0 : 0.5) : strike || size < 6 ? 0.2 + 0.15 * luck() : size < 12 ? 0.6 : 0
+                // What a ball or a shell does as it strikes is heard plainly behind the gun that sent it: timber and plate well, water less. Large or small, for the smallest is a cannonball.
+                let lands = sea ? v != .bomb && v != .magazine : strike, blow: Float = min((v == .splash ? 0.42 : strike ? 0.5 : 0.7) + 0.35 * min(size / largest, 1), 1)
+                let level: Float = v == .magazine ? 1 : burst && lands ? blow : !burst ? mix.gun * (v == .cannon ? 1.6 : 1) * (n.size > 0 ? min(n.size / 11, 1) : 1) : mix.shell * (n.size > 0 ? min(max(size / largest, 0.14), 1) : 0.3 + 0.7 * min(n.power, 1))
+                let hold: Float = v == .magazine || v == .catapult ? -1 : !burst ? (sea ? 0 : 0.5) : lands ? (size < 12 ? 0.7 : 0) : size < 6 ? 0.2 + 0.15 * luck() : size < 12 ? 0.6 : 0
                 let count = min(Int(n.many + luck()), 10)
                 for k in 0..<count {
                     // Before gunpowder a wall that is brought down is the only thing that goes up. It comes down for a second and a half; of many whose moment nobody knows each has one of its own.
                     one(heavy ? .bomb : v == .bomb ? (era < 3 ? .magazine : .blast) : v, n, power: size >= 8 ? 1 : 0.3, after: count > 1 && n.moment >= 0 ? (Float(k) + 0.5 * luck()) / Float(count) * 1.5 : 0, spread: 0.03, level: level * (k == 0 ? 1 : 0.7 + 0.3 * luck()),
-                        hold: hold, depth: burst ? 13 : 6)
+                        hold: hold, depth: burst && !lands ? 13 : 6)
                 }
             }
             // Small arms: single shots, each of a man who is seen to fire it, all of them while they are few, and of thousands no more than an ear tells
