@@ -335,7 +335,8 @@ extension Command {
             switch g.craft {
             case .bombard: d.add(.cannon, at: g.at / size, moment: 0)
             case .mortar: d.add(.mortar, at: g.at / size, moment: 0)
-            default: d.add(.catapult, at: g.at / size, power: g.craft == .trebuchet ? 1 : 0.7, moment: 0)
+            // As its arm is up (Leaguer).
+            default: d.add(.catapult, at: g.at / size, power: g.craft == .trebuchet ? 1 : 0.7, moment: g.craft == .trebuchet ? 2 : 1)
             }
         }
         for f in siege.falls where f.tick == ticks && !f.quiet {

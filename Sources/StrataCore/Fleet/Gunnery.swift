@@ -466,7 +466,7 @@ extension Armada {
             }
         }
         for k in screens.indices { screens[k].at += sea.wind * dt / haste * 0.55 }
-        let now = time, hour = hour
+        let hour = hour
         screens.removeAll { hour - $0.born > 34 }
     }
 }
