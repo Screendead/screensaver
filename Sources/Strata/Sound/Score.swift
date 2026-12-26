@@ -169,14 +169,14 @@ final class Score {
         let level = trims["level"] ?? 1
         var (single, bed): (Float, Float)
         switch s.action {
-        case .raid, .rescue: (single, bed) = (1.8, 1)
+        case .raid, .rescue: (single, bed) = (1.35, 1)
         case .sea:
             switch s.era {
             // Bronze's ships lie side by side, and ten times as many come to blows.
-            case .bronze: (single, bed) = (0.58, 0.52)
+            case .bronze: (single, bed) = (0.5, 0.48)
             case .antiquity: (single, bed) = (0.95, 1.5)
             case .medieval: (single, bed) = (0.62, 1.7)
-            case .powder: (single, bed) = (0.6, 0.85)
+            case .powder: (single, bed) = (0.52, 0.85)
             case .drones: (single, bed) = (0.8, 1)
             default: (single, bed) = (0.75, 0.9)
             }
