@@ -74,8 +74,8 @@ final class Score {
     /// On battery: only what is plainly heard is made.
     var thrifty = false
     /// For the workbench, if it asks: every single thing that was given a sound, with the sample it is heard at, where on the field it is, its take, how
-    /// large it is drawn and how loud its loudest sample is, to hold against the frame it is first seen in.
-    var journal: [(when: Int, voice: Voice, at: SIMD2<Float>, take: Int, size: Float, level: Float)]?
+    /// large it is drawn, how loud its loudest sample is and which battery fired it, to hold against the frame it is first seen in.
+    var journal: [(when: Int, voice: Voice, at: SIMD2<Float>, take: Int, size: Float, level: Float, battery: Int)]?
     private var places: [UInt32: (at: SIMD2<Float>, size: Float)] = [:]
 
     init(_ synth: Synth) { (self.synth, bank) = (synth, synth.bank) }
@@ -162,6 +162,8 @@ final class Score {
     private func small(_ v: Voice) -> Bool {
         v == .musket || v == .rifle || v == .round || v == .suppressed || v == .strings || v == .hiss || v == .patter || v == .stones || v == .melee || v == .musketry || v == .rifles || v == .rattle
     }
+    /// What comes out of a gun, whose shots all sound alike.
+    private func fired(_ v: Voice) -> Bool { v == .cannon || v == .gun || v == .mortar || v == .launch || v == .musket || v == .rifle || v == .round || v == .suppressed }
     /// How loud a kind of fight is played, its single sounds and its beds, so that all come out as loud as each other while they are fought: about
     /// -18 LUFS. A fight of blades has no guns to fill it, and twenty men in a house are few; each is turned up by what it lacks. Measured, not
     /// reckoned: tools/sound/loud.py over a minute of each.
@@ -317,7 +319,7 @@ final class Score {
             // Within 3 ms of it: begun on the very same sample, two claps of a kind would add up to one twice as loud, which they never do when no film sets their time.
             if let film, n.moment >= 0 { when = film.from + Int((Double(when + Master.ahead - film.from) / film.frame).rounded(.up) * film.frame) - Master.ahead + Int(luck() * 144) }
             cues.append(Cue(when: max(when, now + Synth.block), voice: v, seed: seed(), gain: loud, pan: h.pan, far: h.far, power: power ?? n.power,
-                            hold: Int32(hold * Synth.rate), beyond: h.beyond, era: era, whose: Int8(truncatingIfNeeded: n.whose)))
+                            hold: Int32(hold * Synth.rate), beyond: h.beyond, era: era, whose: Int8(truncatingIfNeeded: n.whose), battery: fired(v) ? Int32(truncatingIfNeeded: n.whose) : 0, great: n.power > 0.65))
             if journal != nil { places[cues[cues.count - 1].seed] = (n.at, n.size) }
         }
         /// Feeds the bed of `v`: one of its two halves of the field, or the place of its own that is given.
@@ -538,21 +540,23 @@ final class Score {
                 // A shell's burst is a field gun's or a heavy one's by its size, which is how far off it was recorded; and of machine guns the one at 5 m.
                 // A voice's two halves of the field play two recordings of it.
                 let (off, sharp): (Float, Float) = v == .blast ? (c.power > 0.65 ? 60 : 40, 60) : v == .rattle ? (5, 4) : (far, 4)
-                take = single ? bank.single(v, age: age, far: off, luck: luck(), sharp: sharp) ?? kin(v).flatMap { bank.single($0, age: age, far: far, luck: luck()) } : bank.loop(v, age: age, place: Int(c.key & 1))
+                let make = c.battery > 0 ? bank.make(v, age: age, battery: c.battery, great: c.great) : nil
+                take = single ? bank.single(v, age: age, far: off, luck: luck(), sharp: sharp, make: make) ?? kin(v).flatMap { bank.single($0, age: age, far: far, luck: luck()) } : bank.loop(v, age: age, place: Int(c.key & 1))
             }
             if let take, let bank {
                 // A firearm's take has its distance and its echo in it, and is not made duller: the crack is the point. But for one that nobody sees.
                 (c.take, c.gain, c.far) = (Int32(take), c.gain * recorded(v, loop: !single) * taste * trim, single && (v.big || small(v)) ? 1 + 600 * min(c.beyond, 1) : max(far - bank.takes[take].near, 1))
                 if above { (c.wet, c.echo) = (mix.wet, mix.echo) }
-                // No two shots at quite the same pitch; no two loops of a voice in step, each beginning where the others do not and a little off their pitch.
+                // No two shots at quite the same pitch, nor any two batteries, which differ by more: of a battery's shots a listener is to hear that they are one ship's.
+                // No two loops of a voice in step, each beginning where the others do not and a little off their pitch.
                 // Hooves by the thousand are heavier than the dozen that were recorded.
-                if single { c.pitch = 0.97 + 0.06 * luck() } else { (c.pitch, c.start) = ((v == .hooves ? 0.86 : 0.965) + 0.07 * apart(c.key, 1), apart(c.key, 2)) }
+                if c.battery > 0 { c.pitch = (0.94 + 0.12 * apart(c.battery, 3)) * (0.99 + 0.02 * luck()) } else if single { c.pitch = 0.97 + 0.06 * luck() } else { (c.pitch, c.start) = ((v == .hooves ? 0.86 : 0.965) + 0.07 * apart(c.key, 1), apart(c.key, 2)) }
             } else if synthetic, !single || v.rawValue < Voice.crowd.rawValue {
                 (c.gain, c.far) = (c.gain * (single ? level(v) : bedLevel(v)) * taste * trim, far)
             } else { continue }
             // What would be lost under the rest is not made at all.
             if !single, c.gain * (v.rawValue >= Voice.melee.rawValue && v.rawValue < Voice.engine.rawValue ? (c.many / Reel.reference(v)).squareRoot() : 1) < (thrifty ? 0.004 : 0.0015) { continue }
-            if let seen = places[c.seed] { journal?.append((c.when + Master.ahead, v, seen.at, Int(c.take), seen.size, c.gain)) }
+            if let seen = places[c.seed] { journal?.append((c.when + Master.ahead, v, seen.at, Int(c.take), seen.size, c.gain, Int(c.battery))) }
             cues[kept] = c
             kept += 1
         }

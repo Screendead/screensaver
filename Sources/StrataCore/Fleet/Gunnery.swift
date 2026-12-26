@@ -72,7 +72,7 @@ extension Armada {
                 let flight = best / g.speed + 0.1, to = e.at + heading(e.head) * (e.speed * (late + flight) + rigs[Int(e.rig)].long * dice.uniform(-0.45, 0.45)) + SIMD2(dice.normal(), dice.normal()) * g.spread * (0.4 + best / g.range)
                 shots.append(Shot(from: from, to: to + simd_normalize(to - from) * dice.uniform(0, 5), born: clock + late, lands: clock + late + flight, power: worth, side: a.side, kind: .broadside, by: Int16(i)))
                 if !dream {
-                    bang(.muzzle, from, 11, side: Int(a.side), way: out, late: late / haste)
+                    bang(.muzzle, from, 11, side: Int(a.side), way: out, late: late / haste, gun: Armada.battery(i, 0), light: rig.hull < 0.8)
                     puffs[puff] = Puff(at: from + out * 3, drift: out * dice.uniform(11, 19) + way * a.speed * haste * 0.5, born: time + late / haste, life: dice.uniform(16, 30), size: dice.uniform(7, 11), kind: Puff.Kind.powder.rawValue)
                     puff = (puff + 1) % puffs.count
                 }
@@ -118,7 +118,7 @@ extension Armada {
             let to = lead + u * (long + dice.normal() * max(off_ * 0.33, 7)) + leftOf(u) * (wide + dice.normal() * max(off_ * 0.13, 4)), late = Float(s) * (g.kind == .turret ? 0.05 : 0.12)
             let from = a.at + heading(a.head) * (rig.long * (0.36 - 0.72 * Float(s) / Float(max(many - 1, 1)))) * (many > 1 ? 0.8 : 0) + heading(a.aim) * rig.wide * 0.8
             shots.append(Shot(from: from, to: to, born: clock + late, lands: clock + late + flight, power: g.power, side: a.side, kind: g.kind, by: Int16(i)))
-            bang(.muzzle, from, g.kind == .turret ? 13 : 5, side: Int(a.side), way: heading(ships[i].aim), late: late / haste)
+            bang(.muzzle, from, g.kind == .turret ? 13 : 5, side: Int(a.side), way: heading(ships[i].aim), late: late / haste, gun: Armada.battery(i, k), light: g.kind != .turret)
             if g.kind == .turret, !dream { smoke(.cordite, from + heading(a.aim) * 5, dice.uniform(6, 9), life: dice.uniform(5, 9), drift: heading(a.aim) * dice.uniform(8, 16)) }
         }
     }
@@ -206,7 +206,7 @@ extension Armada {
         ships[i].load[k] = g.load * dice.uniform(0.8, 1.3)
         ships[i].heat = 1
         run(Runner(kind: .interceptor, side: a.side, phase: .goes, at: a.at, was: a.at, head: bearing(runners[j].at - a.at) + dice.uniform(-0.5, 0.5), speed: g.speed * 0.4, from: Int16(i), target: Int16(j), left: 5, born: clock, start: a.at, seed: UInt16(dice.below(60000))))
-        bang(.launch, a.at, 6, side: Int(a.side))
+        bang(.launch, a.at, 6, side: Int(a.side), gun: Armada.battery(i, k), light: true)
     }
     private mutating func launch(_ i: Int, _ k: Int, _ rig: Rig, _ g: Gun, _ sea: Sea, _ rigs: [Rig]) {
         ships[i].load[k] = 0.8
@@ -227,7 +227,7 @@ extension Armada {
         for s in 0..<g.shots {
             let way = bearing(ships[t].known - a.at) + (Float(s) - Float(g.shots - 1) / 2) * 0.5 + dice.uniform(-0.15, 0.15)
             run(Runner(kind: .missile, side: a.side, phase: .climbs, at: a.at, was: a.at, head: way, speed: 12, from: Int16(i), target: Int16(t), to: ships[t].known, left: g.range * 1.5 / g.speed, born: clock + Float(s) * 0.5, start: a.at, seed: UInt16(dice.below(60000))))
-            bang(.launch, a.at, 9, side: Int(a.side), late: Float(s) * 0.5 / haste)
+            bang(.launch, a.at, 9, side: Int(a.side), late: Float(s) * 0.5 / haste, gun: Armada.battery(i, k))
         }
     }
 

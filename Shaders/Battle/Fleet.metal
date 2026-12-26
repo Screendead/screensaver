@@ -205,7 +205,7 @@ vertex Stroke fleetGrainVertex(const device FleetPuff* puffs [[buffer(0)]], cons
 }
 
 // Armada.Bang: one thing that happens at one place, and is over in a few seconds.
-struct FleetBang { float2 at, way; float born, size; uint side, kind; };
+struct FleetBang { float2 at, way; float born, size; uint side, kind, gun, light; };
 constant uint BANG_MUZZLE = 0, BANG_HIT = 2, BANG_SPLASH = 3, BANG_FLAK = 6, BANG_RAM = 7, BANG_BOIL = 8, BANG_MELEE = 9, BANG_PLUME = 10, BANG_ARROWS = 11, BANG_LAUNCH = 13;
 static inline float fleetLasts(uint kind) {
     switch (kind) { case BANG_MUZZLE: return 0.32; case BANG_HIT: return 0.55; case BANG_SPLASH: return 3.6; case BANG_FLAK: return 1.6; case BANG_RAM: return 0.9; case BANG_BOIL: return 6; case BANG_MELEE: return 0.28; case BANG_PLUME: return 5; case BANG_ARROWS: return 0.25; case BANG_LAUNCH: return 0.7; default: return 9; }

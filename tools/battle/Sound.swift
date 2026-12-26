@@ -124,8 +124,8 @@ final class Track: Ears {
     }
     /// Each line: the second it is heard at, where on the field, what, where its take begins in the bank, how large it is drawn in points, and how
     /// many dB under full scale its loudest sample is.
-    private func heard(_ journal: [(when: Int, voice: String, at: SIMD2<Float>, take: Int, size: Float, level: Float)], _ origin: Int) -> String {
-        journal.map { String(format: "%.4f %.4f %.4f %@ %d %.1f %.1f", Double($0.when - origin - Orchestra.latency - ahead) / 48000, $0.at.x, $0.at.y, $0.voice, $0.take, $0.size, 20 * log10(max($0.level, 1e-6))) }.joined(separator: "\n") + "\n"
+    private func heard(_ journal: [(when: Int, voice: String, at: SIMD2<Float>, take: Int, size: Float, level: Float, battery: Int)], _ origin: Int) -> String {
+        journal.map { String(format: "%.4f %.4f %.4f %@ %d %.1f %.1f %d", Double($0.when - origin - Orchestra.latency - ahead) / 48000, $0.at.x, $0.at.y, $0.voice, $0.take, $0.size, 20 * log10(max($0.level, 1e-6)), $0.battery) }.joined(separator: "\n") + "\n"
     }
     private var ahead: Int { fps > 0 ? Int(48000 / fps) : 0 }
     /// Puts it into a film that was written without sound.

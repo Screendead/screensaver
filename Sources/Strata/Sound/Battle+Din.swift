@@ -25,7 +25,7 @@ extension Battle {
         case .bullet: return quick(drill) ? (.automatic, 0.5) : (.rifle, 1)
         case .gun: return drill.rounds > 1 ? (.automatic, 0.9) : (.gun, 0.7)
         // A bombard is a cannon that throws high.
-        case .shell: return drill.craft == Craft.bombard.rawValue ? (.cannon, 1) : drill.flight < 700 ? (.mortar, 0.8) : (.gun, 0.6)
+        case .shell: return drill.craft == Craft.bombard.rawValue ? (.cannon, 1) : drill.flight < 700 ? (.mortar, 0.8) : (.gun, 1)
         case .rocket, .steered: return (.launch, 0.8)
         case .copter: return (.drone, 0.5)
         }
@@ -83,7 +83,8 @@ extension Battle {
                 let sort = Int(what & 255) - Battle.heardGun
                 guard sort < drills.count else { continue }
                 let (sound, power) = Battle.report(drills[sort])
-                d.add(sound, at: at, power: power, moment: moment)
+                // Of thousands of men no two shots are one man's; but the guns of a battery are all alike.
+                d.add(sound, at: at, power: power, whose: drills[sort].burst > 0 ? Int(what >> 8) + 1 : 0, moment: moment)
             } else {
                 let size = Float(what >> 8)
                 switch what & 255 {

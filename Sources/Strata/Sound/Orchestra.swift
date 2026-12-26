@@ -156,8 +156,8 @@ package final class Orchestra: Ears {
     package static let latency = Score.lead
     /// For a film of `fps` frames a second whose first frame's time begins now: what is seen is heard from the beginning of the frame that first shows it.
     package func film(fps: Double) { score.film = (synth.now + Score.lead, Double(Synth.rate) / fps) }
-    package var journal: [(when: Int, voice: String, at: SIMD2<Float>, take: Int, size: Float, level: Float)]? {
-        get { score.journal?.map { ($0.when, "\($0.voice)", $0.at, $0.take >= 0 ? synth.bank?.takes[$0.take].first ?? -1 : -1, $0.size, $0.level) } }
+    package var journal: [(when: Int, voice: String, at: SIMD2<Float>, take: Int, size: Float, level: Float, battery: Int)]? {
+        get { score.journal?.map { ($0.when, "\($0.voice)", $0.at, $0.take >= 0 ? synth.bank?.takes[$0.take].first ?? -1 : -1, $0.size, $0.level, $0.battery) } }
         set { score.journal = newValue.map { _ in [] } }
     }
     /// From here on it is as loud as this, whatever is on and however light it is.

@@ -18,7 +18,7 @@ extension Armada {
             if due.enumerated().contains(where: { j, o in j != k && o.b.born == x.b.born && simd_distance(o.b.at, x.b.at) < 2 && (o.b.size, -j) > (x.b.size, -k) }) { continue }
             // A burst opens somewhere in the tick after its own (Blast.metal).
             let opens: Float = x.b.kind == Bang.Kind.burst.rawValue || x.b.kind == Bang.Kind.magazine.rawValue ? 0.5 : 0
-            add(x.says, x.b.at, moment: (x.b.born - from) * 30 + opens, size: x.b.size)
+            add(x.says, x.b.at, power: x.b.light == 1 ? 0.5 : 1, whose: Int(x.b.gun), moment: (x.b.born - from) * 30 + opens, size: x.b.size)
         }
         // Arrows as they leave the string; and guns too small for a flash, whose streaks are seen.
         for s in shots where s.born > clocked && s.born <= clock {

@@ -63,6 +63,7 @@ MUTANTS = [
     ('FleetTests/testEveryFlashIsHeardAsItIsSeen', S + 'Fleet/Armada+Din.swift', '(k >= new || b.born > from + Armada.ahead)', 'k >= new'),
     ('FleetTests/testEveryFlashIsHeardAsItIsSeen', S + 'Fleet/Armada+Din.swift', 'moment: (x.b.born - from) * 30 + opens', 'moment: opens'),
     ('ScoreTests/testWhatIsSeenIsHeardAtItsMoment', C + 'Sound/Score.swift', '(n.moment >= 0 ? n.moment : luck()) * Float(window)', 'luck() * Float(window)'),
+    ('BatteryTests/testABatterysShotsAreAllOfOneGun', C + 'Sound/Bank.swift', 'make ?? takes[i].make == takes[i].make', 'true'),
     ('ScoreTests/testWhatThePictureDoesNotShowIsHeardBehindWhatItDoes', C + 'Sound/Score.swift', 'let loud = h.hush * (', 'let loud = ('),
     ('LabelTests/testWhateverIsNamedIsOnTheMap', S + 'Battle/Labels.swift', 'if !s.dull { all.append', 'if !s.dull, !s.road { all.append'),
     ('LabelTests/testWordsFindTheirPlace', S + 'Battle/Labels.swift', '($0.key.count, $0.key) > ($1.key.count, $1.key)', '($0.key.count, $0.key) < ($1.key.count, $1.key)'),
