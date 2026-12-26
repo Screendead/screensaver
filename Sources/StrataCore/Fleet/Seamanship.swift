@@ -185,7 +185,6 @@ extension Armada {
         let size = min(rigs[Int(ships[t.i].rig)].wide, rigs[Int(ships[t.j].rig)].wide) + 4 + hard * 0.4
         bang(.ram, at, size, side: Int(ships[t.i].side), way: t.out)
         bang(.splash, at, size * 0.9)
-        hear(.crash, at, sea, min(0.4 + hard / swift, 1))
     }
 
     /// The shortest way from one hull to another, each a line either way of its middle; and how far along each it starts and ends, -1 the stern and 1 the bow.

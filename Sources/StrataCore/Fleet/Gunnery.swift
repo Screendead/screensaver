@@ -34,7 +34,6 @@ extension Armada {
             let late = Float(s) / Float(many) * 0.5
             shots.append(Shot(from: from, to: to, born: clock + late, lands: clock + late + flight, power: g.power * a.crew * (dream ? Float(g.shots) : 1), side: a.side, kind: .arrows, by: Int16(i)))
         }
-        if (n + i) % 5 == 0 { hear(.arrows, a.at, sea, 0.3, 20) }
     }
     @inline(__always) private func rigs(_ i: Int) -> Rig { rig(i) }
 
@@ -78,7 +77,6 @@ extension Armada {
                     puff = (puff + 1) % puffs.count
                 }
             }
-            hear(.cannon, a.at, sea, 0.9, Float(g.shots))
         }
     }
 
@@ -123,7 +121,6 @@ extension Armada {
             bang(.muzzle, from, g.kind == .turret ? 13 : 5, side: Int(a.side), way: heading(ships[i].aim), late: late / haste)
             if g.kind == .turret, !dream { smoke(.cordite, from + heading(a.aim) * 5, dice.uniform(6, 9), life: dice.uniform(5, 9), drift: heading(a.aim) * dice.uniform(8, 16)) }
         }
-        hear(g.kind == .turret ? .gun : .cannon, a.at, sea, g.kind == .turret ? 1 : 0.4, Float(many))
     }
     /// Whether a bank of smoke lies between.
     func screened(_ a: SIMD2<Float>, _ b: SIMD2<Float>) -> Bool {
@@ -146,10 +143,10 @@ extension Armada {
         ships[i].load[k] = g.load
         ships[i].stock -= 1
         ships[i].heat = max(a.heat, 0.4)
+        if a.under < 0.5 { bang(.splash, a.at + heading(way) * (rig.wide * 0.5 + 2), 5, side: Int(a.side)) }
         for s in 0..<g.shots {
             run(Runner(kind: .torpedo, side: a.side, phase: .goes, at: a.at, was: a.at, head: way + (Float(s) - Float(g.shots - 1) / 2) * g.spread, speed: g.speed, from: Int16(i), target: Int16(t), left: g.range * 1.25 / g.speed, born: clock + Float(s) * 0.4, start: a.at, seed: UInt16(dice.below(60000))))
         }
-        hear(.splash, a.at, sea, 0.4)
     }
     /// A torpedo or a missile, an aircraft: it takes the first empty place there is.
     @discardableResult mutating func run(_ r: Runner) -> Int {
@@ -168,9 +165,8 @@ extension Armada {
             guard let t = nearest(i, g.range * 0.95), rig(t).bomb > 0 else { return }
             ships[i].heat = max(a.heat, 0.7)
             let e = ships[t], hit = dice.uniform() < g.power * max(beat / g.load, 1) * (1.3 - simd_distance(e.at, a.at) / g.range)
-            tracer(a, e.at + SIMD2(dice.normal(), dice.normal()) * (hit ? 1 : g.spread), g)
+            tracer(i, e.at + SIMD2(dice.normal(), dice.normal()) * (hit ? 1 : g.spread), g)
             if hit { ships[t].hull -= 0.05 }
-            if (n + i) % 4 == 0 { hear(.automatic, a.at, sea, 0.5) }
             return
         }
         guard let j = found else { return }
@@ -178,12 +174,11 @@ extension Armada {
         ships[i].heat = max(a.heat, 0.5)
         if era == .worldWar {
             bang(.flak, r.at + heading(r.head) * r.speed * 0.15 + SIMD2(dice.normal(), dice.normal()) * g.spread, 5)
-            if (n + i) % 3 == 0 { hear(.gun, a.at, sea, 0.3) }
-        } else { tracer(a, r.at + SIMD2(dice.normal(), dice.normal()) * g.spread, g); if (n + i) % 4 == 0 { hear(.automatic, a.at, sea, 0.5) } }
+        } else { tracer(i, r.at + SIMD2(dice.normal(), dice.normal()) * g.spread, g) }
         if dice.uniform() < g.power * max(beat / g.load, 1) * (fast ? 0.8 : 1) * (1.2 - best / g.range) { fell(j, sea) }
     }
-    private mutating func tracer(_ a: Ship, _ to: SIMD2<Float>, _ g: Gun) {
-        if !dream { shots.append(Shot(from: a.at, to: to, born: clock, lands: clock + simd_distance(a.at, to) / g.speed, power: 0, side: a.side, kind: .flak, by: -1)) }
+    private mutating func tracer(_ i: Int, _ to: SIMD2<Float>, _ g: Gun) {
+        if !dream { let a = ships[i]; shots.append(Shot(from: a.at, to: to, born: clock, lands: clock + simd_distance(a.at, to) / g.speed, power: 0, side: a.side, kind: .flak, by: Int16(i))) }
     }
     /// Something that flew is no more.
     mutating func fell(_ j: Int, _ sea: Sea) {
@@ -212,7 +207,6 @@ extension Armada {
         ships[i].heat = 1
         run(Runner(kind: .interceptor, side: a.side, phase: .goes, at: a.at, was: a.at, head: bearing(runners[j].at - a.at) + dice.uniform(-0.5, 0.5), speed: g.speed * 0.4, from: Int16(i), target: Int16(j), left: 5, born: clock, start: a.at, seed: UInt16(dice.below(60000))))
         bang(.launch, a.at, 6, side: Int(a.side))
-        hear(.launch, a.at, sea, 0.6)
     }
     private mutating func launch(_ i: Int, _ k: Int, _ rig: Rig, _ g: Gun, _ sea: Sea, _ rigs: [Rig]) {
         ships[i].load[k] = 0.8
@@ -235,7 +229,6 @@ extension Armada {
             run(Runner(kind: .missile, side: a.side, phase: .climbs, at: a.at, was: a.at, head: way, speed: 12, from: Int16(i), target: Int16(t), to: ships[t].known, left: g.range * 1.5 / g.speed, born: clock + Float(s) * 0.5, start: a.at, seed: UInt16(dice.below(60000))))
             bang(.launch, a.at, 9, side: Int(a.side), late: Float(s) * 0.5 / haste)
         }
-        hear(.launch, a.at, sea, 0.9, Float(g.shots))
     }
 
     /// Whether enough is on its way to a ship already: what would sink it, and three more for those that are shot down.
@@ -262,7 +255,7 @@ extension Armada {
             }
             guard let j = hit else {
                 switch s.kind {
-                case .turret: bang(.splash, s.to, 17, side: Int(s.side)); hear(.splash, s.to, sea, 0.6)
+                case .turret: bang(.splash, s.to, 17, side: Int(s.side))
                 case .quick: bang(.splash, s.to, 7, side: Int(s.side))
                 case .broadside: bang(.splash, s.to, 5, side: Int(s.side))
                 default: break
@@ -282,7 +275,6 @@ extension Armada {
                 ships[j].drive = max(ships[j].drive - p * 0.8 * dice.uniform(), 0)
                 if dice.uniform() < 0.004 { ships[j].fire = max(ships[j].fire, 0.1) }
                 bang(.hit, s.to, 5, side: Int(s.side), way: simd_normalize(s.to - s.from))
-                hear(.crash, s.to, sea, 0.35)
             default:
                 ships[j].hull -= p
                 ships[j].drive = max(ships[j].drive - p * 0.6 * dice.uniform(), 0.15)
@@ -290,7 +282,7 @@ extension Armada {
                 if dice.uniform() < (s.kind == .turret ? 0.3 : 0.08) { ships[j].fire = min(ships[j].fire + 0.16, 1) }
                 bang(.burst, s.to, s.kind == .turret ? 11 : 5, side: Int(s.side), way: simd_normalize(s.to - s.from))
                 // Now and then one finds the magazine.
-                if s.kind == .turret, dice.uniform() < (rigs[Int(ships[j].rig)].hull < 1 ? 0.028 : 0.009) { blows(j, sea) } else { hear(.blast, s.to, sea, s.kind == .turret ? 0.7 : 0.3) }
+                if s.kind == .turret, dice.uniform() < (rigs[Int(ships[j].rig)].hull < 1 ? 0.028 : 0.009) { blows(j, sea) }
             }
         }
     }
@@ -304,7 +296,6 @@ extension Armada {
         bang(.magazine, ships[j].at, max(r.long * 1.3, 44), side: Int(ships[j].side))
         for k in 0..<26 { let a = Float(k) / 26 * 2 * .pi + dice.uniform(), d = heading(a) * dice.uniform(0.1, 0.8) * r.long; smoke(.coal, ships[j].at + d * 0.5, dice.uniform(12, 22), life: dice.uniform(18, 30), drift: d * 0.35) }
         for i in ships.indices where i != j && afloat(i) && simd_distance(ships[i].at, ships[j].at) < r.long * 1.3 { ships[i].fire = min(ships[i].fire + 0.2, 1); ships[i].hull -= 0.12 }
-        hear(.bomb, ships[j].at, sea, 1)
     }
     /// A boat full of explosive, or one all on fire, has come to where it was sent.
     mutating func burst(_ x: Int, _ y: Int, _ sea: Sea) {
@@ -323,7 +314,6 @@ extension Armada {
             bang(.plume, at, 24, side: Int(ships[x].side))
             bang(.burst, at, 15, side: Int(ships[x].side))
         }
-        hear(.bomb, at, sea, 0.9)
     }
 
     /// Fire, water, and what they leave of a ship.
@@ -352,11 +342,9 @@ extension Armada {
                 ships[i].state = .sinks
                 ships[i].held = -1
                 bang(.boil, ships[i].at, rig.long * 0.7, side: Int(ships[i].side), late: 0.5)
-                if ships[i].fire > 0.3, era != .bronze, era != .antiquity { hear(.blast, ships[i].at, sea, 0.7) }
             } else if ships[i].state == .fights, ships[i].held < 0, era == .powder || era == .medieval || era == .bronze, ships[i].crew < 0.22 * rig.crew || ships[i].hull < 0.16 * rig.hull {
                 // Enough: the colours come down, and nobody fires at her again.
                 ships[i].state = .struck
-                hear(.bell, ships[i].at, sea, 0.4)
             }
         }
     }
@@ -438,7 +426,6 @@ extension Armada {
     private mutating func yields(_ i: Int, to j: Int, _ sea: Sea) {
         ships[i].state = .struck
         ships[i].side = ships[j].side
-        hear(.bell, ships[i].at, sea, 0.4)
     }
     /// The sea is somebody's.
     mutating func conclude(_ side: Int, _ sea: Sea) {
@@ -448,7 +435,7 @@ extension Armada {
         report(side, from: run.isEmpty ? sea.gates[1 - side].at : run.reduce(.zero, +) / Float(run.count), "They are running. The sea is ours.", weight: 10, sea)
     }
 
-    /// Wakes, funnel smoke and fire, and what all of it sounds like while it lasts.
+    /// Wakes, funnel smoke and fire.
     mutating func show(_ sea: Sea, _ rigs: [Rig], _ dt: Float) {
         let blow = simd_normalize(sea.wind)
         for i in ships.indices where ships[i].state != .gone {
@@ -481,22 +468,5 @@ extension Armada {
         for k in screens.indices { screens[k].at += sea.wind * dt / haste * 0.55 }
         let now = time, hour = hour
         screens.removeAll { hour - $0.born > 34 }
-        bangs.removeAll { now - $0.born > 9 }
-        // What goes on and on is said anew in every tick.
-        for s in squads where s.left > 0 {
-            let rig = rigs[Int(ships[s.lead].rig)], fast = ships[s.lead].speed / rig.speed
-            hear(rig.drive == .oars ? .oars : rig.drive == .sail ? .timber : .engine, s.at, sea, 0.15 + 0.35 * fast, Float(s.left))
-        }
-        hear(.sea, sea.size / 2, sea, 0.35)
-        if rigs[0].drive == .sail { hear(.wind, sea.size / 2, sea, 0.3) }
-        var fast = 0, worst: Float = 0, blaze = SIMD2<Float>()
-        for s in ships { if s.held >= 0 { fast += 1 }; if s.fire > worst, s.state != .gone { (worst, blaze) = (s.fire, s.at) } }
-        if worst > 0.3 { hear(.fire, blaze, sea, worst * 0.6) }
-        if fast > 1, let i = ships.firstIndex(where: { $0.held >= 0 }) { hear(.crowd, ships[i].at, sea, min(0.2 + Float(fast) * 0.03, 0.8), Float(fast) * 40) }
-        for k in sorties.indices.suffix(40) {
-            guard let r = runners.first(where: { $0.kind.rawValue >= Runner.Kind.fighter.rawValue && Int($0.group) == k % 256 && $0.born <= clock }) else { continue }
-            let kind: Din.Sound = r.kind == .helicopter ? .rotor : era == .jets ? .jet : era == .drones ? .drone : .propeller
-            if !dream { din.add(kind, at: simd_clamp(r.at / sea.size, .zero, SIMD2(1, 1)), power: 0.4, many: Float(min(sorties[k].sent, 12)), whose: k + 1) }
-        }
     }
 }

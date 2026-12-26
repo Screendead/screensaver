@@ -479,7 +479,6 @@ extension Armada {
         squads[q].next = order
         squads[q].reads = sent + takes + (lost ? 150 : 0)
         if lost { dispatches.append(Dispatch(from: from, to: to, side: s, rank: 1, sent: sent + takes + 110, comes: sent + takes * 2 + 110, manner: radio ? .radio : .signal)) }
-        if after < 40 || q == 0 { hear(radio ? .radio : navy.rigs[0].drive == .oars ? .trumpet : .bell, from, sea, 0.6) }
     }
 
     /// What has been seen goes to the flag.
@@ -498,7 +497,6 @@ extension Armada {
         guard !dream, let flag = admirals[s].flag else { return }
         dispatches.append(Dispatch(from: from, to: ships[flag].at, side: s, rank: 0, up: true, sent: n, comes: n + (navy.radio ? 26 : 34 + Int(simd_distance(from, ships[flag].at) / 14)), manner: navy.radio ? .radio : .signal))
         telling.tell(Telling.News(side: s, words: words, at: simd_clamp(from, SIMD2(64, 64), sea.size - 64), weight: weight, stale: time + 14), to: { [self] in flagship($0) }, now: time)
-        hear(navy.radio ? .radio : .horn, from, sea, 0.6)
     }
     mutating func proclaim(_ s: Int, _ sea: Sea) {
         let flag = admirals[s].flag.flatMap { afloat($0) ? $0 : nil } ?? squads.first { $0.side == s && $0.left > 0 }?.lead

@@ -241,11 +241,11 @@ extension Skies {
         if g.stage == 0, along > -190 || f.health < 0.5, let u = g.cargo {
             g.stage = 1
             c.units[u].at = g.mark
-            s.landings.append(Landing(unit: u, tick: s.ticks + 88))
+            s.landings.append(Landing(unit: u, tick: s.ticks + Skies.floats))
         }
         if g.stage == 1, let u = g.cargo, along < 190, s.ticks % 2 == f.seat % 2, c.victor == nil, f.rounds > -max(c.units[u].men, 18) / 3 {
             f.rounds -= 1
-            let last = 88 + s.dice.below(20), spread = c.units[u].extent
+            let last = Skies.floats + s.dice.below(12), spread = c.units[u].extent
             s.drops.append(Drop(kind: .chute, from: f.now.at, to: inside(c, g.mark + SIMD2(s.dice.normal(), s.dice.normal()) * max(spread.y, 26) * 0.7), lift: f.now.lift, born: s.ticks, lands: s.ticks + last, size: 0, side: f.side))
         }
         if along > 260 { f.state = .home }

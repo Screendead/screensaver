@@ -560,6 +560,7 @@ extension Synth {
                     if !clips[k].on { i = k; break }
                     if clips[k].end - clips[k].at < least { (least, i) = (clips[k].end - clips[k].at, k) }
                 }
+                clips[i].up = 0
                 (clips[i].on, clips[i].at, clips[i].part, clips[i].end, clips[i].step, clips[i].scale) = (true, t.first + Int(bank.onsets[Int(c.take)]), 0, t.first + t.frames, c.pitch, t.scale)
                 // Its length: what the cue holds it for and a quarter of that to fall away in; or all of it.
                 (clips[i].loud, clips[i].hold, clips[i].fall, clips[i].whole) = (1, max(Int(c.hold), 0), c.hold > 0 ? 1 / min(0.25 * Float(c.hold), 0.2 * Synth.rate) : 0, c.hold < 0)

@@ -57,9 +57,9 @@ final class Track: Ears {
         spent += Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
         if keep { samples += s }
     }
-    func hear(_ fight: any Fight, light: Float) {
+    func hear(_ fight: any Fight, light: Float, through optic: Optic) {
         if origin == nil, fps > 0 { orchestra.film(fps: fps) }
-        orchestra.hear(fight, light: light)
+        orchestra.hear(fight, light: light, through: optic)
         play(Double(fight.pace) * speed)
     }
     /// The theatre's fight on to `seconds` of battle, each tick heard.
@@ -69,7 +69,7 @@ final class Track: Ears {
             t.pass(to: Double(t.age + 1) / Double(Battle.rate))
             // By the thread's own time: on a busy Mac the clock on the wall counts whoever else was let run meanwhile.
             let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            orchestra.hear(t.fight, light: 1)
+            orchestra.hear(t.fight, light: 1, through: t.optic)
             let took = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e9
             (heard, slowest) = (heard + took, max(slowest, took))
             if keep { for n in t.fight.din.noises { said[n.sound.rawValue] += n.many; if n.moment >= 0 { drawn.append((n.sound, n.size)) } }; ticks += 1 }

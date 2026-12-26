@@ -161,7 +161,7 @@ final class FleetChart: Easel {
         list(e, "blastVertex", optic == .strategic ? "blastFragment" : "craterFragment", bangs.enumerated().compactMap { k, b -> Atlas.Burst? in
             let kind: UInt32
             switch Armada.Bang.Kind(rawValue: b.kind) { case .burst: kind = 0; case .magazine: kind = 2; default: return nil }
-            return Atlas.Burst(at: b.at, size: b.size, born: UInt32(max(b.born * 30, 0)), side: b.side, seed: UInt32(truncatingIfNeeded: Int(b.at.x * 16) &* 31 &+ Int(b.at.y * 16)) & 0xFFFF, kind: kind)
+            return Atlas.Burst(at: b.at, size: b.size, born: UInt32(max((b.born * 30).rounded(), 0)), side: b.side, seed: UInt32(truncatingIfNeeded: Int(b.at.x * 16) &* 31 &+ Int(b.at.y * 16)) & 0xFFFF, kind: kind)
         })
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { $0.kind == Armada.Bang.Kind.flak.rawValue })
         Pieces.draw(e, gpu, a.runners.compactMap { r in FleetChart.flier(r, a.era, part, navy.metre, near: near) }, look, inks)

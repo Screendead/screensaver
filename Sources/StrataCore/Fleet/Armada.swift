@@ -68,7 +68,7 @@ package struct Armada: Codable {
     /// It fights; it runs for home; it has struck its colours, or been taken; it is going down; it is out of the fight for good.
     package enum State: UInt8, Codable { case fights, runs, struck, sinks, gone }
 
-    /// Shot on its way: arrows, a ball, a shell. Clock times.
+    /// Shot on its way: arrows, a ball, a shell. Clock times. `by`: which ship fired it, or, counted on from the ships, which aircraft.
     package struct Shot { package var from: SIMD2<Float>, to: SIMD2<Float>, born: Float, lands: Float, power: Float, side: UInt8, kind: Gun.Kind, by: Int16 }
     /// Something that finds its own way: a torpedo, a missile, an aircraft.
     package struct Runner {
@@ -239,6 +239,9 @@ package struct Armada: Codable {
         beat = dt
         clocked = clock
         clock += dt
+        let now = time
+        bangs.removeAll { now - $0.born > 9 }
+        let old = bangs.count
         for i in ships.indices { ships[i].was = ships[i].at; ships[i].headed = ships[i].head }
         if n % 6 == 1 { look(sea) }
         if !dream { command(sea) }
@@ -253,6 +256,7 @@ package struct Armada: Codable {
         judge(sea)
         if !dream {
             show(sea, rigs, dt)
+            sound(sea, rigs, new: old)
             lull(rigs)
         }
     }
@@ -266,7 +270,6 @@ package struct Armada: Codable {
         puffs[puff] = Puff(at: at, drift: drift, born: time, life: life, size: size, kind: k.rawValue)
         puff = (puff + 1) % puffs.count
     }
-    mutating func hear(_ s: Din.Sound, _ at: SIMD2<Float>, _ sea: Sea, _ power: Float = 1, _ many: Float = 1) { if !dream { din.add(s, at: simd_clamp(at / sea.size, .zero, SIMD2(1, 1)), power: power, many: many) } }
 
     /// A digest of all of it.
     package var likeness: UInt64 {

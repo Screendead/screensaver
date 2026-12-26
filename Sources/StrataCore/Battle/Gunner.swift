@@ -86,6 +86,8 @@ package struct Gunner: Codable {
         } else { to = max(off.x, off.y) <= 0.55 ? best : middle(at, heats) }
     }
 
+    /// Where the picture lies as the last tick ends: its middle and half of it either way, of the whole field.
+    package var frame: (middle: SIMD2<Float>, half: SIMD2<Float>) { (at / field, half / field) }
     /// The middle and the width of the picture `part` of the way through the last tick, for a display of that shape. It cuts in the midst of a tick, never between two.
     package func view(_ part: Float, shape: Double) -> (SIMD2<Double>, Double) {
         let p = SIMD2<Double>(left.map { part < 0.5 ? $0 : at } ?? was + (at - was) * part), across = Double(across), half = SIMD2(across, across / shape) / 2, whole = SIMD2<Double>(field)

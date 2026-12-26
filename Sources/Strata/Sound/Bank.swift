@@ -20,8 +20,8 @@ package final class Bank {
     private let map: UnsafeMutableRawPointer, length: Int
     /// The takes, a voice's single ones before its loops; and for each voice where those begin and how many there are.
     let takes: UnsafeMutablePointer<Take>, count: Int
-    /// How many samples into each single take its sound begins: whoever cut it left a little before the shot, and a shot is heard in the frame it is seen
-    /// in. Found as an age's takes are brought into memory.
+    /// How many samples into each single take its sound begins: whoever cut it left a little before the shot, or a creak, a fuse or a trickle, and what is seen
+    /// to strike is heard to strike in that very frame. Found as an age's takes are brought into memory.
     let onsets: UnsafeMutablePointer<Int32>
     private var singles: [Range<Int>], loops: [Range<Int>]
     // The age whose takes are in memory, the one that has been asked for, and the take of each voice that was played last.
@@ -101,12 +101,7 @@ package final class Bank {
                 for k in stride(from: 0, to: long, by: page) { sum &+= Int(at.load(fromByteOffset: k, as: UInt8.self)) }
                 // Held if the system lets so much be held: if not, it is at least there now.
                 mlock(at, long)
-                // A single take begins half a millisecond before its first sample that is a tenth as loud as its loudest.
-                guard !takes[i].loop else { continue }
-                let t = takes[i]
-                var peak: Int32 = 0
-                for k in t.first..<(t.first + t.frames) { peak = max(peak, abs(Int32(samples[k]))) }
-                for k in 0..<t.frames where abs(Int32(samples[t.first + k])) * 10 > peak { onsets[i] = Int32(max(k - 24, 0)); break }
+                if !takes[i].loop { onsets[i] = Int32(onset(takes[i])) }
             }
             os_unfair_lock_lock(&lock)
             let current = wanted == age
@@ -129,6 +124,22 @@ package final class Bank {
             }
         }
         if wait { work.sync(execute: job) } else { work.async(execute: job) }
+    }
+
+    /// A single take begins `Clip.rise` before its first sample that is a tenth as loud as its loudest; or, of one blow that comes only later in it, before the first hundredth of a second that
+    /// is within 6 dB of its loudest. A volley, a bout or a call is no one blow.
+    private func onset(_ t: Take) -> Int {
+        let v = Voice(rawValue: t.voice)!, x = samples + t.first, long = 480
+        var peak: Int32 = 0, first = 0
+        for k in 0..<t.frames { peak = max(peak, abs(Int32(x[k]))) }
+        for k in 0..<t.frames where abs(Int32(x[k])) * 10 > peak { first = k; break }
+        if v.big, v != .incoming, t.frames > long {
+            var sums = [Double](repeating: 0, count: (t.frames - long) / 48 + 1)
+            for k in sums.indices { for i in (k * 48)..<(k * 48 + long) { let s = Double(x[i]); sums[k] += s * s } }
+            let strikes = sums.firstIndex { $0 * 4 >= sums.max()! }! * 48
+            if strikes > first + 960 { first = strikes }
+        }
+        return max(first - Clip.rise, 0)
     }
 
     /// Whether the takes of an age are in memory, to be played without waiting for the disk.

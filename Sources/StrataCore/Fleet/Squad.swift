@@ -627,14 +627,13 @@ extension Armada {
                             collide(t, rigs, dt)
                             ships[x].back = 3.4
                             bang(.ram, ships[x].at + bow * rx.long * 0.5, 15, side: Int(ships[x].side), way: bow)
-                            hear(.crash, ships[x].at, sea, 0.9)
                             continue meets
                         }
                     }
                     if rx.drive == .oars, ry.drive == .oars, abs(on) < 0.9, way > rx.speed * 0.5, hit < 0.4, ships[y].drive > 0.4, rx.ram > 0 {
                         // Along its side with the oars in: its own are matchwood.
                         ships[y].drive -= 0.5 * dt * 4
-                        if ships[y].drive < 0.4 { bang(.ram, ships[y].at, 9, side: Int(ships[x].side), way: bow); hear(.crash, ships[y].at, sea, 0.4) }
+                        if ships[y].drive < 0.4 { bang(.ram, ships[y].at, 9, side: Int(ships[x].side), way: bow) }
                     }
                 }
                 let (closing, behind) = collide(t, rigs, dt)
@@ -642,7 +641,6 @@ extension Armada {
                 if foes, li.boards || lj.boards, ships[i].held < 0, ships[j].held < 0, ships[i].back <= 0, ships[j].back <= 0, fights(i), fights(j), simd_length(heading(a.head) * a.speed - heading(b.head) * b.speed) < (li.drive == .oars ? 15 : 9) {
                     ships[i].held = Int32(j)
                     ships[j].held = Int32(i)
-                    hear(.shout, ships[i].at, sea, 0.6, 40)
                 }
             }
         }
@@ -662,14 +660,12 @@ extension Armada {
             ships[i].crew -= hot * cj * 0.75 + hot * 0.12
             ships[j].crew -= hot * ci * 0.75 + hot * 0.12
             if !dream, dice.uniform() < dt * 5 { bang(.melee, (ships[i].at + ships[j].at) / 2 + heading(ships[i].head) * dice.uniform(-0.35, 0.35) * rigs[Int(ships[i].rig)].long, 5, side: dice.uniform() < ci / (ci + cj) ? Int(ships[i].side) : Int(ships[j].side)) }
-            if n % 6 == 0 { hear(.clash, ships[i].at, sea, 0.35, 60) }
             for (x, y) in [(i, j), (j, i)] where ships[x].crew < 0.18 * rigs[Int(ships[x].rig)].crew && ships[y].crew > ships[x].crew {
                 // Taken: the victors put a few men aboard, and go on.
                 ships[x].state = .struck
                 ships[x].side = ships[y].side
                 ships[x].crew = 0.1
                 (ships[x].held, ships[y].held, ships[y].back) = (-1, -1, 1.5)
-                hear(.shout, ships[x].at, sea, 0.8, 60)
                 break
             }
         }

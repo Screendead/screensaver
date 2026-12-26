@@ -36,4 +36,28 @@ final class FleetTests: XCTestCase {
             for i in fleet.ships.indices { for j in 0..<i where simd_distance(fleet.ships[i].at, fleet.ships[j].at) < 60 { XCTAssertLessThan(across(fleet, i, j), 0, "\(era): \(i) and \(j)") } }
         }
     }
+
+    // Whoever fired used to say so, once, for a whole broadside; when ships were slowed to their pace in life its flashes went down her side for six seconds and its sound was over in one and a half.
+    func testEveryFlashIsHeardAsItIsSeen() {
+        for era in [Era.powder, .greatWar] {
+            let sea = Sea(seed: 3, size: SIMD2(1728, 1120), era: era)
+            var fleet = Armada(sea, era: era, seed: 3, houses: ["A", "B"]), seen: [(at: SIMD2<Float>, when: Float)] = [], heard = seen, flashed = Set<Int>()
+            for q in fleet.squads.indices { fleet.squads[q].order = Order(act: .charge) }
+            // At one another as fast as may be, and then as the saver shows it.
+            for _ in 0..<3000 where fleet.bangs.isEmpty { fleet.haste = 6; fleet.step(sea) }
+            for _ in 0..<240 {
+                let from = Float(fleet.n) / 30
+                fleet.step(sea)
+                for b in fleet.bangs where b.kind == Armada.Bang.Kind.muzzle.rawValue && b.born > from && b.born <= fleet.time {
+                    seen.append((b.at, b.born))
+                    flashed.insert(Int(b.at.x) / 40 * 1000 + Int(b.at.y) / 40)
+                }
+                for x in fleet.din.noises where x.sound == .cannon || x.sound == .gun { heard.append((x.at * sea.size, from + x.moment / 30)) }
+            }
+            XCTAssertGreaterThan(seen.count, 12, "\(era): nobody fired")
+            XCTAssertGreaterThan(flashed.count, 1)
+            // What is bound to come is told of early: at the end there are flashes that are heard and not yet seen.
+            for a in seen { XCTAssertEqual(heard.filter { simd_distance($0.at, a.at) < 1 && abs($0.when - a.when) < 0.002 }.count, 1, "\(era): a flash at \(a.when) s") }
+        }
+    }
 }

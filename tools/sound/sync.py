@@ -3,7 +3,10 @@
 
 The workbench's `clip` writes clip.mp4.heard.txt beside its film: for every single thing it gave a sound, the second of the film its sound begins at,
 where on the field it is, what it is, its take, how large it is drawn in points of a picture 1728 wide, and how many dB under full scale its loudest
-sample is. This holds that against the film itself, and says three things.
+sample is. This holds that against the film itself, and says four things. The film has to show the whole field (the map, or the sea by satellite).
+
+Of what is heard to fire, for each kind of gun: how many have a flash that begins within two frames of the sound, just where the gun is; and how many
+would have had one a quarter of a second to a second earlier or later, which is what chance alone comes to. Of the hits and splashes, the same.
 
 Of the bursts at least so large: in which frame the picture where each is first turns bright, and how many ms lie between the beginning of that frame
 and the sound. A burst is found if, within four frames either side of its sound, the disc it is drawn in gains bright points (a thirtieth of it, two at
@@ -33,6 +36,26 @@ bursts = sorted((float(t), float(x), float(y), float(size), float(level)) for t,
 
 def db(x):
     return 20 * np.log10(max(x, 1e-9))
+
+def flashes(names, reach):
+    """For how many of these sounds the disc about their place turns brighter in the frame the sound begins in, give or take two; and for how many it would at other times."""
+    now, chance, many = 0, [], 0
+    for l in heard:
+        t, x, y, size = float(l[0]), float(l[1]), float(l[2]), float(l[5])
+        cx, cy, r, k = int(x * w), int(y * h), max(int((size * 1.2 if size > 0 else reach) * w / 1728), 4), int(round(t * fps))
+        if l[3] not in names or k < 64 or k + 64 >= len(frames) or cx < r or cy < r or cx + r >= w or cy + r >= h:
+            continue
+        # A gun is a few points wide: it flashes if the disc gains far more light from one frame to the next than it mostly does.
+        gains = np.diff(frames[k - 63:k + 64, cy - r:cy + r + 1, cx - r:cx + r + 1].astype(float).sum(axis=(1, 2)))
+        rises = gains > max(6 * np.median(np.abs(gains)), 160)
+        near = lambda at: bool(rises[at - 3:at + 2].any())
+        many, now = many + 1, now + near(63)
+        chance.append(np.mean([near(63 + s * d) for d in (15, 22, 30, 38, 45, 52, 59) for s in (-1, 1)]))
+    return many, now, float(np.sum(chance))
+for what, names, reach in (("cannon", {"cannon"}, 7), ("guns", {"gun", "mortar"}, 7), ("launches", {"launch"}, 8), ("engines", {"catapult"}, 9), ("machine guns", {"rattle", "round"}, 7), ("muskets and rifles", {"musket", "rifle"}, 6), ("hits and bursts", {"crash", "plates", "blast", "bomb", "magazine"}, 8), ("splashes", {"splash"}, 8)):
+    many, now, chance = flashes(names, reach)
+    if many:
+        print(f"{what}: {many} heard, {100 * now / many:.0f}% as something flashes up just there; by chance alone it would be {100 * chance / many:.0f}%")
 
 late, lost, crowded = [], 0, 0
 for t, x, y, size, level in bursts:

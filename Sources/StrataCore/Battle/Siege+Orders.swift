@@ -345,8 +345,10 @@ extension Command {
         }
         // The trumpet that calls them back.
         if siege.thrown, let over = siege.storms.last?.over, time - over < tick * 0.5 { d.add(.trumpet, at: before(hold.reach + 72, round(hold.stretches[siege.storm.site].mid)) / size, whose: 0, moment: 0) }
-        if Int(time / 1.6) != Int((time - tick) / 1.6), let r = units.indices.first(where: { siege.tasks[$0].role == .ram && units[$0].report.men >= 20 }) {
-            for s in hold.stretches + hold.inner { if let gate = s.gate, works[gate].bars, simd_distance(units[r].report.at, foot(gate, 0)) < 19 { d.add(.crash, at: foot(gate, 0) / size, power: 0.6, moment: 0) } }
+        // This tick is seen from one to two ticks after it was told the hour.
+        let from = Siege.swing(clock + 1 / tempo) - 0.25, to = Siege.swing(clock + 2 / tempo) - 0.25
+        if to.rounded(.down) > from.rounded(.down), let r = units.indices.first(where: { siege.tasks[$0].role == .ram && units[$0].report.men >= 20 }) {
+            for s in hold.stretches + hold.inner { if let gate = s.gate, works[gate].bars, simd_distance(units[r].report.at, foot(gate, 0)) < 19 { d.add(.crash, at: foot(gate, 0) / size, power: 0.6, moment: (to.rounded(.down) - from) / (to - from)) } }
         }
     }
 

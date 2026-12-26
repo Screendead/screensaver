@@ -150,7 +150,7 @@ package final class Theatre {
     package func advance(to now: CFTimeInterval) {
         part += min(Float(now - (last ?? now)) * bout.fight.pace, bout.fight.pace > 100 ? 8 : bout.fight.pace > 45 ? 3 : 2)
         last = now
-        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight, light: light) }
+        while part > 1 { tick(); part -= 1; ears?.hear(bout.fight, light: light, through: optic) }
     }
 
     /// How much of it there is to be heard.
@@ -243,7 +243,7 @@ extension Theatre {
             left -= room
             autoreleasepool { tick(waiting: true) }
             part = 0
-            ears?.hear(bout.fight, light: light)
+            ears?.hear(bout.fight, light: light, through: optic)
         }
         part += left * bout.fight.pace
         autoreleasepool { show(out, headroom, fixed) }

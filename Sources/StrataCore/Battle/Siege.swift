@@ -35,6 +35,9 @@ package struct Siege: Codable {
     struct Verdict: Codable { let storm: Storm?, why: Why }
     enum Why: Int, Codable { case few, drawn, open, noWay, noMen, odds, late }
 
+    /// Which swing a ram's beam is in at a second of the onlooker's: a tree that hangs in chains and is hauled back by a hundred men strikes every five. It is as far forward as it goes, and
+    /// at the gate, a quarter through each (CRAFT_STRIDES).
+    package static func swing(_ seconds: Float) -> Float { seconds * 0.2 }
     /// Seconds of battle in a day, and days before the storm.
     package static let day: Float = 36, days: Float = 3
     package static let dawn = day * days
