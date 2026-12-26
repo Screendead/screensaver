@@ -6,7 +6,7 @@ import StrataCore
 package final class Orchestra: Ears {
     private let synth: Synth, score: Score, bank: Bank?
     private var engine: AVAudioEngine?, watch: NSObjectProtocol?, format = AVAudioFormat(standardFormatWithSampleRate: Double(Synth.rate), channels: 2)!
-    private var playing = false, light: Float = 1, fight: ObjectIdentifier?, turn = 0
+    private var playing = false, light: Float = 1, optic = Optic.strategic, fight: ObjectIdentifier?, turn = 0
     /// 0 to 1.
     package var volume: Float = 0.7 { didSet { synth.set(gain: playing ? volume * light : 0) } }
     /// On battery: half the voices at once.
@@ -86,14 +86,19 @@ package final class Orchestra: Ears {
         guard Orchestra.has(kAudioUnitSubType_HALOutput) else { return }
         let e = AVAudioEngine()
         engine = wire(e) ? e : nil
+        // The picture of a tick is on the glass some 30 ms after the tick was made; earphones without a wire take 150 to 250.
+        let late = e.outputNode.presentationLatency
+        score.slow = late.isFinite ? Int(max(min(late, 0.5) - 0.03, 0) * Double(Synth.rate)) : 0
+        BugLog.note(String(format: "sound: %@, heard %.0f ms after it is made", engine == nil ? "none to be had" : "on", late * 1000))
         watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: .main) { [weak self] _ in
             guard let self, playing else { return }
             rewire()
         }
     }
 
-    package func hear(_ fight: any Fight, light: Float) {
+    package func hear(_ fight: any Fight, light: Float, through optic: Optic) {
         let id = ObjectIdentifier(fight)
+        self.optic = optic
         if id != self.fight {
             (self.fight, self.light) = (id, 0)
             score.reset(seed: fight.lab.seed)
@@ -101,11 +106,12 @@ package final class Orchestra: Ears {
         }
         // By the square, so that it comes out of the dark after the picture and has gone before it.
         self.light = light * light
-        let venue = Venue(fight)
+        let venue = Venue(fight, through: optic)
         synth.set(ground: venue.ground, gain: held ?? (playing ? volume * self.light : 0))
         // What goes by in the dark is not heard, nor does it wait to be.
         guard light > 0 || !patient && (fight as? Battle)?.aloud == nil else { return }
-        guard let battle = fight as? Battle else { score.hear(fight.din, on: venue); return }
+        // The workbench hears tick after tick without a gap; in the saver each is heard from when it is made, which is when it begins to be seen.
+        guard let battle = fight as? Battle else { score.hear(fight.din, on: venue, from: patient ? nil : synth.now); return }
         // A battle's men count what there is to hear on the GPU. The workbench waits for it; the saver is told a moment later, and has each thing heard at
         // its place in the time since this tick was made, which is when it began to be seen.
         if patient { battle.settle(); score.hear(battle.din, on: venue); return }
@@ -113,7 +119,7 @@ package final class Orchestra: Ears {
         if battle.aloud == nil {
             battle.aloud = { [weak self, weak battle] tick in
                 guard let self, let battle, ObjectIdentifier(battle) == self.fight, self.light > 0 else { return }
-                self.score.hear(battle.din, on: Venue(battle), from: self.marks[tick & 7])
+                self.score.hear(battle.din, on: Venue(battle, through: self.optic), from: self.marks[tick & 7])
             }
         }
     }

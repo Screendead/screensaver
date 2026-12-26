@@ -13,9 +13,10 @@ final class Leaguer: Layer {
         var pieces: [Piece] = []
         for g in siege.engines {
             let crew = c.units[g.crew], manned = crew.report.men >= 0.3 * Float(crew.men), since = t - g.loosed
-            // Its arm is loosed at every whole number, and wound back before the next; a barrel is hot when it has fired.
+            // Its arm is loosed at every whole number, up at 0.09 (Craft.metal) while its stone leaves, a trebuchet's half as fast, and wound back before the next; a barrel is hot when it has fired.
+            let up = (since * Float(Battle.rate) + look.part) / (g.craft == .trebuchet ? 2 : 1), winds = min(max(since / max(g.next - g.loosed, 1), 0), 1)
             pieces.append(Piece(g.craft, side: 0, at: g.at, head: g.head, scale: 1.25, heat: g.craft == .bombard || g.craft == .mortar ? max(1.5 - since * 0.8, 0.15) : 0,
-                                beat: Float(g.shots) + min(max(since / max(g.next - g.loosed, 1), 0), 0.98), harm: g.burnt.map { min((t - $0) / 0.8, 1) } ?? (manned ? 0 : 0.5)))
+                                beat: Float(g.shots) + (up < 1 ? 0.09 * max(up, 0) : 0.09 + 0.89 * winds), harm: g.burnt.map { min((t - $0) / 0.8, 1) } ?? (manned ? 0 : 0.5)))
         }
         for (i, u) in c.units.enumerated() where u.side == 0 && u.report.men >= 1 {
             guard let craft = siege.craft(of: i) else { continue }
@@ -23,7 +24,7 @@ final class Leaguer: Layer {
             // What they bring is seen coming from far off.
             // On the map; a camera has them nearer what they are: a belfry is a little higher than the wall it is made for.
             let near = look.optic != Optic.strategic.number
-            pieces.append(Piece(craft, side: 0, at: u.report.at + to * (craft == .ladder ? 0 : 6), head: to, scale: craft == .ladder ? 2.4 : craft == .siegeTower && near ? 0.62 : near ? 1.3 : 2, beat: t * 0.7))
+            pieces.append(Piece(craft, side: 0, at: u.report.at + to * (craft == .ladder ? 0 : 6), head: to, scale: craft == .ladder ? 2.4 : craft == .siegeTower && near ? 0.62 : near ? 1.3 : 2, beat: Siege.swing(look.time)))
         }
         // A ladder that is up lies on its wall. Thrown down, it goes over backwards and lies in the ditch.
         for (l, dropped) in zip(siege.ladders, siege.dropped) {

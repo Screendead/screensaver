@@ -25,7 +25,7 @@ static inline float2 craftTurn(float2 p, float a) { const float c = cos(a), s = 
 static inline float2 craftOnto(float2 p, float2 way) { return p.x * way + p.y * float2(-way.y, way.x); }
 // How much light there is, 1 at noon.
 static inline float craftLit(constant Look& v) { return clamp(dot(daylight(v, flatOf(v)), float3(0.33)), 0.01, 1.0); }
-// How far a throwing arm has swung, in radians from where it is held down: it is loosed as its beat begins, and wound back before the next.
+// How far a throwing arm has swung, in radians from where it is held down: it is loosed as its beat begins, is up at 0.09 of it, and is wound back before the next.
 static inline float craftHurled(float beat) { const float f = fract(beat); return 2.35 * smoothstep(0.0, 0.09, f) * (1 - smoothstep(0.35, 0.93, f)); }
 
 vertex CraftSeen craftVertex(const device Piece* pieces [[buffer(0)]], const device Piece* before [[buffer(1)]], constant Look& v [[buffer(2)]], constant float4* inks [[buffer(3)]],

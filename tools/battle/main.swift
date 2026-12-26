@@ -62,6 +62,8 @@ let usage = """
                                    seconds; --whole 1: through every optic; a file: the worst of them, before, after, and four times what differs
   tally --secs 400                 whether the legend's numbers agree with the fight, tick by tick to its end, in every fight of every age or of --era and --action
   twitch --from 30 --secs 5        whether units turn or step back and forth from tick to tick, or stop and go, as nobody would
+  sync  [--count 3]                whether every gun, hit and splash at sea and in a raid is heard as it is seen, and where: all of them, or --era and --action; from --from or its first
+                                   shot, for --secs of light (no GPU; armies in the field: tools/sound/sync.py, on a film)
   gaze  [--count 3]                how well the thermal sight chooses where to look, over whole fights: every one, or --era and --action, for so many seeds; --marks 1: every moment
   craft <out.png|out.mp4>          every vehicle, engine, beast, aircraft and ship there is, by age, through --view; --zoom chariot,jet: those alone, large;
                                    --set turn=,aim=,heat=,beat=,harm=,lift=,sun=,names=0, and in a clip spin=,sweep=,dies= (tools/battle/Sheet.swift)
@@ -300,6 +302,7 @@ case "tour": tour()
 case "seams": seams()
 case "tally": tallies()
 case "gaze": gaze()
+case "sync": sync()
 case "twitch": twitch()
 default:
     print(usage)

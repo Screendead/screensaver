@@ -117,7 +117,7 @@ package struct Puff {
 /// general's head nothing flies: there the blows fall as he has ordered them (Skies+Council.swift).
 package final class Skies {
     /// Seconds of whoever looks on in a tick, as the saver goes by them.
-    package static let dt: Float = 1 / 8
+    package static let dt: Float = 1 / Command.life
 
     /// All that its next tick depends on.
     struct State: Codable {
@@ -160,8 +160,10 @@ package final class Skies {
     package var wrecks: [Wreck] { s.wrecks }
     package var ticks: Int { s.ticks }
 
-    /// Ticks for which the wreck of one lies where it fell.
-    package static func lies(_ c: Craft) -> Int { c == .quadcopter || c == .loiterer ? 140 : 480 }
+    /// Ticks for which the wreck of one lies where it fell: 18 seconds, or a minute.
+    package static func lies(_ c: Craft) -> Int { Int((c == .quadcopter || c == .loiterer ? 18 : 60) / dt) }
+    /// Ticks a man takes to come down under his parachute.
+    static let floats = Int(11 / dt)
     static func turn(_ a: Float) -> Float { a - 2 * .pi * ((a + .pi) / (2 * .pi)).rounded(.down) }
     func index(_ id: Int) -> Int? {
         var a = 0, b = s.flyers.count

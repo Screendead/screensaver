@@ -65,6 +65,8 @@ package final class Battle: Fight {
     var posts: [MTLBuffer], trails: [MTLBuffer], musters: [MTLBuffer]
     /// And what there was to hear of it, counted where it happened (Shaders/Battle/Din.metal); the last of these made into what the fight says.
     let heard: [MTLBuffer]
+    /// How likely a single shot of small arms is to be told of by itself, and a machine gun's: by how many fired when it was last listened to.
+    var odds = SIMD2<Float>(1, 1)
     package internal(set) var din = Din()
     /// If somebody listens: told on the main thread, with the tick's number, as soon as the GPU has done with a tick and `din` is what it had to say. What
     /// is heard is no part of the battle, so it need not wait three ticks as command's news must.
@@ -290,7 +292,7 @@ package final class Battle: Fight {
                         was, hosts, rigs.was(n), rigs.now(n), rigs.crews, rigs.of, shots], rules, havoc.wind)
         if let wall { p.run("hem", all, buffers: [men, posts[slot], wall], rules, UInt32(wall.length / 8)) }
         guises.tick(p, self, order: order, start: start, posts: posts[slot])
-        p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot], drills], rules)
+        p.run("dinCount", SIMD2(max(count, Int(rules.shots)), 1), buffers: [men, senses, start, bursts, shots, heard[slot], drills], rules, odds)
         // The plans that havoc draws are made by generals: a scripted battle has none.
         havoc.tick(p, self, slot)
         for l in layers { l.tick(p, self) }

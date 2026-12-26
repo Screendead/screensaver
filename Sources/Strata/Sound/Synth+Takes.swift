@@ -3,7 +3,9 @@ import simd
 
 /// A recorded take played once, at a pitch of its own.
 struct Clip {
-    var on = false
+    /// Samples it takes to come up: a take that is entered in the midst of a creak would begin with a click.
+    static let rise = 96
+    var on = false, up = 0
     /// Where it has come to among the bank's samples, and where it ends; how far it goes on a sample; what its samples are multiplied by.
     var at = 0, part: Float = 0, end = 0, step: Float = 1, scale: Float = 0
     /// A sound is as long as what is seen is large: after `hold` samples it falls away, by `fall` a sample; with no fall it is played to its end.
@@ -21,6 +23,7 @@ struct Clip {
             if left < 2 { out[i] = 0; on = false; continue }
             let a = Float(samples[at]), s = (a + (Float(samples[at + 1]) - a) * part) * scale
             out[i] = (left < 200 ? s * Float(left) / 200 : s) * loud * dip
+            if up < Clip.rise { out[i] *= Float(up) / Float(Clip.rise); up += 1 }
             toDip += (1 - toDip) * 0.00012
             dip += (toDip - dip) * 0.002
             if hold > 0 { hold -= 1 } else if fall > 0 { loud -= fall; if loud <= 0 { on = false } }

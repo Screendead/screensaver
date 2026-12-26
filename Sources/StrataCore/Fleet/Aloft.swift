@@ -43,7 +43,6 @@ extension Armada {
             run(Runner(kind: kind, side: UInt8(s.side), phase: .climbs, group: UInt8(k % 256), at: a.at + heading(a.head) * rig(h).long * 0.4, was: a.at, head: a.head, speed: 16, from: Int16(h), target: Int16(s.target), to: s.to,
                        left: s.errand == .patrol ? 95 : s.errand == .hunt ? 9999 : 130, born: clock, start: a.at, seed: UInt16(s.sent)))
             sorties[k].sent += 1
-            if s.sent % 4 == 0 { hear(era == .jets ? .jet : era == .drones ? .drone : .propeller, a.at, sea, 0.5) }
         }
         // The first of each errand still in the air leads it.
         var leads = [Int](repeating: -1, count: 256)
@@ -81,7 +80,6 @@ extension Armada {
             ships[i].drive *= 0.6
             bang(.plume, runners[j].at, 21, side: Int(r.side))
             admirals[Int(r.side)].hits += 1
-            hear(.bomb, runners[j].at, sea, 0.9)
             runners[j].kind = .none
             return
         }
@@ -108,7 +106,6 @@ extension Armada {
                 ships[t].drive *= 0.75
                 bang(.burst, r.at, 15, side: Int(r.side), way: heading(r.head))
                 bang(.magazine, r.at, 15, side: Int(r.side))
-                hear(.bomb, r.at, sea, 1)
                 runners[j].kind = .none
                 return
             }
@@ -194,10 +191,9 @@ extension Armada {
                         ships[t].hull -= 0.17 * dice.uniform(0.6, 1.4)
                         ships[t].fire = min(ships[t].fire + 0.24, 1)
                         bang(.burst, e.at + its * dice.uniform(-0.3, 0.3) * rigs[Int(e.rig)].long, 11, side: Int(r.side))
-                        hear(.bomb, e.at, sea, 0.8)
                         // A deck full of armed aircraft is the worst place for one.
                         if ships[t].wing > 6, dice.uniform() < 0.18 { ships[t].hull -= 0.35; ships[t].fire = 1; ships[t].wing /= 3; bang(.magazine, e.at, 34, side: Int(e.side)) }
-                    } else { bang(.splash, e.at + SIMD2(dice.normal(), dice.normal()) * 13, 14, side: Int(r.side)); hear(.splash, e.at, sea, 0.6) }
+                    } else { bang(.splash, e.at + SIMD2(dice.normal(), dice.normal()) * 13, 14, side: Int(r.side)) }
                 }
             case .torpedoBomber:
                 // Low, from abeam, and close.
@@ -213,7 +209,7 @@ extension Armada {
                 if far < 215, r.armed {
                     runners[j].armed = false
                     for k in 0..<2 { run(Runner(kind: .missile, side: r.side, phase: .climbs, at: r.at, was: r.at, head: r.head + (k == 0 ? 0.25 : -0.25), speed: 90, from: r.from, target: r.target, to: e.at, left: 7, born: clock + Float(k) * 0.3, start: r.at, seed: UInt16(k))) }
-                    hear(.launch, r.at, sea, 0.7)
+                    bang(.launch, r.at, 5, side: Int(r.side))
                 }
             }
         case .returns:
@@ -242,7 +238,7 @@ extension Armada {
         if era == .jets {
             if far < 120, dice.uniform() < dt * 0.5 { run(Runner(kind: .interceptor, side: r.side, phase: .goes, at: r.at, was: r.at, head: r.head, speed: 100, from: r.from, target: Int16(e), left: 2.6, born: clock, start: r.at)) }
         } else if far < 15, abs(turn(r.head, bearing(t.at - r.at))) < 0.6 {
-            if !dream, (n + j) % 5 == 0 { shots.append(Shot(from: r.at, to: t.at + SIMD2(dice.normal(), dice.normal()) * 3, born: clock, lands: clock + 0.08, power: 0, side: r.side, kind: .flak, by: -1)) }
+            if !dream, (n + j) % 5 == 0 { shots.append(Shot(from: r.at, to: t.at + SIMD2(dice.normal(), dice.normal()) * 3, born: clock, lands: clock + 0.08, power: 0, side: r.side, kind: .flak, by: Int16(ships.count + j))) }
             if dice.uniform() < dt * (t.kind == .fighter ? 0.45 : 0.75) { fell(e, sea) }
         }
         if r.left < 30 { runners[j].phase = .returns }
@@ -269,7 +265,7 @@ extension Armada {
             ships[u].seen = 1
             (ships[u].known, ships[u].heard) = (ships[u].at, clock)
             on(j, bearing(ships[u].at - r.at), dt, far < 12 ? 0.2 : 0.9)
-            if far < 12, dice.uniform() < dt * 0.5 { ships[u].hull -= 0.16; bang(.plume, ships[u].at + SIMD2(dice.normal(), dice.normal()) * 6, 12, side: Int(r.side)); hear(.bomb, r.at, sea, 0.6) }
+            if far < 12, dice.uniform() < dt * 0.5 { ships[u].hull -= 0.16; bang(.plume, ships[u].at + SIMD2(dice.normal(), dice.normal()) * 6, 12, side: Int(r.side)) }
             return
         }
         let stop = Int(clock / 11) &+ Int(r.seed) * 5, a = Float((stop &* 7919 &+ j &* 31) % 360) * .pi / 180, spot = base.at + heading(a) * (70 + Float((stop &* 104_729) % 60)), far = simd_distance(spot, r.at)

@@ -12,6 +12,8 @@ extension Battle {
     /// their sizes, their kinds, and the shells on their way down. And the number that says a single thing is a gun: below it, a burst.
     static let heardFired = 16, heardMoving = 32, heardSpeed = 48, heardHand = 64, heardBursts = 68, heardGun = 16
 
+    /// Whether a sort of troops has machine guns (quickOf in Din.metal).
+    private static func quick(_ d: Drill) -> Bool { d.missile == Missile.bullet.rawValue && (d.rounds > 4 || d.load < 20) }
     /// What a shot of a sort of troops is, how loud, and whether it is one shot of many that make one noise.
     private static func report(_ drill: Drill) -> (Din.Sound, Float) {
         switch Missile(rawValue: drill.missile) ?? .ball {
@@ -20,7 +22,7 @@ extension Battle {
         case .stone: return (.stone, 1)
         case .bolt: return (.catapult, 0.35)
         case .boulder: return (.catapult, drill.burst > 6 ? 1 : 0.7)
-        case .bullet: return drill.rounds > 4 || drill.load < 20 ? (.automatic, 0.5) : (.rifle, 1)
+        case .bullet: return quick(drill) ? (.automatic, 0.5) : (.rifle, 1)
         case .gun: return drill.rounds > 1 ? (.automatic, 0.9) : (.gun, 0.7)
         // A bombard is a cannon that throws high.
         case .shell: return drill.craft == Craft.bombard.rawValue ? (.cannon, 1) : drill.flight < 700 ? (.mortar, 0.8) : (.gun, 0.6)
@@ -35,6 +37,8 @@ extension Battle {
         let w = counts.contents().bindMemory(to: UInt32.self, capacity: Battle.heardWords), age = engagement.era.number, drills = engagement.era.troops.map(\.drill), size = SIMD2<Float>(command.field.size)
         // While a night goes by in a minute, what moves is seen to hurry and is hardly heard to.
         let hurried = min(8 / pace, 1) * min(8 / pace, 1), dark = command.time < 0
+        // Whoever fires a single shot, and whoever has a machine gun.
+        var small = SIMD2<Float>()
         for cell in 0..<(Battle.heardAcross * Battle.heardDown) {
             let c = w + cell * Battle.heardCounts
             let at = SIMD2((Float(cell % Battle.heardAcross) + 0.5) / Float(Battle.heardAcross), (Float(cell / Battle.heardAcross) + 0.5) / Float(Battle.heardDown))
@@ -42,8 +46,12 @@ extension Battle {
             for (k, drill) in drills.enumerated() {
                 let fired = Float(c[Battle.heardFired + k]), moving = Float(c[Battle.heardMoving + k]), speed = moving > 0 ? Float(c[Battle.heardSpeed + k]) / moving : 0
                 blows += Float(c[k])
-                // Guns are told of one by one, below.
-                if fired > 0, drill.burst == 0 { let (sound, power) = Battle.report(drill); d.add(sound, at: at, power: power, many: fired) }
+                // Guns and engines are told of one by one, below.
+                if fired > 0, drill.burst == 0, drill.missile != Missile.bolt.rawValue, drill.missile != Missile.boulder.rawValue {
+                    let (sound, power) = Battle.report(drill)
+                    d.add(sound, at: at, power: power, many: fired)
+                    if Battle.quick(drill) { small.y += fired } else if drill.missile == Missile.ball.rawValue || drill.missile == Missile.bullet.rawValue { small.x += fired }
+                }
                 guard moving * hurried > 0.5 else { continue }
                 let works = simd_clamp(speed / drill.rush, 0.2, 1)
                 if drill.long > 0, drill.armour >= 1.5 || age > Era.worldWar.number && drill.pace > 30 {
@@ -63,7 +71,10 @@ extension Battle {
             if c[Battle.heardBursts + 3] > 0, age > 3 { d.add(.incoming, at: at, many: Float(c[Battle.heardBursts + 3])) }
         }
 
-        // What is big enough to be heard by itself, at the moment it is seen: in the order of where and when, since the GPU's threads came in none.
+        // Some twenty single shots a second are as many as an ear keeps apart; and of the machine guns a few in every tick are enough to begin the bursts by.
+        odds = simd_min(SIMD2(20 / pace, 10) / simd_max(small, SIMD2(repeating: 1e-3)), SIMD2(1, 1))
+        d.singles = true
+        // Whatever is heard by itself, at the moment it is seen: in the order of where and when, since the GPU's threads came in none.
         let e = w + Battle.heardAcross * Battle.heardDown * Battle.heardCounts, events = (0..<min(Int(e[0]), Battle.heardEvents)).map { k -> (SIMD2<Float>, UInt32, Float) in
             (SIMD2(Float(bitPattern: e[1 + k * 4]), Float(bitPattern: e[2 + k * 4])), e[3 + k * 4], Float(bitPattern: e[4 + k * 4]))
         }.sorted { ($0.2, $0.0.x, $0.0.y, $0.1) < ($1.2, $1.0.x, $1.0.y, $1.1) }
@@ -98,9 +109,10 @@ extension Battle {
 
 extension Venue {
     /// Where a fight in the theatre is heard.
-    init(_ fight: any Fight) {
+    init(_ fight: any Fight, through optic: Optic) {
         let e = fight.engagement, battle = fight as? Battle
         self.init(era: e.era, action: e.action, pace: fight.pace, sun: fight.sun, span: battle.map { SIMD2<Float>($0.command.field.size) * 0.4 })
+        if optic == .thermal { frame = fight.gunner.frame }
         guard let battle, ground == .open else { return }
         switch battle.command.field.landform {
         case .ranges, .mesas, .volcano, .fjords, .basalt: ground = .rolling

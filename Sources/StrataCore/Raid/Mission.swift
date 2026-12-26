@@ -167,7 +167,8 @@ package struct Mission: Codable {
 
     /// Something is heard, `reach` metres off in the open and half as far through walls. What is loud wakes the house; what is not brings somebody to look.
     mutating func noise(_ site: Site, _ sound: Din.Sound, at: SIMD2<Float>, reach: Float, loud: Bool, power: Float = 1) {
-        din.add(sound, at: at / site.size, power: power)
+        // It is first seen as the tick after begins.
+        din.add(sound, at: at / site.size, power: power, moment: 1)
         var curious: [(Float, Int)] = []
         for i in people.indices where people[i].side == 1 {
             let p = people[i], d = simd_distance(p.at, at)
