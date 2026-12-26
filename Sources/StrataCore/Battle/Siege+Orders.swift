@@ -331,10 +331,10 @@ extension Command {
     package func besieged(_ d: inout Din) {
         guard let siege = besieging else { return }
         let size = SIMD2<Float>(field.size), tick: Float = 1 / 30
-        for g in siege.engines where time - g.loosed < tick * 0.5 && g.weight > 1.5 {
+        for (k, g) in siege.engines.enumerated() where time - g.loosed < tick * 0.5 && g.weight > 1.5 {
             switch g.craft {
-            case .bombard: d.add(.cannon, at: g.at / size, moment: 0)
-            case .mortar: d.add(.mortar, at: g.at / size, moment: 0)
+            case .bombard: d.add(.cannon, at: g.at / size, whose: k + 1, moment: 0)
+            case .mortar: d.add(.mortar, at: g.at / size, whose: k + 1, moment: 0)
             // As its arm is up (Leaguer).
             default: d.add(.catapult, at: g.at / size, power: g.craft == .trebuchet ? 1 : 0.7, moment: g.craft == .trebuchet ? 2 : 1)
             }

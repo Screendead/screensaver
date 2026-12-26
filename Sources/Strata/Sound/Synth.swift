@@ -20,6 +20,8 @@ struct Cue {
     /// How far outside the picture it is, in halves of the picture: 0 if it is seen.
     var beyond: Float = 0
     var era: Int8 = 3, whose: Int8 = 0
+    /// The battery that fires it, above 0, and whether of great guns.
+    var battery: Int32 = 0, great = true
 }
 
 /// The kinds of ground a fight is heard on: what it gives back of a bang, and for how long.

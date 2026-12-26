@@ -5,7 +5,7 @@
 // mines, magazines and rockets; and the shells that will come down DIN_AHEAD ticks on.
 // After those, what is heard singly from above, each with the moment of the tick it is seen at: every gun, engine and burst, and of small arms as many as an ear can keep
 // apart. How many there are, then for each of at most DIN_EVENTS where it is (two floats), what it is (a burst: 1 and its kind, and from bit 8 its size; whoever fires: 16 and
-// his sort of troops), and its moment, 0 to 1.
+// his sort of troops, and from bit 8 his unit), and its moment, 0 to 1.
 constant uint DIN_ACROSS = 12, DIN_DOWN = 8, DIN_COUNTS = 72;
 constant uint DIN_STRUCK = 0, DIN_FIRED = 16, DIN_MOVING = 32, DIN_SPEED = 48, DIN_HAND = 64, DIN_BROKEN = 65, DIN_FELL = 66, DIN_GRIPS = 67;
 constant uint DIN_BURSTS = 68, DIN_SIZE = 69, DIN_KINDS = 70, DIN_INCOMING = 71;
@@ -60,7 +60,7 @@ kernel void dinCount(const device Soldier* men [[buffer(0)]], const device Sense
         constant Drill& d = drills[kind];
         const uint who = a.unit << 10 | a.rank;
         const bool shoots = d.missile == BALL || d.missile == BULLET;
-        if (d.burst > 0 || d.missile == BOLT || d.missile == BOULDER || (shoots && rand3(uint3(who, r.n, 61)).x < (quickOf(d) ? odds.y : odds.x))) dinEvent(heard, a.at / r.size, DIN_GUN + kind, momentOf(who));
+        if (d.burst > 0 || d.missile == BOLT || d.missile == BOULDER || (shoots && rand3(uint3(who, r.n, 61)).x < (quickOf(d) ? odds.y : odds.x))) dinEvent(heard, a.at / r.size, (DIN_GUN + kind) | uint(a.unit) << 8, momentOf(who));
     }
     const float speed = length(a.speed);
     // Men who only shift where they stand are not on the move.

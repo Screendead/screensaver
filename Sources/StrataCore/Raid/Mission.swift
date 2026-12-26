@@ -166,9 +166,9 @@ package struct Mission: Codable {
     }
 
     /// Something is heard, `reach` metres off in the open and half as far through walls. What is loud wakes the house; what is not brings somebody to look.
-    mutating func noise(_ site: Site, _ sound: Din.Sound, at: SIMD2<Float>, reach: Float, loud: Bool, power: Float = 1) {
+    mutating func noise(_ site: Site, _ sound: Din.Sound, at: SIMD2<Float>, reach: Float, loud: Bool, power: Float = 1, whose: Int = 0) {
         // It is first seen as the tick after begins.
-        din.add(sound, at: at / site.size, power: power, moment: 1)
+        din.add(sound, at: at / site.size, power: power, whose: whose, moment: 1)
         var curious: [(Float, Int)] = []
         for i in people.indices where people[i].side == 1 {
             let p = people[i], d = simd_distance(p.at, at)
@@ -260,7 +260,7 @@ package struct Mission: Codable {
         let hit = dice.uniform() < chance, from = p.at + dir * 0.45, wide = SIMD2(-dir.y, dir.x) * dice.uniform(-0.09, 0.09), past = from + (dir + wide) * (d + 40)
         shots.append(Shot(from: from, to: hit ? q.at : from + (past - from) * site.reach(from, past, north, west), born: n, side: p.side, hit: hit))
         let quiet = p.side == 0 && kit.quiet
-        noise(site, gunner ? .automatic : .rifle, at: p.at, reach: quiet ? 13 : 95, loud: !quiet, power: quiet ? 0.2 : 1)
+        noise(site, gunner ? .automatic : .rifle, at: p.at, reach: quiet ? 13 : 95, loud: !quiet, power: quiet ? 0.2 : 1, whose: i + 1)
         // Whoever of the garrison shoots at a man knows where the enemy is, and so do all who hear him.
         if p.side == 1 { contact = q.at }
         people[i].fired = n

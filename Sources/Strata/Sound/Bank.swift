@@ -9,10 +9,10 @@ import StrataCore
 package final class Bank {
     /// A take: where it lies among the samples and how long it is; whether its end runs into its beginning; how many metres off it was recorded; the ages it
     /// fits, a bit each; and what its samples are to be multiplied by: a loop's for its loudest stretch to measure 1, a single take's for its loudest sample
-    /// to. Single takes are not levelled against each other: a bomb is to be so much more than a musket as it was.
-    struct Take { var first = 0, frames = 0, loop = false, near: Float = 3, eras: UInt32 = ~0, scale: Float = 0, voice: Int32 = 0 }
+    /// to. `make`: which gun it is a shot of, a number of its own; those of a voice go from its heaviest to its lightest. Single takes are not levelled against each other: a bomb is to be so much more than a musket as it was.
+    struct Take { var first = 0, frames = 0, loop = false, near: Float = 3, eras: UInt32 = ~0, scale: Float = 0, voice: Int32 = 0, make = 0 }
     private struct Listing: Decodable {
-        struct Entry: Decodable { var voice: String, first: Int, frames: Int, loop: Bool?, near: Float?, eras: [String]?, gain: Float? }
+        struct Entry: Decodable { var voice: String, first: Int, frames: Int, loop: Bool?, near: Float?, eras: [String]?, gain: Float?, make: String?, from: String? }
         var rate: Int, takes: [Entry]
     }
 
@@ -26,6 +26,8 @@ package final class Bank {
     private var singles: [Range<Int>], loops: [Range<Int>]
     // The age whose takes are in memory, the one that has been asked for, and the take of each voice that was played last.
     private var lock = os_unfair_lock(), held = -1, wanted = -1, last = [Int](repeating: -1, count: Voice.allCases.count)
+    /// The take of each make that was played last.
+    private var lastOf: [Int]
     private let work = DispatchQueue(label: "strata.sound.bank", qos: .utility)
     /// What reading a byte of every page it holds added up to: kept, so that the reading is not thought needless and left out.
     private var touched = 0
@@ -41,20 +43,23 @@ package final class Bank {
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_size > 1 else { return nil }
         let names = Dictionary(uniqueKeysWithValues: Voice.allCases.map { ("\($0)", $0) }), ages = Dictionary(uniqueKeysWithValues: Era.allCases.enumerated().map { ($1.rawValue, UInt32(1) << UInt32($0)) })
+        var makes: [String: Int] = [:]
         // A take of a voice nobody knows, or one that runs past the end of the file, is left out; the rest stand.
         var found = listing.takes.compactMap { e -> Take? in
             guard let voice = names[e.voice], e.first >= 0, e.frames > 64, (e.first + e.frames) * 2 <= Int(info.st_size) else { return nil }
             // Steel on steel sounds the same in a trench as before a shield wall.
             let eras = voice == .melee ? ~0 : e.eras.map { $0.reduce(UInt32(0)) { $0 | (ages[$1] ?? 0) } } ?? ~0
             // Every take's loudest sample is 1 dB under full scale.
-            let loop = e.loop ?? false
+            let loop = e.loop ?? false, of = e.voice + "/" + (e.make ?? e.from ?? ""), make = makes[of] ?? makes.count
+            makes[of] = make
             return Take(first: e.first, frames: e.frames, loop: loop, near: max(e.near ?? 3, 0.5), eras: eras == 0 ? ~0 : eras,
-                        scale: (loop ? pow(10, (min(e.gain ?? 0, 0) + 18) / 20) : 1.122) / 32768, voice: voice.rawValue)
+                        scale: (loop ? pow(10, (min(e.gain ?? 0, 0) + 18) / 20) : 1.122) / 32768, voice: voice.rawValue, make: make)
         }
         found.sort { ($0.voice, $0.loop ? 1 : 0, $0.first) < ($1.voice, $1.loop ? 1 : 0, $1.first) }
         guard !found.isEmpty, let map = mmap(nil, Int(info.st_size), PROT_READ, MAP_PRIVATE, fd, 0), map != MAP_FAILED else { return nil }
         (self.map, length, samples) = (map, Int(info.st_size), UnsafePointer(map.assumingMemoryBound(to: Int16.self)))
         count = found.count
+        lastOf = [Int](repeating: -1, count: makes.count)
         takes = UnsafeMutablePointer<Take>.allocate(capacity: max(count, 1))
         takes.initialize(from: found, count: count)
         onsets = UnsafeMutablePointer<Int32>.allocate(capacity: max(count, 1))
@@ -152,19 +157,33 @@ package final class Bank {
     func has(_ v: Voice, age: Int) -> Bool { singles[Int(v.rawValue)].contains { takes[$0].eras & (UInt32(1) << UInt32(age)) != 0 } }
     /// Whether it has a loop of a voice for an age.
     func loops(_ v: Voice, age: Int) -> Bool { loop(v, age: age, place: 0) != nil }
+    /// Which make of gun a battery has, always the same, of those the age has: a great one of the heavier half, any other of the lighter, and batteries of neighbouring numbers seldom the same. A make of which there are fewer than three shots is
+    /// passed over where there are others: fifteen guns would fire the same shot again and again.
+    func make(_ v: Voice, age: Int, battery: Int32, great: Bool) -> Int? {
+        let bit = UInt32(1) << UInt32(age)
+        var makes: [(make: Int, shots: Int)] = []
+        for i in singles[Int(v.rawValue)] where takes[i].eras & bit != 0 {
+            if let k = makes.firstIndex(where: { $0.make == takes[i].make }) { makes[k].shots += 1 } else { makes.append((takes[i].make, 1)) }
+        }
+        let enough = min(makes.map(\.shots).max() ?? 0, 3), fit = makes.filter { $0.shots >= enough }, half = (fit.count + 1) / 2
+        guard half > 0 else { return nil }
+        return fit[(great ? 0 : fit.count - half) + Int(UInt64(UInt32(bitPattern: battery) &* 2_654_435_761) * UInt64(half) >> 32)].make
+    }
     /// A single take of a voice for an age: by the luck given, likelier the nearer it was recorded to how far off it is heard, the more so the `sharp`er,
-    /// and never the one before.
-    func single(_ v: Voice, age: Int, far: Float, luck: Float, sharp: Float = 4) -> Int? {
+    /// and never the one before. Of one `make` alone, if it is said, wherever it was recorded.
+    func single(_ v: Voice, age: Int, far: Float, luck: Float, sharp: Float = 4, make: Int? = nil) -> Int? {
         let bit = UInt32(1) << UInt32(age), range = singles[Int(v.rawValue)]
         var total: Float = 0, fits = 0
+        func fit(_ i: Int) -> Bool { takes[i].eras & bit != 0 && make ?? takes[i].make == takes[i].make }
         func weight(_ i: Int) -> Float {
-            guard takes[i].eras & bit != 0 else { return 0 }
+            guard fit(i) else { return 0 }
+            if make != nil { return 1 }
             let octaves = log2(max(far, 1) / takes[i].near)
             return 1 / (1 + sharp * octaves * octaves)
         }
-        for i in range where takes[i].eras & bit != 0 { fits += 1 }
+        for i in range where fit(i) { fits += 1 }
         guard fits > 0 else { return nil }
-        let before = fits > 1 ? last[Int(v.rawValue)] : -1
+        let before = fits > 1 ? make.map { lastOf[$0] } ?? last[Int(v.rawValue)] : -1
         for i in range where i != before { total += weight(i) }
         var left = luck * total, choice = -1
         for i in range where i != before && weight(i) > 0 {
@@ -174,6 +193,7 @@ package final class Bank {
         }
         guard choice >= 0 else { return nil }
         last[Int(v.rawValue)] = choice
+        lastOf[takes[choice].make] = choice
         return choice
     }
     /// A loop of a voice for an age: each `place` its own, as far as there are enough of them.

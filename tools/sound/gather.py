@@ -8,6 +8,8 @@ projects but not passed on as sounds, so neither they nor the bank are ever comm
 
 A row of takes.json:
   voice, near, eras, loop    as in the bank: a case of Voice, metres from the source, the ages it belongs to (left out: all), whether it goes round
+  make                       which gun it is a shot of: a battery's shots are all of one make, and the makes of a voice stand here from the heaviest to the
+                             lightest. If not said, the recording it is from
   file, from, to             the recording, below the folder of bundles, and what is taken of it, in seconds. In a loop the last `cross` seconds are not
                              heard by themselves: they are laid over its beginning
   channel                    a channel's number, or mid: the mean of the first two
@@ -266,6 +268,8 @@ def main():
             entry["eras"] = row["eras"]
         entry["gain"] = round(-18 - 20 * float(np.log10(rms(s / 32768, 0.5 if loop else 0.05))), 1)
         entry["from"] = Path(row["file"] if "file" in row else row["parts"][0]["file"]).stem + (f" and {len(row['parts']) - 1} more" if "parts" in row else "")
+        if "make" in row:
+            entry["make"] = row["make"]
         takes.append(entry)
         first += len(s)
     (a.out / "bank.pcm").write_bytes(b"".join(s.tobytes() for s in sounds))

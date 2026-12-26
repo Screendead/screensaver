@@ -32,7 +32,7 @@ raw = subprocess.run([FFMPEG, "-v", "error", "-i", clip, "-vf", f"scale={w}:{h}"
 frames = np.frombuffer(raw, np.uint8).reshape(-1, h, w)
 sound = np.frombuffer(subprocess.run([FFMPEG, "-v", "error", "-i", clip, "-f", "f32le", "-ac", "1", "-ar", "48000", "-"], capture_output=True).stdout, np.float32).astype(float)
 heard = [l.split() for l in open(clip + ".heard.txt") if l.strip()]
-bursts = sorted((float(t), float(x), float(y), float(size), float(level)) for t, x, y, voice, take, size, level in heard if voice in ("blast", "bomb", "magazine", "crash") and float(t) >= 0.2)
+bursts = sorted((float(t), float(x), float(y), float(size), float(level)) for t, x, y, voice, take, size, level, *_ in heard if voice in ("blast", "bomb", "magazine", "crash") and float(t) >= 0.2)
 
 def db(x):
     return 20 * np.log10(max(x, 1e-9))

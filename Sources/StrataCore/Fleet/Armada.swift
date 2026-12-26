@@ -84,6 +84,8 @@ package struct Armada: Codable {
     package struct Bang {
         package enum Kind: UInt32 { case muzzle = 0, hit = 2, splash, burst, magazine, flak, ram, boil, melee, plume, arrows, launch = 13 }
         package var at: SIMD2<Float>, way: SIMD2<Float>, born: Float, size: Float, side: UInt32, kind: UInt32
+        /// Of a gun that fires: whose it is, 1 and up, by its ship and its place among her guns; and 1 if it is a light one.
+        package var gun: UInt32 = 0, light: UInt32 = 0
     }
     package struct Puff {
         package enum Kind: UInt32 { case powder, coal, fire, steam, screen, cordite, exhaust }
@@ -262,9 +264,11 @@ package struct Armada: Codable {
     }
 
     // What is made for the eye.
-    mutating func bang(_ k: Bang.Kind, _ at: SIMD2<Float>, _ size: Float, side: Int = 0, way: SIMD2<Float> = .zero, late: Float = 0) {
-        if !dream { bangs.append(Bang(at: at, way: way, born: time + late, size: size, side: UInt32(side), kind: k.rawValue)) }
+    mutating func bang(_ k: Bang.Kind, _ at: SIMD2<Float>, _ size: Float, side: Int = 0, way: SIMD2<Float> = .zero, late: Float = 0, gun: Int = 0, light: Bool = false) {
+        if !dream { bangs.append(Bang(at: at, way: way, born: time + late, size: size, side: UInt32(side), kind: k.rawValue, gun: UInt32(gun), light: light ? 1 : 0)) }
     }
+    /// The number of the `k`th sort of gun of ship `i`.
+    static func battery(_ i: Int, _ k: Int) -> Int { i * 4 + k + 1 }
     mutating func smoke(_ k: Puff.Kind, _ at: SIMD2<Float>, _ size: Float, life: Float, drift: SIMD2<Float> = .zero) {
         guard !dream else { return }
         puffs[puff] = Puff(at: at, drift: drift, born: time, life: life, size: size, kind: k.rawValue)

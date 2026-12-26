@@ -30,7 +30,8 @@ package struct Din {
         package var lasts: Bool { rawValue >= Sound.crowd.rawValue }
     }
     /// `at`: across the field and down it, each 0 to 1. `power`: 0 to 1, how loud it is close by. `many`: how many of them sound as one. `whose`: the house that
-    /// calls, for a call; for something that goes on and moves, a number of its own above 0 if it is to be heard apart from the others of its kind, as an aircraft is.
+    /// calls, for a call; for what is fired, the battery it stands in or the man who holds it, a number of its own above 0, for all its shots sound alike (`power`: 1 a great gun, half a light one);
+    /// for something that goes on and moves, a number of its own above 0 if it is to be heard apart from the others of its kind, as an aircraft is.
     /// `moment`: when in the tick it is seen to happen, 0 to 1, or above 1 in a tick that is still to come, for what must be heard in the very frame it is seen in; below 0 if nobody knows.
     /// `size`: of a burst, how large it is drawn, in points of the field: it is as loud and as long as it is large. 0 if nobody knows.
     package struct Noise {
