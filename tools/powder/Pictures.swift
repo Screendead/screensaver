@@ -48,7 +48,12 @@ func flat(_ t: MTLTexture) -> [UInt8] {
 }
 func cut(_ px: [UInt8]) -> ([UInt8], SIMD2<Int>) {
     guard let c = a.crop else { return (px, a.size) }
-    return ((0..<c.h).flatMap { y in px[(((c.y + y) * a.size.x + c.x) * 4)..<(((c.y + y) * a.size.x + c.x + c.w) * 4)] }, SIMD2(c.w, c.h))
+    var out: [UInt8] = []
+    for y in c.y..<(c.y + c.h) {
+        let first = (y * a.size.x + c.x) * 4
+        out += px[first..<(first + c.w * 4)]
+    }
+    return (out, SIMD2(c.w, c.h))
 }
 func png(_ rgba: [UInt8], _ size: SIMD2<Int>, _ path: String) {
     let image = CGImage(width: size.x, height: size.y, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size.x * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
