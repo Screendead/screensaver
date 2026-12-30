@@ -73,10 +73,10 @@ package final class Studio {
     /// The ticks that go in one step: 1, or 2 where half as many pictures are drawn. That is half the work.
     var pace = 1
     private var beat = Beat(), lit: Int?
-    /// Steps taken, and the ticks of the last one: a grain feels the air every second step, for both of them.
-    private var turn = 0, before = 0
     /// Balls that found no room and took an older one's: never, if the room is enough.
     package private(set) var crowded = 0
+    /// Steps taken, and the ticks of the last one: a grain feels the air every second step, for both of them.
+    private var turn = 0, before = 0
 
     /// `aspect`: the widest display's width over its height. It begins at `tick`, with all that was still in the air then once it has caught up.
     package init?(gpu: GPU, seed: UInt32, aspect: Double, tick: Int = 0, overrides: [String: Float] = [:]) {
