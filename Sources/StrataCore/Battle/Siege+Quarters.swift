@@ -75,6 +75,9 @@ extension Command {
         // Nobody who only waits stands where the columns go.
         var lane = Plot(at: before(lines + 190, about), ahead: turned(hold.out, about), half: SIMD2(150, 46))
         lane.reach = simd_length(lane.half)
+        // The further back, the wider, for there they come together.
+        var fan = Plot(at: before(lines + 235, about), ahead: lane.ahead, half: SIMD2(115, 130))
+        fan.reach = simd_length(fan.half)
         for line in Line.allCases {
             guard var who = moved[line] else { continue }
             // In camp whoever is called first lies in front, so that nobody has to go out through the others.
@@ -93,7 +96,7 @@ extension Command {
             case .back: [290, 336, 382, 428, 474].map { lines + $0 }
             case .camp: [265, 311, 357, 403, 449, 495, 541, 587, 633].map { hold.reach + $0 }
             }
-            let open = [.ladders, .van, .wave, .next].contains(line) || line == .camp ? [] : [lane]
+            let open = [.ladders, .van, .wave, .next].contains(line) || line == .camp ? [] : [lane, fan]
             for i in who {
                 let from = bearing(i, line), p = seat(block(i), rings, from, taken + open) ?? seat(block(i), rings, from, taken, round: 2.8)
                 if let p { taken.append(p) }
