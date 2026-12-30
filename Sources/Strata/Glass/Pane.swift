@@ -45,8 +45,8 @@ package final class Pane {
     }
     /// A lamp on the border: what it is, where along the border (as a part of the way round), how far in from it (or out), and how it goes about, turns and glows.
     private struct Fitting {
-        var kind: Kind, hue: Double, band = 0.0, hues = 1, wide = 0.0, spread = 0.0, rays: Int, place: Double, swing = 0.0, inset = 0.0, power: Double
-        var goes: Wave, turns: Wave, glows: Wave
+        var kind: Kind, hue: Double, band = 0.0, hues = 1, wide = 0.0, spread = 0.0, rays: Int, place: Double, swing = 0.0, inset = 0.0, dip = 0.0, power: Double
+        var goes: Wave, dips: Wave, turns: Wave, glows: Wave
     }
 
     package let queue: MTLCommandQueue, seed: UInt32
@@ -84,7 +84,7 @@ package final class Pane {
         var dice = StrataCore.Dice(seed, 8), all: [Fitting] = []
         func span(_ a: Double, _ b: Double) -> Double { a + (b - a) * Double(dice.uniform()) }
         func fit(_ kind: Kind, _ hue: Double, rays: Int, place: Double, power: Double, _ more: (inout Fitting) -> Void) {
-            var f = Fitting(kind: kind, hue: hue, rays: rays, place: place, power: power, goes: Wave(&dice, 2, 0.02, 0.05), turns: Wave(&dice, 3, 0.09, 0.34), glows: Wave(&dice, 2, 0.10, 0.23))
+            var f = Fitting(kind: kind, hue: hue, rays: rays, place: place, power: power, goes: Wave(&dice, 2, 0.05, 0.13), dips: Wave(&dice, 2, 0.11, 0.21), turns: Wave(&dice, 3, 0.09, 0.34), glows: Wave(&dice, 2, 0.10, 0.23))
             more(&f)
             all.append(f)
         }
@@ -97,7 +97,7 @@ package final class Pane {
             let swing = span(0.4, 0.6)
             fit(.laser, 0.5, rays: 256, place: Double(i) / 2 + 0.3 + span(0, 0.1), power: 14) { ($0.band, $0.hues, $0.wide, $0.spread, $0.swing) = (1, 32, 2.4, 0.001, swing) }
         }
-        for (i, hue) in [0.97, 0.58].enumerated() { fit(.point, hue, rays: 2048, place: Double(i) / 2 + 0.05 + span(0, 0.2), power: 80) { $0.inset = 70 } }
+        for (i, hue) in [0.97, 0.58].enumerated() { fit(.point, hue, rays: 2048, place: Double(i) / 2 + 0.05 + span(0, 0.2), power: 80) { ($0.inset, $0.dip) = (150, 110) } }
         for (i, hue) in [0.86, 0.10].enumerated() { fit(.soft, hue, rays: 2048, place: Double(i) / 2 + 0.2 + span(0, 0.2), power: 36) { ($0.wide, $0.spread, $0.swing, $0.inset) = (900, 2.2, 0.25, -140) } }
         fittings = all
         rays = all.reduce(0) { $0 + $1.rays }
@@ -138,8 +138,8 @@ package final class Pane {
         withUnsafeMutableBytes(of: &m.lamp) { raw in
             let lamp = raw.bindMemory(to: Lamp.self)
             for (i, f) in fittings.enumerated() {
-                var (at, way) = place(f.place + 0.09 * f.goes.at(t))
-                at += SIMD2(cos(way), sin(way)) * f.inset
+                var (at, way) = place(f.place + 0.11 * f.goes.at(t))
+                at += SIMD2(cos(way), sin(way)) * (f.inset + f.dip * f.dips.at(t))
                 way += f.swing * f.turns.at(t)
                 let hue = f.hues > 1 ? f.hue : min(max(f.hue + 0.06 * sin(t * 0.03 + Double(i)), 0), 1), power = f.power * max(0, 0.62 + 0.5 * f.glows.at(t))
                 lamp[i] = Lamp(at: SIMD2<Float>(at), way: Float(way), wide: Float(f.wide), hue: Float(hue), band: Float(f.band), power: Float(power), spread: Float(f.spread),
