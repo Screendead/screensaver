@@ -42,6 +42,21 @@ struct Script {
     }
 }
 
+/// Bowmen as a battle tells of them from above at its own pace: units of a hundred and ninety, each loosing within a second and once in ten or so, one side's
+/// below, a few of the other's above, and between their volleys a man here and there.
+func bowmen(_ d: inout Din, _ b: Beat) {
+    for unit in 0..<9 {
+        let few = unit > 5, at: SIMD2<Float> = few ? [0.4 + 0.1 * Float(unit - 6), 0.36] : [0.21 + 0.1 * Float(unit), 0.62 + 0.09 * own(unit, 1)], men: Float = few ? 60 : 190
+        let load = few ? 61 : 48 + unit % 3, since = ((b.k + unit * 190 * 37) % load + load) % load, flight = 13 + unit % 3 * 3
+        for part in 0..<2 {
+            let here = at + [0.05 * Float(part), 0], falls: SIMD2<Float> = few ? [here.x - 0.08, 0.62] : [here.x + 0.12, 0.38]
+            func some(_ k: Int) -> Float { (men / 10 * (0.7 + 0.6 * own(k, unit * 2 + part))).rounded() }
+            if since < 5 { d.add(.arrows, at: here, many: some(b.k), flight: Float(flight)) } else if own(b.k, unit * 2 + part + 40) < 0.06 { d.add(.arrows, at: here, many: 1, flight: Float(flight)) }
+            if since >= flight, since < flight + 5 { d.add(.arrowfall, at: falls, many: some(b.k - flight)) }
+        }
+    }
+}
+
 let scripts: [Script] = [
     // The night before: fires, crickets, a stream, men talking low, one who cannot sleep digging, a horse, a cough, dogs far off, and a sentry's horn.
     Script(name: "camp", venue: Venue(era: .medieval, pace: 20, sun: -0.6, ground: .wooded)) { d, b in
@@ -190,10 +205,19 @@ let scripts: [Script] = [
             if b.at(from + 7.3) { d.add(.crash, at: [0.58 + 0.1 * own(Int(from), 1), 0.3]) }
         }
         for when in [2.9, 9.2, 10.8] as [Float] where b.at(when) { d.add(.catapult, at: [0.5, 0.66], power: 0.3) }
-        for from in [1.8, 8.6, 15.2] as [Float] where b.from(from, to: from + 0.7) { d.add(.arrows, at: [0.6, 0.34], many: 45) }
+        for from in [1.8, 8.6, 15.2] as [Float] where b.from(from, to: from + 4) {
+            if b.t < from + 0.7 { d.add(.arrows, at: [0.6, 0.34], many: 45, flight: 2.6 * b.pace) } else if b.t >= from + 2.6, b.t < from + 3.3 { d.add(.arrowfall, at: [0.45, 0.6], many: 45) }
+        }
         if b.t > 8, b.k % Int(1.35 * b.pace) == 0 { d.add(.bell, at: [0.78, 0.14], power: 1) }
         if b.at(12.9) { d.add(.horn, at: [0.35, 0.78], whose: 4) }
         if b.t > 14.6, b.k % Int(1.7 * b.pace) == 0 { d.add(.thud, at: [0.55, 0.36], power: 1, many: 2); d.add(.shout, at: [0.54, 0.4], power: 0.6) }
+    },
+    // Bowmen before a town, and nothing else.
+    Script(name: "volleys", venue: Venue(era: .medieval, action: .siege, pace: 5)) { d, b in bowmen(&d, b) },
+    // Two armies in the field: bowmen, and from the twelfth second on the lines at grips under their arrows.
+    Script(name: "bowmen", venue: Venue(era: .medieval, pace: 5)) { d, b in
+        bowmen(&d, b)
+        if b.t > 12 { for k in 0..<4 { d.add(.clash, at: [0.32 + 0.09 * Float(k), 0.5], many: 6 + 14 * own(b.k, 90 + k)) } }
     },
     // A town under the bombers: the siren, engines out of step coming over, the guns, a stick of bombs walking across, fire.
     Script(name: "airraid", venue: Venue(era: .worldWar, action: .streets, pace: 20, sun: -0.3)) { d, b in

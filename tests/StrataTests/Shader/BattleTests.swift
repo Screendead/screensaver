@@ -61,7 +61,7 @@ final class BattleTests: XCTestCase {
             // Buffers only the shader writes, and what both sides count by.
             ("Rig", c.stride), ("Crew", Rigs.crew), ("Soldier", Battle.soldier), ("Figure", Battle.figure), ("Sense", Battle.sense), ("Burst", Battle.burst), ("Grave", Battle.grave), ("Guise", Guises.guise), ("Colours", Guises.colours), ("Bearer", Guises.colours), ("TRAIL", Command.trail), ("BURST_TICKS", Battle.burstTicks),
             ("DIN_ACROSS", Battle.heardAcross), ("DIN_DOWN", Battle.heardDown), ("DIN_COUNTS", Battle.heardCounts), ("DIN_FIRED", Battle.heardFired), ("DIN_MOVING", Battle.heardMoving),
-            ("DIN_SPEED", Battle.heardSpeed), ("DIN_HAND", Battle.heardHand), ("DIN_BURSTS", Battle.heardBursts),
+            ("DIN_SPEED", Battle.heardSpeed), ("DIN_HAND", Battle.heardHand), ("DIN_BURSTS", Battle.heardBursts), ("DIN_FLIGHT", Battle.heardFlight), ("DIN_LANDED", Battle.heardLanded),
         ]
     }
 

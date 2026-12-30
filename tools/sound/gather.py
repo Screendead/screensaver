@@ -4,7 +4,8 @@
     tools/sound/gather.py <folder that holds the Sonniss GDC bundles> [<out folder>] [--voices cannon,musket]
 
 Writes bank.pcm (16-bit mono, 48 kHz, take after take) and bank.json (what is where) to build/sounds/. The recordings may be used in one's own
-projects but not passed on as sounds, so neither they nor the bank are ever committed.
+projects but not passed on as sounds, so neither they nor the bank are ever committed. The volleys of arrows are no rows of the table: arrows.py makes them of
+the loops of strings, patter and digging that this has cut.
 
 A row of takes.json:
   voice, near, eras, loop    as in the bank: a case of Voice, metres from the source, the ages it belongs to (left out: all), whether it goes round
@@ -45,6 +46,7 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 import numpy as np
+import arrows
 
 RATE = 48000
 LEAD = 0.25
@@ -285,6 +287,8 @@ def main():
         of = [t for t in takes if t["voice"] == v]
         print(f"{v:12} {len(of):3} takes  {sum(t['frames'] for t in of) / RATE:6.1f} s  {min(t['near'] for t in of)} to {max(t['near'] for t in of)} m")
     print(f"{len(takes)} takes, {first / RATE / 60:.1f} minutes, {first * 2 / 1e6:.0f} MB in {a.out}")
+    if {"strings", "patter", "digging"} <= {t["voice"] for t in takes if t["loop"]}:
+        arrows.rewrite(a.out, a.out)
 
 
 if __name__ == "__main__":

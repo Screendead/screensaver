@@ -10,9 +10,9 @@ package struct Din {
         case horn, trumpet, drum, whistle, bell, flare, telephone, radio
         // Beasts.
         case neigh, elephant, dog
-        // Thrown: a flight of arrows, from the strings to where it falls; stones slung; an engine's arm let go (power: 0.3 a ballista, 1 a trebuchet); what a stone
-        // or a ram does to a wall, a hull, a house.
-        case arrows, stone, catapult, crash
+        // Thrown: arrows as they leave the string; and as they come down, wherever that is; stones slung; an engine's arm let go (power: 0.3 a ballista, 1 a
+        // trebuchet); what a stone or a ram does to a wall, a hull, a house.
+        case arrows, arrowfall, stone, catapult, crash
         // Fired: a round from each. `gun` is a howitzer or a ship's or a tank's gun, `cannon` one of black powder; `launch` a rocket or a missile leaving.
         case musket, rifle, automatic, suppressed, cannon, gun, mortar, launch
         // Coming down: a shell on its way, said about a second before it bursts; a shell's burst; a bomb's; a charge on a door or a wall; a stun grenade;
@@ -34,17 +34,18 @@ package struct Din {
     /// for something that goes on and moves, a number of its own above 0 if it is to be heard apart from the others of its kind, as an aircraft is.
     /// `moment`: when in the tick it is seen to happen, 0 to 1, or above 1 in a tick that is still to come, for what must be heard in the very frame it is seen in; below 0 if nobody knows.
     /// `size`: of a burst, how large it is drawn, in points of the field: it is as loud and as long as it is large. 0 if nobody knows.
+    /// `flight`: of arrows, how many ticks they are in the air. 0 if nobody knows.
     package struct Noise {
-        package var sound: Sound, at: SIMD2<Float>, power: Float, many: Float, whose: Int, moment: Float, size: Float
-        package init(sound: Sound, at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0, moment: Float = -1, size: Float = 0) {
-            (self.sound, self.at, self.power, self.many, self.whose, self.moment, self.size) = (sound, at, power, many, whose, moment, size)
+        package var sound: Sound, at: SIMD2<Float>, power: Float, many: Float, whose: Int, moment: Float, size: Float, flight: Float
+        package init(sound: Sound, at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0, moment: Float = -1, size: Float = 0, flight: Float = 0) {
+            (self.sound, self.at, self.power, self.many, self.whose, self.moment, self.size, self.flight) = (sound, at, power, many, whose, moment, size, flight)
         }
     }
     package var noises: [Noise] = []
     /// Whether, of those who fire small arms, as many as are to be heard one by one are told of one by one, each at his own moment and place: then what is said of many is for their volleys alone.
     package var singles = false
     package init() {}
-    package mutating func add(_ s: Sound, at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0, moment: Float = -1, size: Float = 0) {
-        noises.append(Noise(sound: s, at: at, power: power, many: many, whose: whose, moment: moment, size: size))
+    package mutating func add(_ s: Sound, at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0, moment: Float = -1, size: Float = 0, flight: Float = 0) {
+        noises.append(Noise(sound: s, at: at, power: power, many: many, whose: whose, moment: moment, size: size, flight: flight))
     }
 }

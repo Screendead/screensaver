@@ -15,7 +15,7 @@ let usage = """
         --sound cannon [--count 6] [--power 1] [--center x,y]   one sound alone, or --sound all: how loud each is
         --bank <folder>             recorded takes (bank.pcm, bank.json) to play wherever there is one of a voice; build/sounds is looked in too, then where
                                     the saver looks; --set bank=0: the synthesizer alone
-        --scene name                a scene played from a script, for fights nobody fights yet (tools/battle/Scenes.swift); no name lists them (no GPU)
+        --scene name                a scene played from a script, for fights nobody fights yet (tools/battle/Scenes.swift); no name lists them; fleet: a naval battle of --era, fought out (no GPU)
   map   <out.png> [--marks 1]      where men can go: red nobody, blue too deep, light blue to wade, green woods; marks as for sheet (no GPU)
   play  --secs 300                 fights it out and logs the armies and a digest of every man, every ten seconds or --every 1;
                                    --marks 1: and how many men are astray, or tremble, stand where it burns, or sit in vehicles hull against hull,
