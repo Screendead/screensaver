@@ -85,7 +85,7 @@ final class PowderTests: XCTestCase {
         let stayed = try air(0), back = try air(end)
         XCTAssertGreaterThan(stayed.values.filter { $0 > 0.3 }.count, 4)
         XCTAssertEqual(Set(stayed.keys), Set(back.keys))
-        // The air under them had not been stirred by quite the same strikes, so a few grains live a little longer or less.
-        for (ball, part) in stayed { XCTAssertEqual(back[ball] ?? 0, part, accuracy: 0.06, ball) }
+        // What stirred the air before is left out, so a cloud spreads, and thins, a little otherwise.
+        for (ball, part) in stayed { XCTAssertEqual(back[ball] ?? 0, part, accuracy: 0.15, ball) }
     }
 }

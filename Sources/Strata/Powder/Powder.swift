@@ -64,8 +64,9 @@ final class Powder: NSObject, Show {
             clip.mp4: about the last 6 s, at half size and no brighter than white. state.json: the seed and tick, how many times white the
             screen could show, and the event log. note.txt, if present: what the user saw.
 
-            Both lines throw the same powder again and draw the same moment. The balls, the strikes and the clouds are the ones the screen
-            showed; single grains fall elsewhere, as the saver may have dropped a frame. The second makes a film of the last ten seconds.
+            Both lines throw the same powder again and draw the same moment. The balls and their strikes are the ones the screen showed, to
+            the hundredth of a second; the clouds of them curl a little otherwise, for what stirred the air before is left out. The second
+            makes a film of the last ten seconds.
 
             '\(binary)' --scene powder \(what) --times \(time) --screenshot '\(dir.appendingPathComponent("replay.png").path)'
             # With that build's workbench (make powder), from the repository.

@@ -145,8 +145,9 @@ static inline bool carry(uint i, constant Moment& m, constant Ball& b, device Gr
     ways[i] = half4(half3(v), half(clock));
 
     // Half the grains push the air each step, with twice the weight; the jitter stands in for trilinear weights.
-    if ((((h >> 3) + m.tick) & 1) == 0) {
-        const float3 j = float3(uint3(pcg(h + m.tick), pcg(h ^ (m.tick * 31u)), pcg(h + 77u * m.tick)) >> 8) / 16777216;
+    const uint coin = pcg(h + m.tick);
+    if (coin & 1) {
+        const float3 j = float3(uint3(coin, pcg(h ^ (m.tick * 31u)), pcg(h + 77u * m.tick)) >> 8) / 16777216;
         const int3 c = int3(floor(within(x) * float3(GRID) - 0.5 + j));
         if (all(c >= 0) && all(c < GRID)) {
             const int k = cellAt(c) * 4;
