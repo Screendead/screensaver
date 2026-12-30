@@ -25,6 +25,20 @@ final class BarrageTests: XCTestCase {
         }
     }
 
+    // A ball with no room of its own would take an older one's, whose cloud would be gone between two frames.
+    func testThereIsRoomForAllThatIsInTheAir() {
+        for seed in 1...6 as ClosedRange<UInt32> {
+            var b = Barrage(seed: seed, aspect: aspect), berths = Berths(room: Barrage.room), all: [Throw] = [], out: [(Double, Int)] = []
+            while b.next < 2 * Barrage.reel { all += b.burst().balls }
+            for t in all.sorted(by: { $0.born < $1.born }) {
+                for o in out where o.0 < t.born { berths.leave(o.1) }
+                out.removeAll { $0.0 < t.born }
+                guard let first = berths.take(t.count) else { return XCTFail("seed \(seed): no room at \(t.born)") }
+                out.append((t.strike + Barrage.lingers, first))
+            }
+        }
+    }
+
     // The saver puts away a seed and a tick, and a bug report names a moment by them: from anywhere in the hours what comes next must be what came next.
     func testAnyMomentCanBeComeBackTo() {
         for from in [0.0, 37.4, 599.5, 600.5, 1234.5] {

@@ -38,8 +38,8 @@ struct Ball {
 package final class Studio {
     /// A second of it.
     package static let rate = 60
-    /// How long nothing that was thrown can still be seen: from this far back any moment comes out as it was.
-    package static let memory = 14 * rate
+    /// From this far back any moment comes out as it was: all that was in the air then has gone.
+    package static let memory = 12 * rate
     /// The most balls whose dust can be about at once: a grain says which it is of in seven bits (Grains.metal).
     private static let slots = 128
     /// Bytes of a Grain (Grains.metal) and of an Ink (Develop.metal).
@@ -67,7 +67,8 @@ package final class Studio {
     /// Ticks since the beginning.
     package private(set) var n: Int
     let until: Int
-    private let room: Int, grains: MTLBuffer, ways: MTLBuffer, left: MTLBuffer, inks: MTLBuffer
+    private var berths: Berths
+    private let grains: MTLBuffer, ways: MTLBuffer, left: MTLBuffer, inks: MTLBuffer
     private var barrage: Barrage, coming: [Throw] = [], gusts: [Gust] = [], clouds: [Cloud] = [], slot = 0, plates: [Plate] = []
     private var debt = 0.0, last: CFTimeInterval?, lit: Int?
     /// Balls that found no room and took an older one's: never, if the room is enough.
@@ -78,9 +79,9 @@ package final class Studio {
         guard let queue = gpu.device.makeCommandQueue(), let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, overrides: overrides) else { return nil }
         (self.queue, self.seed, self.aspect, self.lab) = (queue, seed, aspect, lab)
         air = Air(lab)
-        room = Int(lab.number("grains", 14e6)) / 256 * 256
-        grains = lab.buffer(room * Studio.grain)
-        ways = lab.buffer(room * 8)
+        berths = Berths(room: Int(lab.number("grains", Float(Barrage.room))))
+        grains = lab.buffer(berths.room * Studio.grain)
+        ways = lab.buffer(berths.room * 8)
         left = lab.buffer(Studio.slots * 4, shared: true)
         inks = lab.buffer(Studio.slots * Studio.ink, shared: true)
         barrage = Barrage(seed: seed, aspect: aspect, from: Double(max(0, tick - Studio.memory)) / Double(Studio.rate))
@@ -173,23 +174,17 @@ package final class Studio {
         air.illumine(p, m)
     }
 
-    /// Lets go of what is over: a ball's dust lives nine seconds at the most from when it is struck or shed.
     private func clear(_ t: Double) {
-        clouds.removeAll { t - $0.strike > 11 }
+        for c in clouds where t - c.strike > Barrage.lingers { berths.leave(c.first) }
+        clouds.removeAll { t - $0.strike > Barrage.lingers }
         for i in clouds.indices { clouds[i].ball.at.w = Float(t - clouds[i].strike) }
     }
 
     private func launch(_ p: Pass, _ t: Throw, _ now: Double) {
-        guard t.count <= room else { return }
-        // The first gap between those in the air that is wide enough.
-        var first = 0
-        for c in clouds.sorted(by: { $0.first < $1.first }) {
-            if c.first - first >= t.count { break }
-            first = c.first + c.count
-        }
-        if first + t.count > room {
+        guard let first = berths.take(t.count) else {
+            guard let oldest = clouds.indices.min(by: { clouds[$0].launched < clouds[$1].launched }) else { return }
             crowded += 1
-            clouds.remove(at: clouds.indices.min { clouds[$0].launched < clouds[$1].launched }!)
+            berths.leave(clouds.remove(at: oldest).first)
             return launch(p, t, now)
         }
         var ball = Ball(t, slot: slot)

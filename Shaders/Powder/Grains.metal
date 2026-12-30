@@ -25,25 +25,24 @@ static inline bool stamp(device atomic_uint* frame, constant Moment& m, constant
     const float in = min(far.x, min(far.y, far.z));
     if (in > 0) lit = mix(lit, light.sample(smooth3, q, level(0)).r, min(1.0, in));
     // A ball's own lumps are finer than the air's cells: what stands out of it is lit, and what lies between is not.
-    if (state == WHOLE) lit *= mix(0.3, 1.12, smoothstep(0.55, 1.2, distance(x, middle(b, b.at.w)) / b.way.w));
+    if (state == WHOLE) lit *= mix(0.15, 1.12, smoothstep(0.55, 1.2, distance(x, middle(b, b.at.w)) / b.way.w));
     lit = saturate(lit * (0.8 + 0.4 * r2));
     const float burn = heat * (h & 0x10000u ? 0.3 : 1.0) * (0.4 + 0.6 * lit);
     // A dying speck dims to its deepest hue, never to black: it can lie in front of a bright cloud.
     const uint tone = uint(mix(0.1, mix(0.17 + 0.55 * lit, 1.0, burn), fade) * 255);
     const uint w = uint((1 - z / 18) * 65535) << 16 | b.slot << 9 | uint(r3 > 0.7) << 8 | tone;
-    const int size = clamp(int((0.0042 + 0.0035 * r2 * r2) * m.focal / z + r3 * 0.9), 1, int(ceil(11 * m.fine)));
+    const int size = clamp(int((0.0042 + 0.0035 * r2 * r2) * m.focal / z + r3 * 0.9), 1, int(ceil(5 * m.fine)));
     const float3 e0 = x0 - m.eye.xyz;
     float2 tail = (onScreen(m, e0, max(dot(e0, m.forward.xyz), 0.5)) - s) * 0.6;
     float len = max(abs(tail.x), abs(tail.y));
     const float cap = (h & 0xC000u ? 3 : 26) * m.fine * max(1.0, 5 / z);
     if (len > cap) { tail *= cap / len; len = cap; }
-    const int steps = int(len / float(size)) + 1;
+    const int steps = int(len / (float(size) * (size > 3 ? 0.5 : 1.0))) + 1;
     const int2 top = int2(m.out) - 1;
     for (int k = 0; k < steps; k++) {
         const int2 c = int2(floor(s + tail * float(k) / float(steps)));
         for (int j = 0; j < size * size; j++) {
             const int2 o = int2(j % size, j / size), p = c + o;
-            // Near the lens they are large enough to be seen to be round.
             if (size > 3 && length_squared(float2(o) - 0.5 * float(size - 1)) > 0.27 * float(size * size)) continue;
             if (all(p >= 0) && all(p <= top)) plot(frame, m, p, w);
         }
@@ -104,7 +103,8 @@ static inline bool carry(uint i, constant Moment& m, constant Ball& b, device Gr
         const float fall = GRAVITY * (tau + 0.10 + 0.10 * max(0.0, clock - 2) * (0.4 + r3));
         v += (a + float3(0, -fall, 0) - v) * (1 - exp(-m.dt / tau));
         x += v * m.dt;
-        clock += m.dt * (1 + (tau > 0.25 ? 10.0 : 3.0) * thin * step(0.6, clock));
+        // What has hung for five seconds makes room for what comes.
+        clock += m.dt * (1 + (tau > 0.25 ? 10.0 : 3.0) * thin * step(0.6, clock) + 1.5 * max(s - 5, 0.0));
     }
     // Struck: a grain that reaches the plane where the balls meet, inside the other ball's outline, is thrown aside.
     if (state < STRUCK && s > -0.2 && s < 0.7) {
@@ -133,7 +133,7 @@ static inline bool carry(uint i, constant Moment& m, constant Ball& b, device Gr
             clock = 0;
         } else if (state == WHOLE && n > R) { state = SHED; clock = 1; }
     }
-    if (clock >= 4 + 5 * r3 * r3 || x.y < -6 || abs(x.x) > 12 || x.y > 9) { grains[i].state = GONE; return false; }
+    if (clock >= 4 + 5 * r3 * r3 || (state == WHOLE && s > 1.5) || x.y < -6 || abs(x.x) > 12 || x.y > 9) { grains[i].state = GONE; return false; }
     grains[i] = { x, state };
     ways[i] = half4(half3(v), half(clock));
 

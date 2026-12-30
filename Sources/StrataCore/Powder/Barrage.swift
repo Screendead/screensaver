@@ -26,6 +26,9 @@ package struct Burst { package var time: Double, balls: [Throw], gust: Gust, gre
 /// to five balls. It all follows from the seed. Every reel of ten minutes is drawn afresh from its number, so that any moment can be come back to at once.
 package struct Barrage {
     package static let reel = 600.0
+    /// How long a ball's dust can still be about after its strike: from five seconds on it ages ever faster (Shaders/Powder/Grains.metal). And the most grains
+    /// there can be at once, for that long.
+    package static let lingers = 7.5, room = 18_000_000
     private let seed: UInt32, aspect: Double
     private var dice: Dice, number: Int
     /// The rest of the act, never empty, and when it ends.
@@ -66,7 +69,7 @@ package struct Barrage {
         let hues = palette(), haste = dice.span(0.85, 1.2), size = dice.span(0.9, 1.15)
         // It answers the great strike at once, while the cloud of that still hangs, and hurries again towards the next.
         var t = begin + dice.span(0.75, 1.0)
-        while t < end - 1.5 {
+        while t < end - 1.05 {
             let calm = min(max((t - begin - 2) / 3, 0), 1) * min(max((end - t) / 5, 0), 1)
             ahead += figure(t, hues, size * (1.1 - 0.15 * calm))
             t = ahead.last!.time + dice.span(0.62, 0.85) * haste + 0.42 * calm * dice.span(0.6, 1.3)
@@ -90,16 +93,18 @@ package struct Barrage {
         var all: [(Hue, Hue)] = []
         for a in hues { for b in hues where a.livens(b) { all.append((a, b)) } }
         let fresh = all.filter { p in !worn.contains { $0.0 == p.0 && $0.1 == p.1 || $0.0 == p.1 && $0.1 == p.0 } }
-        let p = fresh.isEmpty ? all.isEmpty ? (hues[0], hues[1]) : all[dice.below(all.count)] : fresh[dice.below(fresh.count)]
+        let ring = all.isEmpty ? ring(2, hues) : [], p = !fresh.isEmpty ? fresh[dice.below(fresh.count)] : all.isEmpty ? (ring[0], ring[1]) : all[dice.below(all.count)]
         worn = worn.suffix(2) + [p]
         return p
     }
-    /// `n` of them round a ring, so that neighbours liven each other.
+    /// `n` hues round a ring whose neighbours all liven each other: the act's own, or with others among them where those cannot.
     private mutating func ring(_ n: Int, _ hues: [Hue]) -> [Hue] {
         var best = Array(hues.prefix(n)), most = -1
-        for _ in 0..<60 {
-            let h = Array(dice.shuffled(hues).prefix(n)), good = h.indices.filter { h[$0].livens(h[($0 + 1) % n]) }.count
+        for i in 0..<400 {
+            let more = i < 40 ? [] : [Hue(dice.span(0, 10)), Hue(dice.span(0, 10))]
+            let h = Array(dice.shuffled(hues + more).prefix(n)), good = h.indices.filter { h[$0].livens(h[($0 + 1) % n]) }.count
             if good > most { (best, most) = (h, good) }
+            if good == n { break }
         }
         return best
     }
