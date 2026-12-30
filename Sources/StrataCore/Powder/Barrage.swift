@@ -161,7 +161,9 @@ package struct Barrage {
         let g = Gaze(at: t), n = hues.count
         var lean = lean
         while true {
-            let normal = simd_normalize(simd_normalize(g.eye - at) + (g.right * dice.span(-1, 1) + g.up * dice.span(-1, 1)) * lean), turn = dice.span(0, 2 * .pi)
+            let normal = simd_normalize(simd_normalize(g.eye - at) + (g.right * dice.span(-1, 1) + g.up * dice.span(-1, 1)) * lean)
+            // What falls would cover a ball that came from straight below: at a great strike that way lies between two.
+            let turn = great ? .pi / 2 + (1 + dice.span(-0.4, 0.4)) * .pi / Double(n) : dice.span(0, 2 * .pi)
             let across = simd_normalize(simd_cross(SIMD3(0, 1, 0), normal)), over = simd_cross(normal, across)
             let v = (0..<n).map { i in
                 let a = turn + (Double(i) + dice.span(-0.12, 0.12)) * 2 * .pi / Double(n)

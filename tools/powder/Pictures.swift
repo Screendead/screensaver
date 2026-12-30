@@ -107,7 +107,7 @@ func clip() {
     let tags = ["-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-color_range", "tv"]
     let input = ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", hdr ? "p010le" : "rgba", "-s", "\(w)x\(h)", "-r", "\(a.fps)"] + (hdr ? tags : []) + ["-i", "-"]
     ff.arguments = input + (hdr ? ["-c:v", "libx265", "-preset", "fast", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", "-x265-params",
-                                   "crf=20:hdr10=1:repeat-headers=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:max-cll=812,400:log-level=error"] + tags
+                                   "crf=23:hdr10=1:repeat-headers=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:max-cll=812,400:log-level=error"] + tags
                                 : ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"]) + ["-movflags", "+faststart", a.file]
     ff.standardInput = pipe
     try! ff.run()
