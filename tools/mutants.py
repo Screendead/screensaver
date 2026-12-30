@@ -14,6 +14,7 @@ S, C = 'Sources/StrataCore/', 'Sources/Strata/'
 # (test, file, old, new): old must occur exactly once in file.
 MUTANTS = [
     # Shader contracts: the CPU side, and the shader side once.
+    ('SiegeTests/testEveryBesiegerHasGroundOfHisOwn', S + 'Battle/Siege+Quarters.swift', 'if let p { taken.append(p) }', ''),
     ('PurseTests/testEverythingHasAPrice', S + 'Battle/Purse.swift', '.strikeJet: 82_500_000, ', ''),
     ('PurseTests/testABillIsReadAtAGlance', S + 'Battle/Purse.swift', 'y >= 999.95', 'y >= 1000'),
     ('ShaderFunctionTests/testHashesMatchBitForBit', S + 'World/Provinces.swift', '&* 277803737', '&* 277803739'),
