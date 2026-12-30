@@ -1,7 +1,7 @@
 // The powder's workbench: throws the saver's own powder offline. `make powder` builds it to build/powder/powder; run it under
 // tools/vrgpu. With no arguments it lists its verbs.
 import AppKit
-import CoreText
+import Darkroom
 import Metal
 import QuartzCore
 import Strata
@@ -22,7 +22,7 @@ let usage = """
 
 struct Arguments {
     var verb = "help", file = "", size = SIMD2(1728, 1117), seed: UInt32 = 1, times: [Double] = [9.3], from = 0.0, secs = 10.0, fps = 60, columns = 4, headroom: Float = 4
-    var crop: (x: Int, y: Int, w: Int, h: Int)?, set: [String: Float] = [:]
+    var crop: CGRect?, set: [String: Float] = [:]
     /// Ticks a frame.
     var pace: Int { Studio.rate / fps }
 
@@ -42,7 +42,7 @@ struct Arguments {
             case "--fps": fps = Int(next()) ?? 60
             case "--columns": columns = Int(next()) ?? 4
             case "--headroom": headroom = Float(next()) ?? 4
-            case "--crop": let p = numbers(next()).map { Int($0) }; crop = (p[0], p[1], p[2], p[3])
+            case "--crop": let p = numbers(next()); crop = CGRect(x: p[0], y: p[1], width: p[2], height: p[3])
             case "--set": for s in next().split(separator: ",") { let p = s.split(separator: "="); set[String(p[0])] = Float(p[1]) }
             default: if verb == "help" { verb = a[i] } else { file = a[i] }
             }
@@ -65,12 +65,6 @@ func studio(_ seconds: Double) -> Studio {
     guard let s = Studio(gpu: gpu, seed: a.seed, aspect: aspect, tick: tick(seconds), overrides: a.set) else { print("the studio failed to start"); exit(1) }
     for u in s.lab.unread { print("warning: nothing reads --set \(u)") }
     return s
-}
-func target(_ format: MTLPixelFormat = .rgba16Float) -> MTLTexture {
-    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: a.size.x, height: a.size.y, mipmapped: false)
-    d.usage = [.shaderRead, .shaderWrite]
-    d.storageMode = .shared
-    return device.makeTexture(descriptor: d)!
 }
 
 switch a.verb {

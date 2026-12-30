@@ -80,7 +80,7 @@ case "still", "sheet":
     var all: [(Double, CGImage)] = []
     for t in times.sorted() { autoreleasepool {
         let l = look(tick(t)), image = l.image(crop)
-        print(String(format: "%8.2f s  ", t) + l.tally)
+        print(String(format: "%8.2f s  ", t) + l.words)
         if verb == "sheet" { all.append((t, image)) } else { save(image, times.count == 1 ? file : file.replacingOccurrences(of: ".png", with: String(format: "_%g.png", t))) }
     } }
     if verb == "sheet" { contact(all, columns: columns, file) }
@@ -95,7 +95,7 @@ case "soak":
         ms.append(pane.picture(at: pane.n + pace, into: out, headroom: 4, pace: pace))
         if pane.n % tick(60) < pace {
             ms.sort()
-            print(String(format: "%8.0f s  %@  %d pieces  ms median %.1f, 99 in 100 %.1f, worst %.1f  memory %d MB", pane.time, Light(out).tally, pane.cracks.pieces.lazy.filter(\.live).count,
+            print(String(format: "%8.0f s  %@  %d pieces  ms median %.1f, 99 in 100 %.1f, worst %.1f  memory %d MB", pane.time, Light(out).words, pane.cracks.pieces.lazy.filter(\.live).count,
                          ms[ms.count / 2], ms[ms.count * 99 / 100], ms.last!, device.currentAllocatedSize >> 20))
             ms = []
         }

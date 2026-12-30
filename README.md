@@ -181,6 +181,7 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   - `Microscope/`: the slides.
   - `Battle/`: the `Engagement` (which age, what sort of fight), the `Field` and the ways over it, the arms and units, `Command`, which posts the units, the generals' `Council` and the `Scheme` it settles on, and the `League` of houses.
   - `Powder/`: the `Barrage`, all that is thrown and when, from a seed; the `Hue`s and which of them may meet; the `Berths` of each ball's grains; and the camera's `Gaze`.
+  - `Glass/`: the `Cracks`, how the sheet breaks and heals, and how it is put away.
   - `Config/`: command-line `Settings`, the views (`Scene`), the `Knobs` (every VR_* switch), biomes. `Diagnostics/`: the event log. `Math/`: smoothstep.
 - `Sources/Strata/`: the GPU and the app.
   - `GPU/`: the shader library and pipelines, and the uniform layouts the shader shares (`Frame`, `ShadowBake`, `VineBake`).
@@ -189,6 +190,7 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   - `Microscope/`: the cultures (`Culture` and its three kinds, on a `Lab`), the `Dish` every display shares, what it is seen as (`Specks`, `Water`, and a `Plate` of trails for each display), `Kept`, a world put away, and `Microscope`, one display's look at it.
   - `Battle/`: `Theatre`, the fights one after another, which every display shares; `Fight`, what it asks of any of them; `Battle`, the soldiers on the GPU; `Board`, a display's map of them, and `Camera`, its photograph or thermal picture; `Pieces`, every vehicle and ship from above; and the `Ground` under it; `Truce`, a battle put away; and `Battlefield`, one display's view. `Craft+*.swift` draw every vehicle, siege engine, beast, aircraft and ship from straight above, in metres, with `CraftPen`, and `Pieces` puts them on the picture of any fight.
   - `Powder/`: the `Studio` every display shares, with the grains, the clock and a frame for each size of display; the `Air`; and `Powder`, one display's view.
+  - `Glass/`: the `Pane` every display shares, with its lamps and the light in it; and `Glass`, one display's view.
   - `Sound/`: what a fight says of itself each tick (`Din`), made into what is to be heard and when (`Score`), and played (`Synth`, `Orchestra`) from the `Bank` of recordings.
   - `Snapshot/`: `--screenshot` runs and their test modes (poses, listings, the VR_FLIGHT soak, VR_PATH replay, PNG).
   - `App/`: the idle agent, power and lock probes, fullscreen windows, dismissal, what is put away between showings (`Resume`), prefs and the menu bar item. `BugReport/`: the B-key report. `Server/`: `--serve`.
@@ -201,10 +203,12 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
 - `Shaders/Microscope/`: a second library, `Microscope.metallib`, for the cultures and the specks and water they are seen through, so no view's shaders weigh on another's.
 - `Shaders/Battle/`: a third, `Battle.metallib`, for the soldiers and the board they are seen on, and the same once more as `BattleCamera.metallib`, with what only the satellite's camera sees. `Shaders/Common/Random.metal` and `Light.metal` are what it shares with the microscope.
 - `Shaders/Powder/`: a fourth, `Powder.metallib`: the grains, the air and its pressure, the light in the dust, and the picture.
+- `Shaders/Glass/`: a fifth, `Glass.metallib`: the photons and the optics of a crack, what the cracks and the melt show, and the picture. `Shaders/Common/Pressed.metal`, how light above white is fitted to a screen, is what it shares with the powder.
 - `tests/StrataTests/`: the shader's contracts with the CPU (`Shader/`: probe kernels built against `Shaders/` at test time) and the bug report's `state.json` against `bugclip.sh`.
 - `tools/golden.sh`: output regression check; renders a fixed set and compares sha256s with `tests/golden/manifest.sha256` (`tests/fixtures/golden_path.txt` is its recorded-path replay).
 - `tools/microscope/`: the workbench (`make culture`), which grows the saver's own cultures offline: stills, contact sheets over a number or a seed, clips, hour-long soaks with a census, division counts and frame times.
 - `tools/sound/`: `gather.py` makes the bank of recordings from its table, `takes.json`; `judge.py`, `sync.py` and `whole.py` measure what a fight sounds like, whether it comes with its picture, and what is left of a recording in it.
 - `tools/battle/`: the battlefield's workbench (`make battle`), which fights the saver's own battles offline: stills, clips, battles and whole wars logged side by side, one put away and taken up again, and frame times.
 - `tools/powder/`: the powder's workbench (`make powder`), which throws the saver's own powder offline: stills, contact sheets, clips in HDR, how full the screen is from moment to moment, hour-long soaks, frame times, and the programme of what is thrown.
+- `tools/glass/`: the glass's workbench (`make glass`), which breaks and lights the saver's own sheet offline, likewise. `tools/darkroom/` is what the two make their pictures and films with.
 - `tools/`: `vrgpu` (the shared GPU lock) and `vrr` (the warm render server), the render sets `render.sh` and `golden.sh`, `mutants.py` (shows each unit test bites), `lint.sh` (unused shader code, `make lint`); `perf/` GPU and battery timing (`bench.sh`, `soak.sh`, `powersoak`); `frames/` measures and stacks rendered frame sequences; `sky/` mirrors the sky clock (VR_PATH files, the meteor schedule).

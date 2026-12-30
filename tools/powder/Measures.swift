@@ -1,4 +1,5 @@
 import Foundation
+import Darkroom
 import Metal
 import QuartzCore
 import Strata
@@ -36,7 +37,7 @@ func dump(_ film: [Burst], _ path: String) {
 
 /// Half a picture each way tells how full it is as well as a whole one.
 func watch() {
-    let s = studio(a.from), out = target()
+    let s = studio(a.from), out = Light.target(device, a.size)
     var seen: [(Double, Double)] = []
     for t in stride(from: a.from + 0.2, through: a.from + a.secs, by: 0.2) { autoreleasepool {
         s.picture(at: tick(t), into: out, headroom: 4, pace: a.pace)
@@ -51,7 +52,7 @@ func watch() {
 
 func soak() {
     try? FileManager.default.createDirectory(atPath: a.file, withIntermediateDirectories: true)
-    let s = studio(a.from), out = target(), start = CACurrentMediaTime()
+    let s = studio(a.from), out = Light.target(device, a.size), start = CACurrentMediaTime()
     for minute in 1...max(1, Int(a.secs / 60)) { autoreleasepool {
         let end = tick(a.from + Double(minute) * 60)
         var ms: [Double] = [], black: [Double] = []
@@ -64,13 +65,13 @@ func soak() {
         ms.sort()
         print(account(s, out) + String(format: "  ms %.2f, worst %.2f  black %@  crowded %d  %.0f MB  %.0f s gone", ms[ms.count / 2], ms.last!, black.map { String(format: "%.2f", $0) }.joined(separator: " "),
                                        s.crowded, Double(device.currentAllocatedSize) / 1e6, CACurrentMediaTime() - start))
-        if minute % max(1, Int(a.secs / 600)) == 0 { let (px, size) = cut(flat(out)); png(px, size, "\(a.file)/\(a.seed)_\(Int(s.time)).png") }
+        if minute % max(1, Int(a.secs / 600)) == 0 { save(Light(out).image(a.crop), "\(a.file)/\(a.seed)_\(Int(s.time)).png") }
     } }
 }
 
 func bench() {
     var s = studio(a.from), frames: [(Double, Double)] = []
-    let out = target(), end = tick(a.from + a.secs)
+    let out = Light.target(device, a.size), end = tick(a.from + a.secs)
     s.run(to: tick(a.from), pace: a.pace)
     // Frames follow one another as they do in the saver, a few in flight, so that the GPU keeps its pace.
     var last: MTLCommandBuffer?, waiting: [(Double, MTLCommandBuffer)] = []

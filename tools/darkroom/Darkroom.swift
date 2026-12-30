@@ -1,4 +1,4 @@
-// Where the workbenches of the neon views (tools/glass) turn what their shaders draw into files: pictures, contact sheets and films.
+// Where the workbenches of the powder and the glass (tools/powder, tools/glass) turn what their shaders draw into files: pictures, contact sheets and films.
 import AppKit
 import CoreText
 import Metal
@@ -22,7 +22,7 @@ public struct Light {
     }
 
     /// How much of it is black, how much above white, and how bright all of it is taken together, by each pixel's strongest colour.
-    public var tally: String {
+    public var tally: (black: Double, above: Double, mean: Double) {
         var black = 0, above = 0, sum: Float = 0
         px.withUnsafeBufferPointer { p in
             for i in stride(from: 0, to: p.count, by: 4) {
@@ -32,8 +32,9 @@ public struct Light {
             }
         }
         let n = Double(size.x * size.y)
-        return String(format: "black %.2f  above white %.3f  mean %.3f", Double(black) / n, Double(above) / n, Double(sum) / n)
+        return (Double(black) / n, Double(above) / n, Double(sum) / n)
     }
+    public var words: String { let t = tally; return String(format: "black %.2f  above white %.3f  mean %.3f", t.black, t.above, t.mean) }
 
     private static func rows(_ n: Int, _ work: @escaping (Int) -> Void) { DispatchQueue.concurrentPerform(iterations: n) { work($0) } }
 

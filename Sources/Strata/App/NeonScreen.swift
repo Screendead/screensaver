@@ -4,7 +4,7 @@ import StrataCore
 
 /// The screen under a view whose numbers read as linear Display P3, so that the neons are the screen's own primaries and go above white where it can.
 final class NeonScreen {
-    /// The most light anything gives off, in whites: BRIGHTEST in Shaders/Common/Light.metal, and in Shaders/Powder/Develop.metal.
+    /// The most light anything gives off, in whites: BRIGHTEST in Shaders/Common/Light.metal, and in Shaders/Common/Pressed.metal.
     private static let brightest: CGFloat = 4
     private let bright: Bool
     /// How many times white it could show at the last frame.

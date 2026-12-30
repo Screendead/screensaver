@@ -16,7 +16,7 @@ let package = Package(
         // Fights the saver's battles offline: pictures, clips, trials, and the schooling of its generals.
         .executableTarget(name: "battle", dependencies: ["Strata", "StrataCore"], path: "tools/battle"),
         // Throws the saver's own powder offline, to be looked at and measured.
-        .executableTarget(name: "powder", dependencies: ["Strata", "StrataCore"], path: "tools/powder"),
+        .executableTarget(name: "powder", dependencies: ["Strata", "StrataCore", "Darkroom"], path: "tools/powder"),
         // Breaks the saver's own glass offline, likewise.
         .executableTarget(name: "glass", dependencies: ["Strata", "StrataCore", "Darkroom"], path: "tools/glass"),
         // What the workbenches make files with.
