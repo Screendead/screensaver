@@ -104,7 +104,7 @@ final class BugRecorder {
     }
 
     // Called after the frame is encoded into `cb`, before it is committed; `time` is the frame's host time in seconds. A
-    // flight's frames are recorded with their camera; a frame at the microscope needs none (Microscope.report).
+    // flight's frames are recorded with their camera; the other views' need none (Show.report).
     func capture(_ r: Renderer? = nil, into cb: MTLCommandBuffer, source: MTLTexture, time: Double) {
         guard !stopped else { return }
         frame += 1

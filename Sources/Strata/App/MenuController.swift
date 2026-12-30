@@ -92,6 +92,10 @@ final class MenuController: NSObject, NSMenuDelegate {
             pick("Sound", #selector(setSound(_:)), now: Prefs.aloud.rawValue, Aloud.allCases.map { ($0.title, $0.rawValue) })
             add("Begin a New Battle", #selector(startNow(_:)), value: Scene.battle.rawValue)
         }
+        if views.contains(.powder) {
+            section(Scene.powder.title)
+            add("Begin a New Barrage", #selector(startNow(_:)), value: Scene.powder.rawValue)
+        }
         section("Starting")
         add("Start Automatically", #selector(toggleAuto), on: Prefs.autoStart)
         pick("After", #selector(setDelay(_:)), now: Prefs.idleDelay, MenuController.delays)

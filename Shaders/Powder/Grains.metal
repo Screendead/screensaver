@@ -1,0 +1,163 @@
+// The grains. Each is carried on by a step, hands its push to the air and is drawn, all in one visit.
+// A grain flies with its ball until it is shed or struck, and drifts from then on; a jet's goes the furthest. Then it is gone.
+struct Grain { packed_float3 at; uint state; };
+enum : uint { WHOLE = 0, SHED = 1, STRUCK = 2, JET = 3, GONE = 0x80000000u };
+// way: xyz its velocity, w the seconds since it was struck or shed, which run faster where the dust is thin.
+
+// What a pixel holds: the nearest grain's nearness (16 bits), its ball (7), which of the ball's two inks (1) and how bright (8).
+static inline void plot(device atomic_uint* frame, constant Moment& m, int2 p, uint w) {
+    device atomic_uint& at = frame[uint(p.y) * uint(m.out.x) + uint(p.x)];
+    if (atomic_load_explicit(&at, memory_order_relaxed) < w) atomic_fetch_max_explicit(&at, w, memory_order_relaxed);
+}
+static inline float2 onScreen(constant Moment& m, float3 e, float z) { return m.out * 0.5 + float2(dot(e, m.right.xyz), -dot(e, m.up.xyz)) * m.focal / z; }
+
+// One grain, from where it was at the beginning of the step. False if it is out of the picture.
+static inline bool stamp(device atomic_uint* frame, constant Moment& m, constant Ball& b, texture3d<float> light, float3 x, float3 x0, uint h, uint state, float clock) {
+    const float3 e = x - m.eye.xyz;
+    const float z = dot(e, m.forward.xyz);
+    const float2 s = onScreen(m, e, max(z, 0.1));
+    if (z < 0.5 || z > 18 || any(s < -40) || any(s > m.out + 40)) return false;
+    const float r2 = float((h >> 10) & 1023u) / 1023, r3 = float(h >> 20) / 4095;
+    const float fade = saturate((4 + 5 * r3 * r3 - clock) / 1.2), heat = exp(-6.5 * clock);
+    // Beyond the box a ball is lit as a plain sphere, and the two are blended near the faces so that it enters without a jump.
+    float lit = state == WHOLE ? 0.42 + 0.5 * dot((x - middle(b, b.at.w)) / b.way.w, LAMP) : 0.75;
+    const float3 q = within(x), far = min(q, 1 - q) * float3(GRID) / 12;
+    const float in = min(far.x, min(far.y, far.z));
+    if (in > 0) lit = mix(lit, light.sample(smooth3, q, level(0)).r, min(1.0, in));
+    lit = saturate(lit * (0.8 + 0.4 * r2));
+    const float burn = heat * (h & 0x10000u ? 0.3 : 1.0) * (0.4 + 0.6 * lit);
+    // A dying speck dims to its deepest hue, never to black: it can lie in front of a bright cloud.
+    const uint tone = uint(mix(0.1, mix(0.17 + 0.55 * lit, 1.0, burn), fade) * 255);
+    const uint w = uint((1 - z / 18) * 65535) << 16 | b.slot << 9 | uint(r3 > 0.7) << 8 | tone;
+    const int size = clamp(int((0.0042 + 0.0035 * r2 * r2) * m.focal / z + r3 * 0.9), 1, int(ceil(4 * m.fine)));
+    const float3 e0 = x0 - m.eye.xyz;
+    float2 tail = (onScreen(m, e0, max(dot(e0, m.forward.xyz), 0.5)) - s) * 0.6;
+    float len = max(abs(tail.x), abs(tail.y));
+    const float cap = (h & 0xC000u ? 3 : 26) * m.fine;
+    if (len > cap) { tail *= cap / len; len = cap; }
+    const int steps = int(len / float(size)) + 1;
+    const int2 top = int2(m.out) - 1;
+    for (int k = 0; k < steps; k++) {
+        const int2 c = int2(floor(s + tail * float(k) / float(steps)));
+        for (int j = 0; j < size * size; j++) { const int2 p = c + int2(j % size, j / size); if (all(p >= 0) && all(p <= top)) plot(frame, m, p, w); }
+    }
+    return true;
+}
+
+// A ball as it is let go: lumpy, and trailing a comet's ragged tail.
+kernel void pack(device Grain* grains [[buffer(0)]], device half4* ways [[buffer(1)]], constant Ball& b [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+    uint r = pcg(i + b.seed * 7919u);
+    #define DRAW unit(r = pcg(r))
+    const float z = DRAW * 2 - 1, a = DRAW * 6.2831853;
+    const float3 dir = float3(sqrt(1 - z * z) * float2(cos(a), sin(a)), z);
+    const float lump = 0.86 + 0.55 * gnoise(dir * 1.7 + b.lumps) + 0.35 * gnoise(dir * 5.1 - b.lumps);
+    float3 q = dir * b.way.w * lump * pow(DRAW, 0.42);
+    // Some grains lag behind the ball, nearer its axis the further back they are.
+    if (DRAW < 0.3) {
+        const float3 d = normalize(b.way.xyz);
+        const float lag = -log(max(DRAW, 1e-4)) * 0.75 * b.way.w;
+        q = q * (0.45 + 0.6 * exp(-lag / b.way.w)) - d * lag;
+    }
+    #undef DRAW
+    grains[i] = { middle(b, b.at.w) + q, WHOLE };
+    ways[i] = half4(half3(b.way.xyz), 1);
+}
+
+template <bool SHOWN>
+static inline bool carry(uint i, constant Moment& m, constant Ball& b, device Grain* grains, device half4* ways, device atomic_int* given, device atomic_uint* frame,
+                         texture3d<float> air, texture3d<float> light, texture3d<float> eddy) {
+    const Grain g = grains[i];
+    if (g.state & GONE) return false;
+    uint state = g.state;
+    const float3 x0 = g.at;
+    float3 v = float3(ways[i].xyz), x = x0;
+    float clock = ways[i].w;
+    const uint h = pcg(i + b.seed * 104729u), rr = pcg(h ^ (m.tick * 0x9E3779B9u));
+    const float r1 = float(h & 1023u) / 1023, r2 = float((h >> 10) & 1023u) / 1023, r3 = float(h >> 20) / 4095, chance = unit(pcg(rr));
+    // How long the air takes to stop a grain: fine dust, middling, and heavy grit.
+    float tau = r1 > 0.95 ? mix(0.6, 3.0, r2 * r2) : r1 > 0.68 ? mix(0.09, 0.35, r2) : mix(0.018, 0.06, r2);
+    if (state == JET) tau = max(tau * 7, 0.3);
+    const float3 q0 = within(x0);
+    const bool inside = all(q0 > 0) && all(q0 < 1);
+    const float s = b.at.w, R = b.way.w;
+    if (state == WHOLE) {
+        v = b.way.xyz + float3(0, -GRAVITY * s, 0);
+        x += v * m.dt;
+        if (chance < b.drift.w * m.dt * (0.4 + 1.6 * r2)) { state = SHED; clock = 1 + 1.5 * r2; v = v * 0.93 + hash3(int3(int(i), 1, 2)) * 0.25; }
+    } else {
+        float3 a = m.draught.xyz;
+        float thin = 1;
+        if (inside) {
+            const float4 w = air.sample(smooth3, q0, level(0));
+            const float3 e = eddy.sample(wrap3, x0 * 0.42 + float3(0, m.stir, 0), level(0)).xyz + 0.5 * eddy.sample(wrap3, x0 * 1.13, level(0)).xyz;
+            a += w.xyz + e * min(length(w.xyz), 3.0) * 0.22;
+            thin = 1 / (1 + w.w * 1.2);
+        } else tau = max(tau, 1.2);     // no air to carry it: it keeps its way, or it would pile up against the face and fall as a sheet
+        // Old dust gathers and settles faster, so the air clears downwards.
+        const float fall = GRAVITY * (tau + 0.10 + 0.10 * max(0.0, clock - 2) * (0.4 + r3));
+        v += (a + float3(0, -fall, 0) - v) * (1 - exp(-m.dt / tau));
+        x += v * m.dt;
+        clock += m.dt * (1 + (tau > 0.25 ? 3.8 : 2.2) * thin * step(0.6, clock));
+    }
+    // Struck: a grain that reaches the plane where the balls meet, inside the other ball's outline, is thrown aside.
+    if (state < STRUCK && s > -0.2 && s < 0.7) {
+        const float3 D = b.axis.xyz, rel = x - b.at.xyz - b.drift.xyz * s;
+        const float n = dot(rel, D);
+        const float3 lat = rel - D * n;
+        if (n > -0.3 * R * r3 && length(lat - b.facing.xyz) < b.facing.w && n < 1.5 * R) {
+            // Clumps of some hundred grains leave together: each becomes a finger or a jet.
+            const float3 local = (x - middle(b, s)) / R;
+            const int3 cell = int3(floor(local * 7 + b.lumps)), lobe = int3(floor(local * 2.6 + b.lumps * 1.7 + 0.12 * hash3(cell)));
+            const float3 k = 0.5 * hash3(cell) + 0.4 * hash3(lobe), w = mix(hash3(lobe + 71), hash3(cell + 71), float3(0.55, 1, 0.55)) * 0.5 + 0.5;
+            float3 out = lat / R + k * 0.7;
+            out = normalize(out - D * dot(out, D) + 1e-4);
+            const bool jet = w.y > 0.9;
+            const float fast = 0.12 + 0.75 * w.x * w.x + (jet ? 0.8 : 0), along = mix(jet || r1 > 0.95 ? 0.2 : 0.6, 1.0, chance), S = b.axis.w * b.gain;
+            const float3 j = hash3(int3(int(i), int(rr & 1023u), 5));
+            v = b.drift.xyz + (out * fast * b.spread - D * b.aside.w * (0.12 + 0.88 * w.z * w.z) * (1.1 - 0.6 * min(1.0, length(lat) / R))) * along * S + j * 0.035 * S;
+            state = jet ? JET : STRUCK;
+            clock = 0;
+        } else if (state == WHOLE && n > R) { state = SHED; clock = 1; }
+    }
+    if (clock >= 4 + 5 * r3 * r3 || x.y < -6 || abs(x.x) > 12 || x.y > 9) { grains[i].state = GONE; return false; }
+    grains[i] = { x, state };
+    ways[i] = half4(half3(v), half(clock));
+
+    // Half the grains push the air each step, with twice the weight; the jitter stands in for trilinear weights.
+    if ((((h >> 3) + m.tick) & 1) == 0) {
+        const float3 j = float3(uint3(pcg(h + m.tick), pcg(h ^ (m.tick * 31u)), pcg(h + 77u * m.tick)) >> 8) / 16777216;
+        const int3 c = int3(floor(within(x) * float3(GRID) - 0.5 + j));
+        if (all(c >= 0) && all(c < GRID)) {
+            const int k = cellAt(c) * 4;
+            const float w = 0.6 * (1 - exp(-m.dt / max(tau, 0.018))) * 4096;
+            const int4 push = int4(int(w), int3(w * v));
+            for (int d = 0; d < 4; d++) atomic_fetch_add_explicit(&given[k + d], push[d], memory_order_relaxed);
+        }
+    }
+    if (SHOWN && !stamp(frame, m, b, light, x, x0, h, state, clock) && state > WHOLE && !inside) grains[i].state = GONE;
+    return true;
+}
+
+// left: how many grains of each ball there still are.
+static inline void count(device atomic_uint* left, constant Ball& b, bool here) {
+    const uint n = simd_sum(uint(here));
+    if (n > 0 && simd_is_first()) atomic_fetch_add_explicit(&left[b.slot], n, memory_order_relaxed);
+}
+kernel void carryUnseen(device Grain* grains [[buffer(0)]], device half4* ways [[buffer(1)]], device atomic_int* given [[buffer(2)]], device atomic_uint* left [[buffer(3)]],
+                        constant Moment& m [[buffer(4)]], constant Ball& b [[buffer(5)]],
+                        texture3d<float> air [[texture(0)]], texture3d<float> light [[texture(1)]], texture3d<float> eddy [[texture(2)]], uint i [[thread_position_in_grid]]) {
+    count(left, b, carry<false>(i, m, b, grains, ways, given, nullptr, air, light, eddy));
+}
+kernel void carryShown(device Grain* grains [[buffer(0)]], device half4* ways [[buffer(1)]], device atomic_int* given [[buffer(2)]], device atomic_uint* left [[buffer(3)]],
+                       device atomic_uint* frame [[buffer(4)]], constant Moment& m [[buffer(5)]], constant Ball& b [[buffer(6)]],
+                       texture3d<float> air [[texture(0)]], texture3d<float> light [[texture(1)]], texture3d<float> eddy [[texture(2)]], uint i [[thread_position_in_grid]]) {
+    count(left, b, carry<true>(i, m, b, grains, ways, given, frame, air, light, eddy));
+}
+// The grains as they are, for a picture of another shape.
+kernel void look(device const Grain* grains [[buffer(0)]], device const half4* ways [[buffer(1)]], device atomic_uint* frame [[buffer(2)]], constant Moment& m [[buffer(3)]],
+                 constant Ball& b [[buffer(4)]], texture3d<float> light [[texture(0)]], uint i [[thread_position_in_grid]]) {
+    const Grain g = grains[i];
+    if (g.state & GONE) return;
+    const half4 w = ways[i];
+    stamp(frame, m, b, light, g.at, float3(g.at) - float3(w.xyz) * m.dt, pcg(i + b.seed * 104729u), g.state, w.w);
+}

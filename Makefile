@@ -4,15 +4,16 @@ RES      := $(APP)/Contents/Resources
 SOURCES  := $(shell find Sources -name '*.swift') Package.swift
 SCOPE    := $(shell find Shaders/Microscope -name '*.metal')
 WAR      := $(shell find Shaders/Battle -name '*.metal')
-# What the two of them share, with each other and with the flight.
+DUST     := $(shell find Shaders/Powder -name '*.metal')
+# What the three of them share, with each other and with the flight.
 SHARED   := Shaders/Common/Random.metal Shaders/Common/Light.metal Shaders/Common/Color.metal Shaders/Passes/Capture.metal
-SHADERS  := $(filter-out $(SCOPE) $(WAR) Shaders/Common/Random.metal Shaders/Common/Light.metal,$(shell find Shaders -name '*.metal'))
+SHADERS  := $(filter-out $(SCOPE) $(WAR) $(DUST) Shaders/Common/Random.metal Shaders/Common/Light.metal,$(shell find Shaders -name '*.metal'))
 
 # Recordings of the sounds of war, where tools/sound/gather.py has made a bank of them. They may be used but not published, so they are never in git, and without
 # them the battles are heard as the synthesizer makes them.
 SOUNDS   := $(patsubst build/sounds/%,$(RES)/Sounds/%,$(wildcard build/sounds/bank.*))
 
-all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(RES)/BattleCamera.metallib $(APP)/Contents/Info.plist $(SOUNDS)
+all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(RES)/BattleCamera.metallib $(RES)/Powder.metallib $(APP)/Contents/Info.plist $(SOUNDS)
 
 $(RES)/Sounds/%: build/sounds/%
 	@mkdir -p "$(dir $@)"
@@ -47,6 +48,11 @@ $(RES)/BattleCamera.metallib build/battle/BattleCamera.metallib: $(WAR) $(SHARED
 	xcrun metal -O3 -std=metal3.1 -DCAMERA Shaders/Battle/Battle.metal -o "$(@D)/new-$(@F)"
 	mv -f "$(@D)/new-$(@F)" "$@"
 
+$(RES)/Powder.metallib build/powder/Powder.metallib: $(DUST) $(SHARED)
+	@mkdir -p "$(dir $@)"
+	xcrun metal -O3 -std=metal3.1 Shaders/Powder/Powder.metal -o "$(@D)/new-$(@F)"
+	mv -f "$(@D)/new-$(@F)" "$@"
+
 $(APP)/Contents/Info.plist: Info.plist
 	@mkdir -p "$(dir $@)"
 	cp Info.plist "$@"
@@ -63,6 +69,12 @@ battle: build/battle/Battle.metallib build/battle/BattleCamera.metallib
 	cp "$$(swift build -c release --show-bin-path)/battle" build/battle/battle.new
 	mv -f build/battle/battle.new build/battle/battle
 
+# The powder's: tools/vrgpu -- build/powder/powder
+powder: build/powder/Powder.metallib
+	swift build -c release --product powder
+	cp "$$(swift build -c release --show-bin-path)/powder" build/powder/powder.new
+	mv -f build/powder/powder.new build/powder/powder
+
 # The unit tests run a few small kernels, so under the GPU lock; golden.sh renders through vrr, which takes it itself.
 test: all
 	tools/vrgpu -- swift test
@@ -75,4 +87,4 @@ lint:
 clean:
 	trash build .build
 
-.PHONY: all culture battle test lint clean
+.PHONY: all culture battle powder test lint clean

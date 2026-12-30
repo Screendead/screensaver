@@ -2,7 +2,8 @@ import Foundation
 import StrataCore
 
 /// Where each view had got to when the saver last went, on disk, as the agent does not outlive a showing: a world for each slide of
-/// the microscope, a flight for each biome the menu can pin, with one for all of them, and the battle last fought.
+/// the microscope, a flight for each biome the menu can pin, with one for all of them, the battle last fought and the moment the powder
+/// was at.
 enum Resume {
     private static let strata = BugReport.folder.deletingLastPathComponent()
     private static let folder = strata.appendingPathComponent("Resume", isDirectory: true)
@@ -31,6 +32,9 @@ enum Resume {
 
     static func keep(_ truce: Truce) { write(truce.data, to: "battle.truce") }
     static var truce: Truce? { (try? Data(contentsOf: file("battle.truce"))).flatMap(Truce.init) }
+
+    static func keep(_ place: Studio.Place) { write(try? JSONEncoder().encode(place), to: "powder.json") }
+    static var powder: Studio.Place? { (try? Data(contentsOf: file("powder.json"))).flatMap { try? JSONDecoder().decode(Studio.Place.self, from: $0) } }
 
     // What the houses have learned is no place to go on from but the work of every battle so far: not with the rest, and backed up.
     private static let houses = strata.appendingPathComponent("League.json"), clerk = DispatchQueue(label: "strata.league", qos: .utility)

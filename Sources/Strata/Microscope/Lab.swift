@@ -75,17 +75,20 @@ package final class Pass {
 
     /// One kernel over `size`. Textures and buffers bind in the order given, then `constants` from the next buffer index on.
     func run<each C>(_ kernel: String, _ size: SIMD2<Int>, textures: [MTLTexture] = [], buffers: [MTLBuffer] = [], _ constants: repeat each C) {
+        run(kernel, SIMD3(size, 1), by: size.y == 1 ? nil : SIMD3(16, 16, 1), textures: textures, buffers: buffers.map { ($0, 0) }, repeat each constants)
+    }
+    /// Over a volume or a row, by threadgroups of a size, or as many in a row as there can be; each buffer from an offset.
+    func run<each C>(_ kernel: String, _ size: SIMD3<Int>, by group: SIMD3<Int>?, textures: [MTLTexture] = [], buffers: [(MTLBuffer, Int)], _ constants: repeat each C) {
         let alone = Pass.each.map { _ in cb.commandQueue.makeCommandBuffer()! }
         let p = gpu.pipeline(kernel)!, e = alone?.makeComputeCommandEncoder() ?? kernels ?? cb.makeComputeCommandEncoder()!
         if alone == nil { kernels = e }
         e.setComputePipelineState(p)
         e.setTextures(textures, range: 0..<textures.count)
-        e.setBuffers(buffers, offsets: buffers.map { _ in 0 }, range: 0..<buffers.count)
+        e.setBuffers(buffers.map(\.0), offsets: buffers.map(\.1), range: 0..<buffers.count)
         var i = buffers.count
         repeat bind(each constants, to: e, at: &i)
-        e.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: 1),
-                          threadsPerThreadgroup: size.y == 1 ? MTLSize(width: min(size.x, p.maxTotalThreadsPerThreadgroup), height: 1, depth: 1)
-                                                             : MTLSize(width: 16, height: 16, depth: 1))
+        let by = group ?? SIMD3(min(size.x, p.maxTotalThreadsPerThreadgroup), 1, 1)
+        e.dispatchThreads(MTLSize(width: size.x, height: size.y, depth: size.z), threadsPerThreadgroup: MTLSize(width: by.x, height: by.y, depth: by.z))
         if let alone {
             e.endEncoding()
             alone.commit()

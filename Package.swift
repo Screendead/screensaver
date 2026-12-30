@@ -15,8 +15,10 @@ let package = Package(
         .executableTarget(name: "culture", dependencies: ["Strata", "StrataCore"], path: "tools/microscope"),
         // Fights the saver's battles offline: pictures, clips, trials, and the schooling of its generals.
         .executableTarget(name: "battle", dependencies: ["Strata", "StrataCore"], path: "tools/battle"),
+        // Throws the saver's own powder offline, to be looked at and measured.
+        .executableTarget(name: "powder", dependencies: ["Strata", "StrataCore"], path: "tools/powder"),
         .testTarget(name: "StrataCoreTests", dependencies: ["StrataCore"], path: "tests/StrataCoreTests"),
         // The shader's contracts with the CPU (built from Shaders/Saver.metal at test time) and the bug report's state.
-        .testTarget(name: "StrataTests", dependencies: ["Strata", "StrataCore"], path: "tests/StrataTests", exclude: ["Shader/ShaderProbes.metal", "Shader/MicroscopeProbes.metal", "Shader/BattleProbes.metal", "Shader/BattleCameraProbes.metal"]),
+        .testTarget(name: "StrataTests", dependencies: ["Strata", "StrataCore"], path: "tests/StrataTests", exclude: ["Shader/ShaderProbes.metal", "Shader/MicroscopeProbes.metal", "Shader/BattleProbes.metal", "Shader/BattleCameraProbes.metal", "Shader/PowderProbes.metal"]),
     ]
 )

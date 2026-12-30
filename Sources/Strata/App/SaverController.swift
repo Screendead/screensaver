@@ -17,12 +17,13 @@ final class SaverController {
     }
     /// One of the views with its own settings, and none of the others'.
     private enum Choice: Equatable {
-        case flight(biome: Int), microscope(Slide?), battle(Wish)
+        case flight(biome: Int), microscope(Slide?), battle(Wish), powder
         var scene: Scene {
             switch self {
             case .flight: return .flight
             case .microscope: return .microscope
             case .battle: return .battle
+            case .powder: return .powder
             }
         }
     }
@@ -32,11 +33,12 @@ final class SaverController {
             switch $0 {
             case .microscope: return .microscope(settings.slide ?? Prefs.slide)
             case .battle: return .battle(settings.wish == Wish() ? Prefs.wish : settings.wish)
+            case .powder: return .powder
             default: return .flight(biome: settings.biome ?? Prefs.biome)
             }
         }
     }
-    private var shown: Choice?, dish: Dish?, theatre: Theatre?, orchestra: Orchestra?
+    private var shown: Choice?, dish: Dish?, theatre: Theatre?, orchestra: Orchestra?, studio: Studio?
     private var restartAfterDismiss = false
     private var watchTimer: Timer?
     private var shownAt: TimeInterval = 0 // monotonic
@@ -107,6 +109,12 @@ final class SaverController {
             }
             if settings.seed == 0, settings.league == nil { theatre?.settled = { Resume.keep($0) } }
             sessionSeed = theatre?.seed ?? base
+        case .powder:
+            gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Powder") }
+            // One studio for every display, and nothing let go within sight of the widest.
+            let place = goesOn ? Resume.powder : nil, widest = screens.map { $0.frame.width / $0.frame.height }.max() ?? aspect
+            studio = gpu.flatMap { Studio(gpu: $0, seed: place?.seed ?? base, aspect: widest, tick: place?.tick ?? 0) }
+            sessionSeed = studio?.seed ?? base
         }
         if (settings.scene ?? Prefs.scene) == .turns { Prefs.set("lastShown", choice.scene.rawValue) }
 
@@ -135,6 +143,9 @@ final class SaverController {
                     pixels = view.drawableSize
                 } else if let theatre {
                     show = Battlefield(view: view, theatre: theatre, index: index, screen: screen, battery: battery)
+                    pixels = view.drawableSize
+                } else if let studio {
+                    show = Powder(view: view, studio: studio, screen: screen, battery: battery)
                     pixels = view.drawableSize
                 } else if choice.scene == .flight, let renderer = Renderer(view: view, gpu: gpu, screen: screen, seed: sessionSeed, screenIndex: index,
                                                                battery: battery, dither: !settings.noDither && Prefs.dither, voyage: voyage) {
@@ -173,7 +184,7 @@ final class SaverController {
         NSCursor.hide()
         NSApp.presentationOptions = [.hideDock, .hideMenuBar]
 
-        BugLog.note("show: seed \(sessionSeed), screens \(screens.count), scene \(choice.scene.rawValue)\(dish.map { " \($0.slide.rawValue)" } ?? theatre.map { " \($0.fight.engagement.era.rawValue) \($0.fight.engagement.action.rawValue)" } ?? ""), \(voyage.map { "on from \(Int($0.time)) s" } ?? (dish?.n ?? theatre?.fight.n).map { "at tick \($0)" } ?? "new"), renderers \(shows.count), battery \(battery), manual \(manual), active \(NSApp.isActive)")
+        BugLog.note("show: seed \(sessionSeed), screens \(screens.count), scene \(choice.scene.rawValue)\(dish.map { " \($0.slide.rawValue)" } ?? theatre.map { " \($0.fight.engagement.era.rawValue) \($0.fight.engagement.action.rawValue)" } ?? ""), \(voyage.map { "on from \(Int($0.time)) s" } ?? (dish?.n ?? theatre?.fight.n ?? studio?.n).map { "at tick \($0)" } ?? "new"), renderers \(shows.count), battery \(battery), manual \(manual), active \(NSApp.isActive)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { dlog("show+1s: active=\(NSApp.isActive) keyWindow=\(NSApp.keyWindow != nil)") }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 2.0
@@ -307,6 +318,7 @@ final class SaverController {
         guard settings.seed == 0 else { return }
         if let world = dish?.keep() { Resume.keep(world) }
         if let truce = theatre?.keep() { Resume.keep(truce) }
+        if let studio { Resume.keep(studio.place) }
         Resume.settle()
         let flights = shows.compactMap { $0.0 as? Renderer }
         guard case .flight(let biome) = shown, let r = flights.first else { return }
@@ -338,7 +350,7 @@ final class SaverController {
             self.keep()
             self.windows.removeAll()
             self.shows.removeAll()
-            (self.dish, self.theatre, self.orchestra) = (nil, nil, nil)
+            (self.dish, self.theatre, self.orchestra, self.studio) = (nil, nil, nil, nil)
             self.dismissing = false
             self.recorder?.discard()
             self.recorder = nil
