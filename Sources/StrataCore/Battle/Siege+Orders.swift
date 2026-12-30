@@ -539,10 +539,10 @@ extension Command {
                         if simd_distance(here, e) < 34 {
                             siege.engines[mark].burnt = time
                             fire(e)
-                            if !imagined, siege.engines.filter { $0.burnt != nil }.count == 1 { bid(1, .powder, weight: 7) }
+                            if !imagined, siege.engines.filter({ $0.burnt != nil }).count == 1 { bid(1, .powder, weight: 7) }
                         }
                     }
-                    if time > t.since + 18 || siege.engines.filter { $0.burnt != nil }.count > 1 || u.report.men < 0.5 * Float(u.men) || mark == nil { t.step = 2 }
+                    if time > t.since + 18 || siege.engines.filter({ $0.burnt != nil }).count > 1 || u.report.men < 0.5 * Float(u.men) || mark == nil { t.step = 2 }
                 case 2:
                     march(s, c, i, to: foot(g, -30))
                     units[i].charges = true

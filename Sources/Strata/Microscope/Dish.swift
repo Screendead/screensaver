@@ -26,7 +26,7 @@ package final class Dish {
         func culture(_ slide: Slide, _ seed: UInt32, _ grid: SIMD2<Int>?) -> Culture? {
             Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, grid: grid, overrides: overrides).map(slide.culture(on:))
         }
-        if let k = kept, var world = culture(k.slide, k.seed, k.grid), world.lab.unpack(k.parts, into: world.living) {
+        if let k = kept, let world = culture(k.slide, k.seed, k.grid), world.lab.unpack(k.parts, into: world.living) {
             world.aside = k.aside
             (self.slide, self.seed, self.culture, n, age) = (k.slide, k.seed, world, k.tick, k.tick)
         } else {
