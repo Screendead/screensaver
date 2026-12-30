@@ -64,8 +64,6 @@ What each side has left stands in the lower left corner of all three, sort by so
 
 And it can be heard, if you start it yourself or have set Sound to Always. What you hear are recordings, firearms in front: single shots and volleys where the firing is, machine guns in whole bursts, and over them guns, shell bursts and bombs, each once, at the moment it is seen, as loud and as long as it is large, and gone with it; no voices, and by day hardly more than wind under them. Before gunpowder it is steel, hooves, wheels and arrows. A whistle sends a wave over the top, a horn calls a storm back, a klaxon says that a raid has been discovered. Every kind of fight is about as loud as the others. The keys for the volume leave the saver up. The recordings are not in this repository, because their licence does not let them be passed on as sounds: `tools/sound/gather.py` cuts them out of the Sonniss GDC Game Audio bundles, if you have those, by the table beside it, and `make` packs what it made into the app. Without them the battlefield is silent.
 
-## How it runs
-
 ## Powder
 
 A fourth view: balls of dry neon pigment are hurled into black air from beyond the edge of the screen and burst where they meet, into crowns, rays, sheets and rolling clouds that hang, curl and sink while the next strike tears through them. Some come past the lens on their way. Every ten to fifteen seconds an act ends in a great strike of three to five large balls at once, each of which bursts back into the wedge it came by, so that no colour hides another.
@@ -73,6 +71,8 @@ A fourth view: balls of dry neon pigment are hurled into black air from beyond t
 Nothing of it is drawn beforehand. Up to eighteen million grains, from fine dust to grit, each have a place, a speed and a weight of their own. They push the air, a grid of 2.75 million cells that no more flows into any part of than out of it, and are carried by it. A pixel shows the grain nearest to you, lit through the dust between it and the lamp, which goes slowly from one side to the other. Colours that would turn to mud among each other never meet, and as at the microscope nothing blooms: resting pigment is about half as strong again as an ordinary screen can show and what has just been struck up to four times, always in its own hue. On a screen with no room above white it is that hue at its fullest.
 
 It has no end and does not repeat: every act has its own colours, sizes and pace. Every display shows the same air.
+
+## How it runs
 
 `install.sh` builds the app, copies it to `~/Applications/VoxelReverie.app` and registers a login agent (`com.jacklusher.voxelreverie`). The agent watches HID idle time:
 
