@@ -1,0 +1,4 @@
+still out/native.png --size 3456x2234 --at 63
+sheet out/strike.png --size 1152x744 --at 60:78:1.5 --columns 4
+bench --size 3456x2234 --from 62 --secs 1
+clip out/glass.mp4 --size 1728x1117 --from 56 --secs 24
