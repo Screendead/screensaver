@@ -24,7 +24,7 @@ kernel void probeMeet(device const Meeting* in [[buffer(0)]], device Leaving* ou
     const Meeting q = in[i];
     const float a = q.angle + q.widens * q.off;
     Ray r = { 0, float2(cos(a), sin(a)), 1, q.widens, 0, 0, 1, 0, q.gone };
-    Face f = { float2(0, 1), float2(-1, 0), q.bend, q.gap, q.wedge, q.pitch, eased(q.wet, q.gone) };
+    Face f = { float2(0, 1), float2(-1, 0), q.bend, q.gap, q.wedge, q.pitch, q.wet, standing(q.gone) };
     // The part of the crack that this ray meets is `off` across the beam away, and turned by so much.
     const float turn = M_PI_2_F + q.bend * q.off * footing(f, float2(cos(q.angle), sin(q.angle)));
     f.along = float2(cos(turn), sin(turn));

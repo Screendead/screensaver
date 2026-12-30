@@ -69,17 +69,21 @@ static inline float indexOf(float hue) { return 1.5 + 0.16 * (hue * hue * 0.6 + 
 
 // A crack where a ray meets it: two faces with a thin gap of air between them, or of melt. `along`: the way it runs, `bend` how fast that turns
 // per unit, `flat` square to the straight piece that stands for it.
-struct Face { float2 along, flat; float bend, gap, wedge, pitch, wet; };
+struct Face {
+    float2 along, flat;
+    float bend, gap, wedge, pitch, wet, stands;
+    float shut() const thread { return 1 - (1 - wet) * stands; }    // how little it does to what goes through
+};
 
 // The part of the light that is turned back.
 static inline float turned(thread const Face& f, float into, float hue) {
     const float glass = indexOf(hue), air = mix(1.0, glass, f.wet), nm = 650 - 240 * hue, beyond = glass / air * sqrt(max(1 - into * into, 0.0));
     // Total reflection, but for what tunnels through a gap thinner than the light is long.
-    if (beyond >= 1) return 1 - exp(-4 * M_PI_F * f.gap / nm * sqrt(beyond * beyond - 1) * air);
+    if (beyond >= 1) return f.stands * (1 - exp(-4 * M_PI_F * f.gap / nm * sqrt(beyond * beyond - 1) * air));
     // Fresnel's at both faces, and the two reflections interfere: a soap film's colours.
     const float out = sqrt(1 - beyond * beyond), rs = (glass * into - air * out) / (glass * into + air * out), rp = (air * into - glass * out) / (air * into + glass * out);
     const float r = 0.5 * (rs * rs + rp * rp), q = sin(2 * M_PI_F * air * f.gap * out / nm), k = 4 * r * q * q;
-    return k / ((1 - r) * (1 - r) + k);
+    return f.stands * k / ((1 - r) * (1 - r) + k);
 }
 // How square to the crack a ray comes, 0 along it and 1 straight at it; and on which side of it.
 static inline float2 meeting(thread const Face& f, float2 way) {
@@ -103,16 +107,16 @@ static inline Ray mirrored(Ray r, thread const Face& f) {
 // Let through: by the order that the ribs on the faces throw it into, sin(out) = sin(in) + order * wavelength / pitch, and through a thin prism.
 // `step`: how far its colour is from the next one's. False if there is no such order.
 static inline bool passed(thread Ray& r, thread const Face& f, float hue, float step, int order) {
-    const float glass = indexOf(hue), air = mix(1.0, glass, f.wet), nm = 650 - 240 * hue;
+    const float glass = indexOf(hue), shut = f.shut(), air = mix(1.0, glass, shut), nm = 650 - 240 * hue;
     const float2 n = float2(-f.along.y, f.along.x), m = meeting(f, r.way);
-    const float push = order == 0 ? 0 : order * (1 - f.wet) * 0.001 / f.pitch, sine = dot(r.way, f.along) + push * nm;
+    const float push = order == 0 ? 0 : order * (1 - shut) * 0.001 / f.pitch, sine = dot(r.way, f.along) + push * nm;
     if (abs(sine) > 0.995) return false;
     const float out = sqrt(1 - sine * sine), narrows = m.x / out, turn = (glass - air) * f.wedge * m.y, foot = r.wide * footing(f, r.way);
     float2 way = f.along * sine + n * m.y * out;
     way = float2(cos(turn) * way.x - sin(turn) * way.y, sin(turn) * way.x + cos(turn) * way.y);
     const float over = dot(way, f.flat) * m.y;
     r.widens = narrows * (r.widens - f.bend * foot) + f.bend * foot;
-    r.fans = narrows * r.fans + m.y * push * 240 * step / out + 0.16 * (1.2 * hue + 0.4) * (1 - f.wet) * f.wedge * m.y * step;
+    r.fans = narrows * r.fans + m.y * push * 240 * step / out + 0.16 * (1.2 * hue + 0.4) * (1 - shut) * f.wedge * m.y * step;
     (r.wide /= narrows, r.fan /= narrows);
     r.way = over < 0.01 ? normalize(way + f.flat * m.y * (0.01 - over)) : way;
     return true;
@@ -122,10 +126,10 @@ static inline bool passed(thread Ray& r, thread const Face& f, float hue, float 
 static inline Face faceOf(device const Shard* shards, uint id, float v, float gone) {
     const Shard s = shards[id];
     const float2 d = float2(s.b) - float2(s.a);
-    const float len = max(length(d), 0.01), run = s.along + v * len, wet = eased(wetness(s.full[0], s.full[1], v), gone), high = 0.03 * (1 - wet), f = s.tree * 1.7;
+    const float len = max(length(d), 0.01), run = s.along + v * len, wet = wetness(s.full[0], s.full[1], v), high = 0.03 * (1 - wet), f = s.tree * 1.7;
     const float turn = mix(s.heading[0], s.heading[1], v) + high * (0.7 * sin(run / 13 + f) + 0.3 * sin(run / 4.3 + f * 2.3));
     const float bend = (s.heading[1] - s.heading[0]) / len + high * (0.7 / 13 * cos(run / 13 + f) + 0.3 / 4.3 * cos(run / 4.3 + f * 2.3));
-    return { float2(cos(turn), sin(turn)), float2(-d.y, d.x) / len, bend, s.gap * smoothstep(0.0, 0.05, s.young), s.wedge, s.pitch, wet };
+    return { float2(cos(turn), sin(turn)), float2(-d.y, d.x) / len, bend, s.gap * smoothstep(0.0, 0.05, s.young), s.wedge, s.pitch, wet, standing(gone) };
 }
 
 // A ray as it leaves its lamp, and its colour. The same number has the same place in the beam for good: as the lamp turns, all of its light turns.
@@ -193,10 +197,11 @@ kernel void trace(device const Shard* shards [[buffer(0)]], device const ushort*
         const float back = turned(f, meeting(f, r.way).x, hue);
         if (r.power * back > cut && top < 13) { stack[top] = mirrored(r, f); stack[top++].power *= back; }
         r.power *= 1 - back;
-        const int orders = f.pitch > 0 && f.wet < 1 ? 2 : 0;
+        const float shut = f.shut();
+        const int orders = f.pitch > 0 && shut < 1 ? 2 : 0;
         for (int o = -orders; o <= orders && top < 13; o++) {
             Ray on = r;
-            on.power *= orders == 0 ? 1 : o == 0 ? mix(0.62, 1.0, f.wet) : (abs(o) == 1 ? 0.14 : 0.05) * (1 - f.wet);
+            on.power *= orders == 0 ? 1 : o == 0 ? mix(0.62, 1.0, shut) : (abs(o) == 1 ? 0.14 : 0.05) * (1 - shut);
             if (on.power > cut && passed(on, f, hue, step, o)) stack[top++] = on;
         }
     }

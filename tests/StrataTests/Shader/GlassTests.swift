@@ -63,7 +63,7 @@ final class GlassTests: XCTestCase {
         let near = try meet((0...120).map { Meeting(angle: degrees(60), gap: 900, gone: Float($0) / 2) }).map(\.back)
         XCTAssertLessThan(near[0], 1e-3)
         XCTAssertGreaterThan(near[120], 0.999)
-        XCTAssertLessThan(zip(near, near.dropFirst()).map { abs($1 - $0) }.max()!, 0.25)
+        XCTAssertLessThan(zip(near, near.dropFirst()).map { abs($1 - $0) }.max()!, 0.05)
     }
 
     // A ray stands for a strip of its beam. How fast that strip widens after a crack has to be how fast two rays beside each other part, or caustics would be

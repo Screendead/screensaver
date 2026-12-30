@@ -37,7 +37,8 @@ static inline float3 hueOf(float l) {
 }
 // How far the melt has closed a piece, `v` of the way along it.
 static inline float wetness(float a, float b, float v) { return smoothstep(0.0, 0.35, mix(a, b, v)); }
-// A crack gives way to a lamp within so many units of it. A lamp has some size, and is not all on one side of a crack and then, a frame later, all on the other.
-static inline float eased(float wet, float gone) { return max(wet, 1 - smoothstep(0.0, 24.0, gone)); }
+// How much of a crack there is for light that has come `gone` units from its lamp. A lamp has some size, and is not all on one side of a crack and then, a
+// frame later, all on the other: so a crack gives way close to one.
+static inline float standing(float gone) { return smoothstep(0.0, 24.0, gone); }
 
 kernel void wipe(device uint4* what [[buffer(0)]], uint i [[thread_position_in_grid]]) { what[i] = 0; }
