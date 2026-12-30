@@ -56,7 +56,7 @@ package final class Pane {
     private var past: [Cracks]
     private let size: SIMD2<Int>, fittings: [Fitting], rays: Int
     private let map: MTLBuffer, blocks: MTLBuffer, strips: MTLBuffer, counts: MTLBuffer, draws: MTLBuffer, tally: MTLBuffer, lit: MTLBuffer, shards: [MTLBuffer]
-    /// The picture, and its point lights at half the size and soft lights at a quarter.
+    /// The picture, and its point lights at half the size and soft lights at a sixth.
     private let sum: MTLTexture, washes: [MTLTexture]
     private var pictures = 0, seen: Int?, beat = Beat(), lamps: CFTimeInterval?, fade = 1.0
 
@@ -78,7 +78,7 @@ package final class Pane {
         // Three frames can be on their way to the screen.
         shards = (0..<4).map { _ in lab.buffer(Cracks.most * MemoryLayout<Shard>.stride, shared: true) }
         sum = lab.texture(.rgba16Float, size, drawn: true)
-        washes = [2, 4].map { lab.texture(.rgba16Float, (size &+ ($0 - 1)) / $0, drawn: true) }
+        washes = [2, 6].map { lab.texture(.rgba16Float, (size &+ ($0 - 1)) / $0, drawn: true) }
         for b in [counts, tally, lit] { lab.clear(b) }
 
         var dice = StrataCore.Dice(seed, 8), all: [Fitting] = []
@@ -98,7 +98,7 @@ package final class Pane {
             fit(.laser, 0.5, rays: 256, place: Double(i) / 2 + 0.3 + span(0, 0.1), power: 14) { ($0.band, $0.hues, $0.wide, $0.spread, $0.swing) = (1, 32, 2.4, 0.001, swing) }
         }
         for (i, hue) in [0.97, 0.58].enumerated() { fit(.point, hue, rays: 2048, place: Double(i) / 2 + 0.05 + span(0, 0.2), power: 80) { ($0.inset, $0.dip) = (150, 110) } }
-        for (i, hue) in [0.86, 0.10].enumerated() { fit(.soft, hue, rays: 2048, place: Double(i) / 2 + 0.2 + span(0, 0.2), power: 36) { ($0.wide, $0.spread, $0.swing, $0.inset) = (900, 2.2, 0.25, -140) } }
+        for (i, hue) in [0.86, 0.10].enumerated() { fit(.soft, hue, rays: 1024, place: Double(i) / 2 + 0.2 + span(0, 0.2), power: 36) { ($0.wide, $0.spread, $0.swing, $0.inset) = (900, 2.2, 0.25, -140) } }
         fittings = all
         rays = all.reduce(0) { $0 + $1.rays }
     }
@@ -183,7 +183,7 @@ package final class Pane {
             e.drawPrimitives(type: .triangleStrip, indirectBuffer: draws, indirectBufferOffset: Int(kind.rawValue) * 16)
         }
         p.draw("points", into: washes[0]) { beams($0, .point, 2) }
-        p.draw("softs", into: washes[1]) { beams($0, .soft, 4) }
+        p.draw("softs", into: washes[1]) { beams($0, .soft, 6) }
         p.draw("sheet", into: sum) { e in
             e.setFragmentTextures(washes, range: 0..<washes.count)
             e.setRenderPipelineState(added("wash"))

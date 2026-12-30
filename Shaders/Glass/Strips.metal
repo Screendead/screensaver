@@ -1,4 +1,4 @@
-// The strips of light, added up: lasers a pixel for a pixel, point lights at half the size and soft lights at a quarter, since they have no
+// The strips of light, added up: lasers a pixel for a pixel, point lights at half the size and soft lights at a sixth, since they have no
 // detail finer than that.
 
 struct Kind { uint which; float coarse; };      // coarse: the picture's pixels to one of the target's

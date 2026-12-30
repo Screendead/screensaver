@@ -144,7 +144,7 @@ static inline Ray sent(constant Lamp& l, uint j, uint k, thread float& hue) {
         const float x = fract(j * 0.7548776662) - 0.5, y = fract(j * 0.5698402910) - 0.5, k = 1 - 4 * x * x, c = cos(M_PI_F * y);
         r.at += float2(-sin(a), cos(a)) * x * l.wide;
         a += y * l.spread;
-        (r.wide = 14, r.widens = 0.017, r.power *= k * k * c * c * 5);
+        (r.wide = 20, r.widens = 0.024, r.power *= k * k * c * c * 5);
     }
     r.way = float2(cos(a), sin(a));
     return r;
@@ -170,10 +170,10 @@ kernel void trace(device const Shard* shards [[buffer(0)]], device const ushort*
     Ray stack[14];
     stack[0] = sent(l, j, l.kind, hue);
     if (!entered(stack[0], m.sheet)) return;
-    const float whole = l.power / l.rays, cut = whole * (l.kind == LASER ? 0.012 : 0.06), step = l.hues > 1 ? l.band / l.hues : 0;
+    const float whole = l.power / l.rays, cut = whole * (l.kind == LASER ? 0.02 : l.kind == POINT ? 0.08 : 0.15), step = l.hues > 1 ? l.band / l.hues : 0;
     const float3 c = hueOf(hue), dice = rand3(uint3(j, li, 3));
     int top = 1;
-    for (int e = l.kind == LASER ? 24 : 10; e > 0 && top > 0; e--) {
+    for (int e = l.kind == LASER ? 24 : l.kind == POINT ? 8 : 4; e > 0 && top > 0; e--) {
         Ray r = stack[--top];
         const Hit h = next(shards, map, blocks, m.sheet, r.at, r.way, r.last);
         // What is too faint to follow fades out before it is let go, so that none of it goes out at once.
