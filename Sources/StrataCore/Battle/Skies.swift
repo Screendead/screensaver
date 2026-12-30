@@ -129,6 +129,8 @@ package final class Skies {
         var told: [Float]
         /// Whether the batteries have been posted.
         var posted = false
+        /// What each side has dropped, shot at aircraft and lost in the air, in the money of the age.
+        var spent: [Double]
         /// The units that come by air, and when those who have jumped are down.
         var landings: [Landing] = []
     }
@@ -142,11 +144,14 @@ package final class Skies {
     /// What there is to see and hear of the last tick.
     package internal(set) var puffs: [Puff] = []
 
-    init(_ state: State) { s = state }
+    let purse: Purse
+
+    init(_ state: State, _ era: Era) { (s, purse) = (state, Purse[era]) }
     init(sides: Int, seed: UInt32, era: Era) {
         let book = Skies.book(era)
+        purse = Purse[era]
         s = State(dice: Dice(seed, 71), due: (0..<sides).map { k in Flight.Errand.allCases.map { e in (book[e]?.first ?? .infinity) + (e == .carpet ? 20 * Float((k + Int(seed)) % sides) : 0) } },
-                  left: (0..<sides).map { _ in Flight.Errand.allCases.map { e in book[e]?.times ?? 0 } }, orders: Array(repeating: [], count: sides), calls: Array(repeating: [], count: sides), told: Array(repeating: -1000, count: sides))
+                  left: (0..<sides).map { _ in Flight.Errand.allCases.map { e in book[e]?.times ?? 0 } }, orders: Array(repeating: [], count: sides), calls: Array(repeating: [], count: sides), told: Array(repeating: -1000, count: sides), spent: Array(repeating: 0, count: sides))
     }
     /// A side that has nothing to fly, for trials.
     package func ground(_ side: Int) { s.left[side] = s.left[side].map { _ in 0 } }

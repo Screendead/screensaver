@@ -216,6 +216,8 @@ package final class Battle: Fight {
         }
         works.hear(slot, command)
         havoc.hear(slot, command)
+        let fired = heard[slot].contents().bindMemory(to: UInt32.self, capacity: Battle.heardWords) + Battle.heardSpent
+        for s in command.houses.indices { command.pay(s, (0..<16).map { Int(fired[s * 16 + $0]) }) }
     }
     /// For whoever listens off the main thread's own time, as the workbench does: waits for the last tick's work, and has `din` say what there was to hear in it.
     package func settle() {
