@@ -10,8 +10,8 @@ final class PowderTests: XCTestCase {
         let m = MemoryLayout<Moment>.self, b = MemoryLayout<Ball>.self, l = MemoryLayout<Air.Level>.self, k = MemoryLayout<Studio.Look>.self
         return [
             ("Blast", MemoryLayout<Moment.Blast>.stride), ("Blast.force", MemoryLayout<Moment.Blast>.offset(of: \.force)!),
-            ("Moment", m.stride), ("Moment.draught", m.offset(of: \.draught)!), ("Moment.behind", m.offset(of: \.behind)!), ("Moment.out", m.offset(of: \.out)!), ("Moment.widest", m.offset(of: \.widest)!), ("Moment.focal", m.offset(of: \.focal)!), ("Moment.dt", m.offset(of: \.dt)!),
-            ("Moment.fine", m.offset(of: \.fine)!), ("Moment.stir", m.offset(of: \.stir)!), ("Moment.tick", m.offset(of: \.tick)!), ("Moment.blasts", m.offset(of: \.blasts)!), ("Moment.blast", m.offset(of: \.blast)!),
+            ("Moment", m.stride), ("Moment.draught", m.offset(of: \.draught)!), ("Moment.behind", m.offset(of: \.behind)!), ("Moment.out", m.offset(of: \.out)!), ("Moment.widest", m.offset(of: \.widest)!), ("Moment.focal", m.offset(of: \.focal)!), ("Moment.dt", m.offset(of: \.dt)!), ("Moment.span", m.offset(of: \.span)!),
+            ("Moment.fine", m.offset(of: \.fine)!), ("Moment.stir", m.offset(of: \.stir)!), ("Moment.tick", m.offset(of: \.tick)!), ("Moment.turn", m.offset(of: \.turn)!), ("Moment.blasts", m.offset(of: \.blasts)!), ("Moment.blast", m.offset(of: \.blast)!),
             ("Ball", b.stride), ("Ball.axis", b.offset(of: \.axis)!), ("Ball.drift", b.offset(of: \.drift)!), ("Ball.facing", b.offset(of: \.facing)!), ("Ball.aside", b.offset(of: \.aside)!),
             ("Ball.plane", b.offset(of: \.plane)!), ("Ball.jets", b.offset(of: \.jets)!), ("Ball.grit", b.offset(of: \.grit)!), ("Ball.gain", b.offset(of: \.gain)!), ("Ball.spread", b.offset(of: \.spread)!), ("Ball.lumps", b.offset(of: \.lumps)!), ("Ball.seed", b.offset(of: \.seed)!), ("Ball.count", b.offset(of: \.count)!), ("Ball.slot", b.offset(of: \.slot)!),
             ("Level", l.stride), ("Level.coarser", l.offset(of: \.coarser)!), ("Level.at", l.offset(of: \.at)!), ("Level.below", l.offset(of: \.below)!), ("Level.odd", l.offset(of: \.odd)!),
@@ -44,8 +44,9 @@ final class PowderTests: XCTestCase {
         let cb = try XCTUnwrap(queue.makeCommandBuffer()), first = try XCTUnwrap(cb.makeBlitCommandEncoder())
         first.copy(from: push, sourceOffset: 0, to: air.given, destinationOffset: 0, size: push.length)
         first.endEncoding()
-        let pass = Pass(cb, gpu)
-        air.blow(pass, Moment(dt: 1 / 60))
+        let pass = Pass(cb, gpu), step = Moment(span: 1 / 60)
+        air.blow(pass, step)
+        air.settle(pass, step)
         pass.end()
         let last = try XCTUnwrap(cb.makeBlitCommandEncoder())
         last.copy(from: air.now, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: g.x, height: g.y, depth: g.z), to: read,

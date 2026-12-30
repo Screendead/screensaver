@@ -7,8 +7,8 @@ import StrataCore
 struct Moment {
     struct Blast { var at = SIMD4<Float>(), force: Float = 0 }
     var eye = SIMD4<Float>(), right = SIMD4<Float>(), up = SIMD4<Float>(), forward = SIMD4<Float>(), draught = SIMD4<Float>(), lamp = SIMD4<Float>(), behind = SIMD4<Float>()
-    var out = SIMD2<Float>(), widest: Float = 0, focal: Float = 0, dt: Float = 0, fine: Float = 0, stir: Float = 0
-    var tick: UInt32 = 0, blasts: UInt32 = 0
+    var out = SIMD2<Float>(), widest: Float = 0, focal: Float = 0, dt: Float = 0, span: Float = 0, fine: Float = 0, stir: Float = 0
+    var tick: UInt32 = 0, turn: UInt32 = 0, blasts: UInt32 = 0
     var blast = (Blast(), Blast(), Blast(), Blast(), Blast(), Blast(), Blast(), Blast())
 }
 
@@ -36,8 +36,8 @@ struct Ball {
 
 /// Where the powder is thrown: the grains, the air and the clock, shared by every display that looks on.
 package final class Studio {
-    /// A second of it.
-    package static let rate = 60
+    /// Ticks to a second: a picture at each, on a screen that shows as many.
+    package static let rate = 120
     /// From this far back any moment comes out as it was: all that was in the air then has gone.
     package static let memory = 12 * rate
     /// The most balls whose dust can be about at once: a grain says which it is of in seven bits (Grains.metal).
@@ -45,7 +45,7 @@ package final class Studio {
     /// Bytes of a Grain (Grains.metal) and of an Ink (Develop.metal).
     static let grain = 16, ink = 8 * 16
     /// Ticks the light takes to rise, once a studio that was put away has caught up.
-    private static let rise = 40
+    private static let rise = 80
 
     private struct Cloud { var ball: Ball, hue: Hue, strike: Double, first: Int, count: Int, launched: Int }
     /// What the grains look like at one size of picture. Displays of that size share it.
@@ -70,11 +70,13 @@ package final class Studio {
     private var berths: Berths
     private let grains: MTLBuffer, ways: MTLBuffer, left: MTLBuffer, inks: MTLBuffer
     private var barrage: Barrage, coming: [Throw] = [], gusts: [Gust] = [], clouds: [Cloud] = [], slot = 0, plates: [Plate] = []
-    /// The ticks that go in one step, which is as many as there are to a frame: 1, or 2 for screens drawn half as often. Half the work, and trails twice as long.
+    /// The ticks that go in one step: 1, or 2 where half as many pictures are drawn. That is half the work.
     var pace = 1
     private var beat = Beat(), lit: Int?
     /// Balls that found no room and took an older one's: never, if the room is enough.
     package private(set) var crowded = 0
+    /// Steps taken, and the ticks of the last one: a grain feels the air every second step, for both of them.
+    private var turn = 0, before = 0
 
     /// `aspect`: the widest display's width over its height. It begins at `tick`, with all that was still in the air then once it has caught up.
     package init?(gpu: GPU, seed: UInt32, aspect: Double, tick: Int = 0, overrides: [String: Float] = [:]) {
@@ -113,7 +115,7 @@ package final class Studio {
         while left > 0 {
             let k = min(left, 2)
             left -= k
-            step(p, k, left == 0 ? size.map(plate) : nil, last: left == 0)
+            step(p, k, left == 0 ? size.map(plate) : nil)
         }
         p.end()
     }
@@ -124,7 +126,8 @@ package final class Studio {
         return plates.last!
     }
 
-    private func moment(_ ticks: Int, _ size: SIMD2<Int>) -> Moment {
+    /// `ticks`: how long the step is that leads up to it.
+    private func moment(_ size: SIMD2<Int>, ticks: Int = 0) -> Moment {
         var m = Moment()
         let t = time, g = Gaze(at: t), h = Float(size.y)
         func four(_ v: SIMD3<Double>) -> SIMD4<Float> { SIMD4(SIMD3<Float>(v), 0) }
@@ -136,7 +139,8 @@ package final class Studio {
         m.lamp = four(simd_normalize(SIMD3(sin(round), 0.95, 0.62 * cos(round))))
         m.behind = four(simd_normalize(SIMD3(-sin(round) - 0.3 * cos(round), 0.06, -0.75)))
         // The eddies' tile is a unit across, 0.42 of which is a unit of the air.
-        (m.dt, m.stir, m.tick) = (Float(ticks) / Float(Studio.rate), Float((t * 0.02).truncatingRemainder(dividingBy: 1)), UInt32(truncatingIfNeeded: n))
+        (m.dt, m.span, m.stir) = (Float(ticks) / Float(Studio.rate), Float(ticks + before) / Float(Studio.rate), Float((t * 0.02).truncatingRemainder(dividingBy: 1)))
+        (m.tick, m.turn) = (UInt32(truncatingIfNeeded: n), UInt32(truncatingIfNeeded: turn))
         gusts.removeAll { t - $0.strike > 0.2 }
         withUnsafeMutableBytes(of: &m.blast) { raw in
             let blast = raw.bindMemory(to: Moment.Blast.self)
@@ -149,7 +153,7 @@ package final class Studio {
         return m
     }
 
-    private func step(_ p: Pass, _ ticks: Int, _ plate: Plate?, last: Bool) {
+    private func step(_ p: Pass, _ ticks: Int, _ plate: Plate?) {
         n += ticks
         let t = time
         while barrage.next < t + 4.5 {
@@ -161,16 +165,15 @@ package final class Studio {
         for c in coming.filter({ $0.born <= t }).sorted(by: { $0.born < $1.born }) where c.strike > t { launch(p, c, t, Double(ticks) / Double(Studio.rate)) }
         coming.removeAll { $0.born <= t }
 
-        let m = moment(ticks, plate?.size ?? SIMD2(1, 1))
+        let m = moment(plate?.size ?? SIMD2(1, 1), ticks: ticks)
         for b in [left, plate?.frame].compactMap({ $0 }) { p.run("wipe", SIMD3(b.length / 16, 1, 1), by: nil, buffers: [(b, 0)]) }
         for c in clouds {
             let own = [(grains, c.first * Studio.grain), (ways, c.first * 8), (air.given, 0), (left, 0)], all = SIMD3(c.count, 1, 1), t = [air.now, air.light, air.eddy]
             if let plate { p.run("carryShown", all, by: nil, textures: t, buffers: own + [(plate.frame, 0)], m, c.ball) } else { p.run("carryUnseen", all, by: nil, textures: t, buffers: own, m, c.ball) }
         }
         plate?.drawn = n
-        air.blow(p, m)
-        // Only a picture reads it.
-        if last { air.illumine(p, m) }
+        if turn % 2 == 0 { air.settle(p, m) } else { air.blow(p, m) }
+        (turn, before) = (turn + 1, ticks)
     }
 
     private func clear(_ t: Double) {
@@ -202,9 +205,9 @@ package final class Studio {
     package func draw(_ cb: MTLCommandBuffer, into out: MTLTexture, headroom: Float = 1) {
         let p = Pass(cb, lab.gpu), plate = plate(out.size)
         if plate.drawn != n, !catchingUp {
-            let m = moment(pace, plate.size)
+            let m = moment(plate.size)
             p.run("wipe", SIMD3(plate.frame.length / 16, 1, 1), by: nil, buffers: [(plate.frame, 0)])
-            for c in clouds { p.run("look", SIMD3(c.count, 1, 1), by: nil, textures: [air.light], buffers: [(grains, c.first * Studio.grain), (ways, c.first * 8), (plate.frame, 0)], m, c.ball) }
+            for c in clouds { p.run("look", SIMD3(c.count, 1, 1), by: nil, buffers: [(grains, c.first * Studio.grain), (ways, c.first * 8), (plate.frame, 0)], m, c.ball) }
             plate.drawn = n
         }
         let fade = catchingUp ? 0 : lit.map { min(Float(n - $0) / Float(Studio.rise), 1) } ?? 1

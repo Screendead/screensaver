@@ -1,7 +1,7 @@
 // The air: a grid that no more flows into any part of than out of it, but where a strike blows. It is carried along by itself, pushed
-// by the grains, and rid of its pressure by a multigrid solve.
-// air: xyz velocity in units a second, w how much dust there is. curl: xyz, w its size. given: what the grains of a step hand each
-// cell, their weight and then their momentum, in 4096ths.
+// by the grains, and rid of its pressure by a multigrid solve. A step of it takes two of the grains', and a half of the work goes with each.
+// air: xyz velocity in units a second, w how much dust there is. curl: xyz, w its size. given: what the grains hand each cell in a step of
+// the air, their weight and then their momentum, in 4096ths.
 
 static inline int cellAt(int3 c) { return (c.z * GRID.y + c.y) * GRID.x + c.x; }
 static inline float3 airAt(texture3d<float> air, int3 c) { return air.read(uint3(clamp(c, int3(0), GRID - 1))).xyz; }
@@ -10,22 +10,24 @@ kernel void blow(texture3d<float> air [[texture(0)]], texture3d<float> curl [[te
                  device int4* given [[buffer(0)]], constant Moment& m [[buffer(1)]], uint3 id [[thread_position_in_grid]]) {
     const float3 p = float3(id) + 0.5, G = float3(GRID);
     const int3 c = int3(id);
-    const float3 v0 = air.read(id).xyz, mid = air.sample(smooth3, (p - v0 * m.dt * 0.5 / CELL) / G, level(0)).xyz;
-    const float4 old = air.sample(smooth3, (p - mid * m.dt / CELL) / G, level(0));
-    float3 v = old.xyz * exp(-m.dt * 0.12);
+    const float3 v0 = air.read(id).xyz, mid = air.sample(smooth3, (p - v0 * m.span * 0.5 / CELL) / G, level(0)).xyz;
+    const float4 old = air.sample(smooth3, (p - mid * m.span / CELL) / G, level(0));
+    float3 v = old.xyz * exp(-m.span * 0.12);
     // Vorticity confinement returns the curl the grid smears away.
     const int3 X = int3(1, 0, 0), Y = X.yxy, Z = X.yyx;
     #define SWIRL(q) curl.read(uint3(clamp(q, int3(0), GRID - 1))).w
     const float3 slope = float3(SWIRL(c + X) - SWIRL(c - X), SWIRL(c + Y) - SWIRL(c - Y), SWIRL(c + Z) - SWIRL(c - Z));
     #undef SWIRL
-    v += cross(slope / (length(slope) + 1e-3), curl.read(id).xyz) * 7.2 * m.dt;
+    v += cross(slope / (length(slope) + 1e-3), curl.read(id).xyz) * 7.2 * m.span;
     const int k = cellAt(c);
     const float4 g = float4(given[k]) / 4096;
     given[k] = 0;
     v = (v + g.yzw) / (1 + g.x);
     const float3 edge = min(min(p, G - p) / 2, 1.0);
-    // One step's count of the dust is noisy, so it is carried over a few.
-    out.write(float4(v * edge.x * edge.y * edge.z, mix(old.w, g.x, 1 - pow(0.65, m.dt * 60))), id);
+    // What the grains hand on grows with the time they had for it, and how much dust there is does not. One step's count of it is noisy, so it is
+    // carried over a few.
+    const float dust = g.x * 0.34 / (1 - exp(-m.span / 0.04));
+    out.write(float4(v * edge.x * edge.y * edge.z, mix(old.w, dust, 1 - pow(0.65, m.span * 60))), id);
 }
 
 // The solve's levels lie end to end in one buffer, each a half as fine as the one before and with a border of zeros that is never

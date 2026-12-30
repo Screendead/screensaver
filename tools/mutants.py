@@ -41,7 +41,7 @@ MUTANTS = [
     ('SkyClockTests/testNothingStepsThroughADay', S + 'Sky/SkyClock.swift', 'return ph < 0.25 ?', 'return ph < 0.15 ?'),
     # Settings.
     # The powder.
-    ('PowderTests/testLayoutsMatchTheShader', C + 'Powder/Studio.swift', 'struct Look { var fade: Float, headroom: Float,', 'struct Look { var headroom: Float, fade: Float,'),
+    ('PowderTests/testLayoutsMatchTheShader', C + 'Powder/Studio.swift', 'grain = 16, ink = 8 * 16', 'grain = 16, ink = 7 * 16'),
     ('PowderTests/testThePressureTakesOutWhatPilesUp', 'Shaders/Powder/Air.metal', 'b[k] = s * 0.5;', 'b[k] = s * 2;'),
     ('PowderTests/testAMomentComesBackFromItsSeedAndTick', C + 'Powder/Studio.swift', 'memory = 12 * rate', 'memory = 3 * rate'),
     ('BarrageTests/testNothingAppearsInSightAndTheAirIsNeverEmptyForLong', S + 'Powder/Barrage.swift', '{ born = t - back }', '{ born = t - back + 0.3 }'),

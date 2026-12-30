@@ -16,12 +16,12 @@ let usage = """
   soak  <out dir> --secs 3600      runs on from --from without a break: a line a minute, a picture every tenth of the way
   bench --from 8.5 --secs 2.5      GPU ms of every frame of it, then of its dearest steps (run it under tools/vrgpu --time)
   plan  --secs 600                 what is thrown and when (no GPU)
-  all:  --seed n --size WxH --fps 60|30 --set name=value,...   --crop x,y,w,h: that part of the picture alone
+  all:  --seed n --size WxH --fps 120|60 --set name=value,...   --crop x,y,w,h: that part of the picture alone
         Each picture is drawn from the seed and its time, whatever came before it left out: the last \(Studio.memory / Studio.rate) seconds are thrown again.
 """
 
 struct Arguments {
-    var verb = "help", file = "", size = SIMD2(1728, 1117), seed: UInt32 = 1, times: [Double] = [9.3], from = 0.0, secs = 10.0, fps = 60, columns = 4, headroom: Float = 4
+    var verb = "help", file = "", size = SIMD2(1728, 1117), seed: UInt32 = 1, times: [Double] = [9.3], from = 0.0, secs = 10.0, fps = Studio.rate, columns = 4, headroom: Float = 4
     var crop: CGRect?, set: [String: Float] = [:]
     /// Ticks a frame.
     var pace: Int { Studio.rate / fps }
@@ -39,7 +39,7 @@ struct Arguments {
                 times = r.count == 3 ? Array(stride(from: r[0], through: r[1] + 1e-6, by: r[2])) : numbers(s)
             case "--from": from = Double(next()) ?? 0
             case "--secs": secs = Double(next()) ?? 10
-            case "--fps": fps = Int(next()) ?? 60
+            case "--fps": fps = Int(next()) ?? Studio.rate
             case "--columns": columns = Int(next()) ?? 4
             case "--headroom": headroom = Float(next()) ?? 4
             case "--crop": let p = numbers(next()); crop = CGRect(x: p[0], y: p[1], width: p[2], height: p[3])

@@ -5,6 +5,7 @@ import StrataCore
 /// One display's view of the studio it may share with others.
 final class Powder: NSObject, Show {
     private let studio: Studio, pixels: SIMD2<Int>, screen: NeonScreen
+    private let rate: Int
     private var battery: Bool
     var recorder: BugRecorder?
     var shotPath: String?
@@ -12,6 +13,7 @@ final class Powder: NSObject, Show {
     init(view: MTKView, studio: Studio, screen: NSScreen, battery: Bool) {
         self.studio = studio
         self.battery = battery
+        rate = min(screen.maximumFramesPerSecond, Studio.rate)
         self.screen = NeonScreen(view, screen)
         pixels = SIMD2(Int(view.drawableSize.width), Int(view.drawableSize.height))
         super.init()
@@ -21,7 +23,7 @@ final class Powder: NSObject, Show {
 
     func setBattery(_ b: Bool, view: MTKView) {
         battery = b
-        view.preferredFramesPerSecond = b ? 30 : 60
+        view.preferredFramesPerSecond = b ? 60 : rate
         studio.pace = b ? 2 : 1
     }
 
@@ -70,7 +72,7 @@ final class Powder: NSObject, Show {
 
             '\(binary)' --scene powder \(what) --times \(time) --screenshot '\(dir.appendingPathComponent("replay.png").path)'
             # With that build's workbench (make powder), from the repository.
-            tools/vrgpu -- build/powder/powder clip build/powder/replay.mp4 \(what)\(battery ? " --fps 30" : "") --from \(max(0, time - 10)) --secs 10
+            tools/vrgpu -- build/powder/powder clip build/powder/replay.mp4 \(what)\(battery ? " --fps 60" : "") --from \(max(0, time - 10)) --secs 10
 
             """
         try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)
@@ -88,7 +90,7 @@ extension Snapshot {
         let out = sheet(device, size)
         var ok = true
         for t in settings.screenshotTimes.sorted() {
-            guard let studio = Studio(gpu: gpu, seed: seed, aspect: Double(size.x) / Double(size.y), tick: Int((t * settings.timeScale * 60).rounded())) else { return false }
+            guard let studio = Studio(gpu: gpu, seed: seed, aspect: Double(size.x) / Double(size.y), tick: Int((t * settings.timeScale * Double(Studio.rate)).rounded())) else { return false }
             studio.picture(at: studio.until, into: out)
             let to = settings.screenshotTimes.count == 1 ? path : path.replacingOccurrences(of: ".png", with: "_t\(Int(t)).png")
             ok = save(out, to: to, space: CGColorSpace.displayP3) && ok

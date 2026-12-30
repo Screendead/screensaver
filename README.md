@@ -70,7 +70,7 @@ A fourth view: balls of dry neon pigment are hurled into black air from beyond t
 
 Nothing of it is drawn beforehand. Up to eighteen million grains, from fine dust to grit, each have a place, a speed and a weight of their own. They push the air, a grid of 2.75 million cells that no more flows into any part of than out of it, and are carried by it. A pixel shows the grain nearest to you, lit through the dust between it and the lamp, which goes slowly from one side to the other. Colours that would turn to mud among each other never meet, and as at the microscope nothing blooms: resting pigment is about half as strong again as an ordinary screen can show and what has just been struck up to four times, always in its own hue. On a screen with no room above white it is that hue at its fullest.
 
-It has no end and does not repeat: every act has its own colours, sizes and pace. Every display shows the same air.
+It has no end and does not repeat: every act has its own colours, sizes and pace. Every display shows the same air. It moves on for every refresh of the screen, up to 120 times a second, and 60 times a second on battery.
 
 ## Glass
 
