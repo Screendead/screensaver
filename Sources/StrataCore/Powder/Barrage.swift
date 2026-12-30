@@ -10,84 +10,193 @@ package struct Throw {
     package var radius: Double, count: Int
     /// How far from the axis of the ball it meets it is still struck; how hard it is thrown, how wide, and how far back; and how much of it is shed in flight.
     package var reach: Double, gain: Double, spread: Double, rebound: Double, shed: Double
+    /// How many of its clumps leave as jets, and how many of its grains are heavy.
+    package var jets: Double, grit: Double
+    /// Where more than two meet: the way out of the plane they meet in, and how much of the half of it that each comes from is its own. 1 for two, who have it all.
+    package var plane: SIMD3<Double>, share: Double
     package var hue: Hue, seed: UInt32
 }
 
 /// The gust of air a strike lets out.
 package struct Gust { package var strike: Double, at: SIMD3<Double>, drift: SIMD3<Double>, radius: Double, force: Double }
 
-/// Who is thrown at whom, and when. It all follows from the seed, one strike after another without end.
-package struct Barrage {
-    private var dice: Mulberry, aspect: Double
-    private var nextBig = 9.0, nextSmall = 0.9, round = 0, side = 1.0, planned = 0
+package struct Burst { package var time: Double, balls: [Throw], gust: Gust, great: Bool }
 
-    /// `aspect`: the width over the height of the widest picture that is taken of it, beyond whose edge a ball is let go.
-    package init(seed: UInt32, aspect: Double) {
-        dice = Mulberry(seed &* 7717)
-        self.aspect = aspect
+/// Who is thrown at whom, and when, without end: acts of some ten seconds, each with colours and a pace of its own, that lead up to a great strike of three
+/// to five balls. It all follows from the seed. Every reel of ten minutes is drawn afresh from its number, so that any moment can be come back to at once.
+package struct Barrage {
+    package static let reel = 600.0
+    /// How long a ball's dust can still be about after its strike: from five seconds on it ages ever faster (Shaders/Powder/Grains.metal). And the most grains
+    /// there can be at once, for that long.
+    package static let lingers = 7.5, room = 18_000_000
+    private let seed: UInt32, aspect: Double
+    private var dice: Dice, number: Int
+    /// The rest of the act, never empty, and when it ends.
+    private var ahead: [Burst] = [], end: Double
+    private var side = 1.0, root = Hue(0), worn: [(Hue, Hue)] = [], last = Figure.clash
+
+    /// From the first act that is not over by `time`. `aspect`: the width over the height of the widest picture that is taken of it, beyond whose edge a ball is let go.
+    package init(seed: UInt32, aspect: Double, from time: Double = 0) {
+        (self.seed, self.aspect) = (seed, aspect)
+        number = Int(time / Barrage.reel)
+        end = Double(number) * Barrage.reel
+        dice = Dice(seed, UInt32(number))
+        open()
+        repeat { act() } while end < time
+        while next < time { _ = burst() }
+    }
+    private mutating func open() {
+        dice = Dice(seed, UInt32(truncatingIfNeeded: number))
+        (side, root, worn, last) = (1, Hue(dice.span(0, 10)), [], .clash)
     }
 
-    private static let pairs: [[(Hue, Hue)]] = [
-        [(.cyan, .violet), (.yellow, .pink), (.blue, .magenta), (.green, .cyan), (.pink, .orange)],
-        [(.pink, .violet), (.cyan, .green), (.orange, .yellow), (.magenta, .blue), (.red, .yellow), (.cyan, .pink)],
-        [(.yellow, .green), (.blue, .cyan), (.red, .magenta), (.violet, .cyan), (.orange, .pink)]]
-    private static let big: [[Hue]] = [[.pink, .cyan, .violet, .yellow], [.orange, .blue, .pink, .green], [.cyan, .magenta, .yellow, .blue]]
-
     /// When the next strike falls.
-    package var next: Double { min(nextSmall, nextBig) }
-
-    /// The next strike.
-    package mutating func strike() -> (throws: [Throw], gust: Gust) {
-        if nextSmall < nextBig - 1.8 {
-            let build = max(0, 1 - (nextBig - nextSmall) / 8), s = plan(nextSmall, big: false, build)
-            nextSmall += dice.span(0.9, 1.4) * (1 - 0.3 * build)
-            return s
-        }
-        let s = plan(nextBig, big: true, 1)
-        round += 1
-        nextSmall = nextBig + dice.span(1.3, 1.7)
-        nextBig += dice.span(12, 13.5)
+    package var next: Double { ahead[0].time }
+    package mutating func burst() -> Burst {
+        let s = ahead.removeFirst()
+        if ahead.isEmpty { act() }
         return s
     }
 
-    private mutating func plan(_ T: Double, big: Bool, _ build: Double) -> ([Throw], Gust) {
-        let at = big ? SIMD3(dice.span(-0.5, 0.5), dice.span(0.2, 0.6), dice.span(0, 0.6))
-                     : SIMD3(side * dice.span(1.0 + 0.7 * build, 3.1), dice.span(-1.2, 1.6), dice.span(-1.6, 2.0))
-        side = -side
-        let n = big ? 4 : 2, base = dice.next() * 2 * .pi, tilt = dice.span(-0.5, 0.5), speed = big ? 5.6 : dice.span(4, 5)
-        let set = Barrage.pairs[round % 3], pair = set[planned % set.count]
-        let hues = big ? Barrage.big[round % 3] : dice.next() < 0.5 ? [pair.0, pair.1] : [pair.1, pair.0]
-        let r = big ? 0.52 : dice.span(0.22, 0.29) * (1 + 0.25 * build), count = big ? 1_500_000 : Int((300_000 * (r / 0.27) * (r / 0.27)).rounded())
-        let ways = (0..<n).map { i in
-            let a = base + Double(i) * 2 * .pi / Double(n) + dice.span(-0.3, 0.3), z = big ? (i % 2 == 1 ? 0.3 : -0.3) : (i == 1 ? -tilt : tilt) + dice.span(-0.2, 0.2)
-            return simd_normalize(SIMD3(cos(a), sin(a) * 0.85, z)) * speed
+    private enum Figure: CaseIterable { case clash, graze, hammer, trio, lens, flurry }
+
+    /// Plans the next act: strikes from just after the last great one up to the next.
+    private mutating func act() {
+        let begin = end, left = Double(number + 1) * Barrage.reel - begin
+        // The last act of a reel ends as it does.
+        end = left > 32 ? begin + dice.span(9.5, 15) : left > 17 ? begin + left / 2 : begin + left
+        ahead = []
+        let hues = palette(), haste = dice.span(0.85, 1.2), size = dice.span(0.9, 1.15)
+        // It answers the great strike at once, while the cloud of that still hangs, and hurries again towards the next.
+        var t = begin + dice.span(0.75, 1.0)
+        while t < end - 1.05 {
+            let calm = min(max((t - begin - 2) / 3, 0), 1) * min(max((end - t) / 5, 0), 1)
+            ahead += figure(t, hues, size * (1.1 - 0.15 * calm))
+            t = ahead.last!.time + dice.span(0.62, 0.85) * haste + 0.42 * calm * dice.span(0.6, 1.3)
         }
-        let drift = ways.reduce(.zero, +) / Double(n), axis = simd_normalize(ways[0] - drift)
-        let off = big ? 0 : (dice.next() < 0.45 ? dice.span(0.5, 1.1) : dice.span(0, 0.3)) * r
-        let lateral = simd_normalize(simd_cross(axis, simd_normalize(SIMD3(dice.next() - 0.5, dice.next() - 0.5, dice.next() - 0.5)))) * off / 2
-        planned += 1
-        return (ways.enumerated().map { i, v in
-            var back = 0.2
-            while back < 4, Gaze(at: T - back).sees(at - v * back + SIMD3(0, -0.45 * back * back, 0), r * 1.6, aspect: aspect) { back += 0.02 }
-            let gain = big ? 1.0 : dice.span(1, 1.25), shed = dice.span(0.15, 0.35)
-            return Throw(strike: T, born: T - back, at: at, velocity: v, drift: drift, aside: i == 0 ? lateral : -lateral, radius: r, count: count,
-                         reach: big ? 9 : r * 1.1, gain: gain, spread: big ? 0.75 : 1, rebound: big ? 2.5 : 0.6, shed: shed,
-                         hue: hues[i], seed: 1 + UInt32(dice.next() * 1e6))
-        }, Gust(strike: T, at: at, drift: drift, radius: r * (big ? 0.9 : 1.3), force: big ? 12 : 18))
+        ahead.append(great(end, hues))
+        if left <= 17 {
+            number += 1
+            open()
+        }
+    }
+
+    /// Five hues that go together, some way round the wheel from the last act's.
+    private mutating func palette() -> [Hue] {
+        let was = root
+        repeat { root = Hue(dice.span(0, 10)) } while root.away(from: was) < 1.5
+        let ways: [[Double]] = [[0, 2, 4, 6, 8], [0, 1.2, 2.4, 5.1, 6.3], [0, 1.6, 3.3, 5, 6.6], [0, 1.3, 4.4, 5.8, 8.4]], way = ways[dice.below(ways.count)]
+        return way.map { Hue(root.at + $0 + dice.span(-0.25, 0.25)) }
+    }
+    /// Two of the act's that liven each other, and that did not meet just now.
+    private mutating func pair(_ hues: [Hue]) -> (Hue, Hue) {
+        var all: [(Hue, Hue)] = []
+        for a in hues { for b in hues where a.livens(b) { all.append((a, b)) } }
+        let fresh = all.filter { p in !worn.contains { $0.0 == p.0 && $0.1 == p.1 || $0.0 == p.1 && $0.1 == p.0 } }
+        let ring = all.isEmpty ? ring(2, hues) : [], p = !fresh.isEmpty ? fresh[dice.below(fresh.count)] : all.isEmpty ? (ring[0], ring[1]) : all[dice.below(all.count)]
+        worn = worn.suffix(2) + [p]
+        return p
+    }
+    /// `n` hues round a ring whose neighbours all liven each other: the act's own, or with others among them where those cannot.
+    private mutating func ring(_ n: Int, _ hues: [Hue]) -> [Hue] {
+        var best = Array(hues.prefix(n)), most = -1
+        for i in 0..<4000 {
+            let more = i < 40 ? [] : (0..<4).map { _ in Hue(dice.span(0, 10)) }
+            let h = Array(dice.shuffled(hues + more).prefix(n)), good = h.indices.filter { h[$0].livens(h[($0 + 1) % n]) }.count
+            if good > most { (best, most) = (h, good) }
+            if good == n { break }
+        }
+        return best
+    }
+
+    /// One of the lesser strikes, or a flurry of them.
+    private mutating func figure(_ t: Double, _ hues: [Hue], _ size: Double) -> [Burst] {
+        var f = last
+        repeat { f = [.clash, .clash, .clash, .graze, .graze, .hammer, .hammer, .trio, .lens, .lens, .flurry][dice.below(11)] } while f == last && f != .clash
+        last = f
+        side = -side
+        let at = SIMD3(side * dice.span(0.9, 2.9), dice.span(-1.0, 1.5), dice.span(-1.5, 1.8)), r = dice.span(0.22, 0.29) * size
+        switch f {
+        case .clash: return [two(t, at, pair(hues), r, r, off: dice.span(0, 0.3))]
+        case .graze: return [two(t, at, pair(hues), r, r, off: dice.span(0.6, 1.15))]
+        case .hammer: return [two(t, at, pair(hues), r * 1.4, r * 0.8, off: dice.span(0, 0.5))]
+        case .lens: return [two(t, SIMD3(at.x * 0.7, at.y * 0.8, at.z), pair(hues), r, r, off: dice.span(0, 0.6), past: true)]
+        case .trio: return [many(t, at, ring(3, hues), r, speed: dice.span(4.2, 5.2), lean: 0.6)]
+        case .flurry:
+            let n = 3 + dice.below(3), a = dice.span(0, 2 * .pi), step = SIMD3(cos(a), sin(a) * 0.6, dice.span(-0.4, 0.4)) * 0.85, p = (pair(hues), pair(hues)), gap = dice.span(0.15, 0.24)
+            return (0..<n).map { i in two(t + Double(i) * gap, at * 0.6 + step * (Double(i) - Double(n - 1) / 2), i % 2 == 0 ? p.0 : p.1, r * 0.68, r * 0.68, off: dice.span(0, 0.5)) }
+        }
+    }
+
+    /// Two that meet head on, `off` of a radius past each other's middle. `past`: one of them comes from behind the camera, close by it.
+    private mutating func two(_ t: Double, _ at: SIMD3<Double>, _ hues: (Hue, Hue), _ r: Double, _ s: Double, off: Double, past: Bool = false) -> Burst {
+        let g = Gaze(at: t)
+        for _ in 0..<50 {
+            let speed = dice.span(4, 5.2), a = dice.span(0, 2 * .pi), lean = dice.span(-0.6, 0.6)
+            var v = [SIMD3(cos(a), sin(a) * 0.85, lean), SIMD3(-cos(a), -sin(a) * 0.85, -lean) + dice.within(0.3)].map { simd_normalize($0) * speed }
+            if past {
+                let lens = g.eye + g.forward * 0.4 + (g.right * cos(a) * 1.25 + g.up * sin(a)) * dice.span(1.1, 1.5)
+                v[0] = simd_normalize(at - lens) * speed * 1.15
+                v[1] = simd_normalize(g.right * -cos(a + 0.5) * dice.span(0.6, 1.4) + g.up * -sin(a + 0.5) + g.forward * -0.35) * speed
+            }
+            // The lighter is thrown about by the heavier.
+            let (m, n) = (r * r * r, s * s * s), drift = (v[0] * m + v[1] * n) / (m + n), axis = simd_normalize(v[0] - v[1])
+            let lateral = simd_normalize(simd_cross(axis, simd_normalize(dice.within(1) + SIMD3(0, 0, 1e-3)))) * off * (r + s) / 4
+            guard let b0 = begins(t, at, v[0], r), let b1 = begins(t, at, v[1], s) else { continue }
+            let balls = [(v[0], lateral, r, s, hues.0, b0), (v[1], -lateral, s, r, hues.1, b1)].map { v, aside, own, other, hue, born in
+                Throw(strike: t, born: born, at: at, velocity: v, drift: drift, aside: aside, radius: own, count: grains(own), reach: other * 1.1, gain: dice.span(1, 1.25), spread: 1,
+                      rebound: 0.66, shed: dice.span(0.15, 0.35), jets: 0.08, grit: 0.05, plane: axis, share: 1, hue: hue, seed: 1 + UInt32(dice.below(1_000_000)))
+            }
+            return Burst(time: t, balls: balls, gust: Gust(strike: t, at: at, drift: drift, radius: (r + s) * 0.65, force: 18), great: false)
+        }
+        // Nowhere for one of them to come from unseen: straight from either side.
+        return many(t, SIMD3(0, at.y, 0), [hues.0, hues.1, hues.0], r, speed: 4.5, lean: 0)
+    }
+
+    /// Several that meet in a plane which nearly faces the camera, each with a wedge of it to burst into, so that none hides another.
+    private mutating func many(_ t: Double, _ at: SIMD3<Double>, _ hues: [Hue], _ r: Double, speed: Double, lean: Double, great: Bool = false) -> Burst {
+        let g = Gaze(at: t), n = hues.count
+        var lean = lean
+        while true {
+            let normal = simd_normalize(simd_normalize(g.eye - at) + (g.right * dice.span(-1, 1) + g.up * dice.span(-1, 1)) * lean), turn = dice.span(0, 2 * .pi)
+            let across = simd_normalize(simd_cross(SIMD3(0, 1, 0), normal)), over = simd_cross(normal, across)
+            let v = (0..<n).map { i in
+                let a = turn + (Double(i) + dice.span(-0.12, 0.12)) * 2 * .pi / Double(n)
+                return simd_normalize(across * cos(a) + over * sin(a) + normal * dice.span(-0.12, 0.12)) * speed * dice.span(0.96, 1.04)
+            }
+            let drift = v.reduce(.zero, +) / Double(n), born = v.compactMap { begins(t, at, $0, r) }
+            lean *= 0.8
+            guard born.count == n else { continue }
+            let balls = (0..<n).map { i in
+                Throw(strike: t, born: born[i], at: at, velocity: v[i], drift: drift, aside: .zero, radius: r, count: great ? grains(r) * 4 / 3 : grains(r), reach: 9,
+                      gain: 1, spread: great ? 0.75 : 0.9, rebound: great ? 2.75 : 1.5, shed: dice.span(0.15, 0.35), jets: great ? 0.03 : 0.08, grit: great ? 0.012 : 0.05, plane: normal, share: 2 / Double(n), hue: hues[i],
+                      seed: 1 + UInt32(dice.below(1_000_000)))
+            }
+            return Burst(time: t, balls: balls, gust: Gust(strike: t, at: at, drift: drift, radius: r * (great ? 0.9 : 1.3), force: great ? 12 : 16), great: great)
+        }
+    }
+    private mutating func great(_ t: Double, _ hues: [Hue]) -> Burst {
+        let n = [4, 4, 4, 3, 5][dice.below(5)]
+        return many(t, SIMD3(dice.span(-0.7, 0.7), dice.span(0, 0.6), dice.span(-0.3, 0.8)), ring(n, hues), dice.span(0.46, 0.54) * (n == 5 ? 0.92 : n == 3 ? 1.1 : 1),
+                    speed: dice.span(5.2, 6), lean: 0.35, great: true)
+    }
+
+    private func grains(_ r: Double) -> Int { Int(300_000 * (r / 0.27) * (r / 0.27)) }
+    /// When a ball is let go that is to be at a place at a time: just out of sight, or nil if it would come from the depth of the picture.
+    private func begins(_ t: Double, _ at: SIMD3<Double>, _ v: SIMD3<Double>, _ r: Double) -> Double? {
+        for back in stride(from: 0.2, to: 3.4, by: 0.02) where !Gaze(at: t - back).sees(at - v * back + SIMD3(0, -0.45 * back * back, 0), r * 1.6, aspect: aspect) { return t - back }
+        return nil
     }
 }
 
-/// mulberry32: a stream of numbers from one seed.
-struct Mulberry {
-    private var state: UInt32
-    init(_ seed: UInt32) { state = seed }
-    mutating func next() -> Double {
-        state &+= 0x6D2B79F5
-        var t = (state ^ state >> 15) &* (1 | state)
-        t = (t &+ (t ^ t >> 7) &* (61 | t)) ^ t
-        return Double(t ^ t >> 14) / 4294967296
+private extension Dice {
+    mutating func span(_ a: Double, _ b: Double) -> Double { a + (b - a) * Double(uniform()) }
+    mutating func within(_ r: Double) -> SIMD3<Double> { SIMD3(span(-r, r), span(-r, r), span(-r, r)) }
+    mutating func shuffled<T>(_ a: [T]) -> [T] {
+        var a = a
+        for i in stride(from: a.count - 1, to: 0, by: -1) { a.swapAt(i, below(i + 1)) }
+        return a
     }
-    mutating func span(_ a: Double, _ b: Double) -> Double { a + (b - a) * next() }
 }
 
 /// Where the camera is at a time, and which way it looks: always at the middle of the air, swaying about it.

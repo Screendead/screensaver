@@ -40,6 +40,15 @@ MUTANTS = [
     ('SkyClockTests/testNothingStepsThroughADay', S + 'Sky/SkyClock.swift', '< 0.25 ? n - 1 : n', '< 0.25 ? n : n'),
     ('SkyClockTests/testNothingStepsThroughADay', S + 'Sky/SkyClock.swift', 'return ph < 0.25 ?', 'return ph < 0.15 ?'),
     # Settings.
+    # The powder.
+    ('PowderTests/testLayoutsMatchTheShader', C + 'Powder/Studio.swift', 'struct Look { var fade: Float, headroom: Float,', 'struct Look { var headroom: Float, fade: Float,'),
+    ('PowderTests/testThePressureTakesOutWhatPilesUp', 'Shaders/Powder/Air.metal', 'b[k] = s * 0.5;', 'b[k] = s * 2;'),
+    ('PowderTests/testAMomentComesBackFromItsSeedAndTick', C + 'Powder/Studio.swift', 'memory = 12 * rate', 'memory = 3 * rate'),
+    ('BarrageTests/testNothingAppearsInSightAndTheAirIsNeverEmptyForLong', S + 'Powder/Barrage.swift', 'r * 1.6, aspect: aspect) { return t - back }', 'r * 1.6, aspect: aspect) { return t - back + 0.3 }'),
+    ('BarrageTests/testNothingAppearsInSightAndTheAirIsNeverEmptyForLong', S + 'Powder/Barrage.swift', 'while t < end - 1.05 {', 'while t < end - 3 {'),
+    ('BarrageTests/testThereIsRoomForAllThatIsInTheAir', S + 'Powder/Barrage.swift', 'room = 18_000_000', 'room = 13_000_000'),
+    ('BarrageTests/testAnyMomentCanBeComeBackTo', S + 'Powder/Barrage.swift', '(side, root, worn, last) = (1, ', '(side, root, worn, last) = (side, '),
+    ('BarrageTests/testColoursThatMeetLivenEachOther', S + 'Powder/Barrage.swift', 'if good == n { break }', 'if good >= n - 1 { break }'),
     ('SettingsTests/testTheViewsTakeTurns', S + 'Config/Scene.swift', 'Scene.views[(i + 1)...]', 'Scene.views[i...]'),
     ('SettingsTests/testParsesASnapshotCommand', S + 'Config/Settings.swift', 'CGSize(width: p[0], height: p[1])', 'CGSize(width: p[1], height: p[0])'),
     ('SettingsTests/testDefaultsLeaveTheSaversChoices', S + 'Config/Settings.swift', 'package var phase: Double?', 'package var phase: Double? = 0'),
@@ -95,7 +104,7 @@ MUTANTS = [
     ('TerrainTests/testLooksUpTheColumnUnderAPoint', S + 'World/Terrain.swift', 'u < 4000 ? u : nil', 'u < 5000 ? u : nil'),
 ]
 
-GPU = ('ShaderFunctionTests', 'ShaderLayoutTests', 'MicroscopeTests', 'BattleTests')
+GPU = ('ShaderFunctionTests', 'ShaderLayoutTests', 'MicroscopeTests', 'BattleTests', 'PowderTests')
 
 
 def main():
