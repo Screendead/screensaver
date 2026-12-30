@@ -135,7 +135,7 @@ package struct Barrage {
             let speed = dice.span(4, 5.2), a = dice.span(0, 2 * .pi), lean = dice.span(-0.6, 0.6)
             var v = [SIMD3(cos(a), sin(a) * 0.85, lean), SIMD3(-cos(a), -sin(a) * 0.85, -lean) + dice.within(0.3)].map { simd_normalize($0) * speed }
             if past {
-                let lens = g.eye + g.forward * 0.4 + (g.right * cos(a) * 1.25 + g.up * sin(a)) * dice.span(0.9, 1.2)
+                let lens = g.eye + g.forward * 0.4 + (g.right * cos(a) * 1.25 + g.up * sin(a)) * dice.span(1.1, 1.5)
                 v[0] = simd_normalize(at - lens) * speed * 1.15
                 v[1] = simd_normalize(g.right * -cos(a + 0.5) * dice.span(0.6, 1.4) + g.up * -sin(a + 0.5) + g.forward * -0.35) * speed
             }
