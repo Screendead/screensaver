@@ -1,27 +1,32 @@
-// The sheet of glass, a map of which crack runs through each unit square of it, and the light in it. Its own unit is a 1117th of its height.
+// The sheet of glass, a map of which crack runs through each unit square of it, and the lamps round it. Its own unit is a 1117th of its height.
 constant uint PIECES = 16384;               // Cracks.most
-constant uint LIFE = 420;                   // ticks from one sending out of a photon to the next: Pane.life
+constant uint ROOM = 120000;                // strips of light of each kind that there is room for: Pane.room
+constant int BLOCK = 8;                     // units a side of the blocks that tell where the map is empty: Pane.block
 constant float CLOSING = 0.5;               // Cracks.closing
-constant int PATCH = 6;                     // units a side of the patches the light is added up in: Pane.patch
+constant float FADES = 2600;                // units over which the glass takes most of a beam
 
-// A piece of a crack (Pane.Shard). Times are seconds since: negative, it is still to come.
+// A piece of a crack (Pane.Shard), with what it has at either end. Times are seconds since: negative, it is still to come.
 struct Shard {
     packed_float2 a, b;
     float young;                            // since it broke; -1 for none
     float full[2];                          // since the melt reached either end
+    float heading[2], lean[2], open[2];
     float gap, wedge, pitch, along, force;  // Cracks.Piece
+    float tree;                             // which crack it is a piece of, of the last thousand or so
 };
-struct Lamp { float2 at; float way, wide, hue, band, share, power; };
+enum : uint { LASER = 0, POINT = 1, SOFT = 2 };
+// `rays` of light from number `first` on, each `hues`th at the same place and of another colour.
+struct Lamp { float2 at; float way, wide, hue, band, power, spread; uint kind, rays, first, hues; };
 struct Moment {
     float2 out, sheet;                      // the picture in pixels, the sheet in its units
     float fine;                             // pixels a unit
-    float gain, keep;                       // of what is fresh; of what was there a tick ago
-    uint tick, ticks, lamps;
-    Lamp lamp[8];
-    float4 blow[4];                         // where a blow fell, seconds since, and whether there was one
+    float dt;                               // seconds since the last picture
+    uint lamps, rays;
+    Lamp lamp[12];
 };
-// `way` is a unit vector in two snorm16s; `mark` is the piece last met in 14 bits and the hue in 16 above them.
-struct Photon { float2 at; uint way, mark; };
+// A strip of light, from crack to crack. It is as wide as |wide + widens * t| at t units from its beginning, and |fan + fans * t| more for the
+// colours between its own and the next one's.
+struct Strip { float2 at, way; float far, wide, widens, fan, fans, power, hue, pad; };
 
 // 0 is red, 650 nm, and 1 violet, 410 nm; the colours between are bent towards neon.
 static inline float3 hueOf(float l) {
@@ -30,24 +35,7 @@ static inline float3 hueOf(float l) {
     const int i = min(int(k), 5);
     return mix(c[i], c[i + 1], k - i);
 }
-// The sound of a blow runs out through the sheet in a ring, and rings on behind its front for `tail` units. z: how strongly it is passing
-// here; xy: which way is away from the front.
-static inline float3 sound(constant Moment& m, float2 at, float tail) {
-    float3 s = 0;
-    for (int i = 0; i < 4; i++) {
-        const float4 b = m.blow[i];
-        if (b.w <= 0) continue;
-        const float2 d = at - b.xy;
-        const float r = length(d), x = r - 430 * b.z, k = (x > 0 ? exp(-x * x / 81) : exp(x / tail)) * exp(-b.z * 0.45) * smoothstep(0.0, 30.0, r);
-        if (k > s.z) s = float3(d / max(r, 1e-3) * sign(x), k);
-    }
-    return s;
-}
-// Light lands on the picture as whole numbers, a word to each colour: where a laser meets a crack it is more than 16 bits hold.
-static inline void drop(device atomic_uint* ink, constant Moment& m, int2 p, float3 c, float dice) {
-    if (any(p < 0) || any(p >= int2(m.out))) return;
-    const uint3 v = uint3(c + dice);
-    const uint i = (uint(p.y) * uint(m.out.x) + uint(p.x)) * 3;
-    for (uint k = 0; k < 3; k++) if (v[k]) atomic_fetch_add_explicit(&ink[i + k], v[k], memory_order_relaxed);
-}
+// How far the melt has closed a piece, `v` of the way along it.
+static inline float wetness(float a, float b, float v) { return smoothstep(0.0, 0.35, mix(a, b, v)); }
+
 kernel void wipe(device uint4* what [[buffer(0)]], uint i [[thread_position_in_grid]]) { what[i] = 0; }

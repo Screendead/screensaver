@@ -100,6 +100,23 @@ package final class Pass {
         i += 1
     }
 
+    /// Draws into `target`, cleared first.
+    func draw(_ name: String, into target: MTLTexture, _ work: (MTLRenderCommandEncoder) -> Void) {
+        end()
+        let alone = Pass.each.map { _ in cb.commandQueue.makeCommandBuffer()! }, d = MTLRenderPassDescriptor()
+        d.colorAttachments[0].texture = target
+        d.colorAttachments[0].loadAction = .clear
+        d.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+        d.colorAttachments[0].storeAction = .store
+        let e = (alone ?? cb).makeRenderCommandEncoder(descriptor: d)!
+        work(e)
+        e.endEncoding()
+        if let alone {
+            alone.commit()
+            Pass.each?(name, alone)
+        }
+    }
+
     /// `count` points into `target`, `times` over. Buffers bind to the vertex function in the order given, then `constants` from the next index on.
     func add<each C>(_ points: MTLRenderPipelineState, _ count: Int, times: Int = 1, into target: MTLTexture, clearing: Bool, buffers: [MTLBuffer], _ constants: repeat each C) {
         end()

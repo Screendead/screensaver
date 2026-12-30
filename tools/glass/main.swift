@@ -15,11 +15,11 @@ let usage = """
   soak  <out dir> --secs 3600      runs on from --from without a break: a line a minute, a picture every tenth of the way
   bench --from 60 --secs 4         GPU ms of every frame of it, then of its steps (run it under tools/vrgpu --time)
   plan  --secs 600                 how much is cracked, healing and struck, and what a tick of it costs the CPU (no GPU)
-  all:  --seed n --size WxH --fps 60|30 --set name=value,...   --crop x,y,w,h: that part of the picture alone
+  all:  --seed n --size WxH --fps 120|60|30 --set name=value,...   --crop x,y,w,h: that part of the picture alone
         --kept file: from a bug report's glass.cracks
 """
 
-var verb = "help", file = "", size = SIMD2(1728, 1117), seed: UInt32 = 1, times = [60.0], from = 60.0, secs = 10.0, fps = 60, columns = 4, hdr = true
+var verb = "help", file = "", size = SIMD2(1728, 1117), seed: UInt32 = 1, times = [60.0], from = 60.0, secs = 10.0, fps = 120, columns = 4, hdr = true
 var crop: CGRect?, set: [String: Float] = [:], kept: Cracks?
 var i = 1
 func next() -> String { i += 1; return i < CommandLine.arguments.count ? CommandLine.arguments[i] : "" }
@@ -33,7 +33,7 @@ while i < CommandLine.arguments.count {
         times = r.count == 3 ? Array(stride(from: r[0], through: r[1] + 1e-6, by: r[2])) : numbers(s)
     case "--from": from = Double(next()) ?? 0
     case "--secs": secs = Double(next()) ?? 10
-    case "--fps": fps = Int(next()) ?? 60
+    case "--fps": fps = Int(next()) ?? 120
     case "--columns": columns = Int(next()) ?? 4
     case "--sdr": hdr = false
     case "--crop": let p = numbers(next()); crop = CGRect(x: p[0], y: p[1], width: p[2], height: p[3])

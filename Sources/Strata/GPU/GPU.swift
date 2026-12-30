@@ -60,6 +60,18 @@ package final class GPU {
         }!
     }
 
+    // Whatever is drawn, added to what is there.
+    func adding(_ vertex: String, _ fragment: String, into target: MTLPixelFormat) -> MTLRenderPipelineState {
+        pipeline("adding \(vertex) \(target.rawValue)") {
+            let d = MTLRenderPipelineDescriptor(), a = d.colorAttachments[0]!
+            (d.vertexFunction, d.fragmentFunction) = (library.makeFunction(name: vertex), library.makeFunction(name: fragment))
+            a.pixelFormat = target
+            a.isBlendingEnabled = true
+            (a.sourceRGBBlendFactor, a.destinationRGBBlendFactor, a.sourceAlphaBlendFactor, a.destinationAlphaBlendFactor) = (.one, .one, .one, .one)
+            return d
+        }!
+    }
+
     func fullscreen(_ fragment: MTLFunction?, _ format: MTLPixelFormat) -> MTLRenderPipelineDescriptor {
         let d = MTLRenderPipelineDescriptor()
         d.vertexFunction = library.makeFunction(name: "fullscreenVertex")

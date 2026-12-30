@@ -121,8 +121,7 @@ final class SaverController {
             gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Glass") }
             // One sheet for every display, as wide as the widest and with a pixel for each of the tallest's.
             let widest = screens.map { $0.frame.width / $0.frame.height }.max() ?? aspect, tallest = screens.map { $0.frame.height * $0.backingScaleFactor }.max() ?? 1117
-            pane = gpu.flatMap { Pane(gpu: $0, seed: base, size: SIMD2(Int(tallest * widest), Int(tallest)), aspect: widest, kept: goesOn ? Resume.glass.flatMap { abs($0.width - (Cracks.height * widest).rounded()) < 1 ? $0 : nil } : nil,
-                                         thrifty: battery) }
+            pane = gpu.flatMap { Pane(gpu: $0, seed: base, size: SIMD2(Int(tallest * widest), Int(tallest)), aspect: widest, kept: goesOn ? Resume.glass.flatMap { abs($0.width - (Cracks.height * widest).rounded()) < 1 ? $0 : nil } : nil) }
             sessionSeed = base
         }
         if (settings.scene ?? Prefs.scene) == .turns { Prefs.set("lastShown", choice.scene.rawValue) }

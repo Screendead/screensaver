@@ -4,7 +4,7 @@ import StrataCore
 
 /// One display's view of the pane it may share with others.
 final class Glass: NSObject, Show {
-    private let pane: Pane, pixels: SIMD2<Int>, screen: NeonScreen
+    private let pane: Pane, pixels: SIMD2<Int>, screen: NeonScreen, rate: Int
     private var battery: Bool
     var recorder: BugRecorder?
     var shotPath: String?
@@ -13,6 +13,7 @@ final class Glass: NSObject, Show {
         self.pane = pane
         self.battery = battery
         self.screen = NeonScreen(view, screen)
+        rate = screen.maximumFramesPerSecond
         pixels = SIMD2(Int(view.drawableSize.width), Int(view.drawableSize.height))
         super.init()
         view.delegate = self
@@ -21,8 +22,7 @@ final class Glass: NSObject, Show {
 
     func setBattery(_ b: Bool, view: MTKView) {
         battery = b
-        pane.thrifty = b
-        view.preferredFramesPerSecond = b ? 30 : 60
+        view.preferredFramesPerSecond = min(b ? 60 : Pane.rate, rate)
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -58,7 +58,7 @@ final class Glass: NSObject, Show {
         }
         let sheet = dir.appendingPathComponent("glass.cracks"), time = Double(pane.n) / Double(Pane.rate)
         try? pane.origin.kept.write(to: sheet)
-        let what = "--seed \(pane.seed) --size \(pixels.x)x\(pixels.y) --kept '\(sheet.path)'\(battery ? " --fps 30" : "")"
+        let what = "--seed \(pane.seed) --size \(pixels.x)x\(pixels.y) --kept '\(sheet.path)'"
         let text = """
             STRATA bug report \(dir.lastPathComponent), at the glass
 
@@ -69,7 +69,7 @@ final class Glass: NSObject, Show {
             With that build's workbench (make glass), from the repository: the same moment, and the seconds that led up to it.
 
             tools/vrgpu -- build/glass/glass still build/glass/replay.png \(what) --at \(time)
-            tools/vrgpu -- build/glass/glass clip build/glass/replay.mp4 \(what) --from \(time - Double(Pane.replayed)) --secs \(Pane.replayed)
+            tools/vrgpu -- build/glass/glass clip build/glass/replay.mp4 \(what)\(battery ? " --fps 60" : "") --from \(time - Double(Pane.replayed)) --secs \(Pane.replayed)
 
             """
         try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)
@@ -77,10 +77,10 @@ final class Glass: NSObject, Show {
 }
 
 extension Snapshot {
-    /// --scene glass --screenshot: the sheet at each time from when the light has filled it.
+    /// --scene glass --screenshot: the sheet at each time from when it is first seen.
     static func glass(settings: Settings, path: String) -> Bool {
         let size = SIMD2(Int(settings.screenshotSize.width), Int(settings.screenshotSize.height)), seed = settings.seed == 0 ? 1 : settings.seed
-        let ticks = settings.screenshotTimes.sorted().map { Pane.dawn + Pane.memory + Int(($0 * settings.timeScale * Double(Pane.rate)).rounded()) }
+        let ticks = settings.screenshotTimes.sorted().map { Pane.dawn + Int(($0 * settings.timeScale * Double(Pane.rate)).rounded()) }
         guard let device = MTLCreateSystemDefaultDevice(), let gpu = GPU(device: device, library: "Glass"), let first = ticks.first,
               let pane = Pane.at(first, gpu: gpu, seed: seed, size: size) else {
             FileHandle.standardError.write("glass failed to start\n".data(using: .utf8)!)
@@ -89,7 +89,7 @@ extension Snapshot {
         let out = sheet(device, size)
         var ok = true
         for (t, tick) in zip(settings.screenshotTimes.sorted(), ticks) {
-            pane.picture(at: max(tick, pane.n + 1), into: out)
+            pane.picture(at: tick, into: out)
             let to = ticks.count == 1 ? path : path.replacingOccurrences(of: ".png", with: "_t\(Int(t)).png")
             ok = save(out, to: to, space: CGColorSpace.displayP3) && ok
             print("glass seed \(seed) t=\(t) -> \(to)")
