@@ -10,7 +10,7 @@ final class PowderTests: XCTestCase {
         let m = MemoryLayout<Moment>.self, b = MemoryLayout<Ball>.self, l = MemoryLayout<Air.Level>.self, k = MemoryLayout<Studio.Look>.self
         return [
             ("Blast", MemoryLayout<Moment.Blast>.stride), ("Blast.force", MemoryLayout<Moment.Blast>.offset(of: \.force)!),
-            ("Moment", m.stride), ("Moment.draught", m.offset(of: \.draught)!), ("Moment.behind", m.offset(of: \.behind)!), ("Moment.out", m.offset(of: \.out)!), ("Moment.focal", m.offset(of: \.focal)!), ("Moment.dt", m.offset(of: \.dt)!),
+            ("Moment", m.stride), ("Moment.draught", m.offset(of: \.draught)!), ("Moment.behind", m.offset(of: \.behind)!), ("Moment.out", m.offset(of: \.out)!), ("Moment.widest", m.offset(of: \.widest)!), ("Moment.focal", m.offset(of: \.focal)!), ("Moment.dt", m.offset(of: \.dt)!),
             ("Moment.fine", m.offset(of: \.fine)!), ("Moment.stir", m.offset(of: \.stir)!), ("Moment.tick", m.offset(of: \.tick)!), ("Moment.blasts", m.offset(of: \.blasts)!), ("Moment.blast", m.offset(of: \.blast)!),
             ("Ball", b.stride), ("Ball.axis", b.offset(of: \.axis)!), ("Ball.drift", b.offset(of: \.drift)!), ("Ball.facing", b.offset(of: \.facing)!), ("Ball.aside", b.offset(of: \.aside)!),
             ("Ball.plane", b.offset(of: \.plane)!), ("Ball.jets", b.offset(of: \.jets)!), ("Ball.grit", b.offset(of: \.grit)!), ("Ball.gain", b.offset(of: \.gain)!), ("Ball.spread", b.offset(of: \.spread)!), ("Ball.lumps", b.offset(of: \.lumps)!), ("Ball.seed", b.offset(of: \.seed)!), ("Ball.count", b.offset(of: \.count)!), ("Ball.slot", b.offset(of: \.slot)!),
@@ -75,16 +75,17 @@ final class PowderTests: XCTestCase {
     // one that never stopped has.
     func testAMomentComesBackFromItsSeedAndTick() throws {
         let gpu = try gpu(), size = SIMD2(432, 279), end = 16 * Studio.rate
-        func air(_ tick: Int) throws -> [String: Int] {
+        /// How much of each ball there still is.
+        func air(_ tick: Int) throws -> [String: Double] {
             let s = try XCTUnwrap(Studio(gpu: gpu, seed: 5, aspect: 1.55, tick: tick))
             s.run(to: end - 2, pace: 2)
             s.picture(at: end, into: Snapshot.sheet(gpu.device, size), pace: 2)
-            return Dictionary(uniqueKeysWithValues: s.tell(size).map { ("\($0.hue.at) \($0.strike)", $0.grains) })
+            return Dictionary(uniqueKeysWithValues: s.tell(size).map { ("\($0.hue.at) \($0.strike)", Double($0.grains) / Double($0.thrown)) })
         }
         let stayed = try air(0), back = try air(end)
-        XCTAssertGreaterThan(stayed.values.filter { $0 > 100_000 }.count, 4)
+        XCTAssertGreaterThan(stayed.values.filter { $0 > 0.3 }.count, 4)
         XCTAssertEqual(Set(stayed.keys), Set(back.keys))
-        // The air under them was not quite the same twelve seconds ago, so a few grains live a little longer or less.
-        for (ball, n) in stayed { XCTAssertEqual(Double(back[ball] ?? 0), Double(n), accuracy: max(0.05 * Double(n), 5000), ball) }
+        // What stirred the air before is left out, so a cloud spreads, and thins, a little otherwise.
+        for (ball, part) in stayed { XCTAssertEqual(back[ball] ?? 0, part, accuracy: 0.15, ball) }
     }
 }

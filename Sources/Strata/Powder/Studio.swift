@@ -7,7 +7,7 @@ import StrataCore
 struct Moment {
     struct Blast { var at = SIMD4<Float>(), force: Float = 0 }
     var eye = SIMD4<Float>(), right = SIMD4<Float>(), up = SIMD4<Float>(), forward = SIMD4<Float>(), draught = SIMD4<Float>(), lamp = SIMD4<Float>(), behind = SIMD4<Float>()
-    var out = SIMD2<Float>(), focal: Float = 0, dt: Float = 0, fine: Float = 0, stir: Float = 0
+    var out = SIMD2<Float>(), widest: Float = 0, focal: Float = 0, dt: Float = 0, fine: Float = 0, stir: Float = 0
     var tick: UInt32 = 0, blasts: UInt32 = 0
     var blast = (Blast(), Blast(), Blast(), Blast(), Blast(), Blast(), Blast(), Blast())
 }
@@ -70,6 +70,8 @@ package final class Studio {
     private var berths: Berths
     private let grains: MTLBuffer, ways: MTLBuffer, left: MTLBuffer, inks: MTLBuffer
     private var barrage: Barrage, coming: [Throw] = [], gusts: [Gust] = [], clouds: [Cloud] = [], slot = 0, plates: [Plate] = []
+    /// The ticks that go in one step, which is as many as there are to a frame: 1, or 2 for screens drawn half as often. Half the work, and trails twice as long.
+    var pace = 1
     private var beat = Beat(), lit: Int?
     /// Balls that found no room and took an older one's: never, if the room is enough.
     package private(set) var crowded = 0
@@ -101,9 +103,9 @@ package final class Studio {
             (beat, lit) = (Beat(), until)
             return
         }
-        advance(cb, ticks: beat.due(now, rate: Double(Studio.rate)), size: size)
+        advance(cb, ticks: beat.due(now, rate: Double(Studio.rate / pace)) * pace, size: size)
     }
-    /// Two ticks go in one step: half the work, for a screen drawn half as often. The last is drawn at `size` as it is taken.
+    /// By steps of two ticks, if there are so many; the last is drawn at `size` as it is taken.
     package func advance(_ cb: MTLCommandBuffer, ticks: Int, size: SIMD2<Int>?) {
         guard ticks > 0 else { return }
         let p = Pass(cb, lab.gpu)
@@ -111,7 +113,7 @@ package final class Studio {
         while left > 0 {
             let k = min(left, 2)
             left -= k
-            step(p, k, left == 0 ? size.map(plate) : nil)
+            step(p, k, left == 0 ? size.map(plate) : nil, last: left == 0)
         }
         p.end()
     }
@@ -128,7 +130,7 @@ package final class Studio {
         func four(_ v: SIMD3<Double>) -> SIMD4<Float> { SIMD4(SIMD3<Float>(v), 0) }
         (m.eye, m.right, m.up, m.forward) = (four(g.eye), four(g.right), four(g.up), four(g.forward))
         m.draught = four(SIMD3(0.10 * sin(t * 0.11 + Double(seed)), -0.05, 0.05 * cos(t * 0.09)))
-        (m.out, m.focal, m.fine) = (SIMD2(Float(size.x), h), Float(Gaze.focal) * h, h / 2234)
+        (m.out, m.widest, m.focal, m.fine) = (SIMD2(Float(size.x), h), Float(aspect), Float(Gaze.focal) * h, h / 2234)
         // The lamp goes slowly from one side to the other and back, always from above and in front, and what lights the shadows is across from it.
         let round = 0.95 * sin(t * 0.021 - 0.65)
         m.lamp = four(simd_normalize(SIMD3(sin(round), 0.95, 0.62 * cos(round))))
@@ -147,7 +149,7 @@ package final class Studio {
         return m
     }
 
-    private func step(_ p: Pass, _ ticks: Int, _ plate: Plate?) {
+    private func step(_ p: Pass, _ ticks: Int, _ plate: Plate?, last: Bool) {
         n += ticks
         let t = time
         while barrage.next < t + 4.5 {
@@ -156,7 +158,7 @@ package final class Studio {
             gusts.append(s.gust)
         }
         clear(t)
-        for c in coming.filter({ $0.born <= t }).sorted(by: { $0.born < $1.born }) where c.strike > t { launch(p, c, t) }
+        for c in coming.filter({ $0.born <= t }).sorted(by: { $0.born < $1.born }) where c.strike > t { launch(p, c, t, Double(ticks) / Double(Studio.rate)) }
         coming.removeAll { $0.born <= t }
 
         let m = moment(ticks, plate?.size ?? SIMD2(1, 1))
@@ -167,7 +169,8 @@ package final class Studio {
         }
         plate?.drawn = n
         air.blow(p, m)
-        air.illumine(p, m)
+        // Only a picture reads it.
+        if last { air.illumine(p, m) }
     }
 
     private func clear(_ t: Double) {
@@ -176,18 +179,20 @@ package final class Studio {
         for i in clouds.indices { clouds[i].ball.at.w = Float(t - clouds[i].strike) }
     }
 
-    private func launch(_ p: Pass, _ t: Throw, _ now: Double) {
+    private func launch(_ p: Pass, _ t: Throw, _ now: Double, _ dt: Double) {
         guard let first = berths.take(t.count) else {
             guard let oldest = clouds.indices.min(by: { clouds[$0].launched < clouds[$1].launched }) else { return }
             crowded += 1
             berths.leave(clouds.remove(at: oldest).first)
-            return launch(p, t, now)
+            return launch(p, t, now, dt)
         }
         var ball = Ball(t, slot: slot)
         ball.at.w = Float(now - t.strike)
         clouds.append(Cloud(ball: ball, hue: t.hue, strike: t.strike, first: first, count: t.count, launched: n))
         inks.contents().advanced(by: slot * Studio.ink).copyMemory(from: t.hue.inks.map { SIMD4($0, 0) }, byteCount: Studio.ink)
         slot = (slot + 1) % Studio.slots
+        // As it was when the step began, which carries it on to now.
+        ball.at.w -= Float(dt)
         p.run("pack", SIMD3(t.count, 1, 1), by: nil, buffers: [(grains, first * Studio.grain), (ways, first * 8)], ball)
     }
 
@@ -197,7 +202,7 @@ package final class Studio {
     package func draw(_ cb: MTLCommandBuffer, into out: MTLTexture, headroom: Float = 1) {
         let p = Pass(cb, lab.gpu), plate = plate(out.size)
         if plate.drawn != n, !catchingUp {
-            let m = moment(1, plate.size)
+            let m = moment(pace, plate.size)
             p.run("wipe", SIMD3(plate.frame.length / 16, 1, 1), by: nil, buffers: [(plate.frame, 0)])
             for c in clouds { p.run("look", SIMD3(c.count, 1, 1), by: nil, textures: [air.light], buffers: [(grains, c.first * Studio.grain), (ways, c.first * 8), (plate.frame, 0)], m, c.ball) }
             plate.drawn = n
@@ -230,8 +235,8 @@ extension Studio {
         cb.waitUntilCompleted()
         return (cb.gpuEndTime - cb.gpuStartTime) * 1000
     }
-    /// What is in the air: each ball with how many pixels of the last picture of this size are its own, and how many of its grains there still are.
-    package func tell(_ size: SIMD2<Int>) -> [(hue: Hue, strike: Double, pixels: Int, grains: Int)] {
+    /// What is in the air: each ball with how many pixels of the last picture of this size are its own, and how many of its grains there still are, of how many.
+    package func tell(_ size: SIMD2<Int>) -> [(hue: Hue, strike: Double, pixels: Int, grains: Int, thrown: Int)] {
         let frame = plate(size).frame, copy = lab.buffer(frame.length, shared: true), cb = queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
         e.copy(from: frame, sourceOffset: 0, to: copy, destinationOffset: 0, size: frame.length)
         e.endEncoding()
@@ -240,6 +245,6 @@ extension Studio {
         var pixels = [Int](repeating: 0, count: Studio.slots)
         for w in UnsafeBufferPointer(start: copy.contents().assumingMemoryBound(to: UInt32.self), count: size.x * size.y) where w != 0 { pixels[Int(w >> 9 & 127)] += 1 }
         let left = left.contents().assumingMemoryBound(to: UInt32.self)
-        return clouds.map { ($0.hue, $0.strike, pixels[Int($0.ball.slot)], Int(left[Int($0.ball.slot)])) }
+        return clouds.map { ($0.hue, $0.strike, pixels[Int($0.ball.slot)], Int(left[Int($0.ball.slot)]), $0.count) }
     }
 }

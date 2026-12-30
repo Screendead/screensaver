@@ -20,9 +20,10 @@ package struct Hue: Equatable, CustomStringConvertible {
         [[0, 0.07, 0.03], [0.16, 0.55, 0], [0.62, 1.50, 0], [1.8, 4, 0.05]]]
 
     package var description: String { Hue.names[Int(at.rounded()) % 10] }
-    package var tones: [SIMD3<Float>] {
-        let i = Int(at), f = Float(at - Double(i))
-        return zip(Hue.neons[i], Hue.neons[(i + 1) % 10]).map { $0 + ($1 - $0) * f }
+    package var tones: [SIMD3<Float>] { (0..<4).map(tone) }
+    private func tone(_ k: Int) -> SIMD3<Float> {
+        let i = Int(at), a = Hue.neons[i][k]
+        return a + (Hue.neons[(i + 1) % 10][k] - a) * Float(at - Double(i))
     }
     /// The hue its shadows lean to, which some of its grains are half stained with.
     private var deeper: Hue { at < 5.5 || at > 9.5 ? Hue(at + 1) : at < 6.5 ? Hue(5) : Hue(at - 1) }
@@ -33,9 +34,9 @@ package struct Hue: Equatable, CustomStringConvertible {
     package func away(from h: Hue) -> Double { let d = abs(at - h.at); return min(d, 10 - d) }
     /// Whether specks of the two among one another still look like neon from afar, and not like mud: opaque as they are, the eye adds them up.
     package func livens(_ h: Hue) -> Bool {
-        let sum = tones[2] + h.tones[2], pure = 1 - sum.min() / sum.max(), green = abs(at - 8.6) < 1.1, other = green ? h : self
-        // Green among red or orange is brown.
-        if green || abs(h.at - 8.6) < 1.1, 0.6...4.6 ~= other.at { return false }
+        let sum = tone(2) + h.tone(2), pure = 1 - sum.min() / sum.max(), green = abs(at - 8.6) < 1.1, other = green ? h : self
+        // Green among red or orange is brown, and among violet a pale grey.
+        if green || abs(h.at - 8.6) < 1.1, 0.6...5.9 ~= other.at { return false }
         // What leans to blue may be the palest and still look like light; what leans to red looks like dust sooner, and what leans to green soonest.
         return away(from: h) > 0.8 && pure > (sum.z == sum.max() ? 0.6 : sum.y == sum.max() ? 0.85 : 0.75)
     }
