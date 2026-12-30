@@ -127,7 +127,7 @@ extension Siege {
     /// `walls`: how hard the walls hit back (Siege.walls): oil and stones do little to a legion under its shields, and much to spearmen without armour.
     /// `bears`: how much of a division must be left for it to go on (Siege.bears): knights are not spent as freely as others.
     private static func odds(_ era: Era) -> (within: Float, walls: Float, bears: Float) {
-        switch era { case .bronze: (0.31, 1, 0.59); case .antiquity: (0.385, 2.8, 0.57); case .medieval: (0.45, 2.6, 0.6); default: (0.38, 1.25, 0.585) }
+        switch era { case .bronze: (0.31, 1, 0.59); case .antiquity: (0.385, 2.8, 0.57); case .medieval: (0.45, 2.6, 0.67); default: (0.4, 1.25, 0.67) }
     }
     /// Both armies, unit by unit, each with what it is for: fifteen to thirty thousand without, three to eight within, by the seed. `men`: what a side would
     /// bring to a battle in the field, by which a trial can make it a small one.

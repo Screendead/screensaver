@@ -384,6 +384,12 @@ extension Command {
         let open = way(through: site) ?? foremost, entry = open ?? (siege.lodged || plan.way == .escalade && siege.storms.count < 2 ? hold.stretches.lazy.compactMap { self.way(through: $0) }.first : nil), inner = hold.inner.compactMap { way(through: $0) }.first
         if Int(time) != Int(was) { if s.side == 1 { dispose(&siege) } else { quarter(&siege, about: about) } }
         var ladder = 0, column = [0, 0, 0]
+        // Of those who are in the place, who is nearest to the way into the keep.
+        var ranks: [Int: Int] = [:]
+        if s.side == 0, siege.lodged {
+            let gate = hold.inner.first { $0.gate != nil }!.mid, into = units.indices.filter { siege.tasks[$0].role == .storm && units[$0].side == 0 && units[$0].fights && !broken($0) && inside(units[$0].report.at) }
+            for (n, i) in into.sorted(by: { simd_distance_squared(units[$0].report.at, gate) < simd_distance_squared(units[$1].report.at, gate) }).enumerated() { ranks[i] = n }
+        }
         for i in units.indices where units[i].side == s.side {
             var t = siege.tasks[i]
             let u = units[i], c = u.corps
@@ -442,6 +448,11 @@ extension Command {
                 if let foe, inside(here) || simd_distance(here, foot(entry, 0)) < 60 { fall(on: i, foe) }
                 else if entry == foremost, way(through: site) == nil { if simd_distance(here, foot(entry, 40)) < 34 || simd_distance(here, foot(entry, 12)) < 34 { units[i].way = [foot(entry, 12)] } else { march(s, c, i, to: foot(entry, 40), straight: true) } }
                 else if !inside(here) { march(s, c, i, to: foot(entry, -30)); (units[i].shape, units[i].charges) = (Stronghold.off(u.at, hold.corners) > 70 ? .column : .block, true) }
+                else if !within(here, hold.inner), case let rank = ranks[i] ?? 0, rank >= 4 {
+                    // There is room for a few before the keep: the others take the yards.
+                    let yard = hold.yards[(rank - 4) % hold.yards.count]
+                    if field.wall(between: here, yard.at) == 0, simd_distance(here, yard.at) > 16 { send(i, yard.at, look: simd_normalize(hold.keep - yard.at + SIMD2(1e-3, 0)), .block) } else { units[i].way = [] }
+                }
                 else if inner != nil || within(here, hold.inner) { march(s, c, i, to: hold.keep) }
                 else { march(s, c, i, to: foot(middle(hold.inner.first { $0.gate != nil }!), 14)) }
                 units[i].charges = units[i].charges || inside(here)
