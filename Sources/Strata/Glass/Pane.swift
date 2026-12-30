@@ -11,6 +11,8 @@ package final class Pane {
     static let life = 420, patch = 6
     /// From this far back any moment comes out as it was: by then every photon has been sent out again.
     package static let memory = life + rate
+    /// A new sheet has broken for this long before the lamps come on.
+    static let dawn = 45 * rate
 
     // As the shaders have them: Shard, Lamp and Moment in Common.metal.
     struct Shard {
@@ -33,12 +35,21 @@ package final class Pane {
     /// The sheet as it was every few seconds: what a bug report needs to break it again the same way.
     private var past: [Cracks]
     /// On battery: fewer photons, each as much brighter.
-    var thrifty: Bool
-    private var photons: Int { min(Int(lab.number("photons", thrifty ? 5e6 : Float(Pane.photons))), Pane.photons) }
-    private static let photons = 9_000_000
+    var thrifty: Bool {
+        didSet { if oldValue, !thrifty { woken = n } }
+    }
+    /// When those that rest on battery were last taken up again: they start dark, and each is sent out at its own beat.
+    private var woken: Int?
+    private var photons: Int { min(Int(lab.number("photons", thrifty ? Float(Pane.resting) : Float(Pane.photons))), Pane.photons) }
+    private static let photons = 9_000_000, resting = 5_000_000
+    /// How many of them have light in them.
+    private var shining: Float {
+        guard let woken, !thrifty else { return Float(photons) }
+        return Float(min(photons, Pane.resting + (photons - Pane.resting) * min(n - woken, Pane.life) / Pane.life))
+    }
     private let size: SIMD2<Int>, patches: SIMD2<Int>, fittings: [Fitting]
     private let flight: MTLBuffer, bright: MTLBuffer, map: MTLBuffer, ink: MTLBuffer, tally: MTLBuffer, lit: [MTLBuffer], shards: [MTLBuffer], sum: MTLTexture
-    private var steps = 0, debt = 0.0, last: CFTimeInterval?
+    private var steps = 0, beat = Beat()
 
     /// `size`: the largest display's pixels, and `aspect` the widest's width over its height. The sheet begins cracked, or as it was `kept`, and
     /// dark: then the lamps come on, and the light runs in.
@@ -46,7 +57,7 @@ package final class Pane {
         guard let queue = gpu.device.makeCommandQueue(), let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, overrides: overrides) else { return nil }
         (self.queue, self.seed, self.lab) = (queue, seed, lab)
         var c = kept ?? Cracks(seed: seed, aspect: aspect)
-        while c.n < 45 * Pane.rate { c.tick() }
+        while c.n < Pane.dawn { c.tick() }
         cracks = c
         past = [c]
         let size = SIMD2(Int((c.width / Cracks.height * Double(size.y)).rounded()), size.y)
@@ -80,14 +91,11 @@ package final class Pane {
     package var n: Int { cracks.n }
     package var time: Double { cracks.time }
 
-    /// The ticks due by `now`, for whichever display draws first in a frame.
+    /// The ticks due by `now`, for whichever display draws first in a frame; on battery two at a time.
     func advance(_ cb: MTLCommandBuffer, to now: CFTimeInterval) {
-        debt = min(debt + (now - (last ?? now)) * Double(Pane.rate), 4)
-        last = now
+        let pace = thrifty ? 2 : 1, due = beat.due(now, rate: Double(Pane.rate / pace)) * pace
         // The first frame has to have something to show.
-        let due = max(Int((debt + 0.5).rounded(.down)), steps == 0 ? 1 : 0)
-        debt -= Double(due)
-        advance(cb, ticks: due)
+        advance(cb, ticks: steps == 0 ? max(due, 1) : due)
     }
     /// Two ticks go in one step: half the work, for a screen drawn half as often.
     package func advance(_ cb: MTLCommandBuffer, ticks: Int) {
@@ -101,18 +109,23 @@ package final class Pane {
         p.end()
     }
 
+    /// Where a lamp stands on the border, and which way is straight in: round a corner that turns with it.
     private func place(_ f: Fitting, _ t: Double) -> (at: SIMD2<Double>, way: Double) {
         let w = cracks.width, h = Cracks.height, s = (f.place + f.drift * t).truncatingRemainder(dividingBy: 1), u = (s < 0 ? s + 1 : s) * 2 * (w + h)
-        if u < w { return (SIMD2(u, 0), .pi / 2) }
-        if u < w + h { return (SIMD2(w, u - w), .pi) }
-        return u < 2 * w + h ? (SIMD2(2 * w + h - u, h), -.pi / 2) : (SIMD2(0, 2 * (w + h) - u), 0)
+        let at = u < w ? SIMD2(u, 0) : u < w + h ? SIMD2(w, u - w) : u < 2 * w + h ? SIMD2(2 * w + h - u, h) : SIMD2(0, 2 * (w + h) - u)
+        var way = 0.0
+        for corner in [0, w, w + h, 2 * w + h, 2 * (w + h)] {
+            let x = min(max((u - corner) / 240 + 0.5, 0), 1)
+            way += x * x * (3 - 2 * x) * .pi / 2
+        }
+        return (at, way)
     }
     private func moment(_ ticks: Int) -> Moment {
         var m = Moment()
         let t = time, fine = Double(size.y) / Cracks.height
         (m.out, m.sheet, m.fine) = (SIMD2<Float>(size), SIMD2(Float(cracks.width), Float(Cracks.height)), Float(fine))
         // As bright whatever the photons, and however many pixels a line of light is one of.
-        m.gain = lab.number("gain", 0.022) * 4e6 / Float(photons) * m.fine
+        m.gain = lab.number("gain", 0.022) * 4e6 / shining * m.fine
         m.keep = steps == 1 ? 0 : pow(0.86, Float(ticks))
         (m.tick, m.ticks, m.lamps) = (UInt32(truncatingIfNeeded: n), UInt32(ticks), UInt32(fittings.count))
         withUnsafeMutableBytes(of: &m.blow) { raw in
@@ -153,9 +166,10 @@ package final class Pane {
             }
         }
         p.run("wipe", SIMD2(map.length / 16, 1), buffers: [map])
+        if let woken, n - woken <= ticks { p.run("wipe", SIMD3((bright.length - Pane.resting * 2) / 16, 1, 1), by: nil, buffers: [(bright, Pane.resting * 2)]) }
         p.run("lay", SIMD2(Cracks.most, 1), buffers: [now, map], m)
         p.run("fly", SIMD2(photons, 1), buffers: [flight, bright, now, map, ink, tally], m)
-        p.run("settle", patches, buffers: [tally, lit[steps % 2], lit[1 - steps % 2]], m, 4e6 / Float(photons))
+        p.run("settle", patches, buffers: [tally, lit[steps % 2], lit[1 - steps % 2]], m, 4e6 / shining)
         p.run("glow", SIMD2(Cracks.most, 1), buffers: [now, lit[1 - steps % 2], ink], m)
         p.run("gather", size, textures: [sum], buffers: [ink], m)
     }
@@ -166,8 +180,9 @@ package final class Pane {
         p.run("develop", SIMD2(out.width, out.height), textures: [sum, out], Look(headroom: headroom, encoded: out.pixelFormat == .rgba16Float ? 0 : 1))
         p.end()
     }
-    /// The sheet at the last moment from which the light comes out as it is now.
-    var origin: Cracks { past.last { $0.n <= n - Pane.memory } ?? past.first ?? cracks }
+    /// The sheet as it was before the last few seconds a bug report replays, and before all the light that is in them.
+    var origin: Cracks { past.last { $0.n <= n - Pane.memory - Pane.replayed * Pane.rate } ?? past.first ?? cracks }
+    static let replayed = 6
 }
 
 // Offline.

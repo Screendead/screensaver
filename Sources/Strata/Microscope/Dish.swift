@@ -16,7 +16,7 @@ package final class Dish {
     /// Ticks since this world began, and since the first one did.
     package private(set) var n = 0, age = 0
     private var plates: [Plate] = []
-    private var debt = 0.0, last: CFTimeInterval?, changed = false
+    private var beat = Beat(), changed = false
 
     /// `aspect`: a display's width over its height. A world lasts `lifetime` ticks, or for ever if nil. It is a new one, unless there
     /// is one `kept` that this build can take up.
@@ -63,13 +63,7 @@ package final class Dish {
     }
 
     /// The ticks due by `now`, for whichever display draws first in a frame.
-    func advance(_ cb: MTLCommandBuffer, to now: CFTimeInterval) {
-        debt = min(debt + (now - (last ?? now)) * 60, 4)
-        last = now
-        let due = Int((debt + 0.5).rounded(.down))
-        debt -= Double(due)
-        advance(cb, ticks: due)
-    }
+    func advance(_ cb: MTLCommandBuffer, to now: CFTimeInterval) { advance(cb, ticks: beat.due(now, rate: 60)) }
 
     package func advance(_ cb: MTLCommandBuffer, ticks: Int) {
         if let lifetime, n >= lifetime { change() }

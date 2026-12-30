@@ -47,7 +47,9 @@ static inline float3 sound(constant Moment& m, float2 at, float tail) {
 static inline void drop(device atomic_uint* ink, constant Moment& m, int2 p, float3 c, float dice) {
     if (any(p < 0) || any(p >= int2(m.out))) return;
     const uint3 v = uint3(c + dice);
-    const uint i = (uint(p.y) * uint(m.out.x) + uint(p.x)) * 2;
+    const uint i = (uint(p.y) * uint(m.out.x) + uint(p.x)) * 2, had = atomic_load_explicit(&ink[i], memory_order_relaxed);
+    // Such a pixel is as bright as can be, and takes no more: red would run over into green. Many land at once, so it stops well short.
+    if ((had & 0xffffu) >= 0x4000u || had >= 0x40000000u) return;
     atomic_fetch_add_explicit(&ink[i], v.r | v.g << 16, memory_order_relaxed);
     if (v.b) atomic_fetch_add_explicit(&ink[i + 1], v.b, memory_order_relaxed);
 }

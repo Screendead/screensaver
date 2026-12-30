@@ -54,6 +54,16 @@ final class GlassTests: XCTestCase {
         XCTAssertEqual(abs(thrown[1].y), 0.410 / 2, accuracy: 0.01)
     }
 
+    // Where a laser meets a crack more light lands on a pixel than its 16 bits hold. It has to stay the laser's colour.
+    func testAFloodOfLightKeepsItsColour() throws {
+        for (light, over) in [(SIMD4<Float>(250, 0, 0, 0), 0), (SIMD4(0, 250, 0, 0), 1)] {
+            let ink = try ShaderProbes.get("GlassProbes").run("probeDrop", [SIMD4<Float>](repeating: light, count: 200_000), count: 2, as: UInt32.self)
+            let c = [ink[0] & 0xffff, ink[0] >> 16, ink[1]]
+            XCTAssertGreaterThanOrEqual(c[over], 0x4000)
+            XCTAssertEqual(c.reduce(0, +), c[over])
+        }
+    }
+
     // A bug report holds the sheet as it was some seconds before: broken and lit again from there it must be the same picture. It is left in build/glass
     // for whoever wants to see what was tested.
     func testAMomentComesOutTheSameFromTheSheetThatWasKept() throws {
@@ -75,7 +85,7 @@ final class GlassTests: XCTestCase {
         CGImageDestinationAddImage(to, image, nil)
         CGImageDestinationFinalize(to)
 
-        XCTAssertLessThanOrEqual(kept.n, end - Pane.memory)
+        XCTAssertLessThanOrEqual(kept.n, end - Pane.memory - Pane.replayed * Pane.rate)
         let bright = once.filter { max($0.x, $0.y, $0.z) > 40 }.count, off = zip(once, again).filter { a, b in (0..<3).contains { abs(Int(a[$0]) - Int(b[$0])) > 24 } }.count
         XCTAssertGreaterThan(bright, size.x * size.y / 50, "no light got in")
         XCTAssertLessThan(Double(off), Double(bright) * 0.01, "another picture")

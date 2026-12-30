@@ -69,7 +69,7 @@ final class Glass: NSObject, Show {
             With that build's workbench (make glass), from the repository: the same moment, and the seconds that led up to it.
 
             tools/vrgpu -- build/glass/glass still build/glass/replay.png \(what) --at \(time)
-            tools/vrgpu -- build/glass/glass clip build/glass/replay.mp4 \(what) --from \(max(0, time - 6)) --secs 6
+            tools/vrgpu -- build/glass/glass clip build/glass/replay.mp4 \(what) --from \(time - Double(Pane.replayed)) --secs \(Pane.replayed)
 
             """
         try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)
@@ -77,10 +77,10 @@ final class Glass: NSObject, Show {
 }
 
 extension Snapshot {
-    /// --scene glass --screenshot: the sheet at each time.
+    /// --scene glass --screenshot: the sheet at each time from when the light has filled it.
     static func glass(settings: Settings, path: String) -> Bool {
         let size = SIMD2(Int(settings.screenshotSize.width), Int(settings.screenshotSize.height)), seed = settings.seed == 0 ? 1 : settings.seed
-        let ticks = settings.screenshotTimes.sorted().map { Int(($0 * settings.timeScale * Double(Pane.rate)).rounded()) }
+        let ticks = settings.screenshotTimes.sorted().map { Pane.dawn + Pane.memory + Int(($0 * settings.timeScale * Double(Pane.rate)).rounded()) }
         guard let device = MTLCreateSystemDefaultDevice(), let gpu = GPU(device: device, library: "Glass"), let first = ticks.first,
               let pane = Pane.at(first, gpu: gpu, seed: seed, size: size) else {
             FileHandle.standardError.write("glass failed to start\n".data(using: .utf8)!)

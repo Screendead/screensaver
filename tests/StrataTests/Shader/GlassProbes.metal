@@ -15,6 +15,10 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
     for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];
 }
 
+constant Moment onePixel = { float2(1) };
+// A photon's light on the only pixel there is, each of them at once.
+kernel void probeDrop(device const float4* light [[buffer(0)]], device atomic_uint* ink [[buffer(1)]], uint i [[thread_position_in_grid]]) { drop(ink, onePixel, 0, light[i].rgb, 0.5); }
+
 struct Meeting { float4 way; float gap, wedge, pitch, wet, hue, chance, order, pad; };
 // What becomes of a photon that meets an upright crack, one for each meeting.
 kernel void probeMeet(device const Meeting* in [[buffer(0)]], device float2* out [[buffer(1)]], uint i [[thread_position_in_grid]]) {

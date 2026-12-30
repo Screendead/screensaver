@@ -70,7 +70,7 @@ package final class Studio {
     private var berths: Berths
     private let grains: MTLBuffer, ways: MTLBuffer, left: MTLBuffer, inks: MTLBuffer
     private var barrage: Barrage, coming: [Throw] = [], gusts: [Gust] = [], clouds: [Cloud] = [], slot = 0, plates: [Plate] = []
-    private var debt = 0.0, last: CFTimeInterval?, lit: Int?
+    private var beat = Beat(), lit: Int?
     /// Balls that found no room and took an older one's: never, if the room is enough.
     package private(set) var crowded = 0
 
@@ -98,14 +98,10 @@ package final class Studio {
     func advance(_ cb: MTLCommandBuffer, to now: CFTimeInterval, size: SIMD2<Int>) {
         if catchingUp {
             advance(cb, ticks: min(until - n, 16), size: nil)
-            (last, lit) = (now, until)
+            (beat, lit) = (Beat(), until)
             return
         }
-        debt = min(debt + (now - (last ?? now)) * Double(Studio.rate), 4)
-        last = now
-        let due = Int((debt + 0.5).rounded(.down))
-        debt -= Double(due)
-        advance(cb, ticks: due, size: size)
+        advance(cb, ticks: beat.due(now, rate: Double(Studio.rate)), size: size)
     }
     /// Two ticks go in one step: half the work, for a screen drawn half as often. The last is drawn at `size` as it is taken.
     package func advance(_ cb: MTLCommandBuffer, ticks: Int, size: SIMD2<Int>?) {
