@@ -61,8 +61,8 @@ final class SettingsTests: XCTestCase {
 
     // Taking turns, every view comes up before any comes up again.
     func testTheViewsTakeTurns() {
-        XCTAssertEqual(Scene.turns.next(after: .microscope), [.battle, .powder, .flight, .microscope])
-        XCTAssertEqual(Scene.turns.next(after: .powder), [.flight, .microscope, .battle, .powder])
+        XCTAssertEqual(Scene.turns.next(after: .microscope), [.battle, .powder, .glass, .flight, .microscope])
+        XCTAssertEqual(Scene.turns.next(after: .glass), [.flight, .microscope, .battle, .powder, .glass])
         XCTAssertEqual(Scene.battle.next(after: .flight), [.battle])
     }
 

@@ -74,6 +74,14 @@ Nothing of it is drawn beforehand. Up to eighteen million grains, from fine dust
 
 It has no end and does not repeat: every act has its own colours, sizes and pace. Every display shows the same air.
 
+## Glass
+
+A fifth view: a sheet of solid glass, seen flat on, that breaks and heals without end. Cracks run through it, fork, and stop where they meet older ones, so that it divides into cells within cells. Molten glass creeps in along the oldest, glowing, and as it sets the sheet is whole there again: about half a minute from one to the other. Every twelve to seventeen seconds a hot spot heals a wide piece of it and then, as it cools, breaks it at one blow: a star of cracks runs out, with rings between its rays, and its sound goes through the whole sheet.
+
+Five lasers and three white beams shine in from the edges, turning slowly, and light is slowed until you can see it travel. Nine million photons cross the sheet at a time, each with a wavelength of its own, and what happens to one at a crack is what happens to light: it is reflected at both faces of the thin gap, and the two reflections interfere, as in a soap film; past the critical angle all of it is turned back, but for what tunnels through; what goes on is bent by the wedge between the faces, violet more than red, and where the faces are ribbed, as broken glass is, it is diffracted into orders. So white light comes apart into spectra, light that cannot get out fills a piece with its colour, and where the melt has closed a crack the beam runs straight on. A crack shows the light that reaches it, and no light of its own but a flash as it opens.
+
+Nothing blooms: a photon is a hard line of pixels from where it was to where it is. Brightness above white is as at the microscope. The lasers' colours wander along the spectrum over some minutes. Every display shows the same sheet.
+
 `install.sh` builds the app, copies it to `~/Applications/VoxelReverie.app` and registers a login agent (`com.jacklusher.voxelreverie`). The agent watches HID idle time:
 
 - After 30 s with no input, it fades in fullscreen on every display.
@@ -91,7 +99,8 @@ It comes back where it was. As it goes it puts away what it was showing, in `~/L
 - the flight's world, its place in it for each display, its hour and its weather: one flight for each biome the menu can pin, and one for all of them;
 - each slide's living world, which grows on exactly as if it had never been away (13 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules;
 - the battle, which goes on to the same end as if it had never been away (about 10 MB). Any update starts a new one, as does another choice of terrain or armies;
-- the powder's seed and the moment it was at. As the saver comes up it throws the last twelve seconds again in the dark, which takes about two, and goes on.
+- the powder's seed and the moment it was at. As the saver comes up it throws the last twelve seconds again in the dark, which takes about two, and goes on;
+- the sheet of glass, which breaks on exactly as if it had never been away (2 MB). It comes up dark, and then the lamps come on.
 
 What the houses have learned is kept apart from these, in `~/Library/Application Support/STRATA/League.json`, and outlives updates, unless one changes what the networks are told: then the houses begin again as they left school. It is written whole after each battle and each lesson.
 
@@ -104,14 +113,15 @@ It replaces the system screensaver. If you like, set System Settings › Lock Sc
 
 ## The menu
 
-The menu bar item says what comes up: Voxel Flight, Microscope, Battlefield, Powder, or all four by turns. Under that are the settings of that view alone, and none of the others':
+The menu bar item says what comes up: Voxel Flight, Microscope, Battlefield, Powder, Glass, or all five by turns. Under that are the settings of that view alone, and none of the others':
 
 - **Voxel Flight:** Biome, Time of Day and Dithering, and Begin a New Flight.
 - **Microscope:** Slide (Any, or one of the three), and Begin a New World.
 - **Battlefield:** Era and Fight (Any, or one; each offers only what goes with the other), Terrain (Any, or one kind of country) and Armies (Any, Two, Three or Four) for battles in the field, View (Strategic, Satellite or Thermal), Sound (Off, When I Start It, or Always), and Begin a New Battle.
 - **Powder:** Begin a New Barrage.
+- **Glass:** Begin a New Sheet.
 
-Begin a New Flight, World, Battle or Barrage starts the saver at once, in place of what that view had put away. Start Now goes on from it. The rest is when the saver starts, the folders of screenshots and bug reports, and quitting the item.
+Begin a New Flight, World, Battle, Barrage or Sheet starts the saver at once, in place of what that view had put away. Start Now goes on from it. The rest is when the saver starts, the folders of screenshots and bug reports, and quitting the item.
 
 ## Flags
 
@@ -126,7 +136,7 @@ Begin a New Flight, World, Battle or Barrage starts the saver at once, in place 
 | `--speed X` | Time multiplier (soak testing). Snapshots honour it too: `--times 60 --speed 20` simulates 1200 s |
 | `--battery` | Force the battery-quality path |
 | `--biome N` | Pin the biome, by number (1 to 9) or name; 0 or unset: the seed's own |
-| `--scene S` | `flight`, `microscope`, `battle`, `powder` or `both` (all of them by turns); overrides the menu's choice |
+| `--scene S` | `flight`, `microscope`, `battle`, `powder`, `glass` or `both` (all of them by turns); overrides the menu's choice |
 | `--slide S` | The microscope's slide: `wild`, `dividing` or `soup`; unset, each world draws one |
 | `--view V` | What the battlefield is seen through: `strategic`, `satellite` or `thermal`; unset, what the menu says |
 | `--sound S` | When the battlefield is heard: `off`, `started` (only when somebody started the saver, as a preview is) or `always`; unset, what the menu says |

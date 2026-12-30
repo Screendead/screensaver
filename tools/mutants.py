@@ -49,6 +49,13 @@ MUTANTS = [
     ('BarrageTests/testThereIsRoomForAllThatIsInTheAir', S + 'Powder/Barrage.swift', 'room = 18_000_000', 'room = 13_000_000'),
     ('BarrageTests/testAnyMomentCanBeComeBackTo', S + 'Powder/Barrage.swift', '(side, root, worn, last) = (1, ', '(side, root, worn, last) = (side, '),
     ('BarrageTests/testColoursThatMeetLivenEachOther', S + 'Powder/Barrage.swift', 'if good == n { break }', 'if good >= n - 1 { break }'),
+    # The glass.
+    ('GlassTests/testLayoutsMatchTheShader', C + 'Glass/Pane.swift', 'struct Look { var headroom: Float, encoded: UInt32 }', 'struct Look { var encoded: UInt32, headroom: Float }'),
+    ('GlassTests/testLightObeysTheGlass', 'Shaders/Glass/Flight.metal', 'sin(2 * M_PI_F * air * gap * out / nm)', 'sin(M_PI_F * air * gap * out / nm)'),
+    ('GlassTests/testLightObeysTheGlass', 'Shaders/Glass/Flight.metal', 'order * (1 - wet) * nm', 'order * nm'),
+    ('GlassTests/testAMomentComesOutTheSameFromTheSheetThatWasKept', C + 'Glass/Pane.swift', 'memory = life + rate', 'memory = life / 4'),
+    ('CracksTests/testASheetPutAwayBreaksOnAsIfItHadStayed', S + 'Glass/Cracks.swift', 'add([n, from])', 'add([n, 1])'),
+    ('CracksTests/testItGoesOnBreakingAndHealing', S + 'Glass/Cracks.swift', 'for c in mine { grid[c] = 0 }', 'for c in mine.dropFirst() { grid[c] = 0 }'),
     ('SettingsTests/testTheViewsTakeTurns', S + 'Config/Scene.swift', 'Scene.views[(i + 1)...]', 'Scene.views[i...]'),
     ('SettingsTests/testParsesASnapshotCommand', S + 'Config/Settings.swift', 'CGSize(width: p[0], height: p[1])', 'CGSize(width: p[1], height: p[0])'),
     ('SettingsTests/testDefaultsLeaveTheSaversChoices', S + 'Config/Settings.swift', 'package var phase: Double?', 'package var phase: Double? = 0'),
@@ -104,7 +111,7 @@ MUTANTS = [
     ('TerrainTests/testLooksUpTheColumnUnderAPoint', S + 'World/Terrain.swift', 'u < 4000 ? u : nil', 'u < 5000 ? u : nil'),
 ]
 
-GPU = ('ShaderFunctionTests', 'ShaderLayoutTests', 'MicroscopeTests', 'BattleTests', 'PowderTests')
+GPU = ('ShaderFunctionTests', 'ShaderLayoutTests', 'MicroscopeTests', 'BattleTests', 'PowderTests', 'GlassTests')
 
 
 def main():
