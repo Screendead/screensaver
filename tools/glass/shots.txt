@@ -1,0 +1,2 @@
+still out/native.png --size 3456x2234 --at 70
+clip out/glass.mp4 --size 3456x2234 --from 56 --secs 30
