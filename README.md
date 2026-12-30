@@ -66,6 +66,14 @@ And it can be heard, if you start it yourself or have set Sound to Always. What 
 
 ## How it runs
 
+## Powder
+
+A fourth view: balls of dry neon pigment are hurled into black air from beyond the edge of the screen and burst where they meet, into crowns, rays, sheets and rolling clouds that hang, curl and sink while the next strike tears through them. Some come past the lens on their way. Every ten to fifteen seconds an act ends in a great strike of three to five large balls at once, each of which bursts back into the wedge it came by, so that no colour hides another.
+
+Nothing of it is drawn beforehand. Up to eighteen million grains, from fine dust to grit, each have a place, a speed and a weight of their own. They push the air, a grid of 2.75 million cells that no more flows into any part of than out of it, and are carried by it. A pixel shows the grain nearest to you, lit through the dust between it and the lamp, which goes slowly from one side to the other. Colours that would turn to mud among each other never meet, and as at the microscope nothing blooms: resting pigment is about half as strong again as an ordinary screen can show and what has just been struck up to four times, always in its own hue. On a screen with no room above white it is that hue at its fullest.
+
+It has no end and does not repeat: every act has its own colours, sizes and pace. Every display shows the same air.
+
 `install.sh` builds the app, copies it to `~/Applications/VoxelReverie.app` and registers a login agent (`com.jacklusher.voxelreverie`). The agent watches HID idle time:
 
 - After 30 s with no input, it fades in fullscreen on every display.
@@ -82,7 +90,8 @@ It comes back where it was. As it goes it puts away what it was showing, in `~/L
 
 - the flight's world, its place in it for each display, its hour and its weather: one flight for each biome the menu can pin, and one for all of them;
 - each slide's living world, which grows on exactly as if it had never been away (13 to 56 MB a slide). An update that changes the microscope's shaders starts new ones, as a world cannot go on under other rules;
-- the battle, which goes on to the same end as if it had never been away (about 10 MB). Any update starts a new one, as does another choice of terrain or armies.
+- the battle, which goes on to the same end as if it had never been away (about 10 MB). Any update starts a new one, as does another choice of terrain or armies;
+- the powder's seed and the moment it was at. As the saver comes up it throws the last twelve seconds again in the dark, which takes about two, and goes on.
 
 What the houses have learned is kept apart from these, in `~/Library/Application Support/STRATA/League.json`, and outlives updates, unless one changes what the networks are told: then the houses begin again as they left school. It is written whole after each battle and each lesson.
 
@@ -95,13 +104,14 @@ It replaces the system screensaver. If you like, set System Settings › Lock Sc
 
 ## The menu
 
-The menu bar item says what comes up: Voxel Flight, Microscope, Battlefield, or all three by turns. Under that are the settings of that view alone, and none of the others':
+The menu bar item says what comes up: Voxel Flight, Microscope, Battlefield, Powder, or all four by turns. Under that are the settings of that view alone, and none of the others':
 
 - **Voxel Flight:** Biome, Time of Day and Dithering, and Begin a New Flight.
 - **Microscope:** Slide (Any, or one of the three), and Begin a New World.
 - **Battlefield:** Era and Fight (Any, or one; each offers only what goes with the other), Terrain (Any, or one kind of country) and Armies (Any, Two, Three or Four) for battles in the field, View (Strategic, Satellite or Thermal), Sound (Off, When I Start It, or Always), and Begin a New Battle.
+- **Powder:** Begin a New Barrage.
 
-Begin a New Flight, World or Battle starts the saver at once, in place of what that view had put away. Start Now goes on from it. The rest is when the saver starts, the folders of screenshots and bug reports, and quitting the item.
+Begin a New Flight, World, Battle or Barrage starts the saver at once, in place of what that view had put away. Start Now goes on from it. The rest is when the saver starts, the folders of screenshots and bug reports, and quitting the item.
 
 ## Flags
 
@@ -116,7 +126,7 @@ Begin a New Flight, World or Battle starts the saver at once, in place of what t
 | `--speed X` | Time multiplier (soak testing). Snapshots honour it too: `--times 60 --speed 20` simulates 1200 s |
 | `--battery` | Force the battery-quality path |
 | `--biome N` | Pin the biome, by number (1 to 9) or name; 0 or unset: the seed's own |
-| `--scene S` | `flight`, `microscope`, `battle` or `both` (all three by turns); overrides the menu's choice |
+| `--scene S` | `flight`, `microscope`, `battle`, `powder` or `both` (all of them by turns); overrides the menu's choice |
 | `--slide S` | The microscope's slide: `wild`, `dividing` or `soup`; unset, each world draws one |
 | `--view V` | What the battlefield is seen through: `strategic`, `satellite` or `thermal`; unset, what the menu says |
 | `--sound S` | When the battlefield is heard: `off`, `started` (only when somebody started the saver, as a preview is) or `always`; unset, what the menu says |
@@ -160,6 +170,7 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   - `Islands/`: floating islands' records, bounds and shading table. `Sky/`: the day clock and the key light. `Render/`: scene tiles.
   - `Microscope/`: the slides.
   - `Battle/`: the `Engagement` (which age, what sort of fight), the `Field` and the ways over it, the arms and units, `Command`, which posts the units, the generals' `Council` and the `Scheme` it settles on, and the `League` of houses.
+  - `Powder/`: the `Barrage`, all that is thrown and when, from a seed; the `Hue`s and which of them may meet; the `Berths` of each ball's grains; and the camera's `Gaze`.
   - `Config/`: command-line `Settings`, the views (`Scene`), the `Knobs` (every VR_* switch), biomes. `Diagnostics/`: the event log. `Math/`: smoothstep.
 - `Sources/Strata/`: the GPU and the app.
   - `GPU/`: the shader library and pipelines, and the uniform layouts the shader shares (`Frame`, `ShadowBake`, `VineBake`).
@@ -167,6 +178,7 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   - `Render/`: `Renderer` (simulation and frame setup) and its passes: bakes, scene, resolve and post, lamps, shadows, clouds, far heights, display.
   - `Microscope/`: the cultures (`Culture` and its three kinds, on a `Lab`), the `Dish` every display shares, what it is seen as (`Specks`, `Water`, and a `Plate` of trails for each display), `Kept`, a world put away, and `Microscope`, one display's look at it.
   - `Battle/`: `Theatre`, the fights one after another, which every display shares; `Fight`, what it asks of any of them; `Battle`, the soldiers on the GPU; `Board`, a display's map of them, and `Camera`, its photograph or thermal picture; `Pieces`, every vehicle and ship from above; and the `Ground` under it; `Truce`, a battle put away; and `Battlefield`, one display's view. `Craft+*.swift` draw every vehicle, siege engine, beast, aircraft and ship from straight above, in metres, with `CraftPen`, and `Pieces` puts them on the picture of any fight.
+  - `Powder/`: the `Studio` every display shares, with the grains, the clock and a frame for each size of display; the `Air`; and `Powder`, one display's view.
   - `Sound/`: what a fight says of itself each tick (`Din`), made into what is to be heard and when (`Score`), and played (`Synth`, `Orchestra`) from the `Bank` of recordings.
   - `Snapshot/`: `--screenshot` runs and their test modes (poses, listings, the VR_FLIGHT soak, VR_PATH replay, PNG).
   - `App/`: the idle agent, power and lock probes, fullscreen windows, dismissal, what is put away between showings (`Resume`), prefs and the menu bar item. `BugReport/`: the B-key report. `Server/`: `--serve`.
@@ -178,9 +190,11 @@ Live frame times are measured at `--size 3456x2234 --scale 1`: the scene renders
   mote, TAA, post and capture entry points).
 - `Shaders/Microscope/`: a second library, `Microscope.metallib`, for the cultures and the specks and water they are seen through, so no view's shaders weigh on another's.
 - `Shaders/Battle/`: a third, `Battle.metallib`, for the soldiers and the board they are seen on, and the same once more as `BattleCamera.metallib`, with what only the satellite's camera sees. `Shaders/Common/Random.metal` and `Light.metal` are what it shares with the microscope.
+- `Shaders/Powder/`: a fourth, `Powder.metallib`: the grains, the air and its pressure, the light in the dust, and the picture.
 - `tests/StrataTests/`: the shader's contracts with the CPU (`Shader/`: probe kernels built against `Shaders/` at test time) and the bug report's `state.json` against `bugclip.sh`.
 - `tools/golden.sh`: output regression check; renders a fixed set and compares sha256s with `tests/golden/manifest.sha256` (`tests/fixtures/golden_path.txt` is its recorded-path replay).
 - `tools/microscope/`: the workbench (`make culture`), which grows the saver's own cultures offline: stills, contact sheets over a number or a seed, clips, hour-long soaks with a census, division counts and frame times.
 - `tools/sound/`: `gather.py` makes the bank of recordings from its table, `takes.json`; `judge.py`, `sync.py` and `whole.py` measure what a fight sounds like, whether it comes with its picture, and what is left of a recording in it.
 - `tools/battle/`: the battlefield's workbench (`make battle`), which fights the saver's own battles offline: stills, clips, battles and whole wars logged side by side, one put away and taken up again, and frame times.
+- `tools/powder/`: the powder's workbench (`make powder`), which throws the saver's own powder offline: stills, contact sheets, clips in HDR, how full the screen is from moment to moment, hour-long soaks, frame times, and the programme of what is thrown.
 - `tools/`: `vrgpu` (the shared GPU lock) and `vrr` (the warm render server), the render sets `render.sh` and `golden.sh`, `mutants.py` (shows each unit test bites), `lint.sh` (unused shader code, `make lint`); `perf/` GPU and battery timing (`bench.sh`, `soak.sh`, `powersoak`); `frames/` measures and stacks rendered frame sequences; `sky/` mirrors the sky clock (VR_PATH files, the meteor schedule).
