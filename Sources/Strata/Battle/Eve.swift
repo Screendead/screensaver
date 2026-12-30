@@ -15,7 +15,8 @@ final class Night {
         let night: Night, depth: Depth
         init(_ night: Night, _ depth: Depth) { (self.night, self.depth) = (night, depth) }
         func tick(_ p: Pass, _ battle: Battle) { if depth == .ground { night.tick(battle) } }
-        func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { night.draw(e, gpu, look, battle, depth) }
+        func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { if depth == .chart { chart(e, gpu, look, battle, into: Board.light) } else { night.draw(e, gpu, look, battle, depth) } }
+        func chart(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle, into format: MTLPixelFormat) { if depth == .chart { night.chart(e, gpu, look, battle, into: format) } }
     }
     var parts: [any Layer] { [Part(self, .ground), Part(self, .men), Part(self, .chart)] }
     /// The units' camps, as posts; every fire, as its unit and its number there; and what has become of each unit.
@@ -45,16 +46,17 @@ final class Night {
         for i in c.units.indices { f[i] = Fate(left: eve.left[i], torch: eve.dark[i] ? 0 : 1, light: c.telling.light(c.units[i].side, at: battle.seconds)) }
     }
 
+    /// The plans lie over the men and their fires by night, and under them by day.
+    private func chart(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle, into format: MTLPixelFormat) {
+        let now = battle.command.time + (look.part - 1) / Float(Battle.rate)
+        guard now < 1 else { return }
+        if now < 0 { battle.havoc.atlas?.draw(e, gpu, look, inks: battle.lit(look), great: true, into: format) }
+        teller.lay(marks(battle, now, look), e, gpu, look, into: format)
+    }
     private func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle, _ depth: Depth) {
         var look = look, hour = Hour(size: SIMD2<Float>(battle.command.field.size), now: battle.command.time + (look.part - 1) / Float(Battle.rate), over: depth == .men ? 1 : 0)
         // The sun is up, and the last of the night has gone from the field.
         guard hour.now < 1 else { return }
-        if depth == .chart {
-            // The plans lie over the men and their fires by night, and under them by day.
-            if look.optic == Optic.strategic.number, hour.now < 0 { battle.havoc.atlas?.draw(e, gpu, look, inks: battle.lit(look), great: true) }
-            teller.lay(marks(battle, hour.now, look), e, gpu, look)
-            return
-        }
         e.setRenderPipelineState(gpu.shape("wholeVertex", "eveDarkFragment", Board.light, .veil))
         e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
         e.setFragmentBytes(&hour, length: MemoryLayout<Hour>.stride, index: 1)

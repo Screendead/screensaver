@@ -16,7 +16,7 @@ final class RaidEasel: Easel {
 
     private unowned let raid: Raid
     private var picture: MTLTexture!
-    private let feed = Feed()
+    private let feed = Feed(), overlay = Overlay()
     private let plan: MTLBuffer, planned: Int, still: MTLTexture, lettering: Lettering
     /// What is told of it, in the one place it has for words; and for each team's number, since when it has been on the picture, since when off it, and where.
     private let teller: Teller
@@ -44,17 +44,17 @@ final class RaidEasel: Easel {
     }
 
     func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
-        let m = raid.mission, site = raid.site, gpu = optic == .strategic ? raid.lab.gpu : raid.lab.gpu.camera, size = out.size, inks = raid.inks
+        let m = raid.mission, site = raid.site, size = out.size, inks = raid.inks
         if picture?.size != size { picture = raid.lab.texture(Board.light, size, drawn: true) }
-        let look = Look(raid, field: site.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: 1, fixed: fixed ?? (optic == .thermal ? raid.gunner.view(part, shape: Double(out.width) / Double(out.height)) : nil))
+        var gpu = optic == .strategic ? raid.lab.gpu : raid.lab.gpu.camera, look = Look(raid, field: site.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: 1, fixed: fixed ?? (optic == .thermal ? raid.gunner.view(part, shape: Double(out.width) / Double(out.height)) : nil))
         let now = Float(m.n - 1) + part, map = optic == .strategic, far = simd_length(site.size)
         var view = View(size: site.size, survey: min(now / Float(Mission.survey), 1.2), power: m.power ? 1 : 0, goal: UInt32(site.goal + 1), prize: m.prize)
         func found(_ p: SIMD2<Float>) -> Float { min(simd_distance(p, site.ways[0]) / far * 1.05, 1) }
 
-        // What is drawn under the people: doors where they hang, rounds, ways in, marks; and what is hatched.
-        var under: [Line] = [], over: [Line] = [], hatch: [Point] = []
+        // What is drawn under the people: doors where they hang; and what the leader has drawn, on the map or over the camera's picture: rounds, ways in, marks, and what is hatched.
+        var doors: [Line] = [], under: [Line] = [], over: [Line] = [], hatch: [Point] = []
         // What the leader drew goes from the picture in the second after the mark: `found` is then the tick at which it begins to.
-        let quiet = m.phase < .assault, gone: Float = quiet ? -1 : Float(m.mark ?? 0), chart = map && (quiet || now < gone + 36)
+        let quiet = m.phase < .assault, gone: Float = quiet ? -1 : Float(m.mark ?? 0), plans = optic != .thermal, chart = plans && (quiet || now < gone + 36)
         func ring(_ c: SIMD2<Float>, _ r: Float, kind: UInt32, ink: UInt32, born: Float, steps: Int = 16, into list: inout [Line]) {
             for k in 0..<steps { let a = Float(k) / Float(steps) * 2 * .pi, b = Float(k + 1) / Float(steps) * 2 * .pi; list.append(Line(a: c + SIMD2(cos(a), sin(a)) * r, b: c + SIMD2(cos(b), sin(b)) * r, found: gone, born: born, kind: kind, ink: ink)) }
         }
@@ -63,7 +63,7 @@ final class RaidEasel: Easel {
         }
         for (i, d) in site.doors.enumerated() where m.doors[i] < 2 {
             let t = d.north ? SIMD2<Float>(1, 0) : SIMD2(0, 1), hinge = d.at - t * 0.5
-            under.append(Line(a: hinge, b: hinge + (m.doors[i] == 0 ? t : d.through * 0.92), found: found(d.at), kind: Kind.door))
+            doors.append(Line(a: hinge, b: hinge + (m.doors[i] == 0 ? t : d.through * 0.92), found: found(d.at), kind: Kind.door))
         }
         let sets = Float(Mission.sets)
         for p in m.people where p.side == 1 && p.known && p.able && chart {
@@ -78,7 +78,7 @@ final class RaidEasel: Easel {
             }
         }
         // What it is all about, the one thing that stands out from the first moment: the room hatched and drawn round, or a ring about the thing; brighter still while it is spoken of.
-        if map, m.secured.map({ now < Float($0) + 30 }) ?? true {
+        if plans, m.secured.map({ now < Float($0) + 30 }) ?? true {
             let left = m.secured.map { max(1 - (now - Float($0)) / 30, 0) } ?? 1, f = min(now / 45, 1) * left * (now / 30 < m.roomUntil ? 2.2 : 1)
             if site.goal >= 0 {
                 let b = site.rooms[site.goal].box, c = [SIMD2(Float(b.x0), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y0)), SIMD2(Float(b.x1), Float(b.y1)), SIMD2(Float(b.x0), Float(b.y1))]
@@ -90,7 +90,7 @@ final class RaidEasel: Easel {
         // The council: each way in is laid over the plan in its turn, and then only the one the leader has settled on, until the team sets out.
         let first = Mission.survey + 20, each = (Mission.sets - 240 - first) / max(m.schemes.count, 1), turn = (m.n - first) / max(each, 1), settled = turn >= m.schemes.count
         let born = Float(settled ? first + m.schemes.count * each : first + turn * each)
-        if !m.schemes.isEmpty, m.n > Mission.survey, map {
+        if !m.schemes.isEmpty, m.n > Mission.survey, plans {
             if m.n < Mission.sets {
                 // Each drawn once, from where the team comes to what it is after.
                 for (k, way) in raid.routes[settled ? m.chosen : turn].enumerated() {
@@ -113,7 +113,7 @@ final class RaidEasel: Easel {
             }
         }
         // Once it has set out, each team's way is what is still before it: what has been walked is gone from the picture.
-        if m.phase >= .approach, m.phase < .out, map {
+        if m.phase >= .approach, m.phase < .out, plans {
             for (k, e) in m.elements.enumerated() {
                 var way: [SIMD2<Float>] = []
                 let lead = e.men.first { m.people[$0].able }.map { m.people[$0].at - m.people[$0].step * (1 - part) }
@@ -133,7 +133,7 @@ final class RaidEasel: Easel {
             }
         }
         // Where it is fetched, once it has sent for that.
-        if let called = m.called, m.kit.air, !site.afloat, m.victor == nil, map { ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: Float(called), into: &under) }
+        if let called = m.called, m.kit.air, !site.afloat, m.victor == nil, plans { ring(site.lz, 5, kind: Kind.chalk, ink: Ink.white, born: Float(called), into: &under) }
         // What every guard who is up can see, as far as the walls let him: arcs a pace apart, all but dark unless he makes somebody out.
         if map {
             let ink = inks[1]
@@ -202,9 +202,9 @@ final class RaidEasel: Easel {
             traces.removeAll { $0.kind == 4 }
         }
 
-        func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ buffer: MTLBuffer?) {
+        func bind(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ buffer: MTLBuffer?, into: MTLPixelFormat = Board.light) {
             var look = look
-            e.setRenderPipelineState(gpu.shape(vertex, fragment, Board.light))
+            e.setRenderPipelineState(gpu.shape(vertex, fragment, into))
             if let buffer { e.setVertexBuffer(buffer, offset: 0, index: 0) }
             e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
             inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
@@ -212,11 +212,22 @@ final class RaidEasel: Easel {
             e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
             e.setVertexTexture(raid.glow, index: 0)
         }
-        func strips<T>(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ values: [T], each: Int = 1, _ more: ((MTLRenderCommandEncoder) -> Void)? = nil) {
+        func strips<T>(_ e: MTLRenderCommandEncoder, _ vertex: String, _ fragment: String, _ values: [T], each: Int = 1, into: MTLPixelFormat = Board.light, _ more: ((MTLRenderCommandEncoder) -> Void)? = nil) {
             guard !values.isEmpty, let b = values.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
-            bind(e, vertex, fragment, b)
+            bind(e, vertex, fragment, b, into: into)
             more?(e)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: values.count * each)
+        }
+
+        func hatched(_ e: MTLRenderCommandEncoder, into format: MTLPixelFormat) {
+            guard !hatch.isEmpty, let b = hatch.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) else { return }
+            bind(e, "raidHatchVertex", "raidHatchFragment", b, into: format)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: hatch.count)
+        }
+        func words(_ e: MTLRenderCommandEncoder, into format: MTLPixelFormat) {
+            numbers(now, part)
+            lettering.draw(e, gpu, look, into: format)
+            teller.draw(m.telling, [], standards: [m.people.first { $0.side == 0 && $0.duty == Mission.Person.leader && $0.able }.map { $0.at - $0.step * (1 - part) }], labels: raid.labels, e, gpu, look, into: format)
         }
 
         let d = MTLRenderPassDescriptor()
@@ -228,13 +239,10 @@ final class RaidEasel: Easel {
         e.setFragmentBytes(&view, length: MemoryLayout<View>.stride, index: 1)
         e.setFragmentTextures([raid.cells, raid.glow, raid.shore], range: 0..<3)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        if !hatch.isEmpty, let b = hatch.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) {
-            bind(e, "raidHatchVertex", "raidHatchFragment", b)
-            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: hatch.count)
-        }
+        if map { hatched(e, into: Board.light) }
         bind(e, "raidLineVertex", "raidStrokeFragment", plan)
         e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: planned * 2)
-        strips(e, "raidLineVertex", "raidStrokeFragment", under, each: 2)
+        strips(e, "raidLineVertex", "raidStrokeFragment", map ? doors + under : doors, each: 2)
         strips(e, "raidTraceVertex", "raidTraceFragment", traces)
         for shade in [1, 0] as [UInt32] { strips(e, "raidManVertex", "raidManFragment", men) { var shade = shade; $0.setVertexBytes(&shade, length: 4, index: 3); $0.setVertexBytes(&view, length: MemoryLayout<View>.stride, index: 4) } }
         if optic == .satellite {
@@ -259,16 +267,23 @@ final class RaidEasel: Easel {
         Pieces.draw(e, gpu, optic == .satellite ? Array(pieces.dropFirst(site.parked.count)) : pieces, look, inks)
         strips(e, "raidLineVertex", "raidStrokeFragment", optic == .satellite ? over.filter { !inside($0.a) } : over, each: 2)
         strips(e, "blastVertex", "blastFragment", optic == .satellite ? bursts.filter { $0.size > 2 || !inside($0.at) } : bursts)
-        if map {
-            numbers(now, part)
-            lettering.draw(e, gpu, look)
-            teller.draw(m.telling, [], standards: [m.people.first { $0.side == 0 && $0.duty == Mission.Person.leader && $0.able }.map { $0.at - $0.step * (1 - part) }], labels: raid.labels, e, gpu, look)
-        }
+        if map { words(e, into: Board.light) }
         e.endEncoding()
 
         // The map as it is; the others through the camera.
         // A clear night, and little air between: moonlight has black in it.
-        guard map else { feed.take(cb, raid.lab, picture, look, air: SIMD4(-1, 0, 520, 0.97), into: out); return }
+        guard map else {
+            feed.take(cb, raid.lab, picture, look, air: SIMD4(-1, 0, 520, 0.97), into: out)
+            if optic == .satellite {
+                overlay.lay(cb, raid.lab, look, into: out) { e, map, chart in
+                    (gpu, look) = (map, chart)
+                    hatched(e, into: Overlay.format)
+                    strips(e, "raidLineVertex", "raidStrokeFragment", under, each: 2, into: Overlay.format)
+                    words(e, into: Overlay.format)
+                }
+            }
+            return
+        }
         let last = cb.makeComputeCommandEncoder()!
         last.setComputePipelineState(gpu.pipeline("present")!)
         last.setTextures([picture, out, still], range: 0..<3)

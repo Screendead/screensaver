@@ -3,9 +3,9 @@ import simd
 import StrataCore
 
 /// A battle as an aircraft's camera sees it, and as its thermal sight does (Shaders/Battle/Scape.metal, Troop.metal and Reek.metal): one display's, in place of the strategist's map.
-/// Neither has anything on it that is not in the field.
+/// Neither has anything in it that is not in the field; over the satellite's lie the generals' plans and words.
 final class Camera {
-    private let scape = Scape(), feed = Feed(), entry = Entry()
+    private let scape = Scape(), feed = Feed(), entry = Entry(), overlay = Overlay()
     private var umbra: MTLTexture!, picture: MTLTexture!
 
     func draw(_ cb: MTLCommandBuffer, _ look: Look, _ battle: Battle, into out: MTLTexture) {
@@ -136,6 +136,23 @@ final class Camera {
         lay(.air, e)
         e.endEncoding()
         feed.take(cb, lab, picture, look, air: Camera.air(battle.engagement.action), into: out)
+        guard look.optic == Optic.satellite.number else { return }
+        overlay.lay(cb, lab, look, into: out) { e, gpu, look in
+            var look = look
+            let inks = battle.lit(look), standards = havoc.officers(part).filter { $0.rank == 0 }
+            atlas.draw(e, gpu, look, inks: inks, great: battle.command.time < 0 ? false : nil, into: Overlay.format)
+            // Whoever's words they are stands under a standard, as he does on the map.
+            if !standards.isEmpty, let b = standards.withUnsafeBytes({ gpu.device.makeBuffer(bytes: $0.baseAddress!, length: $0.count) }) {
+                e.setRenderPipelineState(gpu.shape("bannerVertex", "bannerFragment", Overlay.format))
+                e.setVertexBuffer(b, offset: 0, index: 0)
+                e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
+                inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
+                e.setVertexBytes(&tale, length: MemoryLayout<Havoc.Tale>.stride, index: 3)
+                e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)
+                strips(e, standards.count)
+            }
+            for l in battle.layers { l.chart(e, gpu, look, battle, into: Overlay.format) }
+        }
     }
 }
 
