@@ -1,0 +1,25 @@
+name: Glass pictures
+on:
+  push:
+    branches: [wip/glass-pictures]
+concurrency:
+  group: glass-pictures
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcrun metal --version 2>/dev/null || xcodebuild -downloadComponent MetalToolchain
+      - run: which ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg
+      - run: zsh tools/glass/mini.sh . && ls -la build/glass
+      - run: |
+          mkdir -p out
+          while read -r line; do [ -n "$line" ] && echo "+ $line" && time eval "build/glass/glass $line"; done < tools/glass/shots.txt 2>&1 | tee out/log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: out
+          retention-days: 3

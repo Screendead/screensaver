@@ -1,0 +1,2 @@
+clip out/glass.mp4 --size 1728x1116 --seed 1 --from 56 --secs 20
+clip out/glass2.mp4 --size 1728x1116 --seed 3 --from 80 --secs 20
