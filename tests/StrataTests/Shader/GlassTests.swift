@@ -28,7 +28,7 @@ final class GlassTests: XCTestCase {
         for ((name, c), g) in zip(cpu, gpu) { XCTAssertEqual(c, Int(g), name) }
     }
 
-    private struct Meeting { var angle: Float = 0, gap: Float = 0, wedge: Float = 0, pitch: Float = 0, wet: Float = 0, hue: Float = 0.5, bend: Float = 0, widens: Float = 0, off: Float = 0, step: Float = 0, order: Int32 = 0, pad: Float = 0 }
+    private struct Meeting { var angle: Float = 0, gap: Float = 0, wedge: Float = 0, pitch: Float = 0, wet: Float = 0, hue: Float = 0.5, bend: Float = 0, widens: Float = 0, off: Float = 0, step: Float = 0, order: Int32 = 0, gone: Float = 1000 }
     private struct Leaving {
         var back: Float = 0, passes: Float = 0, mirrored: (Float, Float) = (0, 0), passed: (Float, Float) = (0, 0), widens: (Float, Float) = (0, 0), fans: Float = 0, pad: Float = 0
         var ways: SIMD2<Float> { SIMD2(atan2(mirrored.1, mirrored.0), atan2(passed.1, passed.0)) }
@@ -56,6 +56,14 @@ final class GlassTests: XCTestCase {
         XCTAssertGreaterThan(abs(bent[1].passed.1), abs(bent[0].passed.1) + 0.02)
         XCTAssertEqual(abs(thrown[0].passed.1), 0.650 / 2, accuracy: 0.01)
         XCTAssertEqual(abs(thrown[1].passed.1), 0.410 / 2, accuracy: 0.01)
+    }
+
+    // A lamp that drifts through a crack would throw all its light from one side of it to the other within a frame, if the crack stood as it does elsewhere.
+    func testACrackGivesWayToALampBitByBit() throws {
+        let near = try meet((0...120).map { Meeting(angle: degrees(60), gap: 900, gone: Float($0) / 2) }).map(\.back)
+        XCTAssertLessThan(near[0], 1e-3)
+        XCTAssertGreaterThan(near[120], 0.999)
+        XCTAssertLessThan(zip(near, near.dropFirst()).map { abs($1 - $0) }.max()!, 0.25)
     }
 
     // A ray stands for a strip of its beam. How fast that strip widens after a crack has to be how fast two rays beside each other part, or caustics would be

@@ -53,6 +53,7 @@ MUTANTS = [
     ('GlassTests/testLayoutsMatchTheShader', C + 'Glass/Pane.swift', 'struct Look { var fade: Float, headroom: Float, encoded: UInt32 }', 'struct Look { var headroom: Float, fade: Float, encoded: UInt32 }'),
     ('GlassTests/testLightObeysTheGlass', 'Shaders/Glass/Trace.metal', 'sin(2 * M_PI_F * air * f.gap * out / nm)', 'sin(M_PI_F * air * f.gap * out / nm)'),
     ('GlassTests/testLightObeysTheGlass', 'Shaders/Glass/Trace.metal', 'order * (1 - f.wet) * 0.001', 'order * 0.001'),
+    ('GlassTests/testACrackGivesWayToALampBitByBit', 'Shaders/Glass/Common.metal', 'max(wet, 1 - smoothstep(0.0, 24.0, gone))', 'wet'),
     ('GlassTests/testAStripWidensAsItsRaysPart', 'Shaders/Glass/Trace.metal', '2 * f.bend * r.wide', 'f.bend * r.wide'),
     ('GlassTests/testAStripWidensAsItsRaysPart', 'Shaders/Glass/Trace.metal', 'm.y * push * 240 * step', 'push * 240 * step'),
     ('GlassTests/testAMomentComesOutTheSameFromTheSheetThatWasKept', C + 'Glass/Pane.swift', 'Pane.replayed * Pane.rate } ?? past.first', '0 } ?? past.first'),

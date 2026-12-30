@@ -62,7 +62,8 @@ static inline Hit next(device const Shard* shards, device const ushort* map, dev
     return hit;
 }
 
-struct Ray { float2 at, way; float wide, widens, fan, fans, power; uint last; };
+// `gone`: how far it has come from its lamp.
+struct Ray { float2 at, way; float wide, widens, fan, fans, power; uint last; float gone; };
 // Cauchy's curve for a dense flint, steepened.
 static inline float indexOf(float hue) { return 1.5 + 0.16 * (hue * hue * 0.6 + hue * 0.4 - 0.35); }
 
@@ -118,10 +119,10 @@ static inline bool passed(thread Ray& r, thread const Face& f, float hue, float 
 }
 
 // The crack's own smooth curve, and the shallow waves that a running crack leaves on its faces.
-static inline Face faceOf(device const Shard* shards, uint id, float v) {
+static inline Face faceOf(device const Shard* shards, uint id, float v, float gone) {
     const Shard s = shards[id];
     const float2 d = float2(s.b) - float2(s.a);
-    const float len = max(length(d), 0.01), run = s.along + v * len, wet = wetness(s.full[0], s.full[1], v), high = 0.03 * (1 - wet), f = s.tree * 1.7;
+    const float len = max(length(d), 0.01), run = s.along + v * len, wet = eased(wetness(s.full[0], s.full[1], v), gone), high = 0.03 * (1 - wet), f = s.tree * 1.7;
     const float turn = mix(s.heading[0], s.heading[1], v) + high * (0.7 * sin(run / 13 + f) + 0.3 * sin(run / 4.3 + f * 2.3));
     const float bend = (s.heading[1] - s.heading[0]) / len + high * (0.7 / 13 * cos(run / 13 + f) + 0.3 / 4.3 * cos(run / 4.3 + f * 2.3));
     return { float2(cos(turn), sin(turn)), float2(-d.y, d.x) / len, bend, s.gap * smoothstep(0.0, 0.05, s.young), s.wedge, s.pitch, wet };
@@ -132,7 +133,7 @@ static inline Ray sent(constant Lamp& l, uint j, uint k, thread float& hue) {
     const uint place = j / l.hues, places = l.rays / l.hues;
     const float f = (place + 0.5) / places, q = f - 0.5;
     hue = l.hues > 1 ? saturate(l.hue + ((float(j % l.hues) + fract(place * 0.618034)) / l.hues - 0.5) * l.band) : l.hue;
-    Ray r = { l.at, 0, 0, 0, 0, 0, l.power / l.rays, 0 };
+    Ray r = { l.at, 0, 0, 0, 0, 0, l.power / l.rays, 0, 0 };
     float a = l.way;
     if (k == LASER) {                       // brightest in the middle, as a laser is
         a += q * l.spread;
@@ -181,14 +182,14 @@ kernel void trace(device const Shard* shards [[buffer(0)]], device const ushort*
         const uint k = atomic_fetch_add_explicit(&counts[l.kind], 1, memory_order_relaxed);
         if (k < ROOM) strips[l.kind * ROOM + k] = { r.at, r.way, h.far, r.wide, r.widens, r.fan, r.fans, power, hue, 0 };
         if (h.id == 0) continue;
-        const Face f = faceOf(shards, h.id, h.v);
+        const Face f = faceOf(shards, h.id, h.v, r.gone + h.far);
         if (l.kind == LASER) {              // the washes light a crack from around it (Faces.metal)
             const uint3 v = uint3(c * power * 4e5 * (1 - f.wet) + dice);
             const uint to = h.id * 6 + (dice.x < h.v ? 3 : 0);
             for (uint q = 0; q < 3; q++) atomic_fetch_add_explicit(&tally[to + q], v[q], memory_order_relaxed);
         }
         r.at += r.way * h.far;
-        (r.wide += r.widens * h.far, r.fan += r.fans * h.far, r.power *= exp(-h.far / FADES) * 0.95, r.last = h.id);
+        (r.wide += r.widens * h.far, r.fan += r.fans * h.far, r.power *= exp(-h.far / FADES) * 0.95, r.last = h.id, r.gone += h.far);
         const float back = turned(f, meeting(f, r.way).x, hue);
         if (r.power * back > cut && top < 13) { stack[top] = mirrored(r, f); stack[top++].power *= back; }
         r.power *= 1 - back;

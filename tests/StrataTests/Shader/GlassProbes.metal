@@ -17,14 +17,14 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
 }
 
 // A ray that comes in at `angle` to an upright crack that bends, `off` units across its beam, whose rays go apart by `widens` a unit.
-struct Meeting { float angle, gap, wedge, pitch, wet, hue, bend, widens, off, step; int order; float pad; };
+struct Meeting { float angle, gap, wedge, pitch, wet, hue, bend, widens, off, step; int order; float gone; };
 struct Leaving { float back, passes; float mirrored[2], passed[2], widens[2], fans, pad; };
 // What becomes of it, one for each meeting: how much is turned back, whether there is a way through, and which way each part leaves and how fast its strip widens.
 kernel void probeMeet(device const Meeting* in [[buffer(0)]], device Leaving* out [[buffer(1)]], uint i [[thread_position_in_grid]]) {
     const Meeting q = in[i];
     const float a = q.angle + q.widens * q.off;
-    Ray r = { 0, float2(cos(a), sin(a)), 1, q.widens, 0, 0, 1, 0 };
-    Face f = { float2(0, 1), float2(-1, 0), q.bend, q.gap, q.wedge, q.pitch, q.wet };
+    Ray r = { 0, float2(cos(a), sin(a)), 1, q.widens, 0, 0, 1, 0, q.gone };
+    Face f = { float2(0, 1), float2(-1, 0), q.bend, q.gap, q.wedge, q.pitch, eased(q.wet, q.gone) };
     // The part of the crack that this ray meets is `off` across the beam away, and turned by so much.
     const float turn = M_PI_2_F + q.bend * q.off * footing(f, float2(cos(q.angle), sin(q.angle)));
     f.along = float2(cos(turn), sin(turn));
