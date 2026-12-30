@@ -168,7 +168,7 @@ package final class Studio {
         let m = moment(plate?.size ?? SIMD2(1, 1), ticks: ticks)
         for b in [left, plate?.frame].compactMap({ $0 }) { p.run("wipe", SIMD3(b.length / 16, 1, 1), by: nil, buffers: [(b, 0)]) }
         for c in clouds {
-            let own = [(grains, c.first * Studio.grain), (ways, c.first * 8), (air.given, 0), (left, 0)], all = SIMD3(c.count, 1, 1), t = [air.now, air.light, air.eddy]
+            let own = [(grains, c.first * Studio.grain), (ways, c.first * 8), (air.given, 0), (left, 0)], all = SIMD3(c.count, 1, 1), t = [air.now, air.light, air.eddy, air.cast]
             if let plate { p.run("carryShown", all, by: nil, textures: t, buffers: own + [(plate.frame, 0)], m, c.ball) } else { p.run("carryUnseen", all, by: nil, textures: t, buffers: own, m, c.ball) }
         }
         plate?.drawn = n
