@@ -79,11 +79,12 @@ final class PowderTests: XCTestCase {
             let s = try XCTUnwrap(Studio(gpu: gpu, seed: 5, aspect: 1.55, tick: tick))
             s.run(to: end - 2, pace: 2)
             s.picture(at: end, into: Snapshot.sheet(gpu.device, size), pace: 2)
-            return Dictionary(uniqueKeysWithValues: s.tell(size).filter { $0.grains > 20_000 }.map { ("\($0.hue) \($0.strike)", $0.grains) })
+            return Dictionary(uniqueKeysWithValues: s.tell(size).map { ("\($0.hue.at) \($0.strike)", $0.grains) })
         }
         let stayed = try air(0), back = try air(end)
-        XCTAssertGreaterThan(stayed.count, 4)
+        XCTAssertGreaterThan(stayed.values.filter { $0 > 100_000 }.count, 4)
         XCTAssertEqual(Set(stayed.keys), Set(back.keys))
-        for (ball, n) in stayed { XCTAssertEqual(Double(back[ball] ?? 0) / Double(n), 1, accuracy: 0.05, ball) }
+        // The air under them was not quite the same twelve seconds ago, so a few grains live a little longer or less.
+        for (ball, n) in stayed { XCTAssertEqual(Double(back[ball] ?? 0), Double(n), accuracy: max(0.05 * Double(n), 5000), ball) }
     }
 }

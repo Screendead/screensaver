@@ -64,8 +64,6 @@ What each side has left stands in the lower left corner of all three, sort by so
 
 And it can be heard, if you start it yourself or have set Sound to Always. What you hear are recordings, firearms in front: single shots and volleys where the firing is, machine guns in whole bursts, and over them guns, shell bursts and bombs, each once, at the moment it is seen, as loud and as long as it is large, and gone with it; no voices, and by day hardly more than wind under them. Before gunpowder it is steel, hooves, wheels and arrows. A whistle sends a wave over the top, a horn calls a storm back, a klaxon says that a raid has been discovered. Every kind of fight is about as loud as the others. The keys for the volume leave the saver up. The recordings are not in this repository, because their licence does not let them be passed on as sounds: `tools/sound/gather.py` cuts them out of the Sonniss GDC Game Audio bundles, if you have those, by the table beside it, and `make` packs what it made into the app. Without them the battlefield is silent.
 
-## How it runs
-
 ## Powder
 
 A fourth view: balls of dry neon pigment are hurled into black air from beyond the edge of the screen and burst where they meet, into crowns, rays, sheets and rolling clouds that hang, curl and sink while the next strike tears through them. Some come past the lens on their way. Every ten to fifteen seconds an act ends in a great strike of three to five large balls at once, each of which bursts back into the wedge it came by, so that no colour hides another.
@@ -81,6 +79,8 @@ A fifth view: a sheet of solid glass, seen flat on, that breaks and heals withou
 Five lasers and three white beams shine in from the edges, turning slowly, and light is slowed until you can see it travel. Nine million photons cross the sheet at a time, each with a wavelength of its own, and what happens to one at a crack is what happens to light: it is reflected at both faces of the thin gap, and the two reflections interfere, as in a soap film; past the critical angle all of it is turned back, but for what tunnels through; what goes on is bent by the wedge between the faces, violet more than red, and where the faces are ribbed, as broken glass is, it is diffracted into orders. So white light comes apart into spectra, light that cannot get out fills a piece with its colour, and where the melt has closed a crack the beam runs straight on. A crack shows the light that reaches it, and no light of its own but a flash as it opens.
 
 Nothing blooms: a photon is a hard line of pixels from where it was to where it is. Brightness above white is as at the microscope. The lasers' colours wander along the spectrum over some minutes. Every display shows the same sheet.
+
+## How it runs
 
 `install.sh` builds the app, copies it to `~/Applications/VoxelReverie.app` and registers a login agent (`com.jacklusher.voxelreverie`). The agent watches HID idle time:
 
