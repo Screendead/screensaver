@@ -1,0 +1,5 @@
+sheet out/seeds1.png --size 1152x744 --seed 1 --at 50,58,66,74,82,90 --columns 3
+sheet out/seeds2.png --size 1152x744 --seed 2 --at 50,58,66,74,82,90 --columns 3
+still out/native.png --size 3456x2234 --seed 1 --at 70
+clip out/glass.mp4 --size 3456x2234 --seed 1 --from 56 --secs 20
+bench --size 3456x2234 --seed 1 --from 60 --secs 2
