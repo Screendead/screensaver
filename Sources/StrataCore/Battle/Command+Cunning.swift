@@ -25,7 +25,9 @@ extension Command {
         var best: Float = 1.2, target: SIMD2<Float>?
         for g in s.sightings where g.strength > 0 && time - g.time < 6 { let m = s.chart.read(g.at); if m[2] - 1.5 * m[0] > best { (best, target) = (m[2] - 1.5 * m[0], g.at) } }
         guard let target, let battery = units.first(where: { $0.side == s.side && $0.arm == .guns && $0.report.men >= 2 }) else { return }
-        for _ in 0..<(field.size.x > 1200 ? 22 : 8) {
+        let many = field.size.x > 1200 ? 22 : 8
+        spent[s.side] += Double(many) * Purse[era].rocket
+        for _ in 0..<many {
             let to = simd_clamp(target + SIMD2(dice.normal(), dice.normal()) * 34, SIMD2(4, 4), SIMD2<Float>(field.size) - 4)
             strikes.append(Strike(from: battery.report.at + SIMD2(dice.normal(), dice.normal()) * 14, to: to, delay: dice.uniform(0.43, 0.96), size: 10, side: s.side, kind: .rocket))
         }

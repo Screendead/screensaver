@@ -28,6 +28,7 @@ extension Armada {
         let a = ships[i], e = ships[t], far = simd_distance(a.at, e.at), rig = rigs(i)
         ships[i].load[k] = g.load * dice.uniform(0.8, 1.25)
         let many = dream ? 1 : g.shots
+        pay(a.side, g.kind, many)
         for s in 0..<many {
             let from = a.at + heading(a.head) * rig.long * dice.uniform(-0.35, 0.35), flight = far / g.speed + 0.25
             let to = e.at + heading(e.head) * (e.speed * flight + rigs(t).long * dice.uniform(-0.42, 0.42)) + SIMD2(dice.normal(), dice.normal()) * g.spread * far / g.range
@@ -66,6 +67,7 @@ extension Armada {
             ships[i].aim = bearing(out)
             ships[i].load[k] = g.load * dice.uniform(0.85, 1.2) / (0.45 + 0.55 * min(a.crew, 1))
             let many = dream ? 3 : g.shots, worth = g.power * Float(g.shots) / Float(many)
+            pay(a.side, g.kind, many)
             for s in 0..<many {
                 let x = 0.42 - 0.84 * Float(s) / Float(max(many - 1, 1)), late = Float(s) / Float(many) * 1.5 + dice.uniform(0, 0.08), from = a.at + way * (x * rig.long + a.speed * late) + out * rig.wide * 0.5
                 // A shot along the whole length of her does the most harm.
@@ -110,6 +112,7 @@ extension Armada {
         // End on only half of them bear.
         let bears = abs(simd_dot(heading(a.head), d / max(far, 1))), many = max(Int((Float(g.shots) * (bears > 0.88 ? 0.5 : 1)).rounded()), 1)
         ships[i].load[k] = g.load * dice.uniform(0.9, 1.15)
+        pay(a.side, g.kind, many)
         // Whoever lies still is soon found.
         ships[i].found += e.lame ? 3 : 1
         ships[i].heat = 1
@@ -150,7 +153,9 @@ extension Armada {
         }
     }
     /// A torpedo or a missile, an aircraft: it takes the first empty place there is.
+    private mutating func pay(_ side: UInt8, _ kind: Gun.Kind, _ many: Int) { if !dream { bill[Int(side)] += Double(many) * (Purse[era].guns[kind] ?? 0) } }
     @discardableResult mutating func run(_ r: Runner) -> Int {
+        switch r.kind { case .torpedo: pay(r.side, .torpedo, 1); case .missile: pay(r.side, .missile, 1); case .interceptor: pay(r.side, .shield, 1); default: break }
         if let k = runners.firstIndex(where: { $0.kind == .none }) { runners[k] = r; return k }
         runners.append(r)
         return runners.count - 1
@@ -173,6 +178,7 @@ extension Armada {
         guard let j = found else { return }
         let r = runners[j], fast = r.kind == .missile
         ships[i].heat = max(a.heat, 0.5)
+        pay(a.side, .flak, 1)
         if era == .worldWar {
             bang(.flak, r.at + heading(r.head) * r.speed * 0.15 + SIMD2(dice.normal(), dice.normal()) * g.spread, 5)
         } else { tracer(i, r.at + SIMD2(dice.normal(), dice.normal()) * g.spread, g) }
@@ -189,6 +195,7 @@ extension Armada {
             for k in 0..<4 { smoke(.fire, r.at + heading(r.head) * Float(k) * 3, 2.5 + Float(k) * 0.5, life: 6) }
             bang(.splash, r.at + heading(r.head) * 12, 6, late: 0.5)
             admirals[Int(r.side)].downed += 1
+            if !dream { bill[Int(r.side)] += r.kind == .helicopter ? Purse[era].craft[.liftHelicopter] ?? 0 : Purse[era].wing }
         }
         runners[j].kind = .none
     }

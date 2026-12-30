@@ -27,7 +27,7 @@ final class Lettering {
         /// Where in its box a letter stands, in pixels from the left and from above.
         let foot: SIMD2<Float>
     }
-    private static let letters = Array(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~—–’“”°·×→←↑↓é".utf16)
+    private static let letters = Array(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~£—–’“”°·×→←↑↓é".utf16)
     private static let place = Dictionary(uniqueKeysWithValues: letters.enumerated().map { ($1, $0) })
 
     private let device: MTLDevice, face: Face, lining: Bool, lock = NSLock()
@@ -90,10 +90,18 @@ final class Lettering {
         var x: Float = 0
         return figures.utf16.map { u in
             // What sets off the thousands takes no more room than it needs.
-            let digit = u >= 48 && u <= 57, own = (digit ? digits[Int(u) - 48] : all * 0.42) * size, room = digit ? all * 1.06 * size : own
+            let digit = u >= 48 && u <= 57, own = (digit ? digits[Int(u) - 48] : u == 44 || u == 46 ? all * 0.42 : sign(u)) * size, room = digit ? all * 1.06 * size : own
             defer { x += room }
             return (Lettering.place[u] ?? 0, x + (room - own) / 2, x + room)
         }
+    }
+    /// How wide the sign of a money or the letter behind a number is, of the size.
+    private var signs: [UInt16: Float] = [:]
+    private func sign(_ u: UInt16) -> Float {
+        if let w = signs[u] { return w }
+        let w = room(String(utf16CodeUnits: [u], count: 1), size: 100).x / 100
+        signs[u] = w
+        return w
     }
     /// How wide each digit is, of the size.
     private lazy var digits: [Float] = {

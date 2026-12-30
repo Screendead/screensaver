@@ -122,6 +122,8 @@ extension Command {
                 if siege.began == nil, g.aim < 0 { g.next = time + 2.5 * g.every }
                 let far = simd_distance(to, g.at), stray = SIMD2(dice.normal(), dice.normal()) * (2 + 0.012 * far)
                 strikes.append(Strike(from: g.at, to: to + stray, delay: max(far / 180, 0.3), size: g.burst, side: 0, kind: .shell))
+                let thrower = era.troops.first { $0.drill.craft == g.craft.rawValue }
+                spent[0] += thrower.map { Purse[era].shots[$0.slot] } ?? Purse[era].stone
                 (g.loosed, g.shots, g.head, g.lands) = (time, g.shots + 1, simd_normalize(to - g.at), time + max(far / 180, 0.3))
             }
             siege.engines[e] = g

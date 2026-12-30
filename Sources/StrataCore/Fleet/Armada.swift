@@ -124,6 +124,8 @@ package struct Armada: Codable {
     /// How near the two fleets are, and when they first met.
     package internal(set) var gap: Float = 9999, met: Float?
     package internal(set) var victor: Int?
+    /// What each side has fired and lost out of the air, in the money of the age (Purse).
+    var bill = [0.0, 0.0]
     var dice: Dice
     package internal(set) var puff = 0
     package internal(set) var sketches: [Sketch] = []

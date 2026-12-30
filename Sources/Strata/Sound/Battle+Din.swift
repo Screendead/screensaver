@@ -6,8 +6,9 @@ import StrataCore
 // far above it. That is its arms: who fires, where, and every gun and burst at the moment it is seen; where blades meet; what rides and drives. Nobody up
 // there hears a voice or a footfall, and none is said.
 extension Battle {
-    /// The parts of the field the noises are counted in, how many numbers each has, and how many single things a tick may tell of beside them.
-    static let heardAcross = 12, heardDown = 8, heardCounts = 72, heardEvents = 96, heardWords = heardAcross * heardDown * heardCounts + 1 + heardEvents * 4
+    /// The parts of the field the noises are counted in, how many numbers each has, and how many single things a tick may tell of beside them; then how often each side's men have fired, by
+    /// sort of troops, sixteen numbers to a side.
+    static let heardAcross = 12, heardDown = 8, heardCounts = 72, heardEvents = 96, heardSpent = heardAcross * heardDown * heardCounts + 1 + heardEvents * 4, heardWords = heardSpent + 4 * 16
     /// Where in a part's numbers each kind begins: who fired, who moves and how fast, by sort of troops; then the men in hand, running, fallen and at grips; then the bursts,
     /// their sizes, their kinds, and the shells on their way down. And the number that says a single thing is a gun: below it, a burst.
     static let heardFired = 16, heardMoving = 32, heardSpeed = 48, heardHand = 64, heardBursts = 68, heardGun = 16

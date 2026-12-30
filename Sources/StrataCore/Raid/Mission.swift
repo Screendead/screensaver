@@ -78,6 +78,8 @@ package struct Mission: Codable {
     package var schemes: [Gambit] = [], chosen = 0
     /// The tick at which he began to think again; what he can then do; and which of it he settles on, once it has been thought through for him.
     package var wonders: Int?, choices: [Int] = [], answer: Int?
+    /// What each side has fired, in the money of the age (Purse).
+    var spent = [0.0, 0.0]
     package var shots: [Shot] = [], bangs: [Bang] = [], traces: [Trace] = [], says: [Dispatch] = []
     package var victor: Int?, ended = "", fled = false
     /// What is told of it in words (Mission+Telling.swift); whether it went in because it was found out; whether its end has been told, and that the first of those it came for is out of the house.
@@ -258,6 +260,7 @@ package struct Mission: Codable {
         // The team has night sights and the garrison has not: in the dark a guard hardly hits beyond a few metres, and at all only where he has seen a flash.
         if p.side == 1, light(site, q.at) < 0.25 { chance *= d < 5 ? 0.6 : q.fired < n - 20 ? 0.15 : 0.3 }
         let hit = dice.uniform() < chance, from = p.at + dir * 0.45, wide = SIMD2(-dir.y, dir.x) * dice.uniform(-0.09, 0.09), past = from + (dir + wide) * (d + 40)
+        spent[Int(p.side)] += Purse[era].shots[0]
         shots.append(Shot(from: from, to: hit ? q.at : from + (past - from) * site.reach(from, past, north, west), born: n, side: p.side, hit: hit))
         let quiet = p.side == 0 && kit.quiet
         noise(site, gunner ? .automatic : .rifle, at: p.at, reach: quiet ? 13 : 95, loud: !quiet, power: quiet ? 0.2 : 1, whose: i + 1)

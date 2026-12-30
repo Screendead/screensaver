@@ -19,10 +19,17 @@ package struct Tally: Equatable {
         var kin: String, place: Int, first = 0
     }
     package var rows: [Row] = []
+    /// What it has cost each side so far, in the money of the age, and what that row is called; and the same as it is written.
+    package var cost: [Double], coin: String
+    package var bill: [String] { cost.map(purse.said) }
+    private let purse: Purse
     package static let most = 7
+    package static func == (a: Tally, b: Tally) -> Bool { a.rows == b.rows && a.bill == b.bill && a.coin == b.coin }
 
     /// `all`: what the first row counts, which are the rows that are `counted`.
-    init(_ all: String, _ sorts: [Row], sides: Int) {
+    init(_ all: String, _ sorts: [Row], sides: Int, cost: [Double], _ era: Era) {
+        (self.cost, purse) = (cost, Purse[era])
+        coin = purse.coin.isEmpty ? "Cost" : "Cost in " + purse.coin
         var rows = sorts.filter { $0.first > 0 }.sorted { $0.place < $1.place }
         // The smallest sorts that have a name in common go together first.
         while rows.count >= Tally.most, let kin = Set(rows.map(\.kin)).map({ k in (k, rows.filter { $0.kin == k }) }).filter({ $0.1.count > 1 }).min(by: { ($0.1.reduce(0) { $0 + $1.first }, $0.0) < ($1.1.reduce(0) { $0 + $1.first }, $1.0) }) {
@@ -113,7 +120,23 @@ extension Command {
             let there = above(after: 0), craft = era == .drones ? Craft.quadcopter : .liftHelicopter, k = craft.called
             for s in 0..<sides { c.add(k.name, .craft(craft), s, there?.side == UInt32(s) ? 1 : 0, of: 1, kin: k.kin, place: k.place) }
         }
-        return Tally("Men", c.rows, sides: sides)
+        return Tally("Men", c.rows, sides: sides, cost: cost, era)
+    }
+}
+extension Command {
+    /// `fired`: how often a side's men have fired in a tick, by sort of troops.
+    package func pay(_ side: Int, _ fired: [Int]) {
+        let shots = Purse[era].shots
+        for (t, n) in zip(era.troops, fired) where n > 0 { spent[side] += Double(n) * Double(max(t.drill.rounds, 1)) * shots[t.slot] }
+    }
+    /// Whoever has fallen or gone, whatever is broken, and what has been fired and flown.
+    fileprivate var cost: [Double] {
+        let purse = Purse[era]
+        var all = spent
+        for u in units where !u.phantom { all[u.side] += Double(max(Float(u.men) - u.report.men - u.report.broken, 0)) * purse.troops[u.troop.slot] }
+        besieging?.count(self) { craft, n, first in all[0] += Double(first - n) * (purse.craft[craft] ?? 0) }
+        if let s = skies?.s { for k in all.indices { all[k] += s.spent[k] }; for b in s.batteries where !b.alive && !beaten[b.side] { all[b.side] += purse.craft[b.kind == .jammer ? .jeep : .flak] ?? 0 } }
+        return all
     }
 }
 extension Troop {
@@ -150,6 +173,16 @@ extension Skies {
 }
 
 extension Mission {
+    /// The team are the best of their age, and the garrison are its foot.
+    fileprivate var cost: [Double] {
+        let purse = Purse[era], best = era.troop(.raiders).map { purse.troops[$0.slot] } ?? 2 * purse.troops[0]
+        var all = spent
+        for p in people where p.side < 2 && p.health <= 0 { all[Int(p.side)] += p.side == 0 ? best : purse.troops[0] }
+        return all
+    }
+}
+
+extension Mission {
     /// The team, whether it is on its way, in the place or out of it, and those of the garrison who have not given in; whoever it has come for is counted with whoever has him.
     package func tally(_ site: Site) -> Tally {
         var c = Count(sides: 2)
@@ -167,7 +200,20 @@ extension Mission {
         for p in site.parked where p.side < 2 { if let craft = Craft(rawValue: p.craft) { add(craft, Int(p.side), 1, of: 1) } }
         // The aeroplane that took the photographs is there until it has flown over.
         for v in craft { if let craft = Craft(rawValue: v.craft) { add(craft, Int(v.side), v.at.x < site.size.x + 40 && v.at.y < site.size.y + 40 ? 1 : 0, of: 1) } }
-        return Tally("Men", c.rows, sides: 2)
+        return Tally("Men", c.rows, sides: 2, cost: cost, era)
+    }
+}
+
+extension Armada {
+    /// A ship that is sunk or taken is lost whole; of one that is only hurt, less than half of what was shot off her must be built anew.
+    fileprivate var cost: [Double] {
+        let purse = Purse[era], rigs = navy.rigs
+        var all = bill
+        for a in ships {
+            let lost = a.state == .sinks || a.state == .struck || a.gone > 0.5 || a.side != a.first
+            all[Int(a.first)] += purse.ships[Int(a.rig)] * (lost ? 1 : 0.4 * Double(min(max(1 - a.hull / rigs[Int(a.rig)].hull, 0), 1)))
+        }
+        return all
     }
 }
 
@@ -183,7 +229,7 @@ extension Armada {
             if rig.wing > 0 { c.add("Aircraft", .craft(era == .jets ? .jet : .fighter), Int(a.first), a.side == a.first && (a.state == .fights || a.state == .runs) ? Int(a.wing) : 0, of: rig.wing, place: 99) }
         }
         for r in runners where [.fighter, .bomber, .torpedoBomber, .jet].contains(r.kind) { c.add("Aircraft", .craft(era == .jets ? .jet : .fighter), Int(r.side), 1, of: 0, place: 99) }
-        return Tally("Ships", c.rows, sides: 2)
+        return Tally("Ships", c.rows, sides: 2, cost: cost, era)
     }
     private static func called(_ c: Craft, _ era: Era, rig: Int) -> String {
         switch c {

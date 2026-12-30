@@ -337,12 +337,12 @@ extension Mission {
                 if e.door >= 0 {
                     // A charge on an outer door that is shut; a boot to one inside.
                     if doors[e.door] == 0 {
-                        if e.at == 0 { doors[e.door] = 2; bangs.append(Bang(at: o.at, born: n, kind: .charge)); noise(site, .breach, at: o.at, reach: 150, loud: true) } else { noise(site, .crash, at: o.at, reach: 18, loud: false, power: 0.5) }
+                        if e.at == 0 { doors[e.door] = 2; spent[0] += Purse[era].bomb; bangs.append(Bang(at: o.at, born: n, kind: .charge)); noise(site, .breach, at: o.at, reach: 150, loud: true) } else { noise(site, .crash, at: o.at, reach: 18, loud: false, power: 0.5) }
                         open(site, cell: c, north: north_)
                     }
                 } else {
                     open(site, cell: c, north: north_)
-                    if e.entry.kind == .wall { bangs.append(Bang(at: o.at, born: n, kind: .charge)); noise(site, .breach, at: o.at, reach: 200, loud: true) } else { noise(site, .crash, at: o.at, reach: 25, loud: false, power: 0.6) }
+                    if e.entry.kind == .wall { spent[0] += Purse[era].bomb; bangs.append(Bang(at: o.at, born: n, kind: .charge)); noise(site, .breach, at: o.at, reach: 200, loud: true) } else { noise(site, .crash, at: o.at, reach: 25, loud: false, power: 0.6) }
                 }
                 traces.append(Trace(at: o.at, born: n, kind: 0))
                 // A flashbang ahead of them wherever somebody is known to be, and always into the room it is all about.

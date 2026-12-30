@@ -155,6 +155,7 @@ extension Skies {
         (s.flyers[i].state, s.flyers[i].clock, s.flyers[i].foe) = (.fall, 0, nil)
         let f = s.flyers[i]
         if f.craft == .missile { return }
+        s.spent[f.side] += purse.craft[f.craft] ?? 0
         puffs.append(Puff(kind: .pop, a: f.now.at, b: f.now.go, lift: SIMD2(repeating: f.now.lift), side: f.side, size: f.craft == .quadcopter ? 4 : f.craft == .heavyBomber || f.craft == .strategicBomber ? 15 : 10, when: 0.5))
         // Whoever can jumps.
         if [.biplane, .fighter, .diveBomber, .balloon].contains(f.craft), f.luck < 0.7, f.now.lift > 60 { chutes(from: f, 1) }
@@ -234,6 +235,7 @@ extension Skies {
             form(0.8)
             if g.stage == 1, f.rounds > 0, c.victor == nil {
                 f.rounds = 0
+                s.spent[f.side] += purse.guided
                 let from = f.now.at, to = inside(c, g.mark + SIMD2(s.dice.normal(), s.dice.normal()) * 16), last = 4.2 + 0.5 * Float(f.seat)
                 s.drops.append(Drop(kind: .glide, from: from, to: to, lift: 90, born: s.ticks, lands: s.ticks + Int(last / dt), size: 24, side: f.side))
                 c.strikes.append(Strike(from: to, to: to, delay: Float(Int(last / dt)) / 30, size: 24, side: f.side, kind: .mine))
@@ -319,6 +321,7 @@ extension Skies {
         var m = p
         (m.beat, m.climb) = (0, 0)
         if m.pace < 60 { m.go = m.ahead * 90 }
+        s.spent[side] += purse.dart
         s.flyers.append(Flyer(id: s.next, craft: .missile, side: side, flight: -1, seat: 0, now: m, was: m, state: .run, rounds: 0, fuel: 4.2, foe: foe, luck: s.dice.uniform() < sure ? 1 : 0))
         s.next += 1
         puffs.append(Puff(kind: .lost, a: p.at, b: p.ahead, lift: SIMD2(repeating: p.lift), side: side))
@@ -405,6 +408,7 @@ extension Skies {
         let last = Drops.fall(f.now.lift), ticks = max(Int(last / Skies.dt), 2), from = f.now.at + f.now.go * Skies.dt * when
         let to = from + f.now.go * last * 0.72 + SIMD2(s.dice.normal(), s.dice.normal()) * stray
         guard !out(c, to, by: -5) else { return }
+        s.spent[f.side] += purse.bomb
         s.drops.append(Drop(kind: .bomb, from: from, to: to, lift: f.now.lift, born: s.ticks, lands: s.ticks + ticks, size: size, side: f.side))
         c.strikes.append(Strike(from: to, to: to, delay: (Float(ticks) + 0.5) / 30, size: size, side: f.side, kind: .shell))
         warn(c, to, f.side, 60)
@@ -440,6 +444,7 @@ extension Skies {
                 if f.rounds > 0, c.victor == nil {
                     f.rounds = 0
                     let to = inside(c, f.mark + SIMD2(s.dice.normal(), s.dice.normal()) * 9)
+                    s.spent[f.side] += purse.bomb
                     s.drops.append(Drop(kind: .bomb, from: f.now.at, to: to, lift: f.now.lift, born: s.ticks, lands: s.ticks + 4, size: 22, side: f.side))
                     c.strikes.append(Strike(from: to, to: to, delay: 4.5 / 30, size: 22, side: f.side, kind: .mine))
                 }
@@ -502,6 +507,7 @@ extension Skies {
         warn(c, f.mark, f.side, 24)
         if far < (quad ? 11 : 22) || f.clock > 7 {
             let to = inside(c, far < 40 ? f.mark : f.now.at)
+            s.spent[f.side] += purse.craft[f.craft] ?? 0
             // A net takes most of those that come for what lies under it.
             if quad, f.luck < 0.65, s.batteries.contains(where: { $0.netted && $0.alive && $0.side != f.side && simd_distance($0.at, to) < 15 }) { (f.state, f.foe) = (.gone, nil); puffs.append(Puff(kind: .lost, a: to, b: .zero, side: f.side)); return }
             if c.victor == nil { c.strikes.append(Strike(from: to, to: to, delay: 0.07, size: size, side: f.side, kind: .rocket)) }
@@ -579,6 +585,7 @@ extension Skies {
             missile(at: foe.id, from: p, side: b.side, sure: foe.craft == .strategicBomber || foe.craft == .spyDrone ? 0.2 : 0.27)
         } else {
             b.load = s.dice.uniform(0.35, 0.75)
+            s.spent[b.side] += purse.flak
             b.heat = min(b.heat + 0.25, 1)
             let last = 0.35 + foe.now.lift / 900, near = foe.now.at + foe.now.go * last + SIMD2(s.dice.normal(), s.dice.normal()) * (16 + 0.03 * foe.now.pace), slow = foe.now.pace < 90
             puffs.append(Puff(kind: .tracer, a: b.at + b.aim * 6, b: near, lift: SIMD2(4, foe.now.lift), side: b.side, size: 0.8))

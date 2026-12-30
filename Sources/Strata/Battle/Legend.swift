@@ -21,14 +21,14 @@ final class Legend {
     init(_ device: MTLDevice, _ era: Era, _ houses: [House], _ tally: Tally) {
         let letters = Lettering(device, era, lining: true)
         (self.letters, self.houses) = (letters, houses)
-        row = min((Legend.most.y - 2 * Legend.edge) / Float(tally.rows.count + 1), 22)
+        row = min((Legend.most.y - 2 * Legend.edge) / Float(tally.rows.count + 2), 22)
         // As large as there is room for, with as much of it to each number as the largest of its column may need.
         var figure: Float = 18, columns: [Float] = [], words: Float = 0
         repeat {
             words = figure * (houses.count > 2 ? 0.7 : 0.74)
-            var x = Legend.edge + Legend.sign + (tally.rows.map { letters.room($0.name, size: words).x }.max() ?? 0)
+            var x = Legend.edge + Legend.sign + ((tally.rows.map(\.name) + [tally.coin]).map { letters.room($0, size: words).x }.max() ?? 0)
             // All columns are as wide as the widest.
-            let wide = houses.indices.map { s in max(tally.rows.map { letters.room(figures: Legend.said($0.many[s] ?? 0), size: figure) }.max() ?? 0, letters.room(figures: "00", size: figure), letters.room(houses[s].name, size: words).x) }.max() ?? 0
+            let wide = houses.indices.map { s in max(tally.rows.map { letters.room(figures: Legend.said($0.many[s] ?? 0), size: figure) }.max() ?? 0, letters.room(figures: "00", size: figure), letters.room(houses[s].name, size: words).x, letters.room(figures: Legend.dearest, size: figure)) }.max() ?? 0
             x -= figure * 0.3
             columns = houses.indices.map { _ in
                 x += wide + figure * (houses.count > 2 ? 0.8 : 1.3)
@@ -37,9 +37,11 @@ final class Legend {
             figure -= 0.5
         } while (columns.last ?? 0) + Legend.edge > Legend.most.x && figure > 8
         (self.figure, self.columns, self.words) = (figure + 0.5, columns, words)
-        size = SIMD2((columns.last ?? 0) + Legend.edge, row * Float(tally.rows.count + 1) + 2 * Legend.edge)
+        size = SIMD2((columns.last ?? 0) + Legend.edge, row * Float(tally.rows.count + 2) + 2 * Legend.edge)
     }
 
+    /// As wide as any bill is ever written, so that the columns stay where they are while it runs up.
+    private static let dearest = "$000.0M"
     /// A number with its thousands set off.
     private static func said(_ n: Int) -> String { n < 1000 ? "\(n)" : said(n / 1000) + "," + String(String(n % 1000 + 1000).dropFirst()) }
 
@@ -112,6 +114,10 @@ final class Legend {
         for (k, r) in tally.rows.enumerated() {
             for (s, n) in r.many.enumerated() { if let n { letters.write(Legend.said(n), at: SIMD2(columns[s], Legend.edge + row * (Float(k) + 1.5)), ink: houses[s].ink, size: sizes[1], light: n == 0 ? 0.4 : k == 0 ? 2.4 : 1.5, hang: SIMD2(1, 0), figures: true) } }
         }
+        // What it has cost, under all that is left.
+        let y = Legend.edge + row * (Float(tally.rows.count) + 1.5)
+        letters.write(tally.coin, at: SIMD2(Legend.edge + Legend.sign, y), ink: pale, size: sizes[0], light: 1.4, hang: SIMD2(-1, 0))
+        for (s, x) in tally.bill.enumerated() { letters.write(x, at: SIMD2(columns[s], y), ink: houses[s].ink, size: sizes[1], light: 2.4, hang: SIMD2(1, 0), figures: true) }
         if !marks.isEmpty {
             e.setRenderPipelineState(gpu.shape("legendMarkVertex", "legendMarkFragment", format))
             marks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 0) }

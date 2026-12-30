@@ -14,6 +14,8 @@ S, C = 'Sources/StrataCore/', 'Sources/Strata/'
 # (test, file, old, new): old must occur exactly once in file.
 MUTANTS = [
     # Shader contracts: the CPU side, and the shader side once.
+    ('PurseTests/testEverythingHasAPrice', S + 'Battle/Purse.swift', '.strikeJet: 82_500_000, ', ''),
+    ('PurseTests/testABillIsReadAtAGlance', S + 'Battle/Purse.swift', 'y >= 999.95', 'y >= 1000'),
     ('ShaderFunctionTests/testHashesMatchBitForBit', S + 'World/Provinces.swift', '&* 277803737', '&* 277803739'),
     ('ShaderFunctionTests/testHashesMatchBitForBit', 'Shaders/Noise/Noise.metal', '* 1597334677u ^ pcg(uint(p.y) * 3812015801u ^ s)); }',
      '* 1597334677u ^ pcg(uint(p.y) * 3812015803u ^ s)); }'),
