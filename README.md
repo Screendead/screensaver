@@ -57,7 +57,7 @@ It all happens at the pace of life, and nothing is speeded up. A battle is recko
 It can be seen three ways, and V goes from one to the next while it shows:
 
 - **Strategic**, the map described above, with its names and its compass.
-- **Satellite**, what a camera under an aircraft sees: the same land by a low sun, with its fields, roads, woods and water, haze and the shadow of a cloud; men with their own shadows, in their side's cloth; smoke, dust, wrecks, trodden ground. It hangs still from first to last over all that is fought for, and nothing is on it that is not in the field: no plans, no words.
+- **Satellite**, what a camera under an aircraft sees: the same land by a low sun, with its fields, roads, woods and water, haze and the shadow of a cloud; men with their own shadows, in their side's cloth; smoke, dust, wrecks, trodden ground. It hangs still from first to last over all that is fought for. Over the footage, and no part of it, lie the generals' plans, what they say and the messages on their way, the names of places and a compass, as on the map.
 - **Thermal**, a gunship's sight, near enough to tell one man from another: white-hot, on cold ground and water, with warm men, warmer horses, barrels and craters that cool, and fire that burns out the picture. It goes where the fighting will be heaviest a little before it is, stays until that is decided, and cuts to the next place: onto the knights who ride out of a castle by night, the breach, the house that is stormed, the ship the bombers are making for.
 
 What each side has left stands in the lower left corner of all three, sort by sort: men, horse, guns, tanks, ships, aircraft, whatever that fight has. The numbers are counted afresh twice a second.

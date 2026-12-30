@@ -142,8 +142,9 @@ final class Told: Layer {
             return battle.command.scenes.map { Glide.view($0, shape, field) } + [whole]
         }
     }
-    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) {
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle) { chart(e, gpu, look, battle, into: Board.light) }
+    func chart(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, _ battle: Battle, into format: MTLPixelFormat) {
         let c = battle.command, all = battle.havoc.officers(look.part)
-        teller.draw(c.telling, c.dispatches, standards: c.houses.indices.map { s in all.first { $0.side == s && $0.rank == 0 }?.at }, labels: c.labels, e, gpu, look)
+        teller.draw(c.telling, c.dispatches, standards: c.houses.indices.map { s in all.first { $0.side == s && $0.rank == 0 }?.at }, labels: c.labels, e, gpu, look, into: format)
     }
 }
