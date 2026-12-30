@@ -97,6 +97,9 @@ MUTANTS = [
      'return Double.random(in: 0..<1)'),
     ('WildlifeTests/testUploadWritesEveryBirdWhereTheShaderReadsIt', S + 'Wildlife/Wildlife+Upload.swift',
      'let birds = (Wildlife.maxFlocks + Wildlife.maxClusters) * 2', 'let birds = (Wildlife.maxFlocks + Wildlife.maxClusters) * 2 + 8'),
+    # The simulated worlds' clock.
+    ('BeatTests/testEveryFrameGetsItsStepOnAScreenThatRunsALittleFastOrSlow', S + 'Math/Beat.swift', ' * 0.98', ''),
+    ('BeatTests/testTwoDisplaysShareTheSteps', S + 'Math/Beat.swift', '(debt + 0.5).rounded(.down)', 'debt.rounded(.up)'),
     # Scene tiles and the terrain lookup.
     ('SceneTilesTests/testRectsCoverEveryTileOnce', S + 'Render/SceneTiles.swift', 'rects[i].x1 == x1, rects[i].v == v', 'rects[i].v == v'),
     ('SceneTilesTests/testRectsCoverEveryTileOnce', S + 'Render/SceneTiles.swift', 'tx = x1 + 1', 'tx = x1 + 2'),

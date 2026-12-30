@@ -16,7 +16,7 @@ final class Air {
     /// What the grains hand the air in a step.
     let given: MTLBuffer
     private var next: MTLTexture
-    private let curl: MTLTexture, dust: MTLTexture, pressure: MTLBuffer, strain: MTLBuffer, levels: [Level], cycles: Int
+    private let curl: MTLTexture, dust: MTLTexture, pressure: MTLBuffer, strain: MTLBuffer, levels: [Level]
 
     init(_ lab: Lab) {
         self.lab = lab
@@ -29,7 +29,6 @@ final class Air {
         (now, next, curl) = (volume(.rgba16Float), volume(.rgba16Float), volume(.rgba16Float))
         (dust, light, eddy) = (volume(.r16Float), volume(.r16Float), volume(.rgba16Float, SIMD3(repeating: 64)))
         given = lab.buffer(Air.grid.x * Air.grid.y * Air.grid.z * 16)
-        cycles = Int(lab.number("cycles", 1))
         var levels: [Level] = [], n = Air.grid, at = 0
         for i in 0..<4 {
             let below = at + (n.x + 2) * (n.y + 2) * (n.z + 2)
@@ -46,25 +45,23 @@ final class Air {
         }
     }
 
-    /// One step: it moves, takes the push of the grains, and gives way.
+    /// The first half of its step: it moves, takes the push of the grains, and begins to give way.
     func blow(_ p: Pass, _ m: Moment) {
         p.run("blow", Air.grid, by: Air.group, textures: [now, curl, next], buffers: [(given, 0)], m)
         p.run("strain", Air.grid, by: Air.group, textures: [next], buffers: [(strain, 0)], m)
-        settle(p)
-        p.run("release", Air.grid, by: Air.group, textures: [next, now, curl, dust], buffers: [(pressure, 0)])
-    }
-    /// The pressure that takes the strain out of it.
-    private func settle(_ p: Pass) {
-        for _ in 0..<cycles {
-            for (i, l) in levels.enumerated() {
-                relax(p, l, i == levels.count - 1 ? 10 : 2)
-                if i < levels.count - 1 { p.run("coarsen", SIMD3(truncatingIfNeeded: l.coarser), by: Air.group, buffers: [(pressure, 0), (strain, 0)], l) }
-            }
-            for l in levels.dropLast().reversed() {
-                p.run("refine", SIMD3(truncatingIfNeeded: l.n), by: Air.group, buffers: [(pressure, 0)], l)
-                relax(p, l, 2)
-            }
+        for (i, l) in levels.enumerated() {
+            relax(p, l, i == levels.count - 1 ? 10 : 2)
+            if i < levels.count - 1 { p.run("coarsen", SIMD3(truncatingIfNeeded: l.coarser), by: Air.group, buffers: [(pressure, 0), (strain, 0)], l) }
         }
+    }
+    /// The second, about as much work: it gives way, and the dust it carries is lit.
+    func settle(_ p: Pass, _ m: Moment) {
+        for l in levels.dropLast().reversed() {
+            p.run("refine", SIMD3(truncatingIfNeeded: l.n), by: Air.group, buffers: [(pressure, 0)], l)
+            relax(p, l, 2)
+        }
+        p.run("release", Air.grid, by: Air.group, textures: [next, now, curl, dust], buffers: [(pressure, 0)])
+        p.run("illumine", Air.grid, by: Air.group, textures: [dust, light], buffers: [], m)
     }
     private func relax(_ p: Pass, _ l: Level, _ times: Int) {
         for i in 0..<(2 * times) {
@@ -73,5 +70,4 @@ final class Air {
             p.run("relax", SIMD3(Int(l.n.x) / 2, Int(l.n.y), Int(l.n.z)), by: SIMD3(8, 4, 4), buffers: [(pressure, 0), (strain, 0)], l)
         }
     }
-    func illumine(_ p: Pass, _ m: Moment) { p.run("illumine", Air.grid, by: Air.group, textures: [dust, light], buffers: [], m) }
 }

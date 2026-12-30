@@ -7,7 +7,7 @@ constexpr sampler wrap3(filter::linear, address::repeat);
 
 // The gust of air a strike lets out.
 struct Blast { float4 at; float force; };                   // at.w: its radius
-// One step of the world, and the camera it is seen by.
+// One step of the world, and the camera it is seen by. Every other step is one half of the grains' turn to feel the air, and the steps between are the other's.
 struct Moment {
     float4 eye, right, up, forward, draught;
     float4 lamp, behind;    // which way the light comes from, and the dimmer one across from it
@@ -15,9 +15,10 @@ struct Moment {
     float widest;           // the width over the height of the widest picture that is taken
     float focal;            // in picture pixels
     float dt;               // seconds
+    float span;             // seconds since the grains whose turn it is had their last
     float fine;             // the picture's height over 2234
     float stir;             // how far the eddies have drifted
-    uint tick, blasts;
+    uint tick, turn, blasts;
     Blast blast[8];
 };
 // A ball of powder: where it strikes and how, the same for every grain of it.
