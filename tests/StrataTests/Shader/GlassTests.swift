@@ -15,7 +15,7 @@ final class GlassTests: XCTestCase {
             ("Shard.wedge", s.offset(of: \.wedge)!), ("Shard.pitch", s.offset(of: \.pitch)!), ("Shard.along", s.offset(of: \.along)!), ("Shard.force", s.offset(of: \.force)!),
             ("Lamp", l.stride), ("Lamp.way", l.offset(of: \.way)!), ("Lamp.hue", l.offset(of: \.hue)!), ("Lamp.share", l.offset(of: \.share)!), ("Lamp.power", l.offset(of: \.power)!),
             ("Moment", m.stride), ("Moment.sheet", m.offset(of: \.sheet)!), ("Moment.fine", m.offset(of: \.fine)!), ("Moment.gain", m.offset(of: \.gain)!), ("Moment.keep", m.offset(of: \.keep)!),
-            ("Moment.tick", m.offset(of: \.tick)!), ("Moment.ticks", m.offset(of: \.ticks)!), ("Moment.lamps", m.offset(of: \.lamps)!), ("Moment.lamp", m.offset(of: \.lamp)!),
+            ("Moment.tick", m.offset(of: \.tick)!), ("Moment.ticks", m.offset(of: \.ticks)!), ("Moment.lamps", m.offset(of: \.lamps)!), ("Moment.lamp", m.offset(of: \.lamp)!), ("Moment.blow", m.offset(of: \.blow)!),
             ("Look", k.stride), ("Look.encoded", k.offset(of: \.encoded)!), ("Photon", 16), ("PIECES", Cracks.most), ("LIFE", Pane.life), ("PATCH", Pane.patch), ("CLOSING", Int(Cracks.closing * 100)),
         ]
     }
@@ -43,7 +43,7 @@ final class GlassTests: XCTestCase {
         XCTAssertEqual(try back(Meeting(way: at(0), gap: 132.5, hue: 0.5)), 0.148, accuracy: 0.02)
         // Once the melt has closed it there is no crack: light runs straight on, whatever the crack was like.
         for angle: Float in [0, 30, 60, 80] {
-            let out = try meet([Meeting(way: at(angle), gap: 900, wedge: 0.3, pitch: 2, wet: 1, hue: 0.8, chance: 0, order: 0.99)])[0]
+            let out = try meet([Meeting(way: at(angle), gap: 900, wedge: 0.3, pitch: 2, wet: 1, hue: 0.8, chance: 0.001, order: 0.99)])[0]
             XCTAssertEqual(simd_distance(out, SIMD2(at(angle).x, at(angle).y)), 0, accuracy: 1e-3, "\(angle) degrees")
         }
         // Through a wedge violet is bent more than red; by a grating red is thrown wider than violet, by wavelength over spacing.

@@ -114,6 +114,13 @@ kernel void fly(device Photon* photons [[buffer(0)]], device half* bright [[buff
         w *= 0.93;
         last = met;
     }
+    // Squeezed glass bends light more, and scatters it.
+    const float3 q = sound(m, p.at, 30);
+    if (q.z > 0.02) {
+        way = normalize(turned(way, 0.10 * q.z * m.ticks * (way.x * q.y - way.y * q.x)));
+        p.way = pack_float_to_snorm2x16(way);
+        drop(ink, m, int2(floor(p.at * m.fine)), c * w * 170 * q.z * m.ticks, 0.5);
+    }
     const int2 patch = int2(floor(p.at / PATCH)), all_ = (size + PATCH - 1) / PATCH;
     if (all(patch >= 0) && all(patch < all_)) {
         const uint3 v = uint3(c * w * 32 + rand3(uint3(i, m.tick, 31)));

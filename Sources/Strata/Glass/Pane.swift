@@ -21,6 +21,7 @@ package final class Pane {
     struct Moment {
         var out = SIMD2<Float>(), sheet = SIMD2<Float>(), fine: Float = 0, gain: Float = 0, keep: Float = 0, tick: UInt32 = 0, ticks: UInt32 = 0, lamps: UInt32 = 0
         var lamp = (Lamp(), Lamp(), Lamp(), Lamp(), Lamp(), Lamp(), Lamp(), Lamp())
+        var blow = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
     }
     struct Look { var headroom: Float, encoded: UInt32 }
 
@@ -30,7 +31,7 @@ package final class Pane {
     package let queue: MTLCommandQueue, seed: UInt32, lab: Lab
     package private(set) var cracks: Cracks
     /// The sheet as it was every few seconds: what a bug report needs to break it again the same way.
-    private var past: [Cracks] = []
+    private var past: [Cracks]
     private let size: SIMD2<Int>, photons: Int, patches: SIMD2<Int>, fittings: [Fitting]
     private let flight: MTLBuffer, bright: MTLBuffer, map: MTLBuffer, ink: MTLBuffer, tally: MTLBuffer, lit: [MTLBuffer], shards: [MTLBuffer], sum: MTLTexture
     private var steps = 0, debt = 0.0, last: CFTimeInterval?
@@ -43,6 +44,7 @@ package final class Pane {
         var c = kept ?? Cracks(seed: seed, aspect: aspect)
         while c.n < 45 * Pane.rate { c.tick() }
         cracks = c
+        past = [c]
         let size = SIMD2(Int((c.width / Cracks.height * Double(size.y)).rounded()), size.y)
         let photons = Int(lab.number("photons", thrifty ? 5e6 : 9e6)), patches = SIMD2((Int(c.width) + Pane.patch - 1) / Pane.patch, (Int(Cracks.height) + Pane.patch - 1) / Pane.patch)
         (self.size, self.photons, self.patches) = (size, photons, patches)
@@ -108,6 +110,9 @@ package final class Pane {
         m.gain = lab.number("gain", 0.022) * 4e6 / Float(photons)
         m.keep = pow(0.86, Float(ticks))
         (m.tick, m.ticks, m.lamps) = (UInt32(truncatingIfNeeded: n), UInt32(ticks), UInt32(fittings.count))
+        withUnsafeMutableBytes(of: &m.blow) { raw in
+            for (i, b) in cracks.blows.filter({ t - $0.z < 5 }).enumerated() { raw.bindMemory(to: SIMD4<Float>.self)[i] = SIMD4(Float(b.x), Float(b.y), Float(t - b.z), 1) }
+        }
         withUnsafeMutableBytes(of: &m.lamp) { raw in
             let lamp = raw.bindMemory(to: Lamp.self)
             var share = 0.0
@@ -127,7 +132,7 @@ package final class Pane {
 
     private func step(_ p: Pass, _ ticks: Int) {
         for _ in 0..<ticks {
-            if n % 240 == 0 { past = past.suffix(3) + [cracks] }
+            if n % 240 == 0 { past = past.suffix(4) + [cracks] }
             cracks.tick()
         }
         steps += 1

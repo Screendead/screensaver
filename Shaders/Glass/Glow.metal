@@ -26,6 +26,9 @@ kernel void glow(device const Shard* shards [[buffer(0)]], device const float4* 
     float3 c = pow(max(l - least, 0.0) / max(most - least, 1e-5), 1.4) * (26 * smoothstep(0.0, 0.02, most) + 190 * most / (most + 0.55)) * (0.45 + 0.55 * min(1.0, s.force))
              * smoothstep(0.0, 0.25, s.young) * (1 - smoothstep(-0.1, 0.2, max(s.full[0], s.full[1])));
     float wide = 1;
+    const float3 q = sound(m, (float2(s.a) + float2(s.b)) / 2, 75) * (1 - smoothstep(0.0, 0.3, max(s.full[0], s.full[1])));
+    c += (c * 6 + float3(.08, .6, 1) * 1100 * q.z) * q.z;                 // a crack rings as the sound of a blow goes through it
+    if (q.z > 0.5) wide = 2;
     if (s.young < 0.45) {                                                 // glass flashes when it breaks
         const float k = exp(-s.young * 9);
         c += mix(float3(.25, .1, 1), float3(.1, .75, 1), k) * 420 * k * (1 + 2.5 * smoothstep(1.0, 1.25, s.force));
@@ -45,8 +48,8 @@ kernel void glow(device const Shard* shards [[buffer(0)]], device const float4* 
     const float2 way = d / run;
     const int2 lo = int2(floor(min(a, a + d) - 3 * m.fine)), hi = int2(ceil(max(a, a + d) + 3 * m.fine));
     for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++) {
-        const float2 q = float2(x, y) + 0.5 - a;
-        const float v = dot(q, way), off = abs(dot(q, float2(-way.y, way.x)));
+        const float2 to = float2(x, y) + 0.5 - a;
+        const float v = dot(to, way), off = abs(dot(to, float2(-way.y, way.x)));
         if (v < -0.5 || v > run + 0.5) continue;
         const float f = saturate(v / run), h = mix(s.full[0], s.full[1], f), r = s.along + f * run / m.fine;
         if (h < 0) continue;
@@ -55,6 +58,6 @@ kernel void glow(device const Shard* shards [[buffer(0)]], device const float4* 
         if (off > thick) continue;
         const float heat = k * (0.82 + 0.18 * surge);
         const float3 hot = mix(float3(.95, 0, .3), mix(float3(1, .16, 0), float3(1, .66, .02), smoothstep(0.62, 0.98, heat)), smoothstep(0.1, 0.5, heat));
-        drop(ink, m, int2(x, y), hot * m.ticks * (1500 * heat * heat + 260 * heat) * (1 - smoothstep(2.6, 4.1, h)) * (1 - 0.5 * off * off / (thick * thick)), 0.5);
+        drop(ink, m, int2(x, y), hot * m.ticks * (1500 * heat * heat + 260 * heat) * (1 - smoothstep(2.6, 4.1, h)) * (1 - 0.5 * off * off / (thick * thick)), fract(x * 0.754878 + y * 0.569840));
     }
 }

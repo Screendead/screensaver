@@ -47,6 +47,8 @@ package struct Cracks {
     private var trees = [Tree](repeating: Tree(), count: 1024), tips: [Tip] = [], rings: [Ring] = []
     private var grid: [Int32], across: Int, down: Int
     private var dice: Mulberry, blow = 6.0, aim: SIMD2<Double>?
+    /// Where the last few blows fell, and when (z).
+    package private(set) var blows: [SIMD3<Double>] = []
     /// How much of the sheet is cracked at a time: the length of all of it.
     private let plenty: Double
 
@@ -155,6 +157,7 @@ package struct Cracks {
         for i in 0..<k {
             start(tree, at, turn + (Double(i) + dice.span(-0.3, 0.3)) * 2 * .pi / Double(k), power * (i == 0 ? 1 : dice.span(0.55, 1)), 0, from: 0, pierce: dice.span(120, 420))
         }
+        blows = blows.suffix(3) + [SIMD3(at, time)]
         for r in [18.0, 34, 58, 92, 140, 205, 290] { rings.append(Ring(due: time + r / Cracks.pace + 0.12, at: at, r: r * dice.span(0.85, 1.15), tree: tree)) }
     }
     private mutating func close(_ ring: Ring) {
@@ -279,7 +282,7 @@ extension Cracks {
         func add<T>(_ v: [T]) { withUnsafeBytes(of: Int64(v.count)) { d.append(contentsOf: $0) }; v.withUnsafeBytes { d.append(contentsOf: $0) } }
         add([Cracks.version, Int64(MemoryLayout<Piece>.stride), Int64(MemoryLayout<Tree>.stride), Int64(MemoryLayout<Tip>.stride), Int64(MemoryLayout<Ring>.stride)])
         add([width]); add([n, from]); add([dice]); add([blow]); add([aim ?? SIMD2(-1, -1)])
-        add(pieces); add(trees); add(tips); add(rings); add(grid)
+        add(blows); add(pieces); add(trees); add(tips); add(rings); add(grid)
         return d
     }
     package init?(_ d: Data) {
@@ -295,8 +298,8 @@ extension Cracks {
         guard read(Int64.self, 5) == [Cracks.version, Int64(MemoryLayout<Piece>.stride), Int64(MemoryLayout<Tree>.stride), Int64(MemoryLayout<Tip>.stride), Int64(MemoryLayout<Ring>.stride)],
               let w = read(Double.self, 1)?[0], w >= 100, w < 20000, let count = read(Int.self, 2), let dice = read(Mulberry.self, 1)?[0], let blow = read(Double.self, 1)?[0], let aim = read(SIMD2<Double>.self, 1)?[0] else { return nil }
         self.init(seed: 0, aspect: w / Cracks.height)
-        guard let pieces = read(Piece.self, Cracks.most), let trees = read(Tree.self, trees.count), let tips = read(Tip.self), let rings = read(Ring.self), let grid = read(Int32.self, grid.count) else { return nil }
+        guard let blows = read(SIMD3<Double>.self), let pieces = read(Piece.self, Cracks.most), let trees = read(Tree.self, trees.count), let tips = read(Tip.self), let rings = read(Ring.self), let grid = read(Int32.self, grid.count) else { return nil }
         (n, from, self.dice, self.blow, self.aim) = (count[0], count[1], dice, blow, aim.x < 0 ? nil : aim)
-        (self.pieces, self.trees, self.tips, self.rings, self.grid) = (pieces, trees, tips, rings, grid)
+        (self.blows, self.pieces, self.trees, self.tips, self.rings, self.grid) = (blows, pieces, trees, tips, rings, grid)
     }
 }

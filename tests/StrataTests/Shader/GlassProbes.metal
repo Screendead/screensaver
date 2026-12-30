@@ -9,7 +9,7 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
     const int v[] = {
         SIZE(Shard), AT(Shard, b), AT(Shard, young), AT(Shard, full), AT(Shard, gap), AT(Shard, wedge), AT(Shard, pitch), AT(Shard, along), AT(Shard, force),
         SIZE(Lamp), AT(Lamp, way), AT(Lamp, hue), AT(Lamp, share), AT(Lamp, power),
-        SIZE(Moment), AT(Moment, sheet), AT(Moment, fine), AT(Moment, gain), AT(Moment, keep), AT(Moment, tick), AT(Moment, ticks), AT(Moment, lamps), AT(Moment, lamp),
+        SIZE(Moment), AT(Moment, sheet), AT(Moment, fine), AT(Moment, gain), AT(Moment, keep), AT(Moment, tick), AT(Moment, ticks), AT(Moment, lamps), AT(Moment, lamp), AT(Moment, blow),
         SIZE(Look), AT(Look, encoded), SIZE(Photon), int(PIECES), int(LIFE), PATCH, int(CLOSING * 100),
     };
     for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];

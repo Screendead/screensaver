@@ -18,6 +18,7 @@ struct Moment {
     float gain, keep;                       // of what is fresh; of what was there a tick ago
     uint tick, ticks, lamps;
     Lamp lamp[8];
+    float4 blow[4];                         // where a blow fell, seconds since, and whether there was one
 };
 // `way` is a unit vector in two snorm16s; `mark` is the piece last met in 14 bits and the hue in 16 above them.
 struct Photon { float2 at; uint way, mark; };
@@ -28,6 +29,19 @@ static inline float3 hueOf(float l) {
     const float k = saturate(l) * 6;
     const int i = min(int(k), 5);
     return mix(c[i], c[i + 1], k - i);
+}
+// The sound of a blow runs out through the sheet in a ring, and rings on behind its front for `tail` units. z: how strongly it is passing
+// here; xy: which way is away from the front.
+static inline float3 sound(constant Moment& m, float2 at, float tail) {
+    float3 s = 0;
+    for (int i = 0; i < 4; i++) {
+        const float4 b = m.blow[i];
+        if (b.w <= 0) continue;
+        const float2 d = at - b.xy;
+        const float r = length(d), x = r - 430 * b.z, k = (x > 0 ? exp(-x * x / 81) : exp(x / tail)) * exp(-b.z * 0.45) * smoothstep(0.0, 30.0, r);
+        if (k > s.z) s = float3(d / max(r, 1e-3) * sign(x), k);
+    }
+    return s;
 }
 // Light lands on the picture as whole numbers, three of 16 bits in two words.
 static inline void drop(device atomic_uint* ink, constant Moment& m, int2 p, float3 c, float dice) {
