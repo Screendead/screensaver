@@ -39,6 +39,8 @@ package final class Studio {
     package static let memory = 14 * rate
     /// The most balls whose dust can be about at once: a grain says which it is of in seven bits (Grains.metal).
     private static let slots = 128
+    /// Bytes of a Grain (Grains.metal) and of an Ink (Develop.metal).
+    static let grain = 16, ink = 8 * 16
     /// Ticks the light takes to rise, once a studio that was put away has caught up.
     private static let rise = 40
 
@@ -74,10 +76,10 @@ package final class Studio {
         (self.queue, self.seed, self.aspect, self.lab) = (queue, seed, aspect, lab)
         air = Air(lab)
         room = Int(lab.number("grains", 14e6)) / 256 * 256
-        grains = lab.buffer(room * 16)
+        grains = lab.buffer(room * Studio.grain)
         ways = lab.buffer(room * 8)
         left = lab.buffer(Studio.slots * 4, shared: true)
-        inks = lab.buffer(Studio.slots * 8 * 16, shared: true)
+        inks = lab.buffer(Studio.slots * Studio.ink, shared: true)
         barrage = Barrage(seed: seed, aspect: aspect)
         until = tick
         n = max(0, tick - Studio.memory)
@@ -157,7 +159,7 @@ package final class Studio {
         let m = moment(ticks, plate?.size ?? SIMD2(1, 1))
         for b in [left, plate?.frame].compactMap({ $0 }) { p.run("wipe", SIMD3(b.length / 16, 1, 1), by: nil, buffers: [(b, 0)]) }
         for c in clouds {
-            let own = [(grains, c.first * 16), (ways, c.first * 8), (air.given, 0), (left, 0)], all = SIMD3(c.count, 1, 1), t = [air.now, air.light, air.eddy]
+            let own = [(grains, c.first * Studio.grain), (ways, c.first * 8), (air.given, 0), (left, 0)], all = SIMD3(c.count, 1, 1), t = [air.now, air.light, air.eddy]
             if let plate { p.run("carryShown", all, by: nil, textures: t, buffers: own + [(plate.frame, 0)], m, c.ball) } else { p.run("carryUnseen", all, by: nil, textures: t, buffers: own, m, c.ball) }
         }
         plate?.drawn = n
@@ -187,9 +189,9 @@ package final class Studio {
         var ball = Ball(t, slot: slot)
         ball.at.w = Float(now - t.strike)
         clouds.append(Cloud(ball: ball, hue: t.hue, strike: t.strike, first: first, count: t.count, launched: n))
-        inks.contents().advanced(by: slot * 8 * 16).copyMemory(from: t.hue.inks.map { SIMD4($0, 0) }, byteCount: 8 * 16)
+        inks.contents().advanced(by: slot * Studio.ink).copyMemory(from: t.hue.inks.map { SIMD4($0, 0) }, byteCount: Studio.ink)
         slot = (slot + 1) % Studio.slots
-        p.run("pack", SIMD3(t.count, 1, 1), by: nil, buffers: [(grains, first * 16), (ways, first * 8)], ball)
+        p.run("pack", SIMD3(t.count, 1, 1), by: nil, buffers: [(grains, first * Studio.grain), (ways, first * 8)], ball)
     }
 
     /// Look in Develop.metal.
@@ -200,7 +202,7 @@ package final class Studio {
         if plate.drawn != n, !catchingUp {
             let m = moment(1, plate.size)
             p.run("wipe", SIMD3(plate.frame.length / 16, 1, 1), by: nil, buffers: [(plate.frame, 0)])
-            for c in clouds { p.run("look", SIMD3(c.count, 1, 1), by: nil, textures: [air.light], buffers: [(grains, c.first * 16), (ways, c.first * 8), (plate.frame, 0)], m, c.ball) }
+            for c in clouds { p.run("look", SIMD3(c.count, 1, 1), by: nil, textures: [air.light], buffers: [(grains, c.first * Studio.grain), (ways, c.first * 8), (plate.frame, 0)], m, c.ball) }
             plate.drawn = n
         }
         let fade = catchingUp ? 0 : lit.map { min(Float(n - $0) / Float(Studio.rise), 1) } ?? 1

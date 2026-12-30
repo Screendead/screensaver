@@ -2,7 +2,7 @@ import Foundation
 import Metal
 import XCTest
 
-// A probe file (ShaderProbes.metal for the flight, MicroscopeProbes.metal for the microscope, BattleProbes.metal for the battlefield) built against the repo's
+// A probe file (ShaderProbes.metal for the flight, MicroscopeProbes.metal for the microscope, BattleProbes.metal for the battlefield, PowderProbes.metal for the powder) built against the repo's
 // Shaders/, the shader as the app ships it, and run one dispatch at a time. Each is built once per test run.
 final class ShaderProbes {
     let device: MTLDevice
@@ -26,9 +26,9 @@ final class ShaderProbes {
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("strata-\(file)-\(getpid()).metallib")
         let xcrun = Process()
         xcrun.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        // The app builds with -O3; -O0 compiles in a second, and every comparison allows float rounding. The battle's shaders take no longer with -O2, and without it
+        // The app builds with -O3; -O0 compiles in a second, and every comparison allows float rounding. The powder's are run for seconds of its time, which -O0 would make minutes. The battle's shaders take no longer with -O2, and without it
         // the system's compiler falls over those that draw the land.
-        xcrun.arguments = ["metal", file.hasPrefix("Battle") ? "-O2" : "-O0", "-std=metal3.1", "-w", "-I", shaders.path, here.appendingPathComponent(file + ".metal").path, "-o", out.path]
+        xcrun.arguments = ["metal", file.hasPrefix("Battle") || file.hasPrefix("Powder") ? "-O2" : "-O0", "-std=metal3.1", "-w", "-I", shaders.path, here.appendingPathComponent(file + ".metal").path, "-o", out.path]
         let errors = Pipe()
         xcrun.standardError = errors
         try xcrun.run()

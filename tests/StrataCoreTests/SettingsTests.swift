@@ -40,6 +40,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(s.scene, .microscope)
         XCTAssertEqual(s.slide, .dividing)
         XCTAssertNil(parse("--scene aquarium").scene)
+        XCTAssertEqual(parse("--scene powder").scene, .powder)
         let b = parse("--scene battle --terrain rivers --armies 3 --view thermal")
         XCTAssertEqual(b.scene, .battle)
         XCTAssertEqual(b.wish.terrain, .rivers)
@@ -60,8 +61,8 @@ final class SettingsTests: XCTestCase {
 
     // Taking turns, every view comes up before any comes up again.
     func testTheViewsTakeTurns() {
-        XCTAssertEqual(Scene.turns.next(after: .microscope), [.battle, .flight, .microscope])
-        XCTAssertEqual(Scene.turns.next(after: .battle), [.flight, .microscope, .battle])
+        XCTAssertEqual(Scene.turns.next(after: .microscope), [.battle, .powder, .flight, .microscope])
+        XCTAssertEqual(Scene.turns.next(after: .powder), [.flight, .microscope, .battle, .powder])
         XCTAssertEqual(Scene.battle.next(after: .flight), [.battle])
     }
 
