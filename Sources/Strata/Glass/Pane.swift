@@ -66,7 +66,7 @@ package final class Pane {
         flight = lab.buffer(photons * 16)
         bright = lab.buffer((photons * 2 + 15) / 16 * 16)
         map = lab.buffer((Int(c.width) * Int(Cracks.height) * 2 + 15) / 16 * 16)
-        ink = lab.buffer((size.x * size.y * 8 + 15) / 16 * 16)
+        ink = lab.buffer((size.x * size.y * 12 + 15) / 16 * 16)
         tally = lab.buffer(patches.x * patches.y * 12)
         lit = (0..<2).map { _ in lab.buffer(patches.x * patches.y * 16) }
         // Three frames can be on their way to the screen, and one that comes late takes two steps.

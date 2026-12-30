@@ -43,14 +43,11 @@ static inline float3 sound(constant Moment& m, float2 at, float tail) {
     }
     return s;
 }
-// Light lands on the picture as whole numbers, three of 16 bits in two words.
+// Light lands on the picture as whole numbers, a word to each colour: where a laser meets a crack it is more than 16 bits hold.
 static inline void drop(device atomic_uint* ink, constant Moment& m, int2 p, float3 c, float dice) {
     if (any(p < 0) || any(p >= int2(m.out))) return;
     const uint3 v = uint3(c + dice);
-    const uint i = (uint(p.y) * uint(m.out.x) + uint(p.x)) * 2, had = atomic_load_explicit(&ink[i], memory_order_relaxed);
-    // Such a pixel is as bright as can be, and takes no more: red would run over into green. Many land at once, so it stops well short.
-    if ((had & 0xffffu) >= 0x4000u || had >= 0x40000000u) return;
-    atomic_fetch_add_explicit(&ink[i], v.r | v.g << 16, memory_order_relaxed);
-    if (v.b) atomic_fetch_add_explicit(&ink[i + 1], v.b, memory_order_relaxed);
+    const uint i = (uint(p.y) * uint(m.out.x) + uint(p.x)) * 3;
+    for (uint k = 0; k < 3; k++) if (v[k]) atomic_fetch_add_explicit(&ink[i + k], v[k], memory_order_relaxed);
 }
 kernel void wipe(device uint4* what [[buffer(0)]], uint i [[thread_position_in_grid]]) { what[i] = 0; }

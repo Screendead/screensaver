@@ -54,7 +54,7 @@ MUTANTS = [
     ('GlassTests/testLightObeysTheGlass', 'Shaders/Glass/Flight.metal', 'sin(2 * M_PI_F * air * gap * out / nm)', 'sin(M_PI_F * air * gap * out / nm)'),
     ('GlassTests/testLightObeysTheGlass', 'Shaders/Glass/Flight.metal', 'order * (1 - wet) * nm', 'order * nm'),
     ('GlassTests/testAMomentComesOutTheSameFromTheSheetThatWasKept', C + 'Glass/Pane.swift', 'memory = life + rate', 'memory = life / 4'),
-    ('GlassTests/testAFloodOfLightKeepsItsColour', 'Shaders/Glass/Common.metal', '>= 0x4000u ||', '>= 0x40000u ||'),
+    ('GlassTests/testAFloodOfLightKeepsItsColour', 'Shaders/Glass/Common.metal', '&ink[i + k], v[k]', '&ink[i + k], v[k] & 127'),
     ('CracksTests/testASheetPutAwayBreaksOnAsIfItHadStayed', S + 'Glass/Cracks.swift', 'add([n, from])', 'add([n, 1])'),
     ('CracksTests/testItGoesOnBreakingAndHealing', S + 'Glass/Cracks.swift', 'for c in mine { grid[c] = 0 }', 'for c in mine.dropFirst() { grid[c] = 0 }'),
     ('SettingsTests/testTheViewsTakeTurns', S + 'Config/Scene.swift', 'Scene.views[(i + 1)...]', 'Scene.views[i...]'),

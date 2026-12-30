@@ -54,28 +54,25 @@ final class GlassTests: XCTestCase {
         XCTAssertEqual(abs(thrown[1].y), 0.410 / 2, accuracy: 0.01)
     }
 
-    // Where a laser meets a crack more light lands on a pixel than its 16 bits hold. It has to stay the laser's colour.
+    // Where a laser meets a crack thousands of photons land on one pixel at once. None is lost, and none turns another colour.
     func testAFloodOfLightKeepsItsColour() throws {
-        for (light, over) in [(SIMD4<Float>(250, 0, 0, 0), 0), (SIMD4(0, 250, 0, 0), 1)] {
-            let ink = try ShaderProbes.get("GlassProbes").run("probeDrop", [SIMD4<Float>](repeating: light, count: 200_000), count: 2, as: UInt32.self)
-            let c = [ink[0] & 0xffff, ink[0] >> 16, ink[1]]
-            XCTAssertGreaterThanOrEqual(c[over], 0x4000)
-            XCTAssertEqual(c.reduce(0, +), c[over])
-        }
+        let ink = try ShaderProbes.get("GlassProbes").run("probeDrop", [SIMD4<Float>](repeating: SIMD4(250, 90, 3, 0), count: 200_000), count: 3, as: UInt32.self)
+        XCTAssertEqual(ink, [50_000_000, 18_000_000, 600_000])
     }
 
     // A bug report holds the sheet as it was some seconds before: broken and lit again from there it must be the same picture. It is left in build/glass
     // for whoever wants to see what was tested.
     func testAMomentComesOutTheSameFromTheSheetThatWasKept() throws {
         let probes = try ShaderProbes.get("GlassProbes"), gpu = GPU(device: probes.device, library: probes.library), size = SIMD2(1152, 744), end = 62 * Pane.rate
-        func picture(_ kept: Cracks?) throws -> (Pane, [SIMD4<UInt8>]) {
-            let pane = try XCTUnwrap(Pane.at(end, gpu: gpu, seed: 5, size: size, kept: kept, overrides: ["photons": 2e6])), out = Snapshot.sheet(probes.device, size)
+        func picture(from start: Int, _ kept: Cracks?) throws -> (Pane, [SIMD4<UInt8>]) {
+            let pane = try XCTUnwrap(Pane.at(start, gpu: gpu, seed: 5, size: size, kept: kept, overrides: ["photons": 2e6])), out = Snapshot.sheet(probes.device, size)
             pane.picture(at: end, into: out)
             var px = [SIMD4<UInt8>](repeating: SIMD4(), count: size.x * size.y)
             out.getBytes(&px, bytesPerRow: size.x * 4, from: MTLRegionMake2D(0, 0, size.x, size.y), mipmapLevel: 0)
             return (pane, px)
         }
-        let (pane, once) = try picture(nil), kept = try XCTUnwrap(Cracks(pane.origin.kept)), again = try picture(kept).1
+        // Running for longer than the seconds a report replays and all the light in them.
+        let (pane, once) = try picture(from: end - Pane.replayed * Pane.rate, nil), kept = try XCTUnwrap(Cracks(pane.origin.kept)), again = try picture(from: end, kept).1
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../build/glass").standardized
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let data = once.withUnsafeBytes { Data($0) }

@@ -1,12 +1,12 @@
 // The picture: what has landed over the last few ticks, each pixel for itself.
 struct Look { float headroom; uint encoded; };
 
-kernel void gather(device uint2* ink [[buffer(0)]], constant Moment& m [[buffer(1)]], texture2d<float, access::read_write> sum [[texture(0)]], uint2 id [[thread_position_in_grid]]) {
+kernel void gather(device packed_uint3* ink [[buffer(0)]], constant Moment& m [[buffer(1)]], texture2d<float, access::read_write> sum [[texture(0)]], uint2 id [[thread_position_in_grid]]) {
     const uint i = id.y * uint(m.out.x) + id.x;
-    const uint2 v = ink[i];
-    ink[i] = 0;
+    const uint3 v = ink[i];
+    ink[i] = uint3(0);
     // Two ticks' light lands at once when they are taken together.
-    const float3 fresh = float3(v.x & 0xffffu, v.x >> 16, v.y) * m.gain / m.ticks;
+    const float3 fresh = float3(v) * m.gain / m.ticks;
     // Nothing is kept of what a new texture happens to hold.
     sum.write(float4(m.keep > 0 ? mix(fresh, sum.read(id).rgb, m.keep) : fresh, 0), id);
 }
