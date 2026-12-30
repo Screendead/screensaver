@@ -51,11 +51,16 @@ static inline void draw(device atomic_uint* frame, constant Moment& m, Speck own
     for (uint seen = uint(simd_vote::vote_t(simd_ballot(own.pixels > 0))); seen != 0; seen &= seen - 1) {
         const ushort whose = ctz(seen);
         const float2 s = simd_shuffle(own.at, whose), tail = simd_shuffle(own.tail, whose);
-        const int size = simd_shuffle(own.size, whose), pixels = simd_shuffle(own.pixels, whose), stamp = size * size;
+        const int pixels = simd_shuffle(own.pixels, whose);
         const uint w = simd_shuffle(own.ink, whose);
+        const float size = simd_shuffle(own.size, whose), stamp = size * size, each = 1 / size;
+        const float2 stride = tail * stamp / float(pixels);
         for (int n = me; n < pixels; n += all) {
-            const int2 o = int2(n % size, n / size % size), p = int2(floor(s + tail * float(n / stamp) / float(pixels / stamp))) + o;
-            if (size > 3 && length_squared(float2(o) - 0.5 * float(size - 1)) > 0.27 * float(stamp)) continue;
+            // Rows of `size` pixels, `size` rows to a stamp, stamps along the tail. In floats: the GPU is slow to divide whole numbers.
+            const float row = floor((float(n) + 0.5) * each), along = floor((row + 0.5) * each);
+            const float2 o = float2(float(n) - row * size, row - along * size);
+            if (size > 3 && length_squared(o - 0.5 * (size - 1)) > 0.27 * stamp) continue;
+            const int2 p = int2(floor(s + stride * along) + o);
             if (any(p < 0) || any(p > top)) continue;
             device atomic_uint& at = frame[uint(p.y) * uint(m.out.x) + uint(p.x)];
             if (atomic_load_explicit(&at, memory_order_relaxed) < w) atomic_fetch_max_explicit(&at, w, memory_order_relaxed);
