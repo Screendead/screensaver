@@ -8,8 +8,8 @@ extension Armada {
 
     /// Once a tick is over and all of it is known. `new`: the first of the `bangs` that it added.
     mutating func sound(_ sea: Sea, _ rigs: [Rig], new: Int) {
-        func add(_ s: Din.Sound, _ at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0, moment: Float = -1, size: Float = 0) {
-            din.add(s, at: simd_clamp(at / sea.size, .zero, SIMD2(1, 1)), power: power, many: many, whose: whose, moment: moment, size: size)
+        func add(_ s: Din.Sound, _ at: SIMD2<Float>, power: Float = 1, many: Float = 1, whose: Int = 0, moment: Float = -1, size: Float = 0, flight: Float = 0) {
+            din.add(s, at: simd_clamp(at / sea.size, .zero, SIMD2(1, 1)), power: power, many: many, whose: whose, moment: moment, size: size, flight: flight)
         }
         // While this tick is shown the picture goes from the last one's second to its own.
         let from = Float(n - 1) / 30, due = bangs.enumerated().filter { k, b in b.born <= time + Armada.ahead && (k >= new || b.born > from + Armada.ahead) }.compactMap { _, b in voice(b).map { (b: b, says: $0) } }
@@ -20,10 +20,13 @@ extension Armada {
             let opens: Float = x.b.kind == Bang.Kind.burst.rawValue || x.b.kind == Bang.Kind.magazine.rawValue ? 0.5 : 0
             add(x.says, x.b.at, power: x.b.light == 1 ? 0.5 : 1, whose: Int(x.b.gun), moment: (x.b.born - from) * 30 + opens, size: x.b.size)
         }
-        // Arrows as they leave the string; and guns too small for a flash, whose streaks are seen.
+        // Arrows as they leave the string and, told of in the tick before while they are still in the air, as they come down; and guns too small for a flash,
+        // whose streaks are seen.
+        let tick = clock - clocked
+        for s in shots where s.kind == .arrows && s.lands > clock && s.lands <= clock + tick { add(.arrowfall, s.to, power: 0.3, moment: 1 + (s.lands - clock) / tick) }
         for s in shots where s.born > clocked && s.born <= clock {
-            if s.kind == .arrows { add(.arrows, s.from, power: 0.3) }
-            if s.kind == .flak { add(.automatic, s.from, power: 0.4, whose: Int(s.by) + 1, moment: (s.born - clocked) / (clock - clocked)) }
+            if s.kind == .arrows { add(.arrows, s.from, power: 0.3, flight: (s.lands - s.born) / tick) }
+            if s.kind == .flak { add(.automatic, s.from, power: 0.4, whose: Int(s.by) + 1, moment: (s.born - clocked) / tick) }
         }
         if n % 6 == 0 { for (i, s) in ships.enumerated() where Int(s.held) > i { add(.clash, s.at, power: 0.35, many: 60) } }
 

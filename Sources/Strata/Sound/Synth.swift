@@ -17,6 +17,8 @@ struct Cue {
     var take: Int32 = -1, pitch: Float = 1, start: Float = 0
     /// How much more or less of it the ground gives back than of others of its kind: of its wash, and of its single echoes.
     var wet: Float = 1, echo: Float = 1
+    /// Of a flight of arrows, how many seconds it is to take: 0 if it is as long as its recording.
+    var lasts: Float = 0
     /// How far outside the picture it is, in halves of the picture: 0 if it is seen.
     var beyond: Float = 0
     var era: Int8 = 3, whose: Int8 = 0

@@ -150,7 +150,7 @@ final class Track: Ears {
 }
 
 /// `din <out.wav>`: the fight asked for, from `--from` seconds of battle for `--secs` of listening; `--sound name`: that sound alone; `--scene name`: a scene from
-/// a script; `--sound all`: every sound there is, how loud and how long.
+/// a script, or `fleet`, a naval battle; `--sound all`: every sound there is, how loud and how long.
 func din() {
     if a.sound == "all" { everySound(); return }
     let track = Track(seed: a.seed, rehearsed: a.marks)
@@ -174,6 +174,19 @@ func din() {
         for i in stride(from: from + 2, to: track.samples.count, by: 1) { step = max(step, abs(track.samples[i] - track.samples[i - 2])) }
         print(String(format: "stopped: %.0f dB after 0.1 s, %.0f dB after 0.15 s, %.0f dB after 0.2 s; the largest step on the way down %.4f of full scale", level(0.09, 0.1), level(0.14, 0.15), level(0.19, 0.2), step))
         track.write(a.file, rise: 0.01, fall: 0.001)
+    } else if a.scene == "fleet" {
+        // A naval battle as it is fought: nothing of it needs the GPU but its picture.
+        let v = Venue(era: a.era ?? .bronze, action: .sea, pace: 30), sea = Sea(seed: a.seed, size: SIMD2(1728, 1120), era: v.era)
+        var f = Armada(sea, era: v.era, seed: a.seed, houses: ["A", "B"])
+        while Double(f.time) < a.from + a.secs {
+            f.hush()
+            f.step(sea)
+            guard Double(f.time) > a.from - 2.5 else { continue }
+            track.orchestra.hear(f.din, on: v)
+            track.play(30, keep: Double(f.time) > a.from)
+        }
+        track.write(a.file)
+        track.report("\(v.era.rawValue) sea, seed \(a.seed), from \(a.from) s")
     } else if !a.scene.isEmpty {
         guard let scene = scripts.first(where: { $0.name == a.scene }) else { print("no such scene: \(a.scene). There are: " + scripts.map(\.name).joined(separator: " ")); exit(2) }
         scene.play(on: track, seconds: a.secs)
@@ -211,7 +224,7 @@ func alone(_ sound: Din.Sound, on track: Track, many: Float? = nil, power: Float
 /// against each other. `--headroom 4` renders it four times softer, to see what the limiter would have held down.
 func everySound() {
     let crowds: [(Din.Sound, Float, Float)] = [
-        (.clash, 20, 1), (.thud, 3, 1), (.arrows, 10, 1), (.stone, 10, 1), (.musket, 10, 1), (.rifle, 10, 1), (.automatic, 6, 0.5), (.crowd, 3000, 0.9), (.crowd, 3000, 0.12), (.cheer, 3000, 1),
+        (.clash, 20, 1), (.thud, 3, 1), (.arrows, 10, 1), (.arrowfall, 10, 1), (.stone, 10, 1), (.musket, 10, 1), (.rifle, 10, 1), (.automatic, 6, 0.5), (.crowd, 3000, 0.9), (.crowd, 3000, 0.12), (.cheer, 3000, 1),
         (.rout, 1500, 1), (.march, 3000, 1), (.digging, 20, 1), (.hooves, 300, 1), (.hooves, 1, 1), (.wheels, 10, 1), (.oars, 60, 1), (.engine, 1, 0.7), (.engine, 12, 0.7), (.tracks, 1, 0.7), (.propeller, 4, 0.8),
         (.crickets, 3, 1), (.fire, 1, 1), (.siren, 1, 1),
     ]

@@ -28,6 +28,8 @@ package final class Bank {
     private var lock = os_unfair_lock(), held = -1, wanted = -1, last = [Int](repeating: -1, count: Voice.allCases.count)
     /// The take of each make that was played last.
     private var lastOf: [Int]
+    /// The last few takes that were played of a voice whose takes are to rest for longer.
+    private var played = [[Int]](repeating: [], count: Voice.allCases.count)
     private let work = DispatchQueue(label: "strata.sound.bank", qos: .utility)
     /// What reading a byte of every page it holds added up to: kept, so that the reading is not thought needless and left out.
     private var touched = 0
@@ -170,8 +172,9 @@ package final class Bank {
         return fit[(great ? 0 : fit.count - half) + Int(UInt64(UInt32(bitPattern: battery) &* 2_654_435_761) * UInt64(half) >> 32)].make
     }
     /// A single take of a voice for an age: by the luck given, likelier the nearer it was recorded to how far off it is heard, the more so the `sharp`er,
-    /// and never the one before. Of one `make` alone, if it is said, wherever it was recorded.
-    func single(_ v: Voice, age: Int, far: Float, luck: Float, sharp: Float = 4, make: Int? = nil) -> Int? {
+    /// and never the one before. Of one `make` alone, if it is said, wherever it was recorded. `lasts`: and likelier the nearer it is to that many seconds long.
+    /// `rest`: nor any of so many before that one, where there are more than twice as many.
+    func single(_ v: Voice, age: Int, far: Float, luck: Float, sharp: Float = 4, make: Int? = nil, lasts: Float = 0, rest: Int = 0) -> Int? {
         let bit = UInt32(1) << UInt32(age), range = singles[Int(v.rawValue)]
         var total: Float = 0, fits = 0
         func fit(_ i: Int) -> Bool { takes[i].eras & bit != 0 && make ?? takes[i].make == takes[i].make }
@@ -179,23 +182,29 @@ package final class Bank {
             guard fit(i) else { return 0 }
             if make != nil { return 1 }
             let octaves = log2(max(far, 1) / takes[i].near)
-            return 1 / (1 + sharp * octaves * octaves)
+            let longer = lasts > 0 ? log2(lasts / seconds(i)) : 0
+            return 1 / (1 + sharp * octaves * octaves + 60 * longer * longer)
         }
         for i in range where fit(i) { fits += 1 }
         guard fits > 0 else { return nil }
         let before = fits > 1 ? make.map { lastOf[$0] } ?? last[Int(v.rawValue)] : -1
-        for i in range where i != before { total += weight(i) }
+        let resting = fits > 2 * rest ? played[Int(v.rawValue)].suffix(rest) : []
+        func may(_ i: Int) -> Bool { i != before && !resting.contains(i) }
+        for i in range where may(i) { total += weight(i) }
         var left = luck * total, choice = -1
-        for i in range where i != before && weight(i) > 0 {
+        for i in range where may(i) && weight(i) > 0 {
             choice = i
             left -= weight(i)
             if left < 0 { break }
         }
         guard choice >= 0 else { return nil }
         last[Int(v.rawValue)] = choice
+        if rest > 0 { played[Int(v.rawValue)] = played[Int(v.rawValue)].suffix(rest) + [choice] }
         lastOf[takes[choice].make] = choice
         return choice
     }
+    /// How long a single take of the age that is in memory is, from its onset.
+    func seconds(_ take: Int) -> Float { Float(takes[take].frames - Int(onsets[take])) / Synth.rate }
     /// A loop of a voice for an age: each `place` its own, as far as there are enough of them.
     func loop(_ v: Voice, age: Int, place: Int) -> Int? {
         let bit = UInt32(1) << UInt32(age), fits = loops[Int(v.rawValue)].filter { takes[$0].eras & bit != 0 }
