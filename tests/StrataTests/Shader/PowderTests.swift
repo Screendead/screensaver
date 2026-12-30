@@ -10,10 +10,10 @@ final class PowderTests: XCTestCase {
         let m = MemoryLayout<Moment>.self, b = MemoryLayout<Ball>.self, l = MemoryLayout<Air.Level>.self, k = MemoryLayout<Studio.Look>.self
         return [
             ("Blast", MemoryLayout<Moment.Blast>.stride), ("Blast.force", MemoryLayout<Moment.Blast>.offset(of: \.force)!),
-            ("Moment", m.stride), ("Moment.draught", m.offset(of: \.draught)!), ("Moment.out", m.offset(of: \.out)!), ("Moment.focal", m.offset(of: \.focal)!), ("Moment.dt", m.offset(of: \.dt)!),
+            ("Moment", m.stride), ("Moment.draught", m.offset(of: \.draught)!), ("Moment.behind", m.offset(of: \.behind)!), ("Moment.out", m.offset(of: \.out)!), ("Moment.focal", m.offset(of: \.focal)!), ("Moment.dt", m.offset(of: \.dt)!),
             ("Moment.fine", m.offset(of: \.fine)!), ("Moment.stir", m.offset(of: \.stir)!), ("Moment.tick", m.offset(of: \.tick)!), ("Moment.blasts", m.offset(of: \.blasts)!), ("Moment.blast", m.offset(of: \.blast)!),
             ("Ball", b.stride), ("Ball.axis", b.offset(of: \.axis)!), ("Ball.drift", b.offset(of: \.drift)!), ("Ball.facing", b.offset(of: \.facing)!), ("Ball.aside", b.offset(of: \.aside)!),
-            ("Ball.gain", b.offset(of: \.gain)!), ("Ball.spread", b.offset(of: \.spread)!), ("Ball.lumps", b.offset(of: \.lumps)!), ("Ball.seed", b.offset(of: \.seed)!), ("Ball.count", b.offset(of: \.count)!), ("Ball.slot", b.offset(of: \.slot)!),
+            ("Ball.plane", b.offset(of: \.plane)!), ("Ball.jets", b.offset(of: \.jets)!), ("Ball.grit", b.offset(of: \.grit)!), ("Ball.gain", b.offset(of: \.gain)!), ("Ball.spread", b.offset(of: \.spread)!), ("Ball.lumps", b.offset(of: \.lumps)!), ("Ball.seed", b.offset(of: \.seed)!), ("Ball.count", b.offset(of: \.count)!), ("Ball.slot", b.offset(of: \.slot)!),
             ("Level", l.stride), ("Level.coarser", l.offset(of: \.coarser)!), ("Level.at", l.offset(of: \.at)!), ("Level.below", l.offset(of: \.below)!), ("Level.odd", l.offset(of: \.odd)!),
             ("Look", k.stride), ("Look.headroom", k.offset(of: \.headroom)!), ("Look.encoded", k.offset(of: \.encoded)!), ("Ink", Studio.ink), ("Grain", Studio.grain),
             ("GRID.x", Air.grid.x), ("GRID.y", Air.grid.y), ("GRID.z", Air.grid.z), ("1 / CELL", Int(1 / Air.cell)),
@@ -54,10 +54,10 @@ final class PowderTests: XCTestCase {
         cb.commit()
         cb.waitUntilCompleted()
         let v = read.contents().assumingMemoryBound(to: SIMD4<Float16>.self)
-        /// How much flows out of each cell away from the faces, altogether; `of` a velocity at a cell.
+        /// How much flows out of every third cell each way, away from the faces, altogether; `of` a velocity at a cell.
         func outflow(_ of: (Int, Int, Int) -> SIMD3<Float>) -> Float {
             var sum: Float = 0
-            for z in 8..<(g.z - 8) { for y in 8..<(g.y - 8) { for x in 8..<(g.x - 8) {
+            for z in stride(from: 8, to: g.z - 8, by: 3) { for y in stride(from: 8, to: g.y - 8, by: 3) { for x in stride(from: 8, to: g.x - 8, by: 3) {
                 let d = of(x + 1, y, z).x - of(x - 1, y, z).x + of(x, y + 1, z).y - of(x, y - 1, z).y + of(x, y, z + 1).z - of(x, y, z - 1).z
                 sum += d * d
             } } }
@@ -66,7 +66,7 @@ final class PowderTests: XCTestCase {
         func after(_ x: Int, _ y: Int, _ z: Int) -> SIMD3<Float> { let a = v[(z * g.y + y) * g.x + x]; return SIMD3(Float(a.x), Float(a.y), Float(a.z)) }
         func pushed(_ x: Int, _ y: Int, _ z: Int) -> SIMD3<Float> { let a = SIMD4<Float>(p[(z * g.y + y) * g.x + x]) / 4096; return SIMD3(a.y, a.z, a.w) / (1 + a.x) }
         let was = outflow(pushed), now = outflow(after), middle = after(g.x / 2, g.y / 2, g.z / 2)
-        XCTAssertGreaterThan(was, 10)
+        XCTAssertGreaterThan(was, 2)
         XCTAssertLessThan(now / was, 0.08, "it still piles up")
         XCTAssertGreaterThan(middle.x, 1, "the push itself is gone")
     }

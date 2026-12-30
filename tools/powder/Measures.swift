@@ -7,17 +7,31 @@ import simd
 
 /// What is thrown, without throwing it.
 func plan() {
-    var b = Barrage(seed: a.seed, aspect: aspect), grains = 0, n = 0, late = 9.0
+    var b = Barrage(seed: a.seed, aspect: aspect), grains = 0, n = 0, late = 9.0, film: [Burst] = []
     while b.next < a.from + a.secs {
-        let s = b.strike(), t = s.throws[0]
+        let s = b.burst(), t = s.balls[0]
         guard t.strike >= a.from else { continue }
         n += 1
-        grains += s.throws.reduce(0) { $0 + $1.count }
-        late = min(late, s.throws.map { $0.strike - $0.born }.min()!)
+        grains += s.balls.reduce(0) { $0 + $1.count }
+        late = min(late, s.balls.map { $0.strike - $0.born }.min()!)
+        film.append(s)
         print(String(format: "%8.2f  at %5.2f %5.2f %5.2f  ", t.strike, t.at.x, t.at.y, t.at.z)
-            + s.throws.map { String(format: "%@ %.2f x %.2f (%.1fM)", "\($0.hue)", simd_length($0.velocity), $0.radius, Double($0.count) / 1e6) }.joined(separator: ", "))
+            + s.balls.map { String(format: "%@ %.2f x %.2f (%.1fM)", "\($0.hue)", simd_length($0.velocity), $0.radius, Double($0.count) / 1e6) }.joined(separator: ", "))
     }
+    if !a.file.isEmpty { dump(film, a.file) }
     print(String(format: "%d strikes, one every %.2f s, %.2fM grains a second; seen for at least %.2f s before it strikes", n, a.secs / Double(max(n, 1)), Double(grains) / a.secs / 1e6, late))
+}
+
+/// The programme for the mock-up's bench.
+func dump(_ film: [Burst], _ path: String) {
+    func v(_ x: SIMD3<Double>) -> [Double] { [x.x, x.y, x.z] }
+    let all: [[String: Any]] = film.map { b in
+        ["great": b.great, "gust": ["strike": b.gust.strike, "at": v(b.gust.at), "drift": v(b.gust.drift), "radius": b.gust.radius, "force": b.gust.force] as [String: Any],
+         "throws": b.balls.map { t in
+            ["strike": t.strike, "born": t.born, "at": v(t.at), "velocity": v(t.velocity), "drift": v(t.drift), "aside": v(t.aside), "radius": t.radius, "count": t.count, "reach": t.reach, "gain": t.gain,
+             "spread": t.spread, "rebound": t.rebound, "shed": t.shed, "jets": t.jets, "grit": t.grit, "plane": v(t.plane), "share": t.share, "seed": Int(t.seed), "great": b.great, "hue": "\(t.hue)", "inks": t.hue.inks.map { [Double($0.x), Double($0.y), Double($0.z)] }] as [String: Any] }]
+    }
+    try! JSONSerialization.data(withJSONObject: all).write(to: URL(fileURLWithPath: path))
 }
 
 /// Half a picture each way tells how full it is as well as a whole one.

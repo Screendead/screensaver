@@ -20,26 +20,33 @@ static inline bool stamp(device atomic_uint* frame, constant Moment& m, constant
     const float r2 = float((h >> 10) & 1023u) / 1023, r3 = float(h >> 20) / 4095;
     const float fade = saturate((4 + 5 * r3 * r3 - clock) / 1.2), heat = exp(-6.5 * clock);
     // Beyond the box a ball is lit as a plain sphere, and the two are blended near the faces so that it enters without a jump.
-    float lit = state == WHOLE ? 0.42 + 0.5 * dot((x - middle(b, b.at.w)) / b.way.w, LAMP) : 0.75;
+    float lit = state == WHOLE ? 0.42 + 0.5 * dot((x - middle(b, b.at.w)) / b.way.w, m.lamp.xyz) : 0.75;
     const float3 q = within(x), far = min(q, 1 - q) * float3(GRID) / 12;
     const float in = min(far.x, min(far.y, far.z));
     if (in > 0) lit = mix(lit, light.sample(smooth3, q, level(0)).r, min(1.0, in));
+    // A ball's own lumps are finer than the air's cells: what stands out of it is lit, and what lies between is not.
+    if (state == WHOLE) lit *= mix(0.3, 1.12, smoothstep(0.55, 1.2, distance(x, middle(b, b.at.w)) / b.way.w));
     lit = saturate(lit * (0.8 + 0.4 * r2));
     const float burn = heat * (h & 0x10000u ? 0.3 : 1.0) * (0.4 + 0.6 * lit);
     // A dying speck dims to its deepest hue, never to black: it can lie in front of a bright cloud.
     const uint tone = uint(mix(0.1, mix(0.17 + 0.55 * lit, 1.0, burn), fade) * 255);
     const uint w = uint((1 - z / 18) * 65535) << 16 | b.slot << 9 | uint(r3 > 0.7) << 8 | tone;
-    const int size = clamp(int((0.0042 + 0.0035 * r2 * r2) * m.focal / z + r3 * 0.9), 1, int(ceil(4 * m.fine)));
+    const int size = clamp(int((0.0042 + 0.0035 * r2 * r2) * m.focal / z + r3 * 0.9), 1, int(ceil(11 * m.fine)));
     const float3 e0 = x0 - m.eye.xyz;
     float2 tail = (onScreen(m, e0, max(dot(e0, m.forward.xyz), 0.5)) - s) * 0.6;
     float len = max(abs(tail.x), abs(tail.y));
-    const float cap = (h & 0xC000u ? 3 : 26) * m.fine;
+    const float cap = (h & 0xC000u ? 3 : 26) * m.fine * max(1.0, 5 / z);
     if (len > cap) { tail *= cap / len; len = cap; }
     const int steps = int(len / float(size)) + 1;
     const int2 top = int2(m.out) - 1;
     for (int k = 0; k < steps; k++) {
         const int2 c = int2(floor(s + tail * float(k) / float(steps)));
-        for (int j = 0; j < size * size; j++) { const int2 p = c + int2(j % size, j / size); if (all(p >= 0) && all(p <= top)) plot(frame, m, p, w); }
+        for (int j = 0; j < size * size; j++) {
+            const int2 o = int2(j % size, j / size), p = c + o;
+            // Near the lens they are large enough to be seen to be round.
+            if (size > 3 && length_squared(float2(o) - 0.5 * float(size - 1)) > 0.27 * float(size * size)) continue;
+            if (all(p >= 0) && all(p <= top)) plot(frame, m, p, w);
+        }
     }
     return true;
 }
@@ -75,7 +82,7 @@ static inline bool carry(uint i, constant Moment& m, constant Ball& b, device Gr
     const uint h = pcg(i + b.seed * 104729u), rr = pcg(h ^ (m.tick * 0x9E3779B9u));
     const float r1 = float(h & 1023u) / 1023, r2 = float((h >> 10) & 1023u) / 1023, r3 = float(h >> 20) / 4095, chance = unit(pcg(rr));
     // How long the air takes to stop a grain: fine dust, middling, and heavy grit.
-    float tau = r1 > 0.95 ? mix(0.6, 3.0, r2 * r2) : r1 > 0.68 ? mix(0.09, 0.35, r2) : mix(0.018, 0.06, r2);
+    float tau = r1 > 1 - b.grit ? mix(0.6, 3.0, r2 * r2) : r1 > 0.68 ? mix(0.09, 0.35, r2) : mix(0.018, 0.06, r2);
     if (state == JET) tau = max(tau * 7, 0.3);
     const float3 q0 = within(x0);
     const bool inside = all(q0 > 0) && all(q0 < 1);
@@ -97,7 +104,7 @@ static inline bool carry(uint i, constant Moment& m, constant Ball& b, device Gr
         const float fall = GRAVITY * (tau + 0.10 + 0.10 * max(0.0, clock - 2) * (0.4 + r3));
         v += (a + float3(0, -fall, 0) - v) * (1 - exp(-m.dt / tau));
         x += v * m.dt;
-        clock += m.dt * (1 + (tau > 0.25 ? 3.8 : 2.2) * thin * step(0.6, clock));
+        clock += m.dt * (1 + (tau > 0.25 ? 10.0 : 3.0) * thin * step(0.6, clock));
     }
     // Struck: a grain that reaches the plane where the balls meet, inside the other ball's outline, is thrown aside.
     if (state < STRUCK && s > -0.2 && s < 0.7) {
@@ -105,16 +112,23 @@ static inline bool carry(uint i, constant Moment& m, constant Ball& b, device Gr
         const float n = dot(rel, D);
         const float3 lat = rel - D * n;
         if (n > -0.3 * R * r3 && length(lat - b.facing.xyz) < b.facing.w && n < 1.5 * R) {
-            // Clumps of some hundred grains leave together: each becomes a finger or a jet.
+            // Clumps of some hundred grains leave together, one way and not quite at one speed: each becomes a ray, with black between it and the next.
             const float3 local = (x - middle(b, s)) / R;
             const int3 cell = int3(floor(local * 7 + b.lumps)), lobe = int3(floor(local * 2.6 + b.lumps * 1.7 + 0.12 * hash3(cell)));
             const float3 k = 0.5 * hash3(cell) + 0.4 * hash3(lobe), w = mix(hash3(lobe + 71), hash3(cell + 71), float3(0.55, 1, 0.55)) * 0.5 + 0.5;
-            float3 out = lat / R + k * 0.7;
+            float3 out = (float3(cell) + 0.5 - b.lumps) / 7 + k * 0.7;
             out = normalize(out - D * dot(out, D) + 1e-4);
-            const bool jet = w.y > 0.9;
-            const float fast = 0.12 + 0.75 * w.x * w.x + (jet ? 0.8 : 0), along = mix(jet || r1 > 0.95 ? 0.2 : 0.6, 1.0, chance), S = b.axis.w * b.gain;
+            const bool jet = w.y > 1 - b.jets;
+            const float fast = 0.12 + 1.15 * w.x * w.x * w.x + (jet ? 0.8 : 0), along = mix(jet || r1 > 1 - b.grit ? 0.2 : 0.6, 1.0, sqrt(chance)), S = b.axis.w * b.gain;
             const float3 j = hash3(int3(int(i), int(rr & 1023u), 5));
-            v = b.drift.xyz + (out * fast * b.spread - D * b.aside.w * (0.12 + 0.88 * w.z * w.z) * (1.1 - 0.6 * min(1.0, length(lat) / R))) * along * S + j * 0.035 * S;
+            float3 u = out * fast * b.spread - D * b.aside.w * (0.12 + 0.88 * w.z * w.z * w.z) * (1.1 - 0.6 * min(1.0, length(lat) / R));
+            if (b.plane.w < 1) {
+                // Several balls that meet leave each other no way out but back and to the sides: each has the wedge that it came by.
+                const float3 T = cross(b.plane.xyz, D);
+                const float back = -dot(u, D), aside = dot(u, T), turn = clamp(atan2(aside, back), -M_PI_2_F, M_PI_2_F) * b.plane.w, far = length(float2(back, aside));
+                u = b.plane.xyz * dot(u, b.plane.xyz) + (T * sin(turn) - D * cos(turn)) * far;
+            }
+            v = b.drift.xyz + u * along * S + j * 0.012 * S;
             state = jet ? JET : STRUCK;
             clock = 0;
         } else if (state == WHOLE && n > R) { state = SHED; clock = 1; }

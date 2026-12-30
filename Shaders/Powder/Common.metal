@@ -10,6 +10,7 @@ struct Blast { float4 at; float force; };                   // at.w: its radius
 // One step of the world, and the camera it is seen by.
 struct Moment {
     float4 eye, right, up, forward, draught;
+    float4 lamp, behind;    // which way the light comes from, and the dimmer one across from it
     float2 out;             // picture pixels
     float focal;            // in picture pixels
     float dt;               // seconds
@@ -26,6 +27,8 @@ struct Ball {
     float4 drift;           // the velocity of all of them together; w: how much it sheds in flight
     float4 facing;          // from its own place on the plane where they meet to the other's axis; w: how far that one reaches
     float4 aside;           // its own way past the place; w: how hard it is thrown back
+    float4 plane;           // the way out of the plane that more than two meet in; w: how much of the half of it that this one comes from is its own
+    float jets, grit;       // how many of its clumps leave as jets, and of its grains are heavy
     float gain, spread, lumps;
     uint seed, count, slot;
 };

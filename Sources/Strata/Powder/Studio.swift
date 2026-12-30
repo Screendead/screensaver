@@ -6,7 +6,7 @@ import StrataCore
 /// One step of the world and the camera it is seen by: Moment in Shaders/Powder/Common.metal.
 struct Moment {
     struct Blast { var at = SIMD4<Float>(), force: Float = 0 }
-    var eye = SIMD4<Float>(), right = SIMD4<Float>(), up = SIMD4<Float>(), forward = SIMD4<Float>(), draught = SIMD4<Float>()
+    var eye = SIMD4<Float>(), right = SIMD4<Float>(), up = SIMD4<Float>(), forward = SIMD4<Float>(), draught = SIMD4<Float>(), lamp = SIMD4<Float>(), behind = SIMD4<Float>()
     var out = SIMD2<Float>(), focal: Float = 0, dt: Float = 0, fine: Float = 0, stir: Float = 0
     var tick: UInt32 = 0, blasts: UInt32 = 0
     var blast = (Blast(), Blast(), Blast(), Blast(), Blast(), Blast(), Blast(), Blast())
@@ -14,7 +14,8 @@ struct Moment {
 
 /// A ball of powder, as the shader has it: Ball in Common.metal.
 struct Ball {
-    var at: SIMD4<Float>, way: SIMD4<Float>, axis: SIMD4<Float>, drift: SIMD4<Float>, facing: SIMD4<Float>, aside: SIMD4<Float>
+    var at: SIMD4<Float>, way: SIMD4<Float>, axis: SIMD4<Float>, drift: SIMD4<Float>, facing: SIMD4<Float>, aside: SIMD4<Float>, plane: SIMD4<Float>
+    var jets: Float, grit: Float
     var gain: Float, spread: Float, lumps: Float, seed: UInt32, count: UInt32, slot: UInt32
 
     init(_ t: Throw, slot: Int) {
@@ -26,6 +27,8 @@ struct Ball {
         drift = four(t.drift, t.shed)
         facing = four(-t.aside, t.reach)
         aside = four(t.aside, t.rebound)
+        plane = four(t.plane, t.share)
+        (jets, grit) = (Float(t.jets), Float(t.grit))
         (gain, spread, lumps) = (Float(t.gain), Float(t.spread), Float(t.seed % 1000) / 7)
         (seed, count, self.slot) = (t.seed, UInt32(t.count), UInt32(slot))
     }
@@ -80,10 +83,9 @@ package final class Studio {
         ways = lab.buffer(room * 8)
         left = lab.buffer(Studio.slots * 4, shared: true)
         inks = lab.buffer(Studio.slots * Studio.ink, shared: true)
-        barrage = Barrage(seed: seed, aspect: aspect)
+        barrage = Barrage(seed: seed, aspect: aspect, from: Double(max(0, tick - Studio.memory)) / Double(Studio.rate))
         until = tick
         n = max(0, tick - Studio.memory)
-        while barrage.next < time { _ = barrage.strike() }
     }
 
     var place: Place { Place(seed: seed, tick: max(n, until)) }
@@ -130,6 +132,10 @@ package final class Studio {
         (m.eye, m.right, m.up, m.forward) = (four(g.eye), four(g.right), four(g.up), four(g.forward))
         m.draught = four(SIMD3(0.10 * sin(t * 0.11 + Double(seed)), -0.05, 0.05 * cos(t * 0.09)))
         (m.out, m.focal, m.fine) = (SIMD2(Float(size.x), h), Float(Gaze.focal) * h, h / 2234)
+        // The lamp goes slowly from one side to the other and back, always from above and in front, and what lights the shadows is across from it.
+        let round = 0.95 * sin(t * 0.021 - 0.65)
+        m.lamp = four(simd_normalize(SIMD3(sin(round), 0.95, 0.62 * cos(round))))
+        m.behind = four(simd_normalize(SIMD3(-sin(round) - 0.3 * cos(round), 0.06, -0.75)))
         // The eddies' tile is a unit across, 0.42 of which is a unit of the air.
         (m.dt, m.stir, m.tick) = (Float(ticks) / Float(Studio.rate), Float((t * 0.02).truncatingRemainder(dividingBy: 1)), UInt32(truncatingIfNeeded: n))
         gusts.removeAll { t - $0.strike > 0.2 }
@@ -148,8 +154,8 @@ package final class Studio {
         n += ticks
         let t = time
         while barrage.next < t + 4.5 {
-            let s = barrage.strike()
-            coming += s.throws
+            let s = barrage.burst()
+            coming += s.balls
             gusts.append(s.gust)
         }
         clear(t)
@@ -164,7 +170,7 @@ package final class Studio {
         }
         plate?.drawn = n
         air.blow(p, m)
-        air.illumine(p)
+        air.illumine(p, m)
     }
 
     /// Lets go of what is over: a ball's dust lives nine seconds at the most from when it is struck or shed.

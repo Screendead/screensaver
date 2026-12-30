@@ -73,5 +73,5 @@ final class Air {
             p.run("relax", SIMD3(Int(l.n.x) / 2, Int(l.n.y), Int(l.n.z)), by: SIMD3(8, 4, 4), buffers: [(pressure, 0), (strain, 0)], l)
         }
     }
-    func illumine(_ p: Pass) { p.run("illumine", Air.grid, by: Air.group, textures: [dust, light], buffers: []) }
+    func illumine(_ p: Pass, _ m: Moment) { p.run("illumine", Air.grid, by: Air.group, textures: [dust, light], buffers: [], m) }
 }
