@@ -9,7 +9,7 @@ package struct Cracks {
     /// The most pieces there can be; the first is none. A photon names the last it met in 14 bits (Flight.metal).
     package static let most = 16384
     /// How far the melt runs in a second, and how long a piece still glows once it is full.
-    package static let pour = 110.0, cooling = 4.2
+    package static let pour = 110.0, cooling = 5.3
     /// How long a crack goes on splitting light while the melt closes it.
     package static let closing = 0.5
     private static let step = 7.0, pace = 250.0, cell = 3.0, never = 1e9

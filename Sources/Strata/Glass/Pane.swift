@@ -64,8 +64,8 @@ package final class Pane {
         for b in [flight, bright, map, ink, tally] + lit { lab.clear(b) }
 
         // Five lasers of one colour each, and three white beams for the cracks to take apart.
-        var dice = Dice(seed), all: [Fitting] = []
-        func span(_ a: Double, _ b: Double) -> Double { a + (b - a) * Double(dice.unit()) }
+        var dice = StrataCore.Dice(seed, 8), all: [Fitting] = []
+        func span(_ a: Double, _ b: Double) -> Double { a + (b - a) * Double(dice.uniform()) }
         for (i, hue) in [0.02, 0.60, 0.93, 0.33, 0.78].enumerated() {
             all.append(Fitting(hue: hue, band: 0.012, wide: 0.7, place: Double(i) / 5 + span(0, 0.12), drift: span(-0.003, 0.003), phase: span(0, 2 * .pi),
                                swing: span(0.25, 0.5), turn: span(0.03, 0.06), beat: span(1.3, 3.1), share: 0.115))
@@ -111,8 +111,8 @@ package final class Pane {
         var m = Moment()
         let t = time, fine = Double(size.y) / Cracks.height
         (m.out, m.sheet, m.fine) = (SIMD2<Float>(size), SIMD2(Float(cracks.width), Float(Cracks.height)), Float(fine))
-        // As bright whatever the photons and the pixels.
-        m.gain = lab.number("gain", 0.022) * 4e6 / Float(photons)
+        // As bright whatever the photons, and however many pixels a line of light is one of.
+        m.gain = lab.number("gain", 0.022) * 4e6 / Float(photons) * m.fine
         m.keep = steps == 1 ? 0 : pow(0.86, Float(ticks))
         (m.tick, m.ticks, m.lamps) = (UInt32(truncatingIfNeeded: n), UInt32(ticks), UInt32(fittings.count))
         withUnsafeMutableBytes(of: &m.blow) { raw in
@@ -129,7 +129,7 @@ package final class Pane {
                 // Sharp in front and softer behind: a packet that can be followed.
                 let packet = min(beat / 0.04, 1) * min(max((0.34 - beat) / 0.1, 0), 1)
                 lamp[i] = Lamp(at: SIMD2<Float>(at), way: Float((way + f.swing * sin(t * f.turn + f.phase)).truncatingRemainder(dividingBy: 2 * .pi)), wide: Float(f.wide), hue: Float(hue), band: Float(f.band),
-                               share: Float(share), power: Float(0.4 + 1.3 * packet))
+                               share: Float(share), power: Float((0.4 + 1.3 * packet) * (f.band < 0.5 ? 1 : 0.62)))
             }
         }
         return m
