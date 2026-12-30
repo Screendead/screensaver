@@ -4,7 +4,7 @@ import StrataCore
 import simd
 
 /// Whether what the legend says of a fight agrees with the fight, from its first tick to its last: its sorts add up to its first row, the first row to the men there are, and no number goes
-/// up but for a reason: aircraft that came, a ship that was taken, help for a garrison.
+/// up but for a reason: aircraft that came, a ship that was taken, help for a garrison. And that what it costs only ever grows.
 func tallies() {
     var wrong = 0
     for action in Action.allCases where (a.action ?? action) == action { for era in action.ready where (a.era ?? era) == era {
@@ -35,11 +35,12 @@ func tallies() {
                 if c != nil, up > (["Aircraft", "Helicopters", "Drones"].contains(r.name) ? new : 0) { odd("side \(s) has \(up) more \(r.name)") }
                 if action == .raid || action == .rescue { late.append(String(format: "%.0f s: side %d has %d more ", Double(t.fight.n) / Double(Battle.rate), s, up) + r.name) }
             } }
+            for s in 0..<sides where now.cost[s] < was.cost[s] - 0.01 { odd("side \(s) has its money back: \(was.bill[s]), then \(now.bill[s])") }
             // What one fleet has more, the other has less.
             if action == .sea { for (r, before) in zip(now.rows, was.rows) where r.many.reduce(0, { $0 + ($1 ?? 0) }) > before.many.reduce(0, { $0 + ($1 ?? 0) }) { odd("more \(r.name) than there were") } }
             was = now
         } }
-        func said(_ t: Tally) -> String { t.rows.map { r in r.name + " " + r.many.map { $0.map(String.init) ?? "-" }.joined(separator: ":") }.joined(separator: ", ") }
+        func said(_ t: Tally) -> String { t.rows.map { r in r.name + " " + r.many.map { $0.map(String.init) ?? "-" }.joined(separator: ":") }.joined(separator: ", ") + "; \(t.coin) " + t.bill.joined(separator: " : ") }
         print("\(action.rawValue) \(era.rawValue), seed \(a.seed), \(Int(t.fight.n / Battle.rate)) s\(t.fight.victor.map { ", won by side \($0)" } ?? ""); counted in \(String(format: "%.3f", spent / Double(max(counts, 1)))) ms")
         print("   first  " + said(first))
         print("   last   " + said(was))

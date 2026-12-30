@@ -48,8 +48,8 @@ extension Command {
 
     // MARK: Right of way
 
-    /// Whether armies march in order here: in the open field, by day. A siege, trenches and a city have orders of their own.
-    var keepsOrder: Bool { staffed && time >= 0 && besieging == nil && campaign == nil }
+    /// Whether armies march in order here: in the open field by day, and before a fortress. Trenches and a city have orders of their own.
+    var keepsOrder: Bool { staffed && time >= 0 && campaign == nil }
     /// The ground each unit keeps others off, as things stand.
     func survey() {
         if plots.count != units.count { plots = Array(repeating: Plot(at: .zero, ahead: SIMD2(1, 0), half: .zero), count: units.count) }
@@ -64,7 +64,10 @@ extension Command {
         }
         // Whoever is locked in a fight is where his men have got to.
         if u.pointee.report.engaged > 0.04 || simd_distance_squared(u.pointee.report.at, p.at) > 900 { p.at = u.pointee.report.at }
-        p.kept = formed(i) && !broken(i)
+        // Horse that sallies does not wait for foot to make way.
+        p.kept = formed(i) && !broken(i) && besieging?.tasks[i].role != .sally
+        // In the ditch and in the gap there is no going round anybody: whoever storms presses on there, and so he does where he has been held up for long.
+        if let t = besieging?.tasks[i], u.pointee.side == 0, t.role == .storm, t.step == 2, (-25..<80).contains(Stronghold.off(u.pointee.at, hold.corners)) || u.pointee.held > 4 { p.kept = false }
         p.reach = simd_length(p.half)
         return p
     }
@@ -174,7 +177,7 @@ extension Command {
         /// How soon one going that way would run into somebody, as a part of how far he looks; 1 for not at all. And into whom.
         func clear(_ way: SIMD2<Float>) -> (Float, Int) {
             var soon: Float = 1, whom = -1
-            let steps = 6
+            let steps = besieging == nil ? 6 : 12
             for k in 0..<who.1 {
                 let j = Int(who.0[k]), drift = units[j].moved
                 let was = own.off(plots[j]).gap
@@ -194,7 +197,7 @@ extension Command {
         }
         let straight = clear(ahead)
         guard straight.0 < 1 else { (u.pointee.veer, u.pointee.waits) = (0, false); return }
-        if !pours(staffs[u.pointee.side].corps[u.pointee.corps]), exchange(i, straight.1) { u.pointee.way = [u.pointee.station]; units[straight.1].way = [units[straight.1].station]; u.pointee.veer = 0; return }
+        if besieging == nil, !pours(staffs[u.pointee.side].corps[u.pointee.corps]), exchange(i, straight.1) { u.pointee.way = [u.pointee.station]; units[straight.1].way = [units[straight.1].station]; u.pointee.veer = 0; return }
         // At the end of his way he comes up beside or behind whoever stands there.
         if far < own.reach + plots[straight.1].reach, units[straight.1].way.first == nil, far < 90 { (u.pointee.veer, u.pointee.waits) = (0, false); return }
         // To wait costs the more the longer he has waited, and nothing is to be had by waiting for somebody who stands.
@@ -254,7 +257,7 @@ package struct Crossings {
     package enum Cause: String, CaseIterable {
         case fight = "going in through those who fight", stand = "through those of its corps who stand", march = "of one corps, both on the march", others = "through another corps that stands", ways = "corps whose ways cross"
     }
-    package private(set) var seconds: [Cause: Float] = [:], spots: [(time: Float, seconds: Float, at: SIMD2<Float>, a: Int, b: Int, cause: Cause)] = []
+    package private(set) var seconds: [Cause: Float] = [:], sides = [Float](repeating: 0, count: 4), spots: [(time: Float, seconds: Float, at: SIMD2<Float>, a: Int, b: Int, cause: Cause)] = []
     private var last: [SIMD2<Float>] = [], then: Float = -.infinity, open: [SIMD2<Int32>: Int] = [:]
     package init() {}
     package var all: Float { seconds.values.reduce(0, +) }
@@ -286,12 +289,13 @@ package struct Crossings {
                 let both = goes && comes, cause: Cause
                 if u.report.engaged > 0.04 || v.report.engaged > 0.04 { cause = .fight } else if u.corps == v.corps { cause = both ? .march : .stand } else { cause = both ? .ways : .others }
                 seconds[cause, default: 0] += dt
+                sides[u.side] += dt
                 if let k = open[key], c.time - spots[k].time - spots[k].seconds < 2 { spots[k].seconds += dt } else { open[key] = spots.count; spots.append((c.time, dt, last[i], i, j, cause)) }
             }
         }
     }
     package var words: String {
-        String(format: "%.0f pair-seconds of formed units across each other", all) + (seconds.isEmpty ? "" : ": ") + Cause.allCases.compactMap { c in seconds[c].map { String(format: "%.0f \(c.rawValue)", $0) } }.joined(separator: ", ")
+        String(format: "%.0f pair-seconds of formed units across each other (%.0f of side 0, %.0f of side 1)", all, sides[0], sides[1]) + (seconds.isEmpty ? "" : ": ") + Cause.allCases.compactMap { c in seconds[c].map { String(format: "%.0f \(c.rawValue)", $0) } }.joined(separator: ", ")
     }
     /// The longest of them.
     package func worst(_ n: Int) -> [String] {

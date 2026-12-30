@@ -12,7 +12,7 @@ final class FleetChart: Easel {
     struct Dart { var from: SIMD2<Float>, to: SIMD2<Float>, born: Float, lands: Float, side: UInt32, kind: UInt32 }
 
     private unowned let fleet: Fleet
-    private let feed = Feed()
+    private let feed = Feed(), overlay = Overlay()
     private var picture: MTLTexture!, haze: MTLTexture!, folds: [MTLTexture] = [], still: MTLTexture
 
     init(_ fleet: Fleet) {
@@ -32,15 +32,16 @@ final class FleetChart: Easel {
     }
 
     func draw(_ cb: MTLCommandBuffer, part: Float, into out: MTLTexture, headroom: Float, optic: Optic, dawn: Float, dusk: Float, fixed: (SIMD2<Double>, Double)?) {
-        let lab = fleet.lab, gpu = optic == .satellite ? lab.gpu.camera : lab.gpu, a = fleet.armada, navy = fleet.navy, size = out.size
+        let lab = fleet.lab, a = fleet.armada, navy = fleet.navy, size = out.size
         if picture?.size != size {
             picture = lab.texture(Board.light, size, drawn: true)
             haze = lab.texture(.rgba16Float, size / 2, drawn: true)
         }
         let near = optic == .thermal
-        let look = Look(fleet, field: fleet.sea.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: navy.metre, fixed: fixed ?? (near ? fleet.gunner.view(part, shape: Double(out.width) / Double(out.height)) : nil))
+        var gpu = optic == .satellite ? lab.gpu.camera : lab.gpu, look = Look(fleet, field: fleet.sea.size, part: part, into: out, headroom: headroom, optic: optic, dawn: dawn, dusk: dusk, metre: navy.metre, fixed: fixed ?? (near ? fleet.gunner.view(part, shape: Double(out.width) / Double(out.height)) : nil))
         // Whoever is not being told of has less light.
-        let inks = fleet.houses.indices.map { fleet.houses[$0].ink * (optic == .strategic ? a.telling.light($0, at: look.time) : 1) }
+        let told = fleet.houses.indices.map { fleet.houses[$0].ink * a.telling.light($0, at: look.time) }
+        var inks = optic == .strategic ? told : fleet.houses.map(\.ink)
         let clock = a.clocked + (a.clock - a.clocked) * part, now = look.time
         var water = Water(size: fleet.sea.size, wind: fleet.sea.wind, clock: clock, long: Fleet.longest(navy), cells: SIMD2<Float>(fleet.sea.cells), metre: navy.metre, era: UInt32(Era.allCases.firstIndex(of: a.era)!))
 
@@ -99,10 +100,32 @@ final class FleetChart: Easel {
             e.endEncoding()
         }
 
+        func at(_ s: Armada.Ship) -> SIMD2<Float> { s.was + (s.at - s.was) * part }
+        /// What each admiral means to do, on the chart or over the camera's picture.
+        func plans(_ e: MTLRenderCommandEncoder, into format: MTLPixelFormat) {
+            for x in fleet.plans.arrows {
+                guard let points = buffer(Atlas.points(x.line, x.line)) else { continue }
+                var sweep = x.sweep
+                bind(e, "planVertex", "planFragment", [points], into: format)
+                e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
+                e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
+                e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: x.line.count * 2)
+                guard x.filled > 0 else { continue }
+                var filled = x.filled
+                bind(e, "planVertex", "fleetFillFragment", [points], into: format)
+                e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
+                e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
+                e.setFragmentBytes(&filled, length: 4, index: 2)
+                e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: x.line.count * 2)
+            }
+        }
+        func words(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, into format: MTLPixelFormat) {
+            fleet.teller.draw(a.telling, a.dispatches, standards: a.admirals.map { $0.broken != nil ? nil : $0.flag.map { at(a.ships[$0]) } }, labels: fleet.labels, e, gpu, look, into: format)
+        }
+
         let e = target(cb, picture, .dontCare)
         whole(e, "fleetSeaFragment", [fleet.depth, folds[0], folds[1]])
         let ships = a.ships
-        func at(_ s: Armada.Ship) -> SIMD2<Float> { s.was + (s.at - s.was) * part }
         func way(_ was: Float, _ to: Float) -> SIMD2<Float> { let d = (to - was) / (2 * .pi), x = was + (d - d.rounded()) * 2 * .pi * part; return SIMD2(cos(x), sin(x)) }
         let sterns = ships.map { s -> Stern in
             let r = navy.rigs[Int(s.rig)], h = way(s.headed, s.head), sails = s.state != .gone && s.under < 1.5
@@ -120,21 +143,7 @@ final class FleetChart: Easel {
         }, each: 10)
         let bangs = a.bangs.filter { $0.born <= now }
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { [Armada.Bang.Kind.splash, .boil, .plume].map(\.rawValue).contains($0.kind) })
-        for x in optic == .strategic ? fleet.plans.arrows : [] {
-            guard let points = buffer(Atlas.points(x.line, x.line)) else { continue }
-            var sweep = x.sweep
-            bind(e, "planVertex", "planFragment", [points])
-            e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
-            e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
-            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: x.line.count * 2)
-            guard x.filled > 0 else { continue }
-            var filled = x.filled
-            bind(e, "planVertex", "fleetFillFragment", [points])
-            e.setVertexBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 3)
-            e.setFragmentBytes(&sweep, length: MemoryLayout<Atlas.Sweep>.stride, index: 1)
-            e.setFragmentBytes(&filled, length: 4, index: 2)
-            e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: x.line.count * 2)
-        }
+        if optic == .strategic { plans(e, into: Board.light) }
         // On the chart smoke may not hide a ship.
         if optic == .strategic { list(e, "fleetGrainVertex", "strokeFragment", puffs, each: 3) }
         Pieces.draw(e, gpu, ships.indices.compactMap { i -> Piece? in
@@ -165,11 +174,21 @@ final class FleetChart: Easel {
         })
         list(e, "fleetBangVertex", "fleetBangFragment", bangs.filter { $0.kind == Armada.Bang.Kind.flak.rawValue })
         Pieces.draw(e, gpu, a.runners.compactMap { r in FleetChart.flier(r, a.era, part, navy.metre, near: near) }, look, inks)
-        if optic == .strategic { fleet.teller.draw(a.telling, a.dispatches, standards: a.admirals.map { $0.broken != nil ? nil : $0.flag.map { at(a.ships[$0]) } }, labels: fleet.labels, e, gpu, look) }
+        if optic == .strategic { words(e, gpu, look, into: Board.light) }
         if optic == .strategic, dawn < 1 || dusk > 0 { whole(e, "fleetVeilFragment", [], .veil) }
         e.endEncoding()
 
-        guard optic == .strategic else { feed.take(cb, lab, picture, look, into: out); return }
+        guard optic == .strategic else {
+            feed.take(cb, lab, picture, look, into: out)
+            if optic == .satellite {
+                overlay.lay(cb, lab, look, into: out) { e, map, chart in
+                    (gpu, look, inks) = (map, chart, told)
+                    plans(e, into: Overlay.format)
+                    words(e, map, chart, into: Overlay.format)
+                }
+            }
+            return
+        }
         let last = cb.makeComputeCommandEncoder()!
         last.setComputePipelineState(gpu.pipeline("present")!)
         last.setTextures([picture, out, still], range: 0..<3)

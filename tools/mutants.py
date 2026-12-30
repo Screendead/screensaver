@@ -14,6 +14,9 @@ S, C = 'Sources/StrataCore/', 'Sources/Strata/'
 # (test, file, old, new): old must occur exactly once in file.
 MUTANTS = [
     # Shader contracts: the CPU side, and the shader side once.
+    ('SiegeTests/testEveryBesiegerHasGroundOfHisOwn', S + 'Battle/Siege+Quarters.swift', 'if let p { taken.append(p) }', ''),
+    ('PurseTests/testEverythingHasAPrice', S + 'Battle/Purse.swift', '.strikeJet: 82_500_000, ', ''),
+    ('PurseTests/testABillIsReadAtAGlance', S + 'Battle/Purse.swift', 'y >= 999.95', 'y >= 1000'),
     ('ShaderFunctionTests/testHashesMatchBitForBit', S + 'World/Provinces.swift', '&* 277803737', '&* 277803739'),
     ('ShaderFunctionTests/testHashesMatchBitForBit', 'Shaders/Noise/Noise.metal', '* 1597334677u ^ pcg(uint(p.y) * 3812015801u ^ s)); }',
      '* 1597334677u ^ pcg(uint(p.y) * 3812015803u ^ s)); }'),
@@ -40,6 +43,28 @@ MUTANTS = [
     ('SkyClockTests/testNothingStepsThroughADay', S + 'Sky/SkyClock.swift', '< 0.25 ? n - 1 : n', '< 0.25 ? n : n'),
     ('SkyClockTests/testNothingStepsThroughADay', S + 'Sky/SkyClock.swift', 'return ph < 0.25 ?', 'return ph < 0.15 ?'),
     # Settings.
+    # The powder.
+    ('PowderTests/testLayoutsMatchTheShader', C + 'Powder/Studio.swift', 'grain = 16, ink = 8 * 16', 'grain = 16, ink = 7 * 16'),
+    ('PowderTests/testThePressureTakesOutWhatPilesUp', 'Shaders/Powder/Air.metal', 'b[k] = s * 0.5;', 'b[k] = s * 2;'),
+    ('PowderTests/testAMomentComesBackFromItsSeedAndTick', C + 'Powder/Studio.swift', 'memory = 12 * rate', 'memory = 3 * rate'),
+    ('BarrageTests/testNothingAppearsInSightAndTheAirIsNeverEmptyForLong', S + 'Powder/Barrage.swift', '{ born = t - back }', '{ born = t - back + 0.3 }'),
+    ('BarrageTests/testNothingAppearsInSightAndTheAirIsNeverEmptyForLong', S + 'Powder/Barrage.swift', 'while t < end - 1.05 {', 'while t < end - 3 {'),
+    ('BarrageTests/testThereIsRoomForAllThatIsInTheAir', S + 'Powder/Barrage.swift', 'room = 19_000_000', 'room = 13_000_000'),
+    ('BarrageTests/testAnyMomentCanBeComeBackTo', S + 'Powder/Barrage.swift', 'dice = Dice(seed, UInt32(truncatingIfNeeded: number))', 'dice = number == 0 ? Dice(seed, 0) : dice'),
+    ('BarrageTests/testColoursThatMeetLivenEachOther', S + 'Powder/Barrage.swift', 'return ring[n - 1].livens(ring[0]) ? ring : nil', 'return ring'),
+    # The glass.
+    ('GlassTests/testLayoutsMatchTheShader', C + 'Glass/Pane.swift', 'struct Look { var fade: Float, headroom: Float, encoded: UInt32 }', 'struct Look { var headroom: Float, fade: Float, encoded: UInt32 }'),
+    ('GlassTests/testLightObeysTheGlass', 'Shaders/Glass/Trace.metal', 'sin(2 * M_PI_F * air * f.gap * out / nm)', 'sin(M_PI_F * air * f.gap * out / nm)'),
+    ('GlassTests/testLightObeysTheGlass', 'Shaders/Glass/Trace.metal', 'order * (1 - shut) * 0.001', 'order * 0.001'),
+    ('GlassTests/testACrackGivesWayToALampBitByBit', 'Shaders/Glass/Common.metal', 'return smoothstep(0.0, 24.0, gone)', 'return 1'),
+    ('GlassTests/testAStripWidensAsItsRaysPart', 'Shaders/Glass/Trace.metal', '2 * f.bend * r.wide', 'f.bend * r.wide'),
+    ('GlassTests/testAStripWidensAsItsRaysPart', 'Shaders/Glass/Trace.metal', 'm.y * push * 240 * step', 'push * 240 * step'),
+    ('GlassTests/testAMomentComesOutTheSameFromTheSheetThatWasKept', C + 'Glass/Pane.swift', 'Pane.replayed * Pane.rate } ?? past.first', '0 } ?? past.first'),
+    ('CracksTests/testASheetPutAwayBreaksOnAsIfItHadStayed', S + 'Glass/Cracks.swift', 'add([dice])', 'add([Dice(1)])'),
+    ('CracksTests/testItGoesOnBreakingAndHealing', S + 'Glass/Cracks.swift', 'open -= pieces[i].length', 'open -= 0'),
+    ('CracksTests/testNoCrackCrossesAnother', S + 'Glass/Cracks.swift', 'if t * l > 0.02, t <= best', 'if t * l > 2, t <= best'),
+    ('CracksTests/testACrackIsOneSmoothCurve', S + 'Glass/Cracks.swift', 'if b > 130, p.open == p.wide { break }', 'if b > 130 { break }'),
+    ('CracksTests/testAFewRunFarAndMostHardlyAtAll', S + 'Glass/Cracks.swift', 'let left = long ? (', 'let left = long ? 60 : false ? ('),
     ('SettingsTests/testTheViewsTakeTurns', S + 'Config/Scene.swift', 'Scene.views[(i + 1)...]', 'Scene.views[i...]'),
     ('SettingsTests/testParsesASnapshotCommand', S + 'Config/Settings.swift', 'CGSize(width: p[0], height: p[1])', 'CGSize(width: p[1], height: p[0])'),
     ('SettingsTests/testDefaultsLeaveTheSaversChoices', S + 'Config/Settings.swift', 'package var phase: Double?', 'package var phase: Double? = 0'),
@@ -88,6 +113,9 @@ MUTANTS = [
      'return Double.random(in: 0..<1)'),
     ('WildlifeTests/testUploadWritesEveryBirdWhereTheShaderReadsIt', S + 'Wildlife/Wildlife+Upload.swift',
      'let birds = (Wildlife.maxFlocks + Wildlife.maxClusters) * 2', 'let birds = (Wildlife.maxFlocks + Wildlife.maxClusters) * 2 + 8'),
+    # The simulated worlds' clock.
+    ('BeatTests/testEveryFrameGetsItsStepOnAScreenThatRunsALittleFastOrSlow', S + 'Math/Beat.swift', ' * 0.98', ''),
+    ('BeatTests/testTwoDisplaysShareTheSteps', S + 'Math/Beat.swift', '(debt + 0.5).rounded(.down)', 'debt.rounded(.up)'),
     # Scene tiles and the terrain lookup.
     ('SceneTilesTests/testRectsCoverEveryTileOnce', S + 'Render/SceneTiles.swift', 'rects[i].x1 == x1, rects[i].v == v', 'rects[i].v == v'),
     ('SceneTilesTests/testRectsCoverEveryTileOnce', S + 'Render/SceneTiles.swift', 'tx = x1 + 1', 'tx = x1 + 2'),
@@ -95,7 +123,7 @@ MUTANTS = [
     ('TerrainTests/testLooksUpTheColumnUnderAPoint', S + 'World/Terrain.swift', 'u < 4000 ? u : nil', 'u < 5000 ? u : nil'),
 ]
 
-GPU = ('ShaderFunctionTests', 'ShaderLayoutTests', 'MicroscopeTests', 'BattleTests')
+GPU = ('ShaderFunctionTests', 'ShaderLayoutTests', 'MicroscopeTests', 'BattleTests', 'PowderTests', 'GlassTests')
 
 
 def main():

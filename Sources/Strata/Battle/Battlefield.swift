@@ -4,11 +4,8 @@ import StrataCore
 
 /// One display's view of the theatre it may share with others.
 final class Battlefield: NSObject, Show {
-    /// The most light anything gives off, in whites: BRIGHTEST in Shaders/Common/Light.metal.
-    private static let brightest: CGFloat = 4
-
-    private let theatre: Theatre, index: Int, pixels: CGSize, bright: Bool, rate: Int
-    private var battery: Bool, headroom: CGFloat = 1
+    private let theatre: Theatre, index: Int, pixels: CGSize, screen: NeonScreen, rate: Int
+    private var battery: Bool
     var recorder: BugRecorder?
     var shotPath: String?
 
@@ -16,17 +13,10 @@ final class Battlefield: NSObject, Show {
         self.theatre = theatre
         self.index = index
         self.battery = battery
-        // The drawing's numbers read as Display P3, so the neons are the screen's own primaries, and go above white where it can.
-        bright = screen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1
-        pixels = CGSize(width: view.bounds.width * screen.backingScaleFactor, height: view.bounds.height * screen.backingScaleFactor)
+        self.screen = NeonScreen(view, screen)
+        pixels = view.drawableSize
         rate = screen.maximumFramesPerSecond
         super.init()
-        view.colorPixelFormat = bright ? .rgba16Float : .bgra8Unorm
-        view.colorspace = CGColorSpace(name: bright ? CGColorSpace.extendedLinearDisplayP3 : CGColorSpace.displayP3)
-        (view.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = bright
-        view.framebufferOnly = false
-        view.autoResizeDrawable = false
-        view.drawableSize = pixels
         view.delegate = self
         setBattery(battery, view: view)
     }
@@ -44,35 +34,20 @@ final class Battlefield: NSObject, Show {
         guard let drawable = view.currentDrawable else { return }
         theatre.advance(to: now)
         guard let cb = theatre.queue.makeCommandBuffer() else { return }
-        // The system opens the room above white over the first second, and closes it when the screen is turned up.
-        if bright { headroom = min(max(view.window?.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1, 1), Battlefield.brightest) }
-        theatre.draw(cb, display: index, into: drawable.texture, headroom: Float(headroom))
+        theatre.draw(cb, display: index, into: drawable.texture, headroom: screen.headroom(view))
         recorder?.capture(into: cb, source: drawable.texture, time: now)
         if let path = shotPath {
             shotPath = nil
-            save(cb, path: path)
+            // A PNG has no room above white, so the same moment is drawn again for one.
+            let shot = Snapshot.sheet(cb.device, SIMD2(Int(pixels.width), Int(pixels.height)))
+            theatre.draw(cb, display: index, into: shot)
+            Snapshot.save(shot, after: cb, to: path)
         }
         cb.present(drawable)
         cb.commit()
     }
 
-    func drain() {
-        guard let cb = theatre.queue.makeCommandBuffer() else { return }
-        cb.commit()
-        cb.waitUntilCompleted()
-    }
-
-    /// A PNG has no room above white, so the same moment is drawn again for one.
-    private func save(_ cb: MTLCommandBuffer, path: String) {
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: Int(pixels.width), height: Int(pixels.height), mipmapped: false)
-        d.usage = [.shaderRead, .shaderWrite, .renderTarget]
-        d.storageMode = .shared
-        guard let shot = cb.device.makeTexture(descriptor: d) else { return }
-        theatre.draw(cb, display: index, into: shot)
-        cb.addCompletedHandler { _ in
-            DispatchQueue.global(qos: .utility).async { BugLog.note("screenshot \(Snapshot.save(shot, to: path, space: CGColorSpace.displayP3) ? "saved" : "failed"): \(path)") }
-        }
-    }
+    func drain() { theatre.queue.drain() }
 
     /// A fight is its seed, its field's size, the choices it was made under and the league it was drawn from: replay.txt fights it again to the same tick.
     func report(to dir: URL, binary: String) {
@@ -84,7 +59,7 @@ final class Battlefield: NSObject, Show {
         var state = fight.account
         state.merge([
             "scene": Scene.battle.rawValue, "seed": bout.seed, "tick": fight.n, "part": Double(theatre.part), "era": e.era.rawValue, "action": e.action.rawValue, "view": theatre.optic.rawValue, "story": fight.story,
-            "field": [grid.x, grid.y], "display": index, "battery": battery, "headroom": Double(headroom), "created": ISO8601DateFormatter().string(from: Date()),
+            "field": [grid.x, grid.y], "display": index, "battery": battery, "headroom": Double(screen.last), "created": ISO8601DateFormatter().string(from: Date()),
             "clip": ["file": "clip.mp4", "width": recorder?.width ?? 0, "height": recorder?.height ?? 0], "log": BugLog.recent,
         ]) { $1 }
         if let won = bout.won { state["won"] = ["side": won.side, "tick": won.n] }
@@ -132,10 +107,7 @@ extension Snapshot {
             return false
         }
         theatre.optic = settings.optic ?? .strategic
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: false)
-        d.usage = [.shaderRead, .shaderWrite, .renderTarget]
-        d.storageMode = .shared
-        let out = device.makeTexture(descriptor: d)!
+        let out = sheet(device, SIMD2(w, h))
         var ok = true
         for t in settings.screenshotTimes.sorted() {
             theatre.picture(at: t * settings.timeScale, into: out)

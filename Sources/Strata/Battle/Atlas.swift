@@ -122,9 +122,9 @@ final class Atlas {
     }
 
     /// Lays them on the map; `great`: only those that a whole army is about, or only the others.
-    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, inks: [SIMD4<Float>], great: Bool? = nil) {
+    func draw(_ e: MTLRenderCommandEncoder, _ gpu: GPU, _ look: Look, inks: [SIMD4<Float>], great: Bool? = nil, into format: MTLPixelFormat = Board.light) {
         var look = look
-        e.setRenderPipelineState(gpu.shape("planVertex", "planFragment", Board.light))
+        e.setRenderPipelineState(gpu.shape("planVertex", "planFragment", format))
         e.setVertexBytes(&look, length: MemoryLayout<Look>.stride, index: 1)
         inks.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length: $0.count, index: 2) }
         e.setFragmentBytes(&look, length: MemoryLayout<Look>.stride, index: 0)

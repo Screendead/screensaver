@@ -6,11 +6,12 @@ import StrataCore
 // far above it. That is its arms: who fires, where, and every gun and burst at the moment it is seen; where blades meet; what rides and drives. Nobody up
 // there hears a voice or a footfall, and none is said.
 extension Battle {
-    /// The parts of the field the noises are counted in, how many numbers each has, and how many single things a tick may tell of beside them.
-    static let heardAcross = 12, heardDown = 8, heardCounts = 72, heardEvents = 96, heardWords = heardAcross * heardDown * heardCounts + 1 + heardEvents * 4
+    /// The parts of the field the noises are counted in, how many numbers each has, and how many single things a tick may tell of beside them; then how often each side's men have fired, by
+    /// sort of troops, sixteen numbers to a side.
+    static let heardAcross = 12, heardDown = 8, heardCounts = 74, heardEvents = 96, heardSpent = heardAcross * heardDown * heardCounts + 1 + heardEvents * 4, heardWords = heardSpent + 4 * 16
     /// Where in a part's numbers each kind begins: who fired, who moves and how fast, by sort of troops; then the men in hand, running, fallen and at grips; then the bursts,
-    /// their sizes, their kinds, and the shells on their way down. And the number that says a single thing is a gun: below it, a burst.
-    static let heardFired = 16, heardMoving = 32, heardSpeed = 48, heardHand = 64, heardBursts = 68, heardGun = 16
+    /// their sizes, their kinds, and the shells on their way down; then the ticks that the arrows loosed there will fly, and the arrows that come down. And the number that says a single thing is a gun: below it, a burst.
+    static let heardFired = 16, heardMoving = 32, heardSpeed = 48, heardHand = 64, heardBursts = 68, heardFlight = 72, heardLanded = 73, heardGun = 16
 
     /// Whether a sort of troops has machine guns (quickOf in Din.metal).
     private static func quick(_ d: Drill) -> Bool { d.missile == Missile.bullet.rawValue && (d.rounds > 4 || d.load < 20) }
@@ -43,13 +44,14 @@ extension Battle {
             let c = w + cell * Battle.heardCounts
             let at = SIMD2((Float(cell % Battle.heardAcross) + 0.5) / Float(Battle.heardAcross), (Float(cell / Battle.heardAcross) + 0.5) / Float(Battle.heardDown))
             var blows: Float = 0
+            let bows = drills.indices.reduce(0) { $0 + (drills[$1].missile == Missile.arrow.rawValue ? c[Battle.heardFired + $1] : 0) }
             for (k, drill) in drills.enumerated() {
                 let fired = Float(c[Battle.heardFired + k]), moving = Float(c[Battle.heardMoving + k]), speed = moving > 0 ? Float(c[Battle.heardSpeed + k]) / moving : 0
                 blows += Float(c[k])
                 // Guns and engines are told of one by one, below.
                 if fired > 0, drill.burst == 0, drill.missile != Missile.bolt.rawValue, drill.missile != Missile.boulder.rawValue {
                     let (sound, power) = Battle.report(drill)
-                    d.add(sound, at: at, power: power, many: fired)
+                    d.add(sound, at: at, power: power, many: fired, flight: sound == .arrows ? Float(c[Battle.heardFlight]) / Float(bows) : 0)
                     if Battle.quick(drill) { small.y += fired } else if drill.missile == Missile.ball.rawValue || drill.missile == Missile.bullet.rawValue { small.x += fired }
                 }
                 guard moving * hurried > 0.5 else { continue }
@@ -68,6 +70,7 @@ extension Battle {
                 }
             }
             if blows > 0 { d.add(.clash, at: at, many: blows) }
+            if c[Battle.heardLanded] > 0 { d.add(.arrowfall, at: at, many: Float(c[Battle.heardLanded])) }
             if c[Battle.heardBursts + 3] > 0, age > 3 { d.add(.incoming, at: at, many: Float(c[Battle.heardBursts + 3])) }
         }
 

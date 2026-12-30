@@ -33,7 +33,7 @@ kernel void probeLayouts(device int* out [[buffer(0)]]) {
         SIZE(RaidPoint), AT(RaidPoint, ink), SIZE(RaidTrace), AT(RaidTrace, kind), AT(RaidTrace, spare),
         SIZE(Burst), AT(Burst, size), AT(Burst, born), AT(Burst, kind),
         SIZE(Rig), SIZE(Crew), SIZE(Soldier), SIZE(Figure), SIZE(Sense), SIZE(Burst), SIZE(Grave), SIZE(Guise), SIZE(Colours), SIZE(Bearer), int(TRAIL), int(BURST_TICKS),
-        int(DIN_ACROSS), int(DIN_DOWN), int(DIN_COUNTS), int(DIN_FIRED), int(DIN_MOVING), int(DIN_SPEED), int(DIN_HAND), int(DIN_BURSTS),
+        int(DIN_ACROSS), int(DIN_DOWN), int(DIN_COUNTS), int(DIN_FIRED), int(DIN_MOVING), int(DIN_SPEED), int(DIN_HAND), int(DIN_BURSTS), int(DIN_FLIGHT), int(DIN_LANDED),
     };
     for (uint i = 0; i < sizeof(v) / sizeof(int); i++) out[i] = v[i];
 }

@@ -8,8 +8,8 @@ package struct Siege: Codable {
     /// to keep the walls' heads down. Storm: in, by whatever way is made. Ladder, ram, belfry: to make one. Crew: an engine's. Horse: to ride down whoever sallies.
     enum Role: Int, Codable { case wall, reserve, keep, sally, shot, storm, ladder, ram, belfry, crew, horse, work }
     /// `site`: the stretch it is for, or its engine. `step`: how far along it is in what it does. `mark`: the work it has raised, or the piece it makes for.
-    /// Of those within (Siege+Garrison.swift): `to`: the middle of where it is to stand; `face`: the way it is to look there; `since`: from when on.
-    struct Task: Codable { var role: Role, site = 0, step = 0, mark = -1, since: Float = 0, to: SIMD2<Float>? = nil, face: SIMD2<Float>? = nil }
+    /// `to`: the middle of where it is to stand; `face`: the way it is to look there. Of those within (Siege+Garrison.swift), `since`: from when on. Of those without (Siege+Quarters.swift), `line`: what it waits for there.
+    struct Task: Codable { var role: Role, site = 0, step = 0, mark = -1, since: Float = 0, to: SIMD2<Float>? = nil, face: SIMD2<Float>? = nil, line: Int? = nil }
     /// Something that throws: where it stands, what it is, its crew's unit, the piece of wall it batters, and when it last loosed and next will.
     package struct Engine: Codable {
         package var craft: Craft, at: SIMD2<Float>, head: SIMD2<Float>, crew: Int, aim = -1, loosed: Float = -100, next: Float = 0, shots = 0, lands: Float = -1
@@ -127,7 +127,7 @@ extension Siege {
     /// `walls`: how hard the walls hit back (Siege.walls): oil and stones do little to a legion under its shields, and much to spearmen without armour.
     /// `bears`: how much of a division must be left for it to go on (Siege.bears): knights are not spent as freely as others.
     private static func odds(_ era: Era) -> (within: Float, walls: Float, bears: Float) {
-        switch era { case .bronze: (0.31, 1, 0.59); case .antiquity: (0.385, 2.8, 0.57); case .medieval: (0.41, 2.6, 0.6); default: (0.325, 1.25, 0.585) }
+        switch era { case .bronze: (0.31, 1, 0.59); case .antiquity: (0.385, 2.8, 0.57); case .medieval: (0.45, 2.6, 0.67); default: (0.4, 1.25, 0.67) }
     }
     /// Both armies, unit by unit, each with what it is for: fifteen to thirty thousand without, three to eight within, by the seed. `men`: what a side would
     /// bring to a battle in the field, by which a trial can make it a small one.
@@ -230,20 +230,9 @@ extension Command {
             default: if t.site >= 0 { station(i, hold.yards[t.site].at, hold.yards[t.site].out, &siege) } else { let y = second(behind: siege.stand.behind); station(i, y.at, y.out, &siege) }
             }
         }
-        // Without: in camp behind the lines, the divisions side by side, the shot before them, the parties behind.
-        var row = [Int](repeating: 0, count: 6)
-        for i in units.indices where units[i].side == 0 {
-            let t = siege.tasks[i], line = t.role == .shot ? 0 : t.role == .storm ? 1 + t.site % 3 / 2 : t.role == .horse ? 3 : t.role == .crew ? 5 : 4
-            let wide: Float = t.role == .shot ? 100 : t.role == .storm ? 74 : t.role == .horse ? 90 : 44, n = row[line]
-            row[line] += 1
-            guard t.role != .crew else { continue }
-            let x = Float((n + 1) / 2) * wide * (n % 2 == 0 ? 1 : -1)
-            // Round the place, as the lines run.
-            let radius = far + 30 + Float(line) * 38
-            var p = before(radius, x / radius)
-            if !firmly(p) { p = field.ways.stand[field.ways.footing(p)] }
-            put(i, p, -turned(hold.out, x / radius), t.role == .shot ? .line : .block)
-        }
+        // Without: in camp behind the lines.
+        quarter(&siege, about: 0)
+        for i in units.indices where units[i].side == 0 && siege.tasks[i].role != .crew { put(i, siege.tasks[i].to!, siege.tasks[i].face!, .block) }
         // The lines: a bank of earth all along, as far as the field and the ground let it run.
         func dig(_ kind: Work.Kind, _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ width: Float, _ from: Float, _ to: Float) {
             guard firmly(a), firmly(b), firmly((a + b) / 2) else { return }
@@ -275,18 +264,6 @@ extension Command {
         besieging = siege
     }
 
-    /// Where a party with a ladder, a belfry or the ram waits until it is wanted: beside the row of engines, one behind the other to either end of it.
-    func berth(_ k: Int) -> SIMD2<Float> {
-        let siege = besieging!, first = siege.storms.first?.storm.site ?? siege.storm.site, all = siege.engines.map { round($0.at) }, ends = (all.min() ?? round(hold.stretches[first].mid), all.max() ?? round(hold.stretches[first].mid))
-        var left = k
-        for n in 0..<40 {
-            let far = 0.12 + 0.07 * Float(n / 2), p = before(front(first) + 205, n % 2 == 0 ? ends.1 + far : ends.0 - far)
-            guard firmly(p), !siege.engines.contains(where: { simd_distance($0.at, p) < 30 }) else { continue }
-            if left == 0 { return p }
-            left -= 1
-        }
-        return before(front(first) + 205, ends.1)
-    }
     /// What the plan asks to be dug, once there is one: the first parallel, saps towards the place where he means to get in, the second parallel before it, pits
     /// for the engines, a mine under the corner, and fascines over the ditch.
     func entrench() {

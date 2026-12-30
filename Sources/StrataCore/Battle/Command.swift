@@ -24,6 +24,8 @@ package final class Command {
     var sitting: Sitting?
     /// Which sides have lost, and who has won.
     package private(set) var beaten: [Bool], victor: Int?
+    /// What each side has fired so far, in the money of the age (Purse).
+    var spent: [Double]
     /// How much of its will to fight each side has left, 1 to 0. It goes with the men, and it drains while others hold more of the places worth
     /// holding; in the end it goes by itself, so that no battle is for ever.
     package private(set) var will: [Float]
@@ -119,7 +121,7 @@ package final class Command {
         night = eve && given == nil && orders == nil && mustered == nil ? Eve.Hours(sides).night : 0
         time = 0 - night
         dice = Dice(seed, 7)
-        beaten = Array(repeating: false, count: sides)
+        (beaten, spent) = (Array(repeating: false, count: sides), Array(repeating: 0, count: sides))
         homes = (0..<minds.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
         let armies = given.map { [($0, [])] } ?? mustered ?? minds.enumerated().map { field.engagement.era.age.army($0, $1, men: men, field.engagement.era) }
         var all: [Unit] = [], staffs: [Staff] = []
@@ -195,7 +197,7 @@ package final class Command {
 
     /// All that its next tick depends on beside the field, to be put away and taken up again.
     struct Kept: Codable {
-        var units: [Unit], trails: [SIMD2<Float>], time: Float, beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
+        var units: [Unit], trails: [SIMD2<Float>], time: Float, spent: [Double], beaten: [Bool], victor: Int?, officers: [Officer], houses: [House], began: [Float], dice: Dice, seed: UInt32, staffs: [Staff.Kept]
         var will: [Float], bled: [Float], holders: [Int], schemes: [Scheme], seats: [Seat], works: [Work], dispatches: [Dispatch], surveys: Surveys, clouds: [Cloud], heard: Heard, tempo: Float, night: Float, eve: Eve?, campaign: Campaign?, besieging: Siege?, clock: Float, telling: Telling, skies: Skies.State?, burning: [UInt8], fortunes: [Fortune]
         /// As old as the maps its corps march by (Staff.Kept.ways).
         var turnings: Int, found: [Int: Int]
@@ -207,7 +209,7 @@ package final class Command {
     }
     /// `thoughts`: with what the generals are thinking over, once they have done so.
     func snapshot(thoughts: Bool) -> Kept {
-        Kept(units: Array(units), trails: trails, time: time, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
+        Kept(units: Array(units), trails: trails, time: time, spent: spent, beaten: beaten, victor: victor, officers: officers, houses: houses, began: began, dice: dice, seed: seed,
              staffs: staffs.map { $0.kept(thoughts: thoughts, worked: thoughts && (!works.isEmpty || !burning.isEmpty)) }, will: will, bled: bled, holders: holders, schemes: schemes, seats: seats, works: works, dispatches: thoughts ? dispatches : [], surveys: surveys, clouds: clouds, heard: heard, tempo: tempo,
              night: night, eve: eve, campaign: campaign.map { c in var c = c; if thoughts, let muse { c.next = muse.verdict }; return c }, besieging: besieging.map { b in var b = b; if thoughts, let rethinks { b.verdict = rethinks.verdict }; return b }, clock: clock, telling: telling, skies: skies?.s, burning: burning, fortunes: fortunes, turnings: turnings, found: found)
     }
@@ -238,9 +240,9 @@ package final class Command {
         // Generals who have plans, or whose council is still to be heard, have a map.
         atlas = map ?? (k.staffs.contains { $0.corps.contains { !$0.legs.isEmpty } } || k.eve.map { $0.spoken < k.houses.count && $0.wits.contains { $0 != .none } } ?? false ? Atlas(field, sides: k.houses.count, router: router) : nil)
         council = atlas.map(Council.init)
-        (time, beaten, victor, officers, began, trails) = (k.time, k.beaten, k.victor, k.officers, k.began, k.trails)
+        (time, spent, beaten, victor, officers, began, trails) = (k.time, k.spent, k.beaten, k.victor, k.officers, k.began, k.trails)
         (will, bled, holders, schemes, seats, sway) = (k.will, k.bled, k.holders, k.schemes, k.seats, Sway(field.size))
-        (works, dispatches, surveys, clouds, heard, tempo, night, eve, campaign, besieging, clock, telling, skies) = (k.works, k.dispatches, k.surveys, k.clouds, k.heard, k.tempo, k.night, imagined ? nil : k.eve, k.campaign, k.besieging, k.clock, k.telling, k.skies.map(Skies.init))
+        (works, dispatches, surveys, clouds, heard, tempo, night, eve, campaign, besieging, clock, telling, skies) = (k.works, k.dispatches, k.surveys, k.clouds, k.heard, k.tempo, k.night, imagined ? nil : k.eve, k.campaign, k.besieging, k.clock, k.telling, k.skies.map { Skies($0, field.engagement.era) })
         fortunes = k.fortunes
         burning = k.burning
         homes = (0..<k.houses.count).map { let c = field.camps[$0]; return simd_clamp(c.at - c.face * 900, SIMD2(8, 8), SIMD2<Float>(field.size) - 8) }
@@ -455,7 +457,7 @@ package final class Command {
         var lag = time < 0 ? 0 : simd_distance(u.pointee.report.at, u.pointee.middle)
         // The middle of a long file is somewhere along the way it has come; and as its men stop short of their places, it goes on without waiting for them to be in them.
         // Tanks in the open that waited for their file to form never set out: it forms along the way they have come.
-        if u.pointee.drill.chariot || afield && u.pointee.drill.tank, u.pointee.shape == .column, time >= 0 { lag = simd_distance(u.pointee.report.at, trails[i * Command.trail + min(Int(u.pointee.extent.x / 2 / Command.apart), Command.trail - 1)]) - (u.pointee.drill.chariot ? 40 : 60) }
+        if u.pointee.drill.chariot || afield && u.pointee.drill.tank || besieging != nil, u.pointee.shape == .column, time >= 0 { lag = simd_distance(u.pointee.report.at, trails[i * Command.trail + min(Int(u.pointee.extent.x / 2 / Command.apart), Command.trail - 1)]) - (besieging != nil ? 15 : u.pointee.drill.chariot ? 40 : 60) }
         func turn(_ to: SIMD2<Float>, _ rate: Float) {
             let t = simd_mix(u.pointee.face, to, SIMD2(repeating: min(dt * rate, 1)))
             u.pointee.face = simd_length(t) > 0.05 ? simd_normalize(t) : to

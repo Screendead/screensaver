@@ -4,11 +4,8 @@ import StrataCore
 
 /// One display's look down the microscope at a dish it may share with others.
 final class Microscope: NSObject, Show {
-    /// The most light a speck gives off, in whites: BRIGHTEST in Shaders/Microscope/Common.metal.
-    private static let brightest: CGFloat = 4
-
-    private let dish: Dish, index: Int, pixels: CGSize, bright: Bool
-    private var battery: Bool, headroom: CGFloat = 1
+    private let dish: Dish, index: Int, pixels: CGSize, screen: NeonScreen
+    private var battery: Bool
     var recorder: BugRecorder?
     var shotPath: String?
 
@@ -16,16 +13,9 @@ final class Microscope: NSObject, Show {
         self.dish = dish
         self.index = index
         self.battery = battery
-        // The drawing's numbers read as Display P3, so the neons are the screen's own primaries, and go above white where it can.
-        bright = screen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1
-        pixels = CGSize(width: view.bounds.width * screen.backingScaleFactor, height: view.bounds.height * screen.backingScaleFactor)
+        self.screen = NeonScreen(view, screen)
+        pixels = view.drawableSize
         super.init()
-        view.colorPixelFormat = bright ? .rgba16Float : .bgra8Unorm
-        view.colorspace = CGColorSpace(name: bright ? CGColorSpace.extendedLinearDisplayP3 : CGColorSpace.displayP3)
-        (view.layer as? CAMetalLayer)?.wantsExtendedDynamicRangeContent = bright
-        view.framebufferOnly = false
-        view.autoResizeDrawable = false
-        view.drawableSize = pixels
         view.preferredFramesPerSecond = battery ? 30 : 60
         view.delegate = self
     }
@@ -41,41 +31,26 @@ final class Microscope: NSObject, Show {
         let now = CACurrentMediaTime()
         guard let drawable = view.currentDrawable, let cb = dish.queue.makeCommandBuffer() else { return }
         dish.advance(cb, to: now)
-        // The system opens the room above white over the first second, and closes it when the screen is turned up.
-        if bright { headroom = min(max(view.window?.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1, 1), Microscope.brightest) }
-        dish.draw(cb, display: index, into: drawable.texture, headroom: Float(headroom))
+        dish.draw(cb, display: index, into: drawable.texture, headroom: screen.headroom(view))
         recorder?.capture(into: cb, source: drawable.texture, time: now)
         if let path = shotPath {
             shotPath = nil
-            save(cb, path: path)
+            // A PNG has no room above white, so the picture is developed again for one.
+            let shot = Snapshot.sheet(cb.device, SIMD2(Int(pixels.width), Int(pixels.height)))
+            dish.develop(cb, display: index, into: shot)
+            Snapshot.save(shot, after: cb, to: path)
         }
         cb.present(drawable)
         cb.commit()
     }
 
-    func drain() {
-        guard let cb = dish.queue.makeCommandBuffer() else { return }
-        cb.commit()
-        cb.waitUntilCompleted()
-    }
-
-    /// A PNG has no room above white, so the picture is developed again for one.
-    private func save(_ cb: MTLCommandBuffer, path: String) {
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: Int(pixels.width), height: Int(pixels.height), mipmapped: false)
-        d.usage = [.shaderRead, .shaderWrite]
-        d.storageMode = .shared
-        guard let shot = cb.device.makeTexture(descriptor: d) else { return }
-        dish.develop(cb, display: index, into: shot)
-        cb.addCompletedHandler { _ in
-            DispatchQueue.global(qos: .utility).async { BugLog.note("screenshot \(Snapshot.save(shot, to: path, space: CGColorSpace.displayP3) ? "saved" : "failed"): \(path)") }
-        }
-    }
+    func drain() { dish.queue.drain() }
 
     /// A world is its slide, seed and tick: replay.txt grows it again and draws the same moment.
     func report(to dir: URL, binary: String) {
         let state: [String: Any] = [
             "scene": Scene.microscope.rawValue, "slide": dish.slide.rawValue, "seed": dish.seed, "tick": dish.n, "display": index, "battery": battery,
-            "headroom": Double(headroom), "created": ISO8601DateFormatter().string(from: Date()),
+            "headroom": Double(screen.last), "created": ISO8601DateFormatter().string(from: Date()),
             "clip": ["file": "clip.mp4", "width": recorder?.width ?? 0, "height": recorder?.height ?? 0], "log": BugLog.recent,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
@@ -109,10 +84,7 @@ extension Snapshot {
             FileHandle.standardError.write("microscope failed to start\n".data(using: .utf8)!)
             return false
         }
-        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: false)
-        d.usage = [.shaderRead, .shaderWrite]
-        d.storageMode = .shared
-        let out = device.makeTexture(descriptor: d)!
+        let out = sheet(device, SIMD2(w, h))
         var ok = true
         for t in settings.screenshotTimes.sorted() {
             dish.picture(at: Int((t * settings.timeScale * 60).rounded()), into: out)
