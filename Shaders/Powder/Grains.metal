@@ -11,6 +11,13 @@ static inline void plot(device atomic_uint* frame, constant Moment& m, int2 p, u
 }
 static inline float2 onScreen(constant Moment& m, float3 e, float z) { return m.out * 0.5 + float2(dot(e, m.right.xyz), -dot(e, m.up.xyz)) * m.focal / z; }
 
+// Whether a place is in none of the pictures that are taken, of whatever shape.
+static inline bool unseen(constant Moment& m, float3 x) {
+    const float3 e = x - m.eye.xyz;
+    const float z = dot(e, m.forward.xyz), far = m.out.y / 2 + 40;
+    return z < 0.5 || z > 18 || abs(dot(e, m.up.xyz)) * m.focal > far * z || abs(dot(e, m.right.xyz)) * m.focal > (far * max(m.widest, 1.0) + 40) * z;
+}
+
 // One grain, from where it was at the beginning of the step. False if it is out of the picture.
 static inline bool stamp(device atomic_uint* frame, constant Moment& m, constant Ball& b, texture3d<float> light, float3 x, float3 x0, uint h, uint state, float clock) {
     const float3 e = x - m.eye.xyz;
@@ -148,7 +155,7 @@ static inline bool carry(uint i, constant Moment& m, constant Ball& b, device Gr
             for (int d = 0; d < 4; d++) atomic_fetch_add_explicit(&given[k + d], push[d], memory_order_relaxed);
         }
     }
-    if (SHOWN && !stamp(frame, m, b, light, x, x0, h, state, clock) && state > WHOLE && !inside) grains[i].state = GONE;
+    if (SHOWN && !stamp(frame, m, b, light, x, x0, h, state, clock) && state > WHOLE && !inside && unseen(m, x)) grains[i].state = GONE;
     return true;
 }
 

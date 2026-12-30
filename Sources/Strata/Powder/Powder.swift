@@ -22,6 +22,7 @@ final class Powder: NSObject, Show {
     func setBattery(_ b: Bool, view: MTKView) {
         battery = b
         view.preferredFramesPerSecond = b ? 30 : 60
+        studio.pace = b ? 2 : 1
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -47,15 +48,16 @@ final class Powder: NSObject, Show {
 
     /// A moment is its seed and tick: replay.txt throws the same powder again, from as far back as any of it could still be seen, and draws it.
     func report(to dir: URL, binary: String) {
+        let place = studio.place, time = Double(place.tick) / Double(Studio.rate)
         let state: [String: Any] = [
-            "scene": Scene.powder.rawValue, "seed": studio.seed, "tick": studio.n, "aspect": studio.aspect, "battery": battery, "headroom": Double(screen.last),
+            "scene": Scene.powder.rawValue, "seed": place.seed, "tick": place.tick, "aspect": studio.aspect, "battery": battery, "headroom": Double(screen.last),
             "created": ISO8601DateFormatter().string(from: Date()),
             "clip": ["file": "clip.mp4", "width": recorder?.width ?? 0, "height": recorder?.height ?? 0], "log": BugLog.recent,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: dir.appendingPathComponent("state.json"))
         }
-        let what = "--seed \(studio.seed) --size \(pixels.x)x\(pixels.y)"
+        let what = "--seed \(place.seed) --size \(pixels.x)x\(pixels.y)"
         let text = """
             STRATA bug report \(dir.lastPathComponent), at the powder
 
@@ -65,9 +67,9 @@ final class Powder: NSObject, Show {
             Both lines throw the same powder again and draw the same moment. The balls, the strikes and the clouds are the ones the screen
             showed; single grains fall elsewhere, as the saver may have dropped a frame. The second makes a film of the last ten seconds.
 
-            '\(binary)' --scene powder \(what) --times \(studio.time) --screenshot '\(dir.appendingPathComponent("replay.png").path)'
+            '\(binary)' --scene powder \(what) --times \(time) --screenshot '\(dir.appendingPathComponent("replay.png").path)'
             # With that build's workbench (make powder), from the repository.
-            tools/vrgpu -- build/powder/powder clip build/powder/replay.mp4 \(what)\(battery ? " --fps 30" : "") --from \(max(0, studio.time - 10)) --secs 10
+            tools/vrgpu -- build/powder/powder clip build/powder/replay.mp4 \(what)\(battery ? " --fps 30" : "") --from \(max(0, time - 10)) --secs 10
 
             """
         try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)

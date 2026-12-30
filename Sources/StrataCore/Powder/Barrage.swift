@@ -28,7 +28,9 @@ package struct Barrage {
     package static let reel = 600.0
     /// How long a ball's dust can still be about after its strike: from five seconds on it ages ever faster (Shaders/Powder/Grains.metal). And the most grains
     /// there can be at once, for that long.
-    package static let lingers = 7.5, room = 18_000_000
+    package static let lingers = 7.5, room = 19_000_000
+    /// The widest picture a throw is good for. Whether one is thrown may not hang on the displays there are, or the same seed would go another way on others.
+    private static let widest = 3.6
     private let seed: UInt32, aspect: Double
     private var dice: Dice, number: Int
     /// The rest of the act, never empty, and when it ends.
@@ -182,9 +184,14 @@ package struct Barrage {
     }
 
     private func grains(_ r: Double) -> Int { Int(300_000 * (r / 0.27) * (r / 0.27)) }
-    /// When a ball is let go that is to be at a place at a time: just out of sight, or nil if it would come from the depth of the picture.
+    /// When a ball is let go that is to be at a place at a time: just out of sight, or nil if it would come from the depth of a picture.
     private func begins(_ t: Double, _ at: SIMD3<Double>, _ v: SIMD3<Double>, _ r: Double) -> Double? {
-        for back in stride(from: 0.2, to: 3.4, by: 0.02) where !Gaze(at: t - back).sees(at - v * back + SIMD3(0, -0.45 * back * back, 0), r * 1.6, aspect: aspect) { return t - back }
+        var born: Double?
+        for back in stride(from: 0.2, to: 3.4, by: 0.02) {
+            let g = Gaze(at: t - back), x = at - v * back + SIMD3(0, -0.45 * back * back, 0)
+            if born == nil, !g.sees(x, r * 1.6, aspect: aspect) { born = t - back }
+            if !g.sees(x, r * 1.6, aspect: Barrage.widest) { return born }
+        }
         return nil
     }
 }
@@ -215,7 +222,7 @@ package struct Gaze {
     }
     /// Whether any of a ball at `x`, `r` across either way and its tail with it, could be in a picture of this shape.
     package func sees(_ x: SIMD3<Double>, _ r: Double, aspect: Double) -> Bool {
-        let e = x - eye, z = simd_dot(e, forward), m = r * 2.2
-        return z >= -r && abs(simd_dot(e, right)) - m < z * aspect * 0.5 / Gaze.focal && abs(simd_dot(e, up)) - m < z * 0.5 / Gaze.focal
+        let e = x - eye, z = simd_dot(e, forward), half = max(z, 0) * 0.5 / Gaze.focal, m = r * 2.2
+        return z >= -r && abs(simd_dot(e, right)) - m < half * aspect && abs(simd_dot(e, up)) - m < half
     }
 }

@@ -12,6 +12,7 @@ struct Moment {
     float4 eye, right, up, forward, draught;
     float4 lamp, behind;    // which way the light comes from, and the dimmer one across from it
     float2 out;             // picture pixels
+    float widest;           // the width over the height of the widest picture that is taken
     float focal;            // in picture pixels
     float dt;               // seconds
     float fine;             // the picture's height over 2234
