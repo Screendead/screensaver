@@ -441,7 +441,7 @@ extension Command {
                 t.step = max(t.step, 2)
                 if let foe, inside(here) || simd_distance(here, foot(entry, 0)) < 60 { fall(on: i, foe) }
                 else if entry == foremost, way(through: site) == nil { if simd_distance(here, foot(entry, 40)) < 34 || simd_distance(here, foot(entry, 12)) < 34 { units[i].way = [foot(entry, 12)] } else { march(s, c, i, to: foot(entry, 40), straight: true) } }
-                else if !inside(here) { march(s, c, i, to: foot(entry, -30)); (units[i].shape, units[i].charges) = (.block, true) }
+                else if !inside(here) { march(s, c, i, to: foot(entry, -30)); (units[i].shape, units[i].charges) = (Stronghold.off(u.at, hold.corners) > 70 ? .column : .block, true) }
                 else if inner != nil || within(here, hold.inner) { march(s, c, i, to: hold.keep) }
                 else { march(s, c, i, to: foot(middle(hold.inner.first { $0.gate != nil }!), 14)) }
                 units[i].charges = units[i].charges || inside(here)

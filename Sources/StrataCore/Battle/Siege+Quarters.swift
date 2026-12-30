@@ -8,12 +8,12 @@ extension Command {
     /// The ground a unit takes up when it stands in a block: how deep, and half as wide.
     private func block(_ i: Int) -> SIMD2<Float> { var u = units[i]; u.shape = .block; return u.extent }
     /// The first free ground for a block in one of some rings round the place, the nearest to `about` and to the walls.
-    private func seat(_ e: SIMD2<Float>, _ rings: [Float], _ about: Float, _ taken: [Plot]) -> Plot? {
+    private func seat(_ e: SIMD2<Float>, _ rings: [Float], _ about: Float, _ taken: [Plot], round most: Float = 1.5) -> Plot? {
         var best: Plot?, least = Float.infinity
         for far in rings {
-            let behind = 1.6 * (far - rings[0]), step = 10 / far
+            let behind = far - rings[0], step = 10 / far
             guard behind < least else { break }
-            for k in 0..<Int(5.6 / step) {
+            for k in 0..<Int(2 * most / step) {
                 let turn = Float((k + 1) / 2) * step * (k % 2 == 0 ? 1 : -1), cost = behind + abs(turn) * far
                 guard cost < least else { break }
                 let at = hold.at + turned(hold.out, about + turn) * far, ahead = -turned(hold.out, about + turn)
@@ -43,7 +43,7 @@ extension Command {
             if t.role == .storm { column[t.site] += 1 }
             guard units[i].report.men >= 1 else { continue }
             switch t.role {
-            case .shot: line = time > 2.1 * Siege.day ? .near : time > 1.3 * Siege.day ? .far : .camp
+            case .shot: line = time > 1.9 * Siege.day ? .near : time > 1.3 * Siege.day ? .far : .camp
             case .storm:
                 if (2..<9).contains(t.step) { siege.tasks[i].line = nil; continue }
                 if t.step == 9 { line = .back }
@@ -76,21 +76,26 @@ extension Command {
         var lane = Plot(at: before(lines + 190, about), ahead: turned(hold.out, about), half: SIMD2(150, 46))
         lane.reach = simd_length(lane.half)
         for line in Line.allCases {
-            guard let who = moved[line] else { continue }
+            guard var who = moved[line] else { continue }
+            // In camp whoever is called first lies in front, so that nobody has to go out through the others.
+            if line == .camp {
+                func called(_ i: Int) -> Int { let t = siege.tasks[i]; return switch t.role { case .shot: 0; case .ladder, .belfry, .ram: 1; case .storm: 2 + t.site; default: 9 } }
+                who.sort { (called($0), $0) < (called($1), $1) }
+            }
             let rings: [Float] = switch line {
             case .ladders: [62, 92, 122, 152].map { lines + $0 }
             case .van: [74, 120, 166, 212].map { lines + $0 }
             case .wave: [150, 196, 242, 288, 334].map { lines + $0 }
             case .next: [196, 242, 288, 334, 380].map { lines + $0 }
-            case .near: [66, 104, 142].map { lines + $0 }
-            case .far: [150, 188, 226].map { lines + $0 }
-            case .berth: [205, 235, 265, 295, 325].map { lines + $0 }
+            case .near: [66, 104, 142, 180, 218, 256].map { lines + $0 }
+            case .far: [150, 188, 226, 264, 302].map { lines + $0 }
+            case .berth: [205, 235, 265, 295, 325, 365, 405, 445].map { lines + $0 }
             case .back: [290, 336, 382, 428, 474].map { lines + $0 }
-            case .camp: [265, 311, 357, 403, 449, 495, 541].map { hold.reach + $0 }
+            case .camp: [265, 311, 357, 403, 449, 495, 541, 587, 633].map { hold.reach + $0 }
             }
             let open = [.ladders, .van, .wave, .next].contains(line) || line == .camp ? [] : [lane]
             for i in who {
-                let from = bearing(i, line), p = seat(block(i), rings, from, taken + open) ?? seat(block(i), rings, from, taken)
+                let from = bearing(i, line), p = seat(block(i), rings, from, taken + open) ?? seat(block(i), rings, from, taken, round: 2.8)
                 if let p { taken.append(p) }
                 (siege.tasks[i].to, siege.tasks[i].face) = (p?.at ?? siege.tasks[i].to ?? units[i].report.at, p?.ahead ?? -turned(hold.out, from))
             }
@@ -114,6 +119,12 @@ extension Command {
         guard let to = t.to, let face = t.face else { return }
         let goal = to + face * block(i).x / 2, far = simd_distance(units[i].at, goal)
         units[i].way = far > 4 ? [goal] : []
+        // Not through the place, but round it.
+        let from = units[i].at, d = goal - from, near = from + d * simd_clamp(simd_dot(hold.at - from, d) / max(simd_length_squared(d), 1), 0, 1), clear = hold.reach + 50
+        if far > 60, simd_distance(near, hold.at) < clear {
+            let a = round(from), turn = remainder(round(goal) - a, 2 * .pi)
+            if abs(turn) > 0.3 { units[i].way = [before(max(simd_distance(from, hold.at), clear + 12), a + min(max(turn, -0.35), 0.35)), goal] }
+        }
         (units[i].look, units[i].charges) = (face, false)
         units[i].shape = far > (units[i].shape == .column ? 45 : 110) ? .column : .block
     }

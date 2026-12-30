@@ -66,6 +66,8 @@ extension Command {
         if u.pointee.report.engaged > 0.04 || simd_distance_squared(u.pointee.report.at, p.at) > 900 { p.at = u.pointee.report.at }
         // Horse that sallies does not wait for foot to make way.
         p.kept = formed(i) && !broken(i) && besieging?.tasks[i].role != .sally
+        // In the ditch and in the gap there is no going round anybody: whoever storms presses on there, and so he does where he has been held up for long.
+        if let t = besieging?.tasks[i], u.pointee.side == 0, t.role == .storm, t.step == 2, (-25..<80).contains(Stronghold.off(u.pointee.at, hold.corners)) || u.pointee.held > 4 { p.kept = false }
         p.reach = simd_length(p.half)
         return p
     }
@@ -175,7 +177,7 @@ extension Command {
         /// How soon one going that way would run into somebody, as a part of how far he looks; 1 for not at all. And into whom.
         func clear(_ way: SIMD2<Float>) -> (Float, Int) {
             var soon: Float = 1, whom = -1
-            let steps = 6
+            let steps = besieging == nil ? 6 : 12
             for k in 0..<who.1 {
                 let j = Int(who.0[k]), drift = units[j].moved
                 let was = own.off(plots[j]).gap
