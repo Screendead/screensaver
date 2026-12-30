@@ -240,8 +240,8 @@ extension Studio {
         cb.waitUntilCompleted()
         return (cb.gpuEndTime - cb.gpuStartTime) * 1000
     }
-    /// What is in the air: each ball with how many pixels of the last picture of this size are its own, and how many of its grains there still are.
-    package func tell(_ size: SIMD2<Int>) -> [(hue: Hue, strike: Double, pixels: Int, grains: Int)] {
+    /// What is in the air: each ball with how many pixels of the last picture of this size are its own, and how many of its grains there still are, of how many.
+    package func tell(_ size: SIMD2<Int>) -> [(hue: Hue, strike: Double, pixels: Int, grains: Int, thrown: Int)] {
         let frame = plate(size).frame, copy = lab.buffer(frame.length, shared: true), cb = queue.makeCommandBuffer()!, e = cb.makeBlitCommandEncoder()!
         e.copy(from: frame, sourceOffset: 0, to: copy, destinationOffset: 0, size: frame.length)
         e.endEncoding()
@@ -250,6 +250,6 @@ extension Studio {
         var pixels = [Int](repeating: 0, count: Studio.slots)
         for w in UnsafeBufferPointer(start: copy.contents().assumingMemoryBound(to: UInt32.self), count: size.x * size.y) where w != 0 { pixels[Int(w >> 9 & 127)] += 1 }
         let left = left.contents().assumingMemoryBound(to: UInt32.self)
-        return clouds.map { ($0.hue, $0.strike, pixels[Int($0.ball.slot)], Int(left[Int($0.ball.slot)])) }
+        return clouds.map { ($0.hue, $0.strike, pixels[Int($0.ball.slot)], Int(left[Int($0.ball.slot)]), $0.count) }
     }
 }

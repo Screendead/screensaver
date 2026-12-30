@@ -99,16 +99,17 @@ package struct Barrage {
         worn = worn.suffix(2) + [p]
         return p
     }
-    /// `n` hues round a ring whose neighbours all liven each other: the act's own, or with others among them where those cannot.
+    /// `n` hues round a ring, no two alike, whose neighbours all liven each other: the act's own as far as they can, and others from round the wheel.
     private mutating func ring(_ n: Int, _ hues: [Hue]) -> [Hue] {
-        var best = Array(hues.prefix(n)), most = -1
-        for i in 0..<4000 {
-            let more = i < 40 ? [] : (0..<4).map { _ in Hue(dice.span(0, 10)) }
-            let h = Array(dice.shuffled(hues + more).prefix(n)), good = h.indices.filter { h[$0].livens(h[($0 + 1) % n]) }.count
-            if good > most { (best, most) = (h, good) }
-            if good == n { break }
+        let all = dice.shuffled(hues) + dice.shuffled((0..<20).map { Hue(root.at + Double($0) / 2) })
+        func grown(_ ring: [Hue]) -> [Hue]? {
+            if ring.count == n { return ring[n - 1].livens(ring[0]) ? ring : nil }
+            for h in all where ring.allSatisfy({ $0.away(from: h) > 0.9 }) && ring.last?.livens(h) != false {
+                if let whole = grown(ring + [h]) { return whole }
+            }
+            return nil
         }
-        return best
+        return grown([]) ?? Array(hues.prefix(n))
     }
 
     /// One of the lesser strikes, or a flurry of them.

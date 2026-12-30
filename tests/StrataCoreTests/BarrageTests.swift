@@ -61,6 +61,7 @@ final class BarrageTests: XCTestCase {
             var b = Barrage(seed: seed, aspect: aspect)
             while b.next < Barrage.reel {
                 let s = b.burst(), h = s.balls.map(\.hue)
+                for i in h.indices { XCTAssertTrue(h[..<i].allSatisfy { $0.away(from: h[i]) > 0.8 }, "seed \(seed) at \(s.time): two of \(h)") }
                 for i in h.indices { XCTAssertTrue(h[i].livens(h[(i + 1) % h.count]), "seed \(seed) at \(s.time): \(h[i]) and \(h[(i + 1) % h.count])") }
             }
         }

@@ -48,7 +48,7 @@ MUTANTS = [
     ('BarrageTests/testNothingAppearsInSightAndTheAirIsNeverEmptyForLong', S + 'Powder/Barrage.swift', 'while t < end - 1.05 {', 'while t < end - 3 {'),
     ('BarrageTests/testThereIsRoomForAllThatIsInTheAir', S + 'Powder/Barrage.swift', 'room = 19_000_000', 'room = 13_000_000'),
     ('BarrageTests/testAnyMomentCanBeComeBackTo', S + 'Powder/Barrage.swift', 'dice = Dice(seed, UInt32(truncatingIfNeeded: number))', 'dice = number == 0 ? Dice(seed, 0) : dice'),
-    ('BarrageTests/testColoursThatMeetLivenEachOther', S + 'Powder/Barrage.swift', 'if good == n { break }', 'if good >= n - 1 { break }'),
+    ('BarrageTests/testColoursThatMeetLivenEachOther', S + 'Powder/Barrage.swift', 'return ring[n - 1].livens(ring[0]) ? ring : nil', 'return ring'),
     ('SettingsTests/testTheViewsTakeTurns', S + 'Config/Scene.swift', 'Scene.views[(i + 1)...]', 'Scene.views[i...]'),
     ('SettingsTests/testParsesASnapshotCommand', S + 'Config/Settings.swift', 'CGSize(width: p[0], height: p[1])', 'CGSize(width: p[1], height: p[0])'),
     ('SettingsTests/testDefaultsLeaveTheSaversChoices', S + 'Config/Settings.swift', 'package var phase: Double?', 'package var phase: Double? = 0'),

@@ -75,16 +75,17 @@ final class PowderTests: XCTestCase {
     // one that never stopped has.
     func testAMomentComesBackFromItsSeedAndTick() throws {
         let gpu = try gpu(), size = SIMD2(432, 279), end = 16 * Studio.rate
-        func air(_ tick: Int) throws -> [String: Int] {
+        /// How much of each ball there still is.
+        func air(_ tick: Int) throws -> [String: Double] {
             let s = try XCTUnwrap(Studio(gpu: gpu, seed: 5, aspect: 1.55, tick: tick))
             s.run(to: end - 2, pace: 2)
             s.picture(at: end, into: Snapshot.sheet(gpu.device, size), pace: 2)
-            return Dictionary(uniqueKeysWithValues: s.tell(size).map { ("\($0.hue.at) \($0.strike)", $0.grains) })
+            return Dictionary(uniqueKeysWithValues: s.tell(size).map { ("\($0.hue.at) \($0.strike)", Double($0.grains) / Double($0.thrown)) })
         }
         let stayed = try air(0), back = try air(end)
-        XCTAssertGreaterThan(stayed.values.filter { $0 > 100_000 }.count, 4)
+        XCTAssertGreaterThan(stayed.values.filter { $0 > 0.3 }.count, 4)
         XCTAssertEqual(Set(stayed.keys), Set(back.keys))
-        // The air under them was not quite the same twelve seconds ago, so a few grains live a little longer or less.
-        for (ball, n) in stayed { XCTAssertEqual(Double(back[ball] ?? 0), Double(n), accuracy: max(0.05 * Double(n), 5000), ball) }
+        // The air under them had not been stirred by quite the same strikes, so a few grains live a little longer or less.
+        for (ball, part) in stayed { XCTAssertEqual(back[ball] ?? 0, part, accuracy: 0.06, ball) }
     }
 }
