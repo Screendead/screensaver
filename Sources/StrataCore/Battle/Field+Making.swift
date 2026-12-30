@@ -14,6 +14,7 @@ package struct Dice: Codable {
     }
     package mutating func uniform() -> Float { Float(bits() >> 40) * (1 / 16_777_216) }
     package mutating func uniform(_ a: Float, _ b: Float) -> Float { a + (b - a) * uniform() }
+    mutating func span(_ a: Double, _ b: Double) -> Double { a + (b - a) * Double(uniform()) }
     package mutating func below(_ n: Int) -> Int { Int(bits() >> 33) % max(n, 1) }
     package mutating func normal() -> Float { (-2 * log(max(uniform(), 1e-7))).squareRoot() * cos(2 * .pi * uniform()) }
 }

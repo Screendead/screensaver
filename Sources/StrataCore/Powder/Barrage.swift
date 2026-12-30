@@ -190,7 +190,6 @@ package struct Barrage {
 }
 
 private extension Dice {
-    mutating func span(_ a: Double, _ b: Double) -> Double { a + (b - a) * Double(uniform()) }
     mutating func within(_ r: Double) -> SIMD3<Double> { SIMD3(span(-r, r), span(-r, r), span(-r, r)) }
     mutating func shuffled<T>(_ a: [T]) -> [T] {
         var a = a

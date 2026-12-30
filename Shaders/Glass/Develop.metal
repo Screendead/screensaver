@@ -7,7 +7,8 @@ kernel void gather(device uint2* ink [[buffer(0)]], constant Moment& m [[buffer(
     ink[i] = 0;
     // Two ticks' light lands at once when they are taken together.
     const float3 fresh = float3(v.x & 0xffffu, v.x >> 16, v.y) * m.gain / m.ticks;
-    sum.write(float4(mix(fresh, sum.read(id).rgb, m.keep), 0), id);
+    // Nothing is kept of what a new texture happens to hold.
+    sum.write(float4(m.keep > 0 ? mix(fresh, sum.read(id).rgb, m.keep) : fresh, 0), id);
 }
 
 static inline float3 toned(float3 c) {

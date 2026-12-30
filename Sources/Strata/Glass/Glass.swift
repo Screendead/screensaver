@@ -21,6 +21,7 @@ final class Glass: NSObject, Show {
 
     func setBattery(_ b: Bool, view: MTKView) {
         battery = b
+        pane.thrifty = b
         view.preferredFramesPerSecond = b ? 30 : 60
     }
 

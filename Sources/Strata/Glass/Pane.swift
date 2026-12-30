@@ -32,12 +32,16 @@ package final class Pane {
     package private(set) var cracks: Cracks
     /// The sheet as it was every few seconds: what a bug report needs to break it again the same way.
     private var past: [Cracks]
-    private let size: SIMD2<Int>, photons: Int, patches: SIMD2<Int>, fittings: [Fitting]
+    /// On battery: fewer photons, each as much brighter.
+    var thrifty: Bool
+    private var photons: Int { min(Int(lab.number("photons", thrifty ? 5e6 : Float(Pane.photons))), Pane.photons) }
+    private static let photons = 9_000_000
+    private let size: SIMD2<Int>, patches: SIMD2<Int>, fittings: [Fitting]
     private let flight: MTLBuffer, bright: MTLBuffer, map: MTLBuffer, ink: MTLBuffer, tally: MTLBuffer, lit: [MTLBuffer], shards: [MTLBuffer], sum: MTLTexture
     private var steps = 0, debt = 0.0, last: CFTimeInterval?
 
     /// `size`: the largest display's pixels, and `aspect` the widest's width over its height. The sheet begins cracked, or as it was `kept`, and
-    /// dark: then the lamps come on, and the light runs in. `thrifty`: fewer photons.
+    /// dark: then the lamps come on, and the light runs in.
     package init?(gpu: GPU, seed: UInt32, size: SIMD2<Int>, aspect: Double, kept: Cracks? = nil, thrifty: Bool = false, overrides: [String: Float] = [:]) {
         guard let queue = gpu.device.makeCommandQueue(), let lab = Lab(gpu: gpu, queue: queue, seed: seed, aspect: aspect, overrides: overrides) else { return nil }
         (self.queue, self.seed, self.lab) = (queue, seed, lab)
@@ -46,16 +50,16 @@ package final class Pane {
         cracks = c
         past = [c]
         let size = SIMD2(Int((c.width / Cracks.height * Double(size.y)).rounded()), size.y)
-        let photons = Int(lab.number("photons", thrifty ? 5e6 : 9e6)), patches = SIMD2((Int(c.width) + Pane.patch - 1) / Pane.patch, (Int(Cracks.height) + Pane.patch - 1) / Pane.patch)
-        (self.size, self.photons, self.patches) = (size, photons, patches)
+        let photons = Pane.photons, patches = SIMD2((Int(c.width) + Pane.patch - 1) / Pane.patch, (Int(Cracks.height) + Pane.patch - 1) / Pane.patch)
+        (self.size, self.patches, self.thrifty) = (size, patches, thrifty)
         flight = lab.buffer(photons * 16)
         bright = lab.buffer((photons * 2 + 15) / 16 * 16)
         map = lab.buffer((Int(c.width) * Int(Cracks.height) * 2 + 15) / 16 * 16)
         ink = lab.buffer((size.x * size.y * 8 + 15) / 16 * 16)
         tally = lab.buffer(patches.x * patches.y * 12)
         lit = (0..<2).map { _ in lab.buffer(patches.x * patches.y * 16) }
-        // As many as there can be frames on their way to the screen, and one to write.
-        shards = (0..<4).map { _ in lab.buffer(Cracks.most * MemoryLayout<Shard>.stride, shared: true) }
+        // Three frames can be on their way to the screen, and one that comes late takes two steps.
+        shards = (0..<8).map { _ in lab.buffer(Cracks.most * MemoryLayout<Shard>.stride, shared: true) }
         sum = lab.texture(.rgba16Float, size)
         for b in [flight, bright, map, ink, tally] + lit { lab.clear(b) }
 
@@ -80,7 +84,8 @@ package final class Pane {
     func advance(_ cb: MTLCommandBuffer, to now: CFTimeInterval) {
         debt = min(debt + (now - (last ?? now)) * Double(Pane.rate), 4)
         last = now
-        let due = Int((debt + 0.5).rounded(.down))
+        // The first frame has to have something to show.
+        let due = max(Int((debt + 0.5).rounded(.down)), steps == 0 ? 1 : 0)
         debt -= Double(due)
         advance(cb, ticks: due)
     }
@@ -108,7 +113,7 @@ package final class Pane {
         (m.out, m.sheet, m.fine) = (SIMD2<Float>(size), SIMD2(Float(cracks.width), Float(Cracks.height)), Float(fine))
         // As bright whatever the photons and the pixels.
         m.gain = lab.number("gain", 0.022) * 4e6 / Float(photons)
-        m.keep = pow(0.86, Float(ticks))
+        m.keep = steps == 1 ? 0 : pow(0.86, Float(ticks))
         (m.tick, m.ticks, m.lamps) = (UInt32(truncatingIfNeeded: n), UInt32(ticks), UInt32(fittings.count))
         withUnsafeMutableBytes(of: &m.blow) { raw in
             for (i, b) in cracks.blows.filter({ t - $0.z < 5 }).enumerated() { raw.bindMemory(to: SIMD4<Float>.self)[i] = SIMD4(Float(b.x), Float(b.y), Float(t - b.z), 1) }

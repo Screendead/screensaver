@@ -46,7 +46,7 @@ package struct Cracks {
     package private(set) var pieces = [Piece](repeating: Piece(), count: Cracks.most)
     private var trees = [Tree](repeating: Tree(), count: 1024), tips: [Tip] = [], rings: [Ring] = []
     private var grid: [Int32], across: Int, down: Int
-    private var dice: Mulberry, blow = 6.0, aim: SIMD2<Double>?
+    private var dice: Dice, blow = 6.0, aim: SIMD2<Double>?
     /// Where the last few blows fell, and when (z).
     package private(set) var blows: [SIMD3<Double>] = []
     /// How much of the sheet is cracked at a time: the length of all of it.
@@ -58,7 +58,7 @@ package struct Cracks {
         across = Int(width / Cracks.cell) + 3
         down = Int(Cracks.height / Cracks.cell) + 3
         grid = [Int32](repeating: 0, count: across * down)
-        dice = Mulberry(seed &* 7919)
+        dice = Dice(seed, 7919)
         plenty = 40000 * width * Cracks.height / (1728 * 1117)
     }
 
@@ -115,7 +115,7 @@ package struct Cracks {
     }
     private mutating func flaw(ribs: Double = 0.4) -> Int32? {
         guard let i = trees.firstIndex(where: { !$0.live }) else { return nil }
-        trees[i] = Tree(born: time, phase: dice.span(0, 2 * .pi), wedge: dice.span(0.1, 0.34) * (dice.next() < 0.5 ? -1 : 1), pitch: dice.next() < ribs ? dice.span(1.3, 3.2) : 0, live: true)
+        trees[i] = Tree(born: time, phase: dice.span(0, 2 * .pi), wedge: dice.span(0.1, 0.34) * (Double(dice.uniform()) < 0.5 ? -1 : 1), pitch: Double(dice.uniform()) < ribs ? dice.span(1.3, 3.2) : 0, live: true)
         return Int32(i)
     }
 
@@ -125,14 +125,14 @@ package struct Cracks {
         let old = pieces.indices.filter { pieces[$0].live && !pieces[$0].melting }
         for _ in 0..<26 {
             var at: SIMD2<Double>, way: Double, from: Int32 = 0
-            if !old.isEmpty, dice.next() < 0.86 {
-                let i = old[min(Int(dice.next() * Double(old.count)), old.count - 1)], a = SIMD2<Double>(pieces[i].a), b = SIMD2<Double>(pieces[i].b)
+            if !old.isEmpty, Double(dice.uniform()) < 0.86 {
+                let i = old[min(Int(Double(dice.uniform()) * Double(old.count)), old.count - 1)], a = SIMD2<Double>(pieces[i].a), b = SIMD2<Double>(pieces[i].b)
                 at = (a + b) / 2
-                way = atan2(b.y - a.y, b.x - a.x) + (dice.next() < 0.5 ? 0.5 : -0.5) * .pi + dice.span(-0.3, 0.3)
+                way = atan2(b.y - a.y, b.x - a.x) + (Double(dice.uniform()) < 0.5 ? 0.5 : -0.5) * .pi + dice.span(-0.3, 0.3)
                 from = Int32(i)
             } else {
-                let u = dice.next()
-                switch Int(dice.next() * 4) {
+                let u = Double(dice.uniform())
+                switch Int(Double(dice.uniform()) * 4) {
                 case 0: (at, way) = (SIMD2(u * width, 1), .pi / 2)
                 case 1: (at, way) = (SIMD2(u * width, Cracks.height - 1), -.pi / 2)
                 case 2: (at, way) = (SIMD2(1, u * Cracks.height), 0)
@@ -163,7 +163,7 @@ package struct Cracks {
     private mutating func close(_ ring: Ring) {
         for i in pieces.indices where pieces[i].live && pieces[i].tree == ring.tree {
             let a = SIMD2<Double>(pieces[i].a) - ring.at, b = SIMD2<Double>(pieces[i].b) - ring.at
-            guard (simd_length(a) - ring.r) * (simd_length(b) - ring.r) <= 0, dice.next() >= 0.25 else { continue }
+            guard (simd_length(a) - ring.r) * (simd_length(b) - ring.r) <= 0, Double(dice.uniform()) >= 0.25 else { continue }
             start(ring.tree, ring.at + (a + b) / 2, atan2(a.y, a.x) + .pi / 2 + dice.span(0.02, 0.2), 0.5, Double(pieces[i].along), from: Int32(i))
         }
     }
@@ -176,7 +176,7 @@ package struct Cracks {
             t.left -= Cracks.step
             t.kink -= Cracks.step
             if t.kink < 0 {
-                t.way += dice.span(0.05, 0.24) * (dice.next() < 0.5 ? -1 : 1)
+                t.way += dice.span(0.05, 0.24) * (Double(dice.uniform()) < 0.5 ? -1 : 1)
                 t.kink = dice.span(30, 170)
             }
             // Straight, with a grain.
@@ -187,7 +187,9 @@ package struct Cracks {
                 let o = pieces[Int(grid[c])]
                 if o.tree == t.tree && t.along < 16 { continue }
                 // It ends on the very crack that stops it.
-                let e = SIMD2<Double>(o.b - o.a), f = SIMD2<Double>(o.a) - t.at, across = d.x * e.y - d.y * e.x, v = abs(across) > 1e-6 ? (f.x * e.y - f.y * e.x) / across : -1
+                let e = SIMD2<Double>(o.b - o.a), f = SIMD2<Double>(o.a) - t.at
+                let across: Double = d.x * e.y - d.y * e.x, over: Double = f.x * e.y - f.y * e.x
+                let v = abs(across) > 1e-6 ? over / across : -1
                 to = t.at + d * (v > 0 && v < 1.6 ? v : Double(k) / 3)
                 met = true
             }
@@ -197,8 +199,8 @@ package struct Cracks {
             t.along += Cracks.step
             t.force *= 0.9975
             if met || t.left < 0 || !inside(to, 4) { return false }
-            if dice.next() < 0.05 * t.force + 0.02 {
-                let s = dice.next() < 0.5 ? -1.0 : 1, f = t.force * dice.span(0.3, 0.85)
+            if Double(dice.uniform()) < 0.05 * t.force + 0.02 {
+                let s = Double(dice.uniform()) < 0.5 ? -1.0 : 1, f = t.force * dice.span(0.3, 0.85)
                 if f > 0.06 { start(t.tree, to, t.way + s * dice.span(0.45, 1.05), f, t.along, from: id) }
                 t.way -= s * 0.06
                 t.force *= 0.95
@@ -254,7 +256,7 @@ package struct Cracks {
             let busy = trees.lazy.filter { $0.live && $0.melted < t && t < $0.melted + $0.far / Cracks.pour }.count
             if busy < (open > plenty ? 9 : 6), let old = trees.indices.filter({ trees[$0].live && trees[$0].tips == 0 && trees[$0].melted > t && t - trees[$0].born > 7 }).min(by: { trees[$0].born < trees[$1].born }) { melt(old) }
         }
-        if open < plenty * 0.97, tips.count < 26, dice.next() < 14.0 / 60 { divide() }
+        if open < plenty * 0.97, tips.count < 26, Double(dice.uniform()) < 14.0 / 60 { divide() }
 
         // Before a blow a pool of melt spreads from where it will fall, so that the star has a whole sheet to run through.
         if aim == nil, t > blow - 5 {
@@ -296,7 +298,7 @@ extension Cracks {
             return d.subdata(in: at..<at + k * size).withUnsafeBytes { raw in (0..<k).map { raw.loadUnaligned(fromByteOffset: $0 * size, as: T.self) } }
         }
         guard read(Int64.self, 5) == [Cracks.version, Int64(MemoryLayout<Piece>.stride), Int64(MemoryLayout<Tree>.stride), Int64(MemoryLayout<Tip>.stride), Int64(MemoryLayout<Ring>.stride)],
-              let w = read(Double.self, 1)?[0], w >= 100, w < 20000, let count = read(Int.self, 2), let dice = read(Mulberry.self, 1)?[0], let blow = read(Double.self, 1)?[0], let aim = read(SIMD2<Double>.self, 1)?[0] else { return nil }
+              let w = read(Double.self, 1)?[0], w >= 100, w < 20000, let count = read(Int.self, 2), let dice = read(Dice.self, 1)?[0], let blow = read(Double.self, 1)?[0], let aim = read(SIMD2<Double>.self, 1)?[0] else { return nil }
         self.init(seed: 0, aspect: w / Cracks.height)
         guard let blows = read(SIMD3<Double>.self), let pieces = read(Piece.self, Cracks.most), let trees = read(Tree.self, trees.count), let tips = read(Tip.self), let rings = read(Ring.self), let grid = read(Int32.self, grid.count) else { return nil }
         (n, from, self.dice, self.blow, self.aim) = (count[0], count[1], dice, blow, aim.x < 0 ? nil : aim)
