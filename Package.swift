@@ -17,8 +17,12 @@ let package = Package(
         .executableTarget(name: "battle", dependencies: ["Strata", "StrataCore"], path: "tools/battle"),
         // Throws the saver's own powder offline, to be looked at and measured.
         .executableTarget(name: "powder", dependencies: ["Strata", "StrataCore"], path: "tools/powder"),
+        // Breaks the saver's own glass offline, likewise.
+        .executableTarget(name: "glass", dependencies: ["Strata", "StrataCore", "Darkroom"], path: "tools/glass"),
+        // What the workbenches make files with.
+        .target(name: "Darkroom", path: "tools/darkroom"),
         .testTarget(name: "StrataCoreTests", dependencies: ["StrataCore"], path: "tests/StrataCoreTests"),
         // The shader's contracts with the CPU (built from Shaders/Saver.metal at test time) and the bug report's state.
-        .testTarget(name: "StrataTests", dependencies: ["Strata", "StrataCore"], path: "tests/StrataTests", exclude: ["Shader/ShaderProbes.metal", "Shader/MicroscopeProbes.metal", "Shader/BattleProbes.metal", "Shader/BattleCameraProbes.metal", "Shader/PowderProbes.metal"]),
+        .testTarget(name: "StrataTests", dependencies: ["Strata", "StrataCore"], path: "tests/StrataTests", exclude: ["Shader/ShaderProbes.metal", "Shader/MicroscopeProbes.metal", "Shader/BattleProbes.metal", "Shader/BattleCameraProbes.metal", "Shader/PowderProbes.metal", "Shader/GlassProbes.metal"]),
     ]
 )

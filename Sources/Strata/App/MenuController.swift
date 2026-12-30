@@ -96,6 +96,10 @@ final class MenuController: NSObject, NSMenuDelegate {
             section(Scene.powder.title)
             add("Begin a New Barrage", #selector(startNow(_:)), value: Scene.powder.rawValue)
         }
+        if views.contains(.glass) {
+            section(Scene.glass.title)
+            add("Begin a New Sheet", #selector(startNow(_:)), value: Scene.glass.rawValue)
+        }
         section("Starting")
         add("Start Automatically", #selector(toggleAuto), on: Prefs.autoStart)
         pick("After", #selector(setDelay(_:)), now: Prefs.idleDelay, MenuController.delays)

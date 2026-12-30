@@ -9,6 +9,7 @@ enum Snapshot {
         if settings.scene == .microscope { return microscope(settings: settings, path: path) }
         if settings.scene == .battle { return battle(settings: settings, path: path) }
         if settings.scene == .powder { return powder(settings: settings, path: path) }
+        if settings.scene == .glass { return glass(settings: settings, path: path) }
         let w = Int(settings.screenshotSize.width), h = Int(settings.screenshotSize.height)
         func begin(_ gpu: GPU, _ voyage: Voyage? = nil) -> Renderer? {
             guard let r = Renderer(gpu: gpu, outputFormat: .rgba8Unorm, seed: Biome.seed(settings.seed == 0 ? 1 : settings.seed, biome: settings.biome ?? 0),
