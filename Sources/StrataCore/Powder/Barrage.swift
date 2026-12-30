@@ -100,8 +100,8 @@ package struct Barrage {
     /// `n` hues round a ring whose neighbours all liven each other: the act's own, or with others among them where those cannot.
     private mutating func ring(_ n: Int, _ hues: [Hue]) -> [Hue] {
         var best = Array(hues.prefix(n)), most = -1
-        for i in 0..<400 {
-            let more = i < 40 ? [] : [Hue(dice.span(0, 10)), Hue(dice.span(0, 10))]
+        for i in 0..<4000 {
+            let more = i < 40 ? [] : (0..<4).map { _ in Hue(dice.span(0, 10)) }
             let h = Array(dice.shuffled(hues + more).prefix(n)), good = h.indices.filter { h[$0].livens(h[($0 + 1) % n]) }.count
             if good > most { (best, most) = (h, good) }
             if good == n { break }

@@ -36,7 +36,7 @@ package struct Hue: Equatable, CustomStringConvertible {
         let sum = tones[2] + h.tones[2], pure = 1 - sum.min() / sum.max(), green = abs(at - 8.6) < 1.1, other = green ? h : self
         // Green among red or orange is brown.
         if green || abs(h.at - 8.6) < 1.1, 0.6...4.6 ~= other.at { return false }
-        // What leans to blue looks like light when it pales; what leans to red or green looks like dust.
-        return away(from: h) > 0.8 && pure > (sum.z == sum.max() ? 0.4 : 0.7)
+        // What leans to blue looks like light when it pales; what leans to red looks like dust, and what leans to green soonest of all.
+        return away(from: h) > 0.8 && pure > (sum.z == sum.max() ? 0.4 : sum.y == sum.max() ? 0.85 : 0.75)
     }
 }
