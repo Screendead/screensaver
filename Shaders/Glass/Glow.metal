@@ -36,7 +36,7 @@ kernel void glow(device const Shard* shards [[buffer(0)]], device const float4* 
     }
     c *= m.ticks;                                                         // it shines all the while, and two ticks may be taken together
     if (c.r + c.g + c.b >= 1) {
-        const int n = int(max(abs(d.x), abs(d.y))) + 1, w = max(1, int(round(wide * m.fine / 2)));
+        const int n = int(max(abs(d.x), abs(d.y))) + 1, w = max(1, int(round(wide * m.fine * 0.75)));
         for (int k = 0; k < n; k++) for (int j = 0; j < w * w; j++)
             drop(ink, m, int2(floor(a + d * (float(k) / n))) - w / 2 + int2(j % w, j / w), c, fract(i * 0.618034 + k * 0.754878));
     }
