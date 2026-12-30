@@ -69,12 +69,14 @@ static inline void draw(device atomic_uint* frame, constant Moment& m, Speck own
 }
 
 // How lit a grain is.
-static inline float lighting(constant Moment& m, constant Ball& b, texture3d<float> light, float3 x, bool whole, float r2) {
+static inline float lighting(constant Moment& m, constant Ball& b, texture3d<float> light, texture3d<float> cast, float3 x, bool whole, float r2) {
     // Beyond the box a ball is lit as a plain sphere, and the two are blended near the faces so that it enters without a jump.
     const float3 out = (x - middle(b, b.at.w)) / b.way.w;
     float lit = whole ? 0.42 + 0.5 * dot(out, m.lamp.xyz) : 0.75;
     const float3 q = within(x), far = min(q, 1 - q) * float3(GRID) / 12;
     const float in = min(far.x, min(far.y, far.z));
+    // What is outside lies in the same shadow as the nearest place within.
+    if (in < 1) { const float2 past = cast.sample(smooth3, q, level(0)).rg; lit *= min(1.0, 1.02 * past.x + 0.3 * past.y); }
     if (in > 0) lit = mix(lit, light.sample(smooth3, q, level(0)).r, min(1.0, in));
     // A ball's own lumps are finer than the air's cells: what stands out of it is lit, and what lies between is not.
     if (whole) lit *= mix(0.15, 1.12, smoothstep(0.55, 1.2, length(out)));
@@ -103,7 +105,7 @@ kernel void pack(device Grain* grains [[buffer(0)]], device half4* ways [[buffer
 // One grain's step. False if there is no more of it.
 template <bool SHOWN>
 static inline bool carry(uint i, constant Moment& m, constant Ball& b, device Grain* grains, device half4* ways, device atomic_int* given, device const atomic_uint* frame,
-                         texture3d<float> air, texture3d<float> light, texture3d<float> eddy, thread Speck& seen) {
+                         texture3d<float> air, texture3d<float> light, texture3d<float> eddy, texture3d<float> cast, thread Speck& seen) {
     seen.pixels = 0;
     const Grain g = grains[i];
     if (g.state & GONE) return false;
@@ -176,7 +178,7 @@ static inline bool carry(uint i, constant Moment& m, constant Ball& b, device Gr
         return false;
     }
     if (turn) {
-        lit = uint(lighting(m, b, light, x, state == WHOLE, r2) * 255 + 0.5);
+        lit = uint(lighting(m, b, light, cast, x, state == WHOLE, r2) * 255 + 0.5);
         // Half of them push the air each time, with twice the weight; the jitter stands in for trilinear weights.
         const uint coin = pcg(h + m.tick);
         const float3 j = float3(uint3(coin, pcg(h ^ (m.tick * 31u)), pcg(h + 77u * m.tick)) >> 8) / 16777216;
@@ -201,15 +203,15 @@ static inline void count(device atomic_uint* left, constant Ball& b, bool here) 
 }
 kernel void carryUnseen(device Grain* grains [[buffer(0)]], device half4* ways [[buffer(1)]], device atomic_int* given [[buffer(2)]], device atomic_uint* left [[buffer(3)]],
                         constant Moment& m [[buffer(4)]], constant Ball& b [[buffer(5)]],
-                        texture3d<float> air [[texture(0)]], texture3d<float> light [[texture(1)]], texture3d<float> eddy [[texture(2)]], uint i [[thread_position_in_grid]]) {
+                        texture3d<float> air [[texture(0)]], texture3d<float> light [[texture(1)]], texture3d<float> eddy [[texture(2)]], texture3d<float> cast [[texture(3)]], uint i [[thread_position_in_grid]]) {
     Speck none;
-    count(left, b, carry<false>(i, m, b, grains, ways, given, nullptr, air, light, eddy, none));
+    count(left, b, carry<false>(i, m, b, grains, ways, given, nullptr, air, light, eddy, cast, none));
 }
 kernel void carryShown(device Grain* grains [[buffer(0)]], device half4* ways [[buffer(1)]], device atomic_int* given [[buffer(2)]], device atomic_uint* left [[buffer(3)]],
                        device atomic_uint* frame [[buffer(4)]], constant Moment& m [[buffer(5)]], constant Ball& b [[buffer(6)]],
-                       texture3d<float> air [[texture(0)]], texture3d<float> light [[texture(1)]], texture3d<float> eddy [[texture(2)]], uint i [[thread_position_in_grid]]) {
+                       texture3d<float> air [[texture(0)]], texture3d<float> light [[texture(1)]], texture3d<float> eddy [[texture(2)]], texture3d<float> cast [[texture(3)]], uint i [[thread_position_in_grid]]) {
     Speck seen;
-    count(left, b, carry<true>(i, m, b, grains, ways, given, frame, air, light, eddy, seen));
+    count(left, b, carry<true>(i, m, b, grains, ways, given, frame, air, light, eddy, cast, seen));
     draw(frame, m, seen);
 }
 // The grains as they are, for a picture of another shape.
