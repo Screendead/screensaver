@@ -212,7 +212,11 @@ package final class Pane {
     /// A clip is up to eight, and Replay sees a little before it.
     static let replayed = 10
     /// A digest of the sheet: two that agree in it are cracked the same way.
-    var likeness: String { GPU.digest(cracks.kept) }
+    var likeness: String {
+        var h: UInt64 = 0xCBF2_9CE4_8422_2325
+        for c in cracks.pieces where c.live { for x in [c.a.x, c.a.y, c.b.x, c.b.y, c.gap, c.force] { h = (h ^ UInt64(x.bitPattern)) &* 0x100_0000_01B3 } }
+        return String(h, radix: 16)
+    }
 }
 
 private extension MTLRenderCommandEncoder {

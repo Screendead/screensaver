@@ -115,7 +115,7 @@ enum Replay {
                 print("then: \(r.story ?? "not told")\nnow:  \(theatre.fight.story)")
                 // Before there were digests, as many men or ships in hand on every side is all there is to go by.
                 return r.likeness.map { $0 == String(theatre.fight.likeness, radix: 16) } ?? r.story.map { $0 == theatre.fight.story }
-            }, words: { same in same == true ? "This build: the same fight, man for man" : "This build: the same fight fought again, and it went another way" })
+            }, words: { $0 == true ? "This build: the same fight, man for man" : "This build: the same fight fought again" + ($0 == false ? ", and it went another way" : "") })
         case .microscope:
             guard let gpu = GPU(device: device, library: "Microscope"), let dish = Dish(gpu: gpu, slide: r.slide.flatMap(Slide.init), seed: r.seed, aspect: r.aspect, lifetime: Dish.life) else { return nil }
             dish.run(to: max((first ?? r.tick - 600) - 1, 0))
@@ -124,7 +124,7 @@ enum Replay {
                     dish.advance(cb, ticks: s.tick - dish.n)
                     dish.draw(cb, display: 0, into: out, headroom: s.headroom)
                 }
-            }, same: { r.likeness.map { $0 == dish.likeness } }, words: { same in same == true ? "This build: the same world, cell for cell" : "This build: the same world grown again, and it went another way" })
+            }, same: { r.likeness.map { $0 == dish.likeness } }, words: { $0 == true ? "This build: the same world, cell for cell" : "This build: the same world grown again, and it went another way" })
         case .powder:
             guard let gpu = GPU(device: device, library: "Powder"), let studio = Studio(gpu: gpu, seed: r.seed, aspect: r.aspect, tick: (first ?? r.tick - 1200) - 1) else { return nil }
             studio.run(to: studio.until, pace: 2)
@@ -141,7 +141,7 @@ enum Replay {
                 guard s.tick >= pane.n else { return false }
                 pane.picture(at: s.tick, into: out, headroom: s.headroom)
                 return true
-            }, same: { r.likeness.map { $0 == pane.likeness } }, words: { same in same == false ? "This build: the same sheet, cracking another way" : "This build: the same sheet, crack for crack" })
+            }, same: { r.likeness.map { $0 == pane.likeness } }, words: { $0 == false ? "This build: the same sheet, cracking another way" : "This build: the same sheet, crack for crack" })
         default: return nil
         }
     }

@@ -126,6 +126,7 @@ final class SaverController {
         }
         if (settings.scene ?? Prefs.scene) == .turns { Prefs.set("lastShown", choice.scene.rawValue) }
 
+        Showing.begin()
         screenFrames = screens.map(\.frame)
         for (index, screen) in screens.enumerated() {
             let window = SaverWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -359,6 +360,7 @@ final class SaverController {
             for w in closing { w.orderOut(nil); w.contentView = nil; w.close() }
             for (s, _) in self.shows { s.drain() }
             NSApp.presentationOptions = []
+            Showing.end()
             self.keep()
             self.windows.removeAll()
             self.shows.removeAll()

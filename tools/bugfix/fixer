@@ -1,0 +1,435 @@
+#!/usr/bin/python3 -I
+"""Starts the fix when a bug report is filed: one Claude Code run a report, one at a time, in a worktree of its own.
+
+  fixer on --repo <checkout> [--usage <lead_watchdog.py>] [--idle <wait-idle>]
+               from now on: launchd starts `fixer tick` when the saver has saved a note, and every two minutes
+  fixer off    no more; a run under way is stopped
+  fixer status what is waiting, under way and done
+  fixer tick   does what there is to do now, and leaves
+
+Reports that are there already when it is switched on are never picked up. One without a note waits for it. A report gets
+one attempt, of so many hours that the saver was not showing. While Claude is paused, signed out or at its weekly limit
+reports wait, and the menu says why. What a run is told is tools/bugfix/BRIEF.md, read in its own worktree; what came of
+it is beside this in Fixes/runs.
+"""
+import argparse, fcntl, importlib.util, json, os, re, signal, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+STRATA = os.path.join(HOME, "Library/Application Support/STRATA")
+# STRATA_FIXES: a folder of a trial's own.
+FIXES = os.environ.get("STRATA_FIXES") or os.path.join(STRATA, "Fixes")
+RUNS = os.path.join(FIXES, "runs")
+LABEL = "com.screendead.strata.fixer"
+PLIST = os.path.join(HOME, "Library/LaunchAgents", LABEL + ".plist")
+SAVER = os.path.join(HOME, "Library/Caches/vrgpu/saver")
+NAME = re.compile(r"\d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d$")
+DEFAULTS = {
+    "reports": os.path.join(STRATA, "Bug Reports"),
+    "base": "origin/master",
+    "claude": os.path.join(HOME, ".local/bin/claude"),
+    "path": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + os.path.join(HOME, ".local/bin"),
+    "level": os.path.join(HOME, "Library/Application Support/ClaudeThrottle/level"),
+    "usage": "", "idle": "", "hours": 3.0, "publish": True, "notify": True,
+}
+# Of the clock on the wall, however long the saver showed.
+LONGEST = 12 * 3600
+ANSWER = {
+    "type": "object", "required": ["outcome", "words"],
+    "properties": {
+        "outcome": {"enum": ["fixed", "needs_you"]},
+        "words": {"type": "string", "description": "One or two plain sentences for Jack: what was wrong and what is right now, or the one thing he has to decide or do"},
+        "pr": {"type": "string", "description": "The pull request's URL, if there is one"},
+        "film": {"type": "string", "description": "The film's absolute path, if there is one"},
+    },
+}
+
+
+def read(path, otherwise=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return otherwise
+
+
+def write(path, what):
+    with open(path + ".new", "w") as f:
+        json.dump(what, f, indent=1)
+    os.replace(path + ".new", path)
+
+
+def config():
+    return {**DEFAULTS, **read(os.path.join(FIXES, "config.json"), {})}
+
+
+def run_file(report):
+    return os.path.join(RUNS, report + ".json")
+
+
+def note(c, report):
+    try:
+        with open(os.path.join(c["reports"], report, "note.txt")) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def reports(c):
+    """Those filed since it was switched on, oldest first."""
+    before = set(read(os.path.join(FIXES, "before.json"), []))
+    here = os.listdir(c["reports"]) if os.path.isdir(c["reports"]) else []
+    return sorted(r for r in here if NAME.match(r) and r not in before)
+
+
+def settled(c, report):
+    """Whether its clip is written, or never will be."""
+    folder = os.path.join(c["reports"], report)
+    return os.path.exists(os.path.join(folder, "clip.mp4")) or time.time() - os.stat(folder).st_mtime > 300
+
+
+def untried(report):
+    """Whether it has had no attempt. One that found Claude signed out was none: `again` says from when on there may be another."""
+    run = read(run_file(report))
+    return run is None or run.get("again", float("inf")) <= time.time()
+
+
+def due(c):
+    return [r for r in reports(c) if untried(r) and note(c, r) and settled(c, r)]
+
+
+def showing():
+    """Whether the saver is on the screen: it holds this lock while it is."""
+    try:
+        with open(SAVER) as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def level(c):
+    try:
+        with open(c["level"]) as f:
+            return f.read().strip().lower()
+    except OSError:
+        return ""
+
+
+def environment(c):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "VR"))}
+    # A command that waits for the saver to go may wait for hours; the run's own time limit is the one that counts.
+    return {**env, "PATH": c["path"], "VRGPU_POLITE": c["idle"] or "1", "BASH_DEFAULT_TIMEOUT_MS": "21600000", "BASH_MAX_TIMEOUT_MS": "21600000"}
+
+
+def held(c):
+    """Why nothing may start now, in the menu's words, or None."""
+    if level(c) == "paused":
+        return "Waiting, Claude Is Paused"
+    if c["usage"]:
+        try:
+            spec = importlib.util.spec_from_file_location("usage", c["usage"])
+            usage = importlib.util.module_from_spec(spec)
+            sys.dont_write_bytecode = True
+            spec.loader.exec_module(usage)
+            if not usage.limits_off(time.time()) and usage.usage_blocks():
+                return "Waiting for the Weekly Limit"
+        except Exception as e:
+            return "Waiting, the Weekly Limit Cannot Be Read (%s)" % type(e).__name__
+    try:
+        said = subprocess.run([c["claude"], "auth", "status", "--json"], capture_output=True, text=True, timeout=60, env=environment(c), stdin=subprocess.DEVNULL)
+        if not json.loads(said.stdout).get("loggedIn"):
+            return SIGNED_OUT
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return "Waiting, the claude Command Does Not Answer"
+    return None
+
+
+SIGNED_OUT = "Waiting, Claude Is Signed Out"
+
+
+def publish(c, waits=None):
+    """What the menu shows: how the last report stands."""
+    all_ = reports(c)
+    last = all_[-1] if all_ else None
+    if last is None:
+        return write(os.path.join(FIXES, "last.json"), {})
+    run = read(run_file(last)) or {}
+    folder = os.path.join(c["reports"], last)
+    if run and "again" not in run:
+        now = {k: run.get(k) for k in ("state", "words", "film", "pr", "account")}
+    elif not note(c, last):
+        now = {"state": "note", "words": "Waiting for Your Note"}
+    else:
+        now = {"state": "waiting", "words": waits or (run["words"] if run and not untried(last) else "Next to Be Fixed")}
+    write(os.path.join(FIXES, "last.json"), {**{k: v for k, v in now.items() if v}, "report": last, "folder": folder})
+
+
+def tell(c):
+    """Says what is new, once, and never while the saver shows."""
+    waiting = sorted(f for f in os.listdir(RUNS) if f.endswith(".json"))
+    for f in waiting:
+        run = read(os.path.join(RUNS, f)) or {}
+        if not run.get("say") or showing():
+            continue
+        words, run["say"] = run["say"], None
+        write(os.path.join(RUNS, f), run)
+        if c["notify"]:
+            # Given as an argument, so that nothing in it is script.
+            subprocess.run(["osascript", "-e", "on run argv", "-e", 'display notification (item 1 of argv) with title "STRATA"', "-e", "end run", words], capture_output=True)
+        print("told: " + words)
+
+
+def git(c, *args, where=None):
+    return subprocess.run(["git", "-C", where or c["repo"], *args], capture_output=True, text=True, env=environment(c))
+
+
+class Stopped(Exception):
+    pass
+
+
+def close(run, state, words, what, **more):
+    """The end of an attempt: for the menu, for a notification, and as an account to read."""
+    report, clock = run["report"], run["report"][11:16]
+    log, account = os.path.join(RUNS, report + ".jsonl"), os.path.join(RUNS, report + ".txt")
+    run.update(state=state, words=words, ended=time.time(), account=account, **more)
+    lines = ["Bug report %s: %s" % (report, words), "", what, ""] + ["%s: %s" % (k, run[k]) for k in ("film", "pr", "branch", "worktree") if run.get(k)]
+    if run.get("denied"):
+        lines += ["", "It was refused:"] + ["  " + d for d in run["denied"]]
+    with open(account, "w") as f:
+        f.write("\n".join(lines + ["", "Everything it did: " + log]) + "\n")
+    run["say"] = "Your report of %s is fixed. The film is in the menu." % clock if state == "fixed" else "Your report of %s needs you. %s" % (clock, what.split("\n")[0][:160])
+    write(run_file(report), run)
+
+
+def attempt(c, report):
+    stem = "report-" + report.replace(" ", "-").replace(".", "")
+    branch, tree = "fix/" + stem, os.path.join(c["worktrees"], stem)
+    log = os.path.join(RUNS, report + ".jsonl")
+    run = {"report": report, "state": "running", "words": "Being Fixed", "began": time.time(), "branch": branch, "worktree": tree,
+           "told_out": (read(run_file(report)) or {}).get("told_out")}
+
+    def end(state, words, what, **more):
+        close(run, state, words, what, **more)
+
+    write(run_file(report), run)
+    publish(c)
+    remote = c["base"].split("/", 1)
+    if len(remote) == 2 and remote[0] == "origin":
+        git(c, "fetch", "origin", remote[1])
+    made = git(c, "worktree", "add", "--no-track", "-b", branch, tree, c["base"])
+    if made.returncode:
+        return end("needs", "Needs You", "No worktree could be made for it: " + made.stderr.strip())
+    try:
+        with open(os.path.join(tree, "tools/bugfix/BRIEF.md")) as f:
+            brief = f.read()
+    except OSError:
+        return end("needs", "Needs You", "There is no tools/bugfix/BRIEF.md on " + c["base"] + " to go by.")
+    for k, v in {"REPORT": os.path.join(c["reports"], report), "NOTE": note(c, report), "BRANCH": branch, "HOURS": "%g" % c["hours"],
+                 "PUBLISH": "" if c["publish"] else "This is a trial: commit on the branch, and do not push, open a pull request or merge. Leave `pr` out of your answer."}.items():
+        brief = brief.replace("{{%s}}" % k, v)
+    cmd = [c["claude"], "-p", brief, "--model", "opus", "--effort", "high", "--permission-mode", "auto", "--permission-prompts", "none",
+           "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(ANSWER), "--add-dir", os.path.join(c["reports"], report),
+           "--name", "Bug report " + report]
+    if not c["publish"]:
+        cmd += ["--disallowedTools", "Bash(git push *)", "Bash(gh *)"]
+    cmd = {"gentle": ["taskpolicy", "-c", "utility", "-d", "utility"], "background": ["taskpolicy", "-b"]}.get(level(c), []) + cmd
+
+    late = False
+    with open(log, "w") as out:
+        # Its children stay in this job's process group, so that launchd ends them all with the job.
+        child = subprocess.Popen(cmd, cwd=tree, env=environment(c), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+        try:
+            spent, last = 0.0, time.time()
+            while child.poll() is None:
+                time.sleep(2)
+                now = time.time()
+                # Asleep, the Mac did nothing.
+                if not showing():
+                    spent += min(now - last, 10)
+                last = now
+                tell(c)
+                publish(c)
+                if spent > c["hours"] * 3600 or now - run["began"] > LONGEST:
+                    late = True
+                    break
+        except Stopped:
+            stop(child)
+            return end("needs", "Stopped", "The fixer was switched off while it was at work.")
+        if late:
+            stop(child)
+
+    result, denied = {}, []
+    with open(log) as f:
+        for line in f:
+            try:
+                said = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(said, dict) and said.get("type") == "result":
+                result = said
+    for d in result.get("permission_denials") or []:
+        denied.append("%s: %s" % (d.get("tool_name"), json.dumps(d.get("tool_input"))[:200]))
+    if denied:
+        run["denied"] = denied
+    answer, text = result.get("structured_output"), str(result.get("result") or "")
+    if late:
+        return end("needs", "Needs You", "It was not done after %g hours. What it has is on its branch." % c["hours"])
+    if result.get("is_error") and re.search(r"/login|log in|authenticat|oauth|\b401\b", text, re.I) and git(c, "rev-list", "--count", c["base"] + "..HEAD", where=tree).stdout.strip() == "0":
+        # Nothing was tried: this attempt does not count, and the next is in ten minutes.
+        git(c, "worktree", "remove", tree)
+        git(c, "branch", "-d", branch)
+        run.update(state="waiting", words=SIGNED_OUT, again=time.time() + 600)
+        signed_out(run)
+        return write(run_file(report), run)
+    if not isinstance(answer, dict):
+        why = text or ("the claude command ended with %d" % child.returncode)
+        return end("needs", "Needs You", "The run ended without an answer: " + why.strip()[:400])
+
+    more = {}
+    film = answer.get("film") or ""
+    if film and os.path.isfile(film) and os.path.getsize(film) and os.path.getmtime(film) >= run["began"]:
+        more["film"] = film
+    if answer.get("pr"):
+        more["pr"] = answer["pr"]
+    if answer["outcome"] != "fixed":
+        return end("needs", "Needs You", answer["words"], **more)
+    if "film" not in more:
+        return end("needs", "Needs You", "It says that it is fixed, but there is no film to show for it. " + answer["words"], **more)
+    if c["publish"]:
+        seen = subprocess.run(["gh", "pr", "view", more.get("pr", ""), "--json", "state", "--jq", ".state"], capture_output=True, text=True, env=environment(c), cwd=tree) if "pr" in more else None
+        if not seen or seen.stdout.strip() != "MERGED":
+            return end("needs", "Fixed but Not Merged", "It is fixed, but its pull request is not merged. " + answer["words"], **more)
+        # Refused, and left alone, if anything in it is not committed.
+        git(c, "worktree", "remove", tree)
+    end("fixed", "Fixed, Watch the Film", answer["words"], **more)
+
+
+def signed_out(run):
+    if not run.get("told_out"):
+        run["told_out"] = True
+        run["say"] = "Claude is signed out, so your report of %s waits. In Terminal: claude auth login" % run["report"][11:16]
+
+
+def stop(child):
+    # An interrupt ends the turn and writes its result; then the process itself, which ends what it started.
+    for s, wait in ((signal.SIGINT, 20), (signal.SIGTERM, 15), (signal.SIGKILL, 5)):
+        child.send_signal(s)
+        try:
+            return child.wait(wait)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def tick():
+    c = config()
+    os.makedirs(RUNS, exist_ok=True)
+    lock = open(os.path.join(FIXES, "lock"), "a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+    # One that was cut off, by a crash or as the Mac went down, had its attempt.
+    for f in os.listdir(RUNS):
+        run = read(os.path.join(RUNS, f)) if f.endswith(".json") else None
+        if run and run.get("state") == "running":
+close(run, "needs", "Needs You", "Its fix was cut off. What it has is on its branch.")
+
+    def leave(*_):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise Stopped()
+    signal.signal(signal.SIGTERM, leave)
+    signal.signal(signal.SIGINT, leave)
+    try:
+        while True:
+            tell(c)
+            now = due(c)
+            if any((read(run_file(r)) or {}).get("again", 0) > time.time() for r in reports(c)):
+                return publish(c, SIGNED_OUT)
+            if not now:
+                break
+            why = held(c)
+            if why:
+                if why == SIGNED_OUT:
+                    run = read(run_file(now[0])) or {"report": now[0]}
+                    run.update(state="waiting", words=why, again=1)
+                    signed_out(run)
+                    write(run_file(now[0]), run)
+                    tell(c)
+                return publish(c, why)
+            attempt(c, now[0])
+        publish(c)
+    except Stopped:
+        publish(c)
+
+
+def prepare(a):
+    """All of `on` but launchd."""
+    os.makedirs(RUNS, exist_ok=True)
+    c = config()
+    if not a.repo and not c.get("repo"):
+        sys.exit("fixer on needs --repo, the checkout that the worktrees are made from")
+    own = read(os.path.join(FIXES, "config.json"), {})
+    own.update({k: os.path.abspath(os.path.expanduser(v)) for k, v in (("repo", a.repo), ("usage", a.usage), ("idle", a.idle)) if v})
+    own.setdefault("worktrees", own["repo"] + "-worktrees")
+    write(os.path.join(FIXES, "config.json"), own)
+    c = config()
+    here = os.listdir(c["reports"]) if os.path.isdir(c["reports"]) else []
+    write(os.path.join(FIXES, "before.json"), sorted(r for r in here if not os.path.exists(run_file(r)) or "again" in (read(run_file(r)) or {})))
+    open(os.path.join(FIXES, "doorbell"), "a").close()
+    publish(c)
+    return c
+
+
+def out():
+    """Takes the job out of launchd, and returns when it has gone, for bootout comes back before that."""
+    job = "gui/%d/%s" % (os.getuid(), LABEL)
+    subprocess.run(["launchctl", "bootout", job], capture_output=True)
+    for _ in range(600):
+        if subprocess.run(["launchctl", "print", job], capture_output=True).returncode:
+            return
+        time.sleep(0.1)
+
+
+def on(a):
+    out()
+    prepare(a)
+    import plistlib
+    with open(PLIST, "wb") as f:
+        plistlib.dump({
+            "Label": LABEL, "ProgramArguments": [os.path.abspath(__file__), "tick"], "RunAtLoad": True, "StartInterval": 120,
+            "WatchPaths": [os.path.join(FIXES, "doorbell")], "LimitLoadToSessionType": "Aqua", "ExitTimeOut": 45,
+            "StandardOutPath": os.path.join(FIXES, "fixer.log"), "StandardErrorPath": os.path.join(FIXES, "fixer.log"),
+        }, f)
+    done = subprocess.run(["launchctl", "bootstrap", "gui/%d" % os.getuid(), PLIST], capture_output=True, text=True)
+    if done.returncode:
+        sys.exit("launchd did not take it: " + done.stderr.strip())
+    print("On. Reports filed from now on are fixed one after another; %d from before are left alone." % len(read(os.path.join(FIXES, "before.json"), [])))
+
+
+def off(_):
+    out()
+    if os.path.exists(PLIST):
+        os.replace(PLIST, os.path.join(FIXES, "switched off.plist"))
+    last = read(os.path.join(FIXES, "last.json"), {})
+    if last.get("state") in ("waiting", "note"):
+        write(os.path.join(FIXES, "last.json"), {})
+    print("Off.")
+
+
+def status(_):
+    c = config()
+    print("on" if os.path.exists(PLIST) else "off")
+    for r in reports(c):
+        run = read(run_file(r)) or {}
+        print("%s  %s" % (r, run.get("words") or ("Next to Be Fixed" if note(c, r) else "Waiting for Your Note")))
+
+
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+p.add_argument("what", choices=["on", "off", "status", "tick", "prepare"])
+p.add_argument("--repo")
+p.add_argument("--usage")
+p.add_argument("--idle")
+a = p.parse_args()
+{"on": on, "off": off, "status": status, "tick": lambda _: tick(), "prepare": prepare}[a.what](a)

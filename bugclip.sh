@@ -3,7 +3,7 @@
 # (bottom) in one video. A flight is replayed along the camera path in state.json; a battle, a slide, powder and glass are
 # made again from their seed to the same ticks (the app's --replay), and the label below says whether they came out the same.
 # Usage: ./bugclip.sh "<bug report folder>" [app, default build/VoxelReverie.app] [out, default <folder>/before_after.mp4]
-set -e
+set -eo pipefail
 rep=${1:?usage: ./bugclip.sh "<bug report folder>" [app] [out.mp4]}
 app=${2:-${0:A:h}/build/VoxelReverie.app}
 out=${3:-$rep/before_after.mp4}
@@ -15,7 +15,7 @@ scene=$(python3 -I -c 'import json, sys; s = json.load(open(sys.argv[1])); print
 w=${${=scene}[2]} h=${${=scene}[3]} scene=${${=scene}[1]}
 if [[ $scene != flight ]]; then
 # A build without --replay would ignore it and run as the live saver.
-grep -q "replay: " "$bin" || { echo "$app is from before --replay" >&2; exit 1; }
+grep -q "of them black, for a moment" "$bin" || { echo "$app is from before --replay" >&2; exit 1; }
 "${0:A:h}/tools/vrgpu" -- "$bin" --replay "$rep" --film "$tmp/below.mp4" | tee "$tmp/said"
 below=(-i "$tmp/below.mp4") label=$(sed -n 's/^label: //p' "$tmp/said")
 else

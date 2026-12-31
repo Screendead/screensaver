@@ -14,7 +14,12 @@ SHADERS  := $(filter-out $(SCOPE) $(WAR) $(DUST) $(SHEET) Shaders/Common/Random.
 # them the battles are heard as the synthesizer makes them.
 SOUNDS   := $(patsubst build/sounds/%,$(RES)/Sounds/%,$(wildcard build/sounds/bank.*))
 
-all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(RES)/BattleCamera.metallib $(RES)/Powder.metallib $(RES)/Glass.metallib $(APP)/Contents/Info.plist $(SOUNDS)
+all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(RES)/BattleCamera.metallib $(RES)/Powder.metallib $(RES)/Glass.metallib $(RES)/fixer $(APP)/Contents/Info.plist $(SOUNDS)
+
+# Run from the installed app, which stays where it is.
+$(RES)/fixer: tools/bugfix/fixer
+	@mkdir -p "$(dir $@)"
+	cp "$<" "$@"
 
 $(RES)/Sounds/%: build/sounds/%
 	@mkdir -p "$(dir $@)"

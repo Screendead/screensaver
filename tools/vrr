@@ -118,6 +118,10 @@ def main():
         sys.exit("vrr: only --screenshot renders are served")
     binary, key = resolve(a[0])
     args = a[1:]
+    # vrgpu can stop a process of its own while the saver shows, and not a server's work.
+    if os.environ.get("VRGPU_POLITE"):
+        held = [] if os.environ.get("VRGPU_HELD") else [os.path.join(os.path.dirname(os.path.realpath(__file__)), "vrgpu"), "--"]
+        os.execvp((held + [binary])[0], held + [binary] + args)
 
     def serve():
         # A build without --serve would ignore the flag and run as the live saver.
