@@ -1,0 +1,31 @@
+name: Re-run when no Mac came
+# GitHub gives a job up after 15 minutes without a runner to put it on, and the run fails without having run anything.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          # A job given up on is cancelled and names no runner.
+          lost=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == "")] | length')
+          if [ "$lost" = 0 ]; then echo "Every job had a runner."; exit 0; fi
+          # A run for an older commit would cancel the newer commit's, which shares its concurrency group.
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha || true)
+          if [ "$head" != "$SHA" ]; then echo "$BRANCH has moved on."; exit 0; fi
+          gh run rerun "$RUN" --failed
+          echo "$lost jobs without a runner; re-run."

@@ -14,13 +14,16 @@ concurrency:
 
 jobs:
   test:
-    # Xcode 16's type checker times out on two StrataCore expressions that Xcode 26 builds.
-    runs-on: macos-26
+    # GitHub's preview image with Xcode 27, as on Jack's Mac. Xcode 26's compiler, the newest on macos-26, refuses
+    # StrataCore: a dozen expressions it can't type-check in time, and the memberwise init of a struct with a private
+    # member.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain
         run: |
+          ls -d /Applications/Xcode*
           xcodebuild -version
           swift --version
 
@@ -30,13 +33,15 @@ jobs:
           xcrun metal --version 2>/dev/null || xcodebuild -downloadComponent MetalToolchain
           xcrun metal --version
 
+      # With the tests and coverage on, as the Test step needs them: built without, everything was compiled twice.
+      # Optimised, since the tests fight battles and grow worlds, many times slower otherwise.
       - name: Build
-        run: swift build
+        run: swift build --build-tests --enable-code-coverage -Xswiftc -O
 
       - name: Test
         run: |
           set -o pipefail
-          swift test --enable-code-coverage 2>&1 | tee test.log
+          swift test --skip-build --enable-code-coverage -Xswiftc -O 2>&1 | tee test.log
 
       - name: Shader probes
         run: |
@@ -48,9 +53,12 @@ jobs:
         run: |
           # Lines in Sources/ only; the executable target's sources aren't linked into the test bundle.
           profdata="$(dirname "$(swift test --show-codecov-path)")/default.profdata"
-          bundle="$(swift build --show-bin-path)/STRATAPackageTests.xctest/Contents/MacOS/STRATAPackageTests"
-          xcrun llvm-cov report "$bundle" -instr-profile "$profdata" -ignore-filename-regex='(\.build|tests)/' | tail -1
-          pct=$(xcrun llvm-cov export -summary-only "$bundle" -instr-profile "$profdata" -ignore-filename-regex='(\.build|tests)/' \
+          # Swift 6.4 links a bundle for each test target.
+          bin="$(swift build --show-bin-path)"
+          core="$bin/StrataCoreTests.xctest/Contents/MacOS/StrataCoreTests"
+          gpu="$bin/StrataTests.xctest/Contents/MacOS/StrataTests"
+          xcrun llvm-cov report "$core" -object "$gpu" -instr-profile "$profdata" -ignore-filename-regex='(\.build|tests)/' | tail -1
+          pct=$(xcrun llvm-cov export -summary-only "$core" -object "$gpu" -instr-profile "$profdata" -ignore-filename-regex='(\.build|tests)/' \
             | python3 -c 'import json,sys; print(round(json.load(sys.stdin)["data"][0]["totals"]["lines"]["percent"]))')
           echo "Line coverage of Sources/: ${pct}%" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "pct=$pct" >> "$GITHUB_OUTPUT"
