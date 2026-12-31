@@ -17,6 +17,11 @@ package final class GPU {
 
     package init?(device: MTLDevice, library name: String = "Saver") {
         (self.device, self.name) = (device, name)
+        let polite = ProcessInfo.processInfo.environment
+        if polite["VRGPU_POLITE"] != nil, polite["VRGPU_HELD"] == nil {
+            FileHandle.standardError.write("nobody watches this run: it uses the GPU through tools/vrgpu alone, which waits for the saver\n".data(using: .utf8)!)
+            exit(75)
+        }
         // Loose build: metallib next to the binary.
         let beside = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent(name + ".metallib")
         guard let url = [Bundle.main.url(forResource: name, withExtension: "metallib"), beside].compactMap({ $0 }).first(where: { FileManager.default.fileExists(atPath: $0.path) }),

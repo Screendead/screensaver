@@ -94,7 +94,7 @@ final class SaverController {
             gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Microscope") }
             // One world for every display.
             dish = gpu.flatMap { Dish(gpu: $0, slide: slide, seed: base, aspect: aspect,
-                                      lifetime: 20 * 60 * 60, kept: goesOn ? Resume.world(slide) : nil) }
+                                      lifetime: Dish.life, kept: goesOn ? Resume.world(slide) : nil) }
             sessionSeed = dish?.seed ?? base
         case .battle(let wish):
             gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Battle") }
@@ -126,6 +126,7 @@ final class SaverController {
         }
         if (settings.scene ?? Prefs.scene) == .turns { Prefs.set("lastShown", choice.scene.rawValue) }
 
+        Showing.begin()
         screenFrames = screens.map(\.frame)
         for (index, screen) in screens.enumerated() {
             let window = SaverWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -359,6 +360,7 @@ final class SaverController {
             for w in closing { w.orderOut(nil); w.contentView = nil; w.close() }
             for (s, _) in self.shows { s.drain() }
             NSApp.presentationOptions = []
+            Showing.end()
             self.keep()
             self.windows.removeAll()
             self.shows.removeAll()

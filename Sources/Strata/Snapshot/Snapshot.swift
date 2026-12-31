@@ -6,6 +6,7 @@ import simd
 enum Snapshot {
     // False if the renderer could not start or a PNG could not be written.
     static func run(settings: Settings, path: String, gpu shared: GPU? = nil) -> Bool {
+        if let seconds = Knobs.current.bugTest, let scene = settings.scene, scene != .flight { return BugReport.trial(settings: settings, path: path, seconds: seconds) }
         if settings.scene == .microscope { return microscope(settings: settings, path: path) }
         if settings.scene == .battle { return battle(settings: settings, path: path) }
         if settings.scene == .powder { return powder(settings: settings, path: path) }

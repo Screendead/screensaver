@@ -60,7 +60,10 @@ final class BugNoteWindow: NSObject, NSTextViewDelegate, NSWindowDelegate {
 
     @objc private func saveNote() {
         let note = text.string.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !note.isEmpty { try? (note + "\n").write(to: dir.appendingPathComponent("note.txt"), atomically: true, encoding: .utf8) }
+        if !note.isEmpty {
+            try? (note + "\n").write(to: dir.appendingPathComponent("note.txt"), atomically: true, encoding: .utf8)
+            Fixes.ring()
+        }
         BugLog.note("bug report: note \(note.isEmpty ? "empty" : "saved")")
         window.close()
     }

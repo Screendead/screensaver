@@ -14,7 +14,12 @@ SHADERS  := $(filter-out $(SCOPE) $(WAR) $(DUST) $(SHEET) Shaders/Common/Random.
 # them the battles are heard as the synthesizer makes them.
 SOUNDS   := $(patsubst build/sounds/%,$(RES)/Sounds/%,$(wildcard build/sounds/bank.*))
 
-all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(RES)/BattleCamera.metallib $(RES)/Powder.metallib $(RES)/Glass.metallib $(APP)/Contents/Info.plist $(SOUNDS)
+all: $(BIN) $(RES)/Saver.metallib $(RES)/Microscope.metallib $(RES)/Battle.metallib $(RES)/BattleCamera.metallib $(RES)/Powder.metallib $(RES)/Glass.metallib $(RES)/fixer $(APP)/Contents/Info.plist $(SOUNDS)
+
+# Run from the installed app, which stays where it is.
+$(RES)/fixer: tools/bugfix/fixer
+	@mkdir -p "$(dir $@)"
+	cp "$<" "$@"
 
 $(RES)/Sounds/%: build/sounds/%
 	@mkdir -p "$(dir $@)"
@@ -59,9 +64,13 @@ $(RES)/Glass.metallib build/glass/Glass.metallib: $(SHEET) $(SHARED)
 	xcrun metal -O3 -std=metal3.1 Shaders/Glass/Glass.metal -o "$(@D)/new-$(@F)"
 	mv -f "$(@D)/new-$(@F)" "$@"
 
-$(APP)/Contents/Info.plist: Info.plist
+# With the commit it is made from, which a bug report names; written anew only when that has changed.
+COMMIT   := $(shell git describe --always --dirty --abbrev=12 --exclude='*' 2>/dev/null)
+$(APP)/Contents/Info.plist: FORCE
 	@mkdir -p "$(dir $@)"
-	cp Info.plist "$@"
+	@sed "s/STRATA_COMMIT/$(COMMIT)/" Info.plist > build/Info.plist
+	@cmp -s build/Info.plist "$@" || cp build/Info.plist "$@"
+FORCE:
 
 # The microscope's workbench, beside its shaders: tools/vrgpu -- build/microscope/culture
 culture: build/microscope/Microscope.metallib

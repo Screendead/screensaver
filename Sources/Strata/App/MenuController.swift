@@ -4,6 +4,7 @@ import StrataCore
 final class MenuController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var expiry: Timer?
+    private var noteWindow: BugNoteWindow?
     private static let times: [(String, Double)] = [("Dawn", 0.965), ("Sunrise", 0.03), ("Morning", 0.12), ("Midday", 0.25),
                                                     ("Afternoon", 0.36), ("Golden Hour", 0.46), ("Sunset", 0.505), ("Dusk", 0.535),
                                                     ("Night", 0.62), ("Midnight", 0.75)]
@@ -115,6 +116,17 @@ final class MenuController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         add("Screenshots…", #selector(openScreenshots))
         add("Bug Reports…", #selector(openBugReports))
+        if let last = Fixes.last {
+            let action: Selector?
+            switch last.state {
+            case .fixed, .needs: action = #selector(openFile(_:))
+            case .note: action = #selector(writeNote(_:))
+            case .waiting, .running: action = nil
+            }
+            add("Last Report: \(last.words)", action, value: last.state == .fixed ? last.film : last.state == .needs ? last.account : last.folder)
+            if last.state == .needs, let film = last.film { add("Its Film…", #selector(openFile(_:)), value: film) }
+            if let pr = last.pr { add("Its Pull Request…", #selector(openPage(_:)), value: pr) }
+        }
         menu.addItem(.separator())
         add("Quit Menu Item", #selector(quit))
     }
@@ -145,6 +157,18 @@ final class MenuController: NSObject, NSMenuDelegate {
     @objc private func openBugReports() {
         try? FileManager.default.createDirectory(at: BugReport.folder, withIntermediateDirectories: true)
         NSWorkspace.shared.open(BugReport.folder)
+    }
+    @objc private func openFile(_ sender: NSMenuItem) {
+        if let path = sender.representedObject as? String { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+    }
+    @objc private func openPage(_ sender: NSMenuItem) {
+        if let page = (sender.representedObject as? String).flatMap(URL.init), page.scheme == "https" { NSWorkspace.shared.open(page) }
+    }
+    // The window that B brings up, for a report that was left without a note.
+    @objc private func writeNote(_ sender: NSMenuItem) {
+        guard noteWindow == nil, let path = sender.representedObject as? String else { return }
+        noteWindow = BugNoteWindow(dir: URL(fileURLWithPath: path)) { [weak self] in self?.noteWindow = nil }
+        noteWindow?.show()
     }
     @objc private func openScreenshots() {
         try? FileManager.default.createDirectory(at: SaverController.shotFolder, withIntermediateDirectories: true)

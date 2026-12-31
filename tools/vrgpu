@@ -4,13 +4,43 @@
   vrgpu -- <cmd ...>          run cmd under the shared lock (screenshots, flights, motion frames)
   vrgpu --time -- <cmd ...>   run cmd under the exclusive lock (any run whose ms you will report)
   vrgpu --status              who holds the lock now, and the last holders
+
+With VRGPU_POLITE set, as it is for a run that nobody watches (tools/bugfix), it waits until the saver is not on the
+screen, and stops cmd for as long as it comes back. If it names a command, that has to end with 0 as well before cmd starts.
 """
-import fcntl, os, signal, subprocess, sys, time
+import fcntl, os, signal, subprocess, sys, threading, time
 
 # Machine-wide, not per checkout: every worktree's agents share one GPU. Not under /tmp, where a cleaner could
 # delete a held lock file and let a second holder in.
 DIR = os.path.expanduser('~/Library/Caches/vrgpu')
 LOG = os.path.join(DIR, 'log')
+POLITE = os.environ.get('VRGPU_POLITE')
+
+
+def showing():
+    """The saver holds this lock while it is on the screen (Showing.swift)."""
+    try:
+        with open(os.path.join(DIR, 'saver')) as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+
+
+def wait_politely():
+    while showing() or os.path.exists(POLITE) and subprocess.call([POLITE, '--max', '5'], stderr=subprocess.DEVNULL):
+        time.sleep(2)
+
+
+def yield_to_saver(child):
+    stopped = False
+    while child.poll() is None:
+        if showing() != stopped:
+            stopped = not stopped
+            os.killpg(child.pid, signal.SIGSTOP if stopped else signal.SIGCONT)
+        time.sleep(0.25)
 
 
 def log(mode, event, cmd):
@@ -60,6 +90,8 @@ def main(argv):
     if os.environ.get('VRGPU_HELD'):
         os.execvp(cmd[0], cmd)
     os.makedirs(DIR, exist_ok=True)
+    if POLITE:
+        wait_politely()
     mode = 'time' if timing else 'render'
     gate = open(os.path.join(DIR, 'gate'), 'a')
     gpu = open(os.path.join(DIR, 'gpu'), 'a')
@@ -70,9 +102,18 @@ def main(argv):
     if not timing:
         fcntl.flock(gate, fcntl.LOCK_UN)
     log(mode, 'start', cmd)
-    child = subprocess.Popen(cmd, env={**os.environ, 'VRGPU_HELD': '1'})
+    child = subprocess.Popen(cmd, env={**os.environ, 'VRGPU_HELD': '1'}, start_new_session=bool(POLITE))
+
+    def pass_on(n, _):
+        if POLITE:
+            os.killpg(child.pid, n)
+            os.killpg(child.pid, signal.SIGCONT)
+        else:
+            child.send_signal(n)
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(s, lambda n, _: child.send_signal(n))
+        signal.signal(s, pass_on)
+    if POLITE:
+        threading.Thread(target=yield_to_saver, args=(child,), daemon=True).start()
     code = child.wait()
     log(mode, 'end', cmd)
     sys.exit(code if code >= 0 else 128 - code)

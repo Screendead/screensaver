@@ -27,7 +27,8 @@ package struct Kept: PutAway {
 
 extension GPU {
     /// The shaders these are: a world is taken up only under the rules it began with.
-    static func build(of library: URL) -> String { ((try? Data(contentsOf: library)).map { SHA256.hash(data: $0) }?.map { String(format: "%02x", $0) }.joined()) ?? "" }
+    static func build(of library: URL) -> String { (try? Data(contentsOf: library)).map(digest) ?? "" }
+    static func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
 }
 
 extension Lab {

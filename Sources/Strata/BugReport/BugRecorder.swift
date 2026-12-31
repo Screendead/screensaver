@@ -35,6 +35,16 @@ final class BugRecorder {
         }
     }
 
+    /// The moment a frame showed, of any view but the flight: all that Replay needs to draw it again, beside the report's state.
+    struct Sight: Codable, Equatable {
+        /// Seconds into the show, as a Record has it.
+        var time = 0.0
+        var seed: UInt32, tick: Int
+        /// How far on from the tick before, and what a fight was seen through.
+        var part: Float?, view: Optic?
+        var headroom: Float
+    }
+
     private final class Segment {
         let url: URL
         let writer: AVAssetWriter
@@ -50,6 +60,8 @@ final class BugRecorder {
     static let segmentSeconds = 2.0, keptSegments = 4, recordSeconds = 10.0
     let width: Int, height: Int
     let info: [String: Any]
+    /// Whether frames come by the clock. Else none is dropped, and all of them are kept.
+    private let live: Bool
     let started = CACurrentMediaTime()
     private let pipeline: MTLComputePipelineState
     private let cache: CVMetalTextureCache
@@ -72,9 +84,11 @@ final class BugRecorder {
     // Shared with completion handlers.
     private let lock = NSLock()
     private var records: [Record?] = Array(repeating: nil, count: 1200)
+    private var sights: [Sight?] = Array(repeating: nil, count: 1200)
 
     // `info` is the session's fixed state for the report (seed, screen, dither...).
-    init?(gpu: GPU, width w: Int, height h: Int, info: [String: Any]) {
+    init?(gpu: GPU, width w: Int, height h: Int, info: [String: Any] = [:], live: Bool = true) {
+        self.live = live
         width = w & ~1
         height = h & ~1
         self.info = info
@@ -104,8 +118,8 @@ final class BugRecorder {
     }
 
     // Called after the frame is encoded into `cb`, before it is committed; `time` is the frame's host time in seconds. A
-    // flight's frames are recorded with their camera; the other views' need none (Show.report).
-    func capture(_ r: Renderer? = nil, into cb: MTLCommandBuffer, source: MTLTexture, time: Double) {
+    // flight's frames are recorded with their camera, the other views' with the moment they show.
+    func capture(_ r: Renderer? = nil, _ sight: Sight? = nil, into cb: MTLCommandBuffer, source: MTLTexture, time: Double) {
         guard !stopped else { return }
         frame += 1
         let dt = lastTime.map { time - $0 } ?? 0
@@ -122,9 +136,13 @@ final class BugRecorder {
             records[slot] = rec
             lock.unlock()
         }
+        if var sight {
+            sight.time = time - started
+            sights[slot] = sight
+        }
 
         var pb: CVPixelBuffer?
-        let aux = [kCVPixelBufferPoolAllocationThresholdKey: 6] as CFDictionary
+        let aux = live ? [kCVPixelBufferPoolAllocationThresholdKey: 6] as CFDictionary : nil
         let src = source.width >= width && source.height >= height ? source : nil
         guard let src, CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(nil, pool, aux, &pb) == kCVReturnSuccess, let pb,
               let y = texture(pb, plane: 0, format: .r8Unorm), let c = texture(pb, plane: 1, format: .rg8Unorm),
@@ -179,9 +197,14 @@ final class BugRecorder {
         var settings = BugRecorder.videoSettings
         settings[AVVideoWidthKey] = width
         settings[AVVideoHeightKey] = height
+        // A film has the time and the room to keep its blocks from passing for a fault.
+        if !live, var how = settings[AVVideoCompressionPropertiesKey] as? [String: Any] {
+            how[AVVideoAverageBitRateKey] = 48_000_000
+            settings[AVVideoCompressionPropertiesKey] = how
+        }
         guard let w = try? AVAssetWriter(outputURL: url, fileType: .mov) else { return nil }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-        input.expectsMediaDataInRealTime = true
+        input.expectsMediaDataInRealTime = live
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         guard w.canAdd(input) else { return nil }
         w.add(input)
@@ -209,8 +232,9 @@ final class BugRecorder {
             if let cur = segments.last { close(cur, at: t) }
             guard let s = openSegment(at: t) else { openFailures += 1; dropped += 1; return }
             segments.append(s)
-            while segments.count > BugRecorder.keptSegments { try? FileManager.default.removeItem(at: segments.removeFirst().url) }
+            while live, segments.count > BugRecorder.keptSegments { try? FileManager.default.removeItem(at: segments.removeFirst().url) }
         }
+        while !live, let s = segments.last, s.writer.status == .writing, !s.input.isReadyForMoreMediaData { usleep(500) }
         guard let s = segments.last, s.input.isReadyForMoreMediaData, s.adaptor.append(pb, withPresentationTime: t) else {
             dropped += 1
             return
@@ -225,6 +249,10 @@ final class BugRecorder {
         lock.unlock()
         guard let last = all.last else { return [] }
         return all.filter { $0.time >= last.time - BugRecorder.recordSeconds }
+    }
+    var recentSights: [Sight] {
+        let all = sights.compactMap { $0 }.sorted { $0.time < $1.time }
+        return all.filter { $0.time >= all.last!.time - BugRecorder.recordSeconds }
     }
 
     // Stops recording and writes the kept segments, joined without re-encoding, to `url`; `done` runs on a background

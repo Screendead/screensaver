@@ -93,6 +93,13 @@ package final class Studio {
         n = max(0, tick - Studio.memory)
     }
 
+    /// A digest of all that was thrown in the last `memory` ticks: two that agree in it saw the same balls meet.
+    var likeness: String {
+        let end = Double(place.tick) / Double(Studio.rate)
+        var b = Barrage(seed: seed, aspect: aspect, from: max(0, end - Double(Studio.memory) / Double(Studio.rate))), all = ""
+        while b.next < end { all += "\(b.burst())" }
+        return GPU.digest(Data(all.utf8))
+    }
     var place: Place { Place(seed: seed, tick: max(n, until)) }
     package var time: Double { Double(n) / Double(Studio.rate) }
     /// Still going over what was in the air when it was put away.

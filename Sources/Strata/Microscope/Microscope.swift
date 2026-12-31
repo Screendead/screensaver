@@ -32,7 +32,7 @@ final class Microscope: NSObject, Show {
         guard let drawable = view.currentDrawable, let cb = dish.queue.makeCommandBuffer() else { return }
         dish.advance(cb, to: now)
         dish.draw(cb, display: index, into: drawable.texture, headroom: screen.headroom(view))
-        recorder?.capture(into: cb, source: drawable.texture, time: now)
+        recorder?.capture(nil, .init(seed: dish.seed, tick: dish.n, headroom: screen.last), into: cb, source: drawable.texture, time: now)
         if let path = shotPath {
             shotPath = nil
             // A PNG has no room above white, so the picture is developed again for one.
@@ -50,15 +50,11 @@ final class Microscope: NSObject, Show {
     func report(to dir: URL, binary: String) {
         let state: [String: Any] = [
             "scene": Scene.microscope.rawValue, "slide": dish.slide.rawValue, "seed": dish.seed, "tick": dish.n, "display": index, "battery": battery,
-            "headroom": Double(screen.last), "created": ISO8601DateFormatter().string(from: Date()),
-            "clip": ["file": "clip.mp4", "width": recorder?.width ?? 0, "height": recorder?.height ?? 0], "log": BugLog.recent,
+            "headroom": Double(screen.last), "pixels": [Int(pixels.width), Int(pixels.height)], "field": [dish.culture.lab.grid.x, dish.culture.lab.grid.y], "likeness": dish.likeness,
         ]
-        if let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: dir.appendingPathComponent("state.json"))
-        }
         let world = "--slide \(dish.slide.rawValue) --seed \(dish.seed) --size \(Int(pixels.width))x\(Int(pixels.height))", seconds = Double(dish.n) / 60
         let text = """
-            STRATA bug report \(dir.lastPathComponent), at the microscope
+            at the microscope
 
             clip.mp4: about the last 6 s, at half size and no brighter than white. state.json: the slide, its seed and tick, how many times
             white the screen could show, and the event log. note.txt, if present: what the user saw.
@@ -71,7 +67,7 @@ final class Microscope: NSObject, Show {
             tools/vrgpu -- build/microscope/culture still build/microscope/replay.png \(world) --at \(seconds)
 
             """
-        try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)
+        BugReport.write(state, replay: text, to: dir, recorder: recorder)
     }
 }
 

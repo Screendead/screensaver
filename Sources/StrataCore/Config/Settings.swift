@@ -21,6 +21,8 @@ package struct Settings {
     package var pitch: Double?
     package var headroom: Float?
     package var servePath: String?
+    /// A bug report's folder, and the film to make of it.
+    package var replay: String?, film = "replay.mp4"
     package var scene: Scene?
     package var slide: Slide?
     package var wish = Wish()
@@ -54,6 +56,8 @@ package struct Settings {
             case "--speed": s.timeScale = Double(next()) ?? 1
             case "--pitch": s.pitch = Double(next())
             case "--headroom": s.headroom = Float(next())
+            case "--replay": s.replay = next()
+            case "--film": s.film = next()
             case "--serve": s.servePath = next()
             case "--scene": s.scene = Scene(rawValue: next())
             case "--slide": s.slide = Slide(rawValue: next())
