@@ -205,7 +205,8 @@ def close(run, state, words, what, **more):
 
 def attempt(c, report):
     stem = "report-" + report.replace(" ", "-").replace(".", "")
-    branch, tree = "fix/" + stem, os.path.join(c["worktrees"], stem)
+    # A trial's branch is one that stays on this Mac.
+    branch, tree = ("fix/" if c["publish"] else "archive/") + stem, os.path.join(c["worktrees"], stem)
     log = os.path.join(RUNS, report + ".jsonl")
     run = {"report": report, "state": "running", "words": "Being Fixed", "began": time.time(), "branch": branch, "worktree": tree,
            "told_out": (read(run_file(report)) or {}).get("told_out")}
@@ -334,7 +335,7 @@ def tick():
     for f in os.listdir(RUNS):
         run = read(os.path.join(RUNS, f)) if f.endswith(".json") else None
         if run and run.get("state") == "running":
-close(run, "needs", "Needs You", "Its fix was cut off. What it has is on its branch.")
+            close(run, "needs", "Needs You", "Its fix was cut off. What it has is on its branch.")
 
     def leave(*_):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
