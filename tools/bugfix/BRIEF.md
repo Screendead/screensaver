@@ -18,6 +18,7 @@ What you must leave alone: do not install the saver (that is Jack's), touch `~/A
 
 How this run is held:
 
+- Run every command in the foreground and wait for it, a build of minutes or a render that waits for hours alike; there is no time limit on one. When your turn ends, the run is over: end it only with your answer.
 - Use the GPU through `tools/vrgpu` (or `tools/vrr`, `make test`, `tools/golden.sh`, `bugclip.sh`, which go through it). It waits while the saver is on the screen, which may be for hours. Leave it to wait: do not poll it, and do not go round it.
 - The app, the workbenches, `swift` and `make` cannot run inside the Bash sandbox: the app hangs there and says nothing. Run those outside it from the first.
 - What is refused stays refused. Do not look for another way to do it: do the rest, and name it in your answer.

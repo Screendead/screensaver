@@ -119,8 +119,10 @@ def level(c):
 
 def environment(c):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "VR"))}
-    # A command that waits for the saver to go may wait for hours; the run's own time limit is the one that counts.
-    return {**env, "PATH": c["path"], "VRGPU_POLITE": c["idle"] or "1", "BASH_DEFAULT_TIMEOUT_MS": "21600000", "BASH_MAX_TIMEOUT_MS": "21600000"}
+    # A command that waits for the saver to go may wait for hours; the run's own time limit is the one that counts. None goes to the background: a run
+    # that has to answer by a schema takes the end of the turn in which it would wait for one as its own end, and answers that nothing is done.
+    return {**env, "PATH": c["path"], "VRGPU_POLITE": c["idle"] or "1", "BASH_DEFAULT_TIMEOUT_MS": "21600000", "BASH_MAX_TIMEOUT_MS": "21600000",
+            "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 
 
 def held(c):

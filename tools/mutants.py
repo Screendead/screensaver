@@ -37,6 +37,8 @@ MUTANTS = [
     ('BugReportStateTests/testHoldsEveryKeyBugclipReads', C + 'BugReport/BugReport.swift', 'state["renderScale"] = num(renderScale)\n', ''),
     ('BugReportStateTests/testFramesReplayAsRecorded', C + 'BugReport/BugReport.swift', '"pitchDeg": num(r.pitch * d)', '"pitchDeg": num(r.pitch)'),
     ('BugReportStateTests/testCamHoldsTheRecordedPose', C + 'BugReport/BugRecorder.swift', r'"\(pos.x),\(pos.z),\(pos.y),', r'"\(pos.x),\(pos.y),\(pos.z),'),
+    ('BugReportStateTests/testReplayReadsTheMomentsAsTheyWereSeen', C + 'BugReport/BugRecorder.swift', 'sights.compactMap { $0 }.sorted { $0.time < $1.time }', 'sights.compactMap { $0 }'),
+    ('BugReportStateTests/testTheMenuReadsWhatTheFixerWrites', 'tools/bugfix/fixer', '"report": last, "folder": folder}', '"report": last}'),
     # The sky clock.
     ('SkyClockTests/testNothingStepsThroughADay', S + 'Sky/SkyClock.swift', '0.9 + 2 * .pi * (phase - floor(phase))',
      '0.9 + 1.9 * .pi * (phase - floor(phase))'),

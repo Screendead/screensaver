@@ -91,7 +91,7 @@ Nothing blooms: a laser is a hard line of pixels, a point light throws hard shad
 - It doesn't start while the screen is locked or the displays are asleep.
 - Any mouse or keyboard input dismisses it within a frame or two.
 - V, at the battlefield, changes how it is seen instead, and that is how it comes up from then on.
-- B instead files a bug report: the last 6 to 8 s of the first screen as video, the camera, clock and GPU time for the last 10 s, and replay commands, in `~/Library/Application Support/STRATA/Bug Reports/<date>/`. A window then asks what you saw (Return saves `note.txt`, Esc skips). The menu bar item's "Bug Reports…" opens the folder.
+- B instead files a bug report: the last 6 to 8 s of the first screen as video, the camera, clock and GPU time for the last 10 s, and replay commands, in `~/Library/Application Support/STRATA/Bug Reports/<date>/`. A window then asks what you saw (Return saves `note.txt`, Esc skips). The menu bar item's "Bug Reports…" opens the folder. With `tools/bugfix/fixer` switched on, saving the note starts the fix: the menu says how the last report stands (being fixed; fixed, with the film of the clip above and the same moment now below; needs you), and a notification says when it is done.
 - It never keeps the display awake. Your normal display-sleep and lock settings still apply, and it gets out of the way when the display sleeps or the system screensaver starts.
 - On battery or in Low Power Mode it renders at a lower scale and 30 fps.
 - On EDR-capable displays, highlights extend into HDR headroom: lit step lips, sun glitter on water, the sun, the moon and bright stars. Headroom is capped at 4x.
@@ -156,10 +156,10 @@ Snapshot test switches: `VR_MOTION=1` (with `VR_MOTION_FRAMES=n`, `VR_FRAMES=n`)
 `VR_LODSHIFT=v` moves the rings' centre v voxels ahead of the camera, `VR_POWER_FLIP=i` switches power source at frame i,
 and `VR_PIECES=1` regenerates a map one timed command buffer per piece.
 `VR_AWAY=1` puts the flight away and takes it up again before each picture, as between two showings.
-`VR_EXPOSURE=e` holds a bug report's recorded exposure, and `VR_BUGTEST=s` flies s seconds recording as the saver does, then
+`VR_EXPOSURE=e` holds a bug report's recorded exposure, and `VR_BUGTEST=s` runs s seconds of any view recording as the saver does, then
 writes a report into `<screenshot>_reports/`. `VR_PATH=file` renders a recorded camera path frame by frame, and
 `./bugclip.sh "<bug report folder>" [app] [out.mp4]` uses it to prove a fix: the report's clip over the same camera path
-through the build, in one video.
+through the build, in one video. For any other view it uses `--replay <folder> --film <mp4>`, which makes the same moments again.
 Poses: `VR_START=x,z,yawDeg` starts the flight there, `VR_CAM=x,z,height,yawDeg,pitchDeg[,abs[,rollDeg]]` holds the camera at a
 point (`abs`: 1 for an absolute height), `VR_SHOW=kind,distance,height,bearing[,rank]` holds it on the rank-th nearest site of a kind.
 Caves: `VR_CAVES=r` lists the caves within r of each new map's centre (and counts the lowland ones), `VR_CAVE=distance,height,bearing[,rank[,which]]` holds the

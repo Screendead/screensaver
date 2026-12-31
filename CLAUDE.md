@@ -84,7 +84,7 @@ Run every launch of the binary through the GPU lock, `tools/vrgpu -- <binary> ..
 | `VR_POWER_FLIP=i` | Switch power source at frame i |
 | `VR_AWAY=1` | Put the flight away and take it up again before each picture, as between two showings |
 | `VR_EXPOSURE=e` | Hold a bug report's recorded exposure |
-| `VR_BUGTEST=s` | Fly s seconds recording as the saver does, then write a report into `<screenshot>_reports/` |
+| `VR_BUGTEST=s` | Run s seconds of any view (`--scene`; the others from `--times` on) recording as the saver does, then write a report into `<screenshot>_reports/` |
 | `VR_PATH=file` | Render a recorded camera path frame by frame |
 | `VR_CAVES=r` | List the caves within r of each new map's centre (and count the lowland ones) |
 | `VR_CAVE=distance,height,bearing[,rank[,which]]` | Hold the camera on the rank-th nearest cave (which: 1 lived-in, 2 big and seen clear, 3 grottoes) |
@@ -111,7 +111,26 @@ Every fix is proved against the bug report that found it. Reports live in `~/Lib
 ./bugclip.sh "<bug report folder>" [app] [out.mp4]
 ```
 
-It replays the report's recorded camera path through the build and stacks the report's clip (top) over the replay (bottom) in `<folder>/before_after.mp4`. Watch it, and cite it in the PR.
+It shows the report's moments through the build and stacks the report's clip (top) over them (bottom) in `<folder>/before_after.mp4`. Watch it, and cite it in the PR.
+
+A flight is replayed along its recorded camera path. Any other view is made again from its seed by `voxelreverie --replay <folder> --film <mp4>` (`Replay.swift`): `state.json` has for each frame of the clip the seed, the tick, how far through it, the view and the screen's headroom. What the film is worth depends on the view, and its label says so:
+
+| View | Seen again by the code that was running | After a change |
+| --- | --- | --- |
+| Battle, siege, sea, raid | The same to the last man: `likeness`, a digest taken as B is pressed, is compared | A change to how it is fought, or to a shader of it, sends it another way: same field, houses and moment, other men in other places. One to the drawing alone leaves it the same |
+| Microscope | The same to the last cell (`likeness`) | As a battle |
+| Glass | The same crack for crack, from `glass.cracks` | Goes on from the sheet as it was |
+| Powder | The same balls and strikes; clouds curl a little otherwise, for the air before is not kept | As before |
+
+`state.json` names the commit that was running (`build`). To see again exactly what he saw after master has moved on, build that commit. Reports of December 2026 have neither `build` nor frames: only their last moment is known, and the seconds before it are reckoned back at the fight's pace.
+
+The app does not start inside the Bash sandbox: it hangs without a word. Run it outside.
+
+## Fixes that start by themselves
+
+`tools/bugfix/fixer`, once switched on, starts a Claude Code run for each report whose note is saved, one at a time, in a worktree of its own; what the run is told is `tools/bugfix/BRIEF.md`. The app ships the script, so the installed one is `~/Applications/VoxelReverie.app/Contents/Resources/fixer`: `on --repo <checkout>`, `off`, `status`. `fixer --help` has the rules. State, logs and the account of each run are in `~/Library/Application Support/STRATA/Fixes/`; the menu reads `last.json` there. `STRATA_FIXES=<folder>` with `"publish": false` in its `config.json` is a trial that pushes nothing.
+
+The saver holds a lock while it shows (`Showing.swift`). With `VRGPU_POLITE` set, as in those runs, `tools/vrgpu` waits for it and the app refuses to use the GPU any other way.
 
 ## Branches
 
