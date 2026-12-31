@@ -197,6 +197,11 @@ final class BugRecorder {
         var settings = BugRecorder.videoSettings
         settings[AVVideoWidthKey] = width
         settings[AVVideoHeightKey] = height
+        // A film has the time and the room to keep its blocks from passing for a fault.
+        if !live, var how = settings[AVVideoCompressionPropertiesKey] as? [String: Any] {
+            how[AVVideoAverageBitRateKey] = 48_000_000
+            settings[AVVideoCompressionPropertiesKey] = how
+        }
         guard let w = try? AVAssetWriter(outputURL: url, fileType: .mov) else { return nil }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
         input.expectsMediaDataInRealTime = live

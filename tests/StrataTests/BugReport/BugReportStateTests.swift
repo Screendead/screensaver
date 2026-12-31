@@ -98,7 +98,7 @@ final class BugReportStateTests: XCTestCase {
         XCTAssertEqual(frames.last, .init(time: frames.last!.time, seed: 7, tick: 208, part: 3.0 / 12, view: .thermal, headroom: 3.2))
         XCTAssertEqual(frames.map(\.time), frames.map(\.time).sorted())
         XCTAssertEqual(frames.last!.time - frames[0].time, 1199.0 / 120, accuracy: 1e-6)
-        XCTAssertEqual(report.aspect, 1728.0 / 1120)
+        XCTAssertEqual(report.shape, 1728.0 / 1120)
     }
 
     // What the fixer writes for the menu, which reads it: here of a report that has no note yet.
@@ -108,6 +108,7 @@ final class BugReportStateTests: XCTestCase {
         try FileManager.default.createDirectory(at: report, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try JSONSerialization.data(withJSONObject: ["reports": dir.appendingPathComponent("reports").path]).write(to: dir.appendingPathComponent("config.json"))
+        try Data("[]".utf8).write(to: dir.appendingPathComponent("before.json"))
         let fixer = Process()
         fixer.executableURL = root.appendingPathComponent("tools/bugfix/fixer")
         fixer.arguments = ["tick"]

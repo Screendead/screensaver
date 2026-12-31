@@ -8,8 +8,8 @@
   fixer tick   does what there is to do now, and leaves
 
 Reports that are there already when it is switched on are never picked up. One without a note waits for it. A report gets
-one attempt, of so many hours that the saver was not showing. While Claude is paused, signed out or at its weekly limit
-reports wait, and the menu says why. What a run is told is tools/bugfix/BRIEF.md, read in its own worktree; what came of
+one attempt, of so many hours that the saver was not showing. While Claude is paused, signed out, out of reach or at its
+weekly limit reports wait, and the menu says why. What a run is told is tools/bugfix/BRIEF.md, read in its own worktree; what came of
 it is beside this in Fixes/runs.
 """
 import argparse, fcntl, importlib.util, json, os, re, signal, subprocess, sys, time
@@ -31,7 +31,7 @@ DEFAULTS = {
     "level": os.path.join(HOME, "Library/Application Support/ClaudeThrottle/level"),
     "usage": "", "idle": "", "hours": 3.0, "publish": True, "notify": True,
 }
-# Of the clock on the wall, however long the saver showed.
+# Awake, however long of it the saver showed.
 LONGEST = 12 * 3600
 ANSWER = {
     "type": "object", "required": ["outcome", "words"],
@@ -39,7 +39,6 @@ ANSWER = {
         "outcome": {"enum": ["fixed", "needs_you"]},
         "words": {"type": "string", "description": "One or two plain sentences for Jack: what was wrong and what is right now, or the one thing he has to decide or do"},
         "pr": {"type": "string", "description": "The pull request's URL, if there is one"},
-        "film": {"type": "string", "description": "The film's absolute path, if there is one"},
     },
 }
 
@@ -88,9 +87,12 @@ def settled(c, report):
 
 
 def untried(report):
-    """Whether it has had no attempt. One that found Claude signed out was none: `again` says from when on there may be another."""
+    """Whether it has had no attempt. One that did not reach Claude was none: `again` says from when on there may be another."""
     run = read(run_file(report))
-    return run is None or run.get("again", float("inf")) <= time.time()
+    if run is None:
+        # One that cannot be read, as after a power cut, was an attempt all the same.
+        return not os.path.exists(run_file(report))
+    return run.get("again", float("inf")) <= time.time()
 
 
 def due(c):
@@ -148,7 +150,7 @@ def held(c):
     return None
 
 
-SIGNED_OUT = "Waiting, Claude Is Signed Out"
+SIGNED_OUT, UNREACHED = "Waiting, Claude Is Signed Out", "Waiting, Claude Cannot Be Reached"
 
 
 def publish(c, waits=None):
@@ -176,6 +178,9 @@ def tell(c):
         if not run.get("say") or showing():
             continue
         words, run["say"] = run["say"], None
+        if run["state"] == "fixed":
+            # The menu has the last report alone.
+            words += " The film is in the menu." if reports(c)[-1:] == [run["report"]] else " The film is in its folder: Bug Reports… in the menu."
         write(os.path.join(RUNS, f), run)
         if c["notify"]:
             # Given as an argument, so that nothing in it is script.
@@ -184,7 +189,23 @@ def tell(c):
 
 
 def git(c, *args, where=None):
-    return subprocess.run(["git", "-C", where or c["repo"], *args], capture_output=True, text=True, env=environment(c))
+    return subprocess.run(["git", "-C", where or c["repo"], *args], capture_output=True, text=True, env={**environment(c), "GIT_TERMINAL_PROMPT": "0"})
+
+
+def fetched(c):
+    """Whether the base is as new as it can be had: without a network a run would find neither that nor Claude."""
+    remote = c["base"].split("/", 1)
+    if len(remote) < 2 or remote[0] != "origin":
+        return True
+    try:
+        return subprocess.run(["git", "-C", c["repo"], "fetch", "origin", remote[1]], capture_output=True, timeout=300, env={**environment(c), "GIT_TERMINAL_PROMPT": "0"}).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+
+
+# What nobody is there to see: other people, other sessions, the clock, and what runs on when the turn has ended. Nor any connector: his mail is one.
+BARRED = ["mcp__*", "RemoteTrigger", "CronCreate", "CronDelete", "ScheduleWakeup", "SendMessage", "PushNotification", "DesignSync", "Workflow", "Monitor", "EnterWorktree",
+          "Bash(*install.sh*)", "Bash(launchctl *)", "Bash(gh repo *)"]
 
 
 class Stopped(Exception):
@@ -201,7 +222,7 @@ def close(run, state, words, what, **more):
         lines += ["", "It was refused:"] + ["  " + d for d in run["denied"]]
     with open(account, "w") as f:
         f.write("\n".join(lines + ["", "Everything it did: " + log]) + "\n")
-    run["say"] = "Your report of %s is fixed. The film is in the menu." % clock if state == "fixed" else "Your report of %s needs you. %s" % (clock, what.split("\n")[0][:160])
+    run["say"] = "Your report of %s is fixed." % clock if state == "fixed" else "Your report of %s needs you. %s" % (clock, what.split("\n")[0][:160])
     write(run_file(report), run)
 
 
@@ -211,19 +232,17 @@ def attempt(c, report):
     branch, tree = ("fix/" if c["publish"] else "archive/") + stem, os.path.join(c["worktrees"], stem)
     log = os.path.join(RUNS, report + ".jsonl")
     run = {"report": report, "state": "running", "words": "Being Fixed", "began": time.time(), "branch": branch, "worktree": tree,
-           "told_out": (read(run_file(report)) or {}).get("told_out")}
+           "told": (read(run_file(report)) or {}).get("told")}
 
     def end(state, words, what, **more):
         close(run, state, words, what, **more)
 
     write(run_file(report), run)
     publish(c)
-    remote = c["base"].split("/", 1)
-    if len(remote) == 2 and remote[0] == "origin":
-        git(c, "fetch", "origin", remote[1])
     made = git(c, "worktree", "add", "--no-track", "-b", branch, tree, c["base"])
     if made.returncode:
         return end("needs", "Needs You", "No worktree could be made for it: " + made.stderr.strip())
+    start = git(c, "rev-parse", "HEAD", where=tree).stdout.strip()
     try:
         with open(os.path.join(tree, "tools/bugfix/BRIEF.md")) as f:
             brief = f.read()
@@ -234,41 +253,42 @@ def attempt(c, report):
         brief = brief.replace("{{%s}}" % k, v)
     cmd = [c["claude"], "-p", brief, "--model", "opus", "--effort", "high", "--permission-mode", "auto", "--permission-prompts", "none",
            "--output-format", "stream-json", "--verbose", "--json-schema", json.dumps(ANSWER), "--add-dir", os.path.join(c["reports"], report),
-           "--name", "Bug report " + report]
-    if not c["publish"]:
-        cmd += ["--disallowedTools", "Bash(git push *)", "Bash(gh *)"]
-    cmd = {"gentle": ["taskpolicy", "-c", "utility", "-d", "utility"], "background": ["taskpolicy", "-b"]}.get(level(c), []) + cmd
+           "--name", "Bug report " + report, "--strict-mcp-config", "--disallowedTools", *BARRED, *([] if c["publish"] else ["Bash(git push *)", "Bash(gh *)"])]
+    # Never at full priority, whatever the level: the saver is on the screen for most of a run, and its builds are not held back as its GPU work is.
+    cmd = (["taskpolicy", "-b"] if level(c) == "background" else ["taskpolicy", "-c", "utility", "-d", "utility"]) + cmd
 
     late = False
     with open(log, "w") as out:
         # Its children stay in this job's process group, so that launchd ends them all with the job.
         child = subprocess.Popen(cmd, cwd=tree, env=environment(c), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
         try:
-            spent, last = 0.0, time.time()
+            spent, awake, last = 0.0, 0.0, time.time()
             while child.poll() is None:
                 time.sleep(2)
                 now = time.time()
                 # Asleep, the Mac did nothing.
+                gone, last = min(max(now - last, 0), 10), now
+                awake += gone
                 if not showing():
-                    spent += min(now - last, 10)
-                last = now
+                    spent += gone
                 tell(c)
                 publish(c)
-                if spent > c["hours"] * 3600 or now - run["began"] > LONGEST:
+                if spent > c["hours"] * 3600 or awake > LONGEST:
                     late = True
                     break
         except Stopped:
             stop(child)
-            return end("needs", "Stopped", "The fixer was switched off while it was at work.")
+            raise
         if late:
             stop(child)
 
-    result, denied = {}, []
-    with open(log) as f:
+    result, denied, other = {}, [], ""
+    with open(log, errors="replace") as f:
         for line in f:
             try:
                 said = json.loads(line)
             except ValueError:
+                other = line.strip() or other
                 continue
             if isinstance(said, dict) and said.get("type") == "result":
                 result = said
@@ -279,53 +299,104 @@ def attempt(c, report):
     answer, text = result.get("structured_output"), str(result.get("result") or "")
     if late:
         return end("needs", "Needs You", "It was not done after %g hours. What it has is on its branch." % c["hours"])
-    if result.get("is_error") and re.search(r"/login|log in|authenticat|oauth|\b401\b", text, re.I) and git(c, "rev-list", "--count", c["base"] + "..HEAD", where=tree).stdout.strip() == "0":
-        # Nothing was tried: this attempt does not count, and the next is in ten minutes.
+    if result.get("is_error") and not result.get("total_cost_usd"):
+        # Claude never answered, so this was no attempt: the next is in ten minutes.
         git(c, "worktree", "remove", tree)
         git(c, "branch", "-d", branch)
-        run.update(state="waiting", words=SIGNED_OUT, again=time.time() + 600)
-        signed_out(run)
+        out = re.search(r"/login|log in|authenticat|oauth|\b401\b", text, re.I)
+        run.update(state="waiting", words=SIGNED_OUT if out else UNREACHED, again=time.time() + 600)
+        waits(run, text)
         return write(run_file(report), run)
     if not isinstance(answer, dict):
-        why = text or ("the claude command ended with %d" % child.returncode)
+        why = text or "the claude command ended with %d. %s" % (child.returncode, other)
         return end("needs", "Needs You", "The run ended without an answer: " + why.strip()[:400])
 
-    more = {}
-    film = answer.get("film") or ""
-    if film and os.path.isfile(film) and os.path.getsize(film) and os.path.getmtime(film) >= run["began"]:
+    more = {"pr": answer["pr"]} if answer.get("pr") else {}
+    # His clip above the same moments now, where bugclip.sh leaves it: no other film is the proof, whatever the run says.
+    film = os.path.join(c["reports"], report, "before_after.mp4")
+    if os.path.isfile(film) and os.path.getsize(film) and os.path.getmtime(film) >= run["began"]:
         more["film"] = film
-    if answer.get("pr"):
-        more["pr"] = answer["pr"]
     if answer["outcome"] != "fixed":
         return end("needs", "Needs You", answer["words"], **more)
     if "film" not in more:
         return end("needs", "Needs You", "It says that it is fixed, but there is no film to show for it. " + answer["words"], **more)
-    if c["publish"]:
-        seen = subprocess.run(["gh", "pr", "view", more.get("pr", ""), "--json", "state", "--jq", ".state"], capture_output=True, text=True, env=environment(c), cwd=tree) if "pr" in more else None
-        if not seen or seen.stdout.strip() != "MERGED":
+    code = ["--", "Sources", "Shaders"]
+    if git(c, "status", "--porcelain", *code, where=tree).stdout.strip():
+        return end("needs", "Needs You", "It says that it is fixed, but not all that it changed is committed. " + answer["words"], **more)
+    changed = [os.path.join(tree, f) for f in git(c, "diff", "--name-only", "-z", start, *code, where=tree).stdout.split("\0") if f]
+    if any(os.path.getmtime(f) > os.path.getmtime(film) for f in changed if os.path.exists(f)):
+        return end("needs", "Needs You", "It says that it is fixed, but the film is from before its last change to the code. " + answer["words"], **more)
+    # Without a commit of its own there is nothing to merge: what he saw was mended already.
+    if c["publish"] and git(c, "rev-list", "--count", start + "..HEAD", where=tree).stdout.strip() != "0":
+        seen = subprocess.run(["gh", "pr", "view", more["pr"], "--json", "state,headRefName", "--jq", '.state + " " + .headRefName'], capture_output=True, text=True, env=environment(c), cwd=tree) if "pr" in more else None
+        if not seen or seen.stdout.strip() != "MERGED " + branch:
             return end("needs", "Fixed but Not Merged", "It is fixed, but its pull request is not merged. " + answer["words"], **more)
+    if c["publish"]:
         # Refused, and left alone, if anything in it is not committed.
         git(c, "worktree", "remove", tree)
     end("fixed", "Fixed, Watch the Film", answer["words"], **more)
 
 
-def signed_out(run):
-    if not run.get("told_out"):
-        run["told_out"] = True
-        run["say"] = "Claude is signed out, so your report of %s waits. In Terminal: claude auth login" % run["report"][11:16]
+def waits(run, why=""):
+    """Says once why it has to wait."""
+    if run.get("told") != run["words"]:
+        run["told"] = run["words"]
+        run["say"] = "Your report of %s waits. " % run["report"][11:16] + ("Claude is signed out. In Terminal: claude auth login" if run["words"] == SIGNED_OUT else "Claude cannot be reached: " + why.strip()[:120])
+
+
+def family(pid):
+    """Every process that came of it, and when each began: a command that Claude Code runs is in a process group of its own, and so is what vrgpu runs."""
+    kin, all_ = {}, [l.split(None, 2) for l in subprocess.run(["ps", "-axo", "pid=,ppid=,lstart="], capture_output=True, text=True).stdout.splitlines()]
+    ahead = [str(pid)]
+    while ahead:
+        of = ahead.pop()
+        for p, parent, began in all_:
+            if parent == of and p not in kin:
+                kin[p] = began
+                ahead.append(p)
+    return kin
 
 
 def stop(child):
-    # An interrupt ends the turn and writes its result; then the process itself, which ends what it started.
-    for s, wait in ((signal.SIGINT, 20), (signal.SIGTERM, 15), (signal.SIGKILL, 5)):
+    kin = family(child.pid)
+    # An interrupt ends the turn and writes its result; then the process itself.
+    for s, wait in ((signal.SIGINT, 15), (signal.SIGTERM, 10), (signal.SIGKILL, 5)):
         child.send_signal(s)
         try:
-            return child.wait(wait)
+            child.wait(wait)
+            break
         except subprocess.TimeoutExpired:
             pass
+    # What it left behind, a render that vrgpu had stopped for the saver among it, which would stay so for good.
+    for s in (signal.SIGTERM, signal.SIGKILL):
+        now = dict(l.split(None, 1) for l in subprocess.run(["ps", "-axo", "pid=,lstart="], capture_output=True, text=True).stdout.splitlines())
+        left = [int(p) for p, began in kin.items() if now.get(p, "").strip() == began.strip()]
+        for p in left:
+            for each in (s, signal.SIGCONT):
+                try:
+                    os.kill(p, each)
+                except ProcessLookupError:
+                    pass
+        if not left:
+            return
+        time.sleep(1.5)
+
+
+def cut_off(words, what):
+    for f in os.listdir(RUNS):
+        if not f.endswith(".json"):
+            continue
+        # Half written is cut off too.
+        run = read(os.path.join(RUNS, f)) or {"report": f[:-5], "state": "running"}
+        if run.get("state") == "running":
+            close(run, "needs", words, what)
 
 
 def tick():
+    # Without the one every old report would be a new one, and without the other a trial would publish.
+    for f, kind in (("config.json", dict), ("before.json", list)):
+        if not isinstance(read(os.path.join(FIXES, f)), kind):
+            sys.exit("%s cannot be read, so nothing is started: fixer on writes it anew" % os.path.join(FIXES, f))
     c = config()
     os.makedirs(RUNS, exist_ok=True)
     lock = open(os.path.join(FIXES, "lock"), "a")
@@ -334,10 +405,7 @@ def tick():
     except OSError:
         return
     # One that was cut off, by a crash or as the Mac went down, had its attempt.
-    for f in os.listdir(RUNS):
-        run = read(os.path.join(RUNS, f)) if f.endswith(".json") else None
-        if run and run.get("state") == "running":
-            close(run, "needs", "Needs You", "Its fix was cut off. What it has is on its branch.")
+    cut_off("Needs You", "Its fix was cut off. What it has is on its branch.")
 
     def leave(*_):
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -348,8 +416,10 @@ def tick():
         while True:
             tell(c)
             now = due(c)
-            if any((read(run_file(r)) or {}).get("again", 0) > time.time() for r in reports(c)):
-                return publish(c, SIGNED_OUT)
+            later = [run["words"] for run in (read(run_file(r)) or {} for r in reports(c)) if run.get("again", 0) > time.time()]
+            if later:
+                tell(c)
+                return publish(c, later[0])
             if not now:
                 break
             why = held(c)
@@ -357,13 +427,16 @@ def tick():
                 if why == SIGNED_OUT:
                     run = read(run_file(now[0])) or {"report": now[0]}
                     run.update(state="waiting", words=why, again=1)
-                    signed_out(run)
+                    waits(run)
                     write(run_file(now[0]), run)
                     tell(c)
                 return publish(c, why)
+            if not fetched(c):
+                return publish(c, "Waiting for the Network")
             attempt(c, now[0])
         publish(c)
     except Stopped:
+        cut_off("Stopped", "The fixer was switched off while it was at work.")
         publish(c)
 
 

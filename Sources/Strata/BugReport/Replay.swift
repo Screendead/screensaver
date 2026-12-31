@@ -10,12 +10,13 @@ enum Replay {
         struct Clip: Decodable { let width: Int, height: Int }
         let scene: String, seed: UInt32, tick: Int, headroom: Float, clip: Clip
         let part: Float?, view: String?, era: String?, action: String?, terrain: String?, terrainChosen: Bool?, armies: Int?
-        let slide: String?, field: [Int]?, pixels: [Int]?, likeness: String?, story: String?
+        let slide: String?, aspect: Double?, field: [Int]?, pixels: [Int]?, likeness: String?, story: String?
         let frames: [BugRecorder.Sight]?
 
         /// The first screen's: the clip is half of them each way, less an odd last row.
         var size: SIMD2<Int> { pixels.map { SIMD2($0[0], $0[1]) } ?? SIMD2(clip.width * 2, clip.height * 2 + 2) }
-        var aspect: Double { field.map { Double($0[0]) / Double($0[1]) } ?? Double(size.x) / Double(size.y) }
+        /// The world's: the powder's is that of the widest screen, which is not always the first.
+        var shape: Double { aspect ?? field.map { Double($0[0]) / Double($0[1]) } ?? Double(size.x) / Double(size.y) }
     }
 
     /// A world of the report's own seed, a little before its clip begins.
@@ -69,7 +70,9 @@ enum Replay {
         // bugclip.sh reads these lines.
         let same = missing == shown ? false : stage.same()
         print("same: \(same.map { $0 ? "yes" : "no" } ?? "unknown")")
-        print("label: \(missing == shown ? "This build: over before this moment" : stage.words(same))")
+        // Of a report that tells its last moment alone, the others are reckoned back; and what tick a battle was at may have come to mean another hour of it.
+        let reckoned = report.frames == nil && same != true ? "; the moment is reckoned, from an old report" : ""
+        print("label: \(missing == shown ? "This build: over before this moment" : stage.words(same))\(reckoned)")
         print("frames: \(shown), \(missing) of them black, for a moment that this build's \(report.scene) does not have")
         return true
     }
@@ -104,7 +107,7 @@ enum Replay {
         case .battle:
             let wish = Wish(era: r.era.flatMap(Era.init) ?? .powder, action: r.action.flatMap(Action.init) ?? .battle, terrain: r.terrainChosen == true ? r.terrain.flatMap(Landform.init) : nil, armies: r.armies)
             guard let gpu = GPU(device: device, library: "Battle"), let league = League(contentsOf: dir.appendingPathComponent("league.json")),
-                  let theatre = Theatre(gpu: gpu, seed: r.seed, aspect: r.aspect, wish: wish, league: league, curtain: true) else { return nil }
+                  let theatre = Theatre(gpu: gpu, seed: r.seed, aspect: r.shape, wish: wish, league: league, curtain: true) else { return nil }
             // By now the pace is that of the clip's first seconds, which a report without frames does not tell.
             _ = theatre.stand(at: first ?? r.tick - 100, part: 1)
             return Stage(queue: theatre.queue, rate: Double(theatre.fight.pace), show: { s in
@@ -115,25 +118,25 @@ enum Replay {
                 print("then: \(r.story ?? "not told")\nnow:  \(theatre.fight.story)")
                 // Before there were digests, as many men or ships in hand on every side is all there is to go by.
                 return r.likeness.map { $0 == String(theatre.fight.likeness, radix: 16) } ?? r.story.map { $0 == theatre.fight.story }
-            }, words: { $0 == true ? "This build: the same fight, man for man" : "This build: the same fight fought again" + ($0 == false ? ", and it went another way" : "") })
+            }, words: { $0 == true ? "This build: the same fight, \(r.likeness == nil ? "with as many left on every side" : "man for man")" : "This build: the same fight fought again" + ($0 == false ? ", and it went another way" : "") })
         case .microscope:
-            guard let gpu = GPU(device: device, library: "Microscope"), let dish = Dish(gpu: gpu, slide: r.slide.flatMap(Slide.init), seed: r.seed, aspect: r.aspect, lifetime: Dish.life) else { return nil }
+            guard let gpu = GPU(device: device, library: "Microscope"), let dish = Dish(gpu: gpu, slide: r.slide.flatMap(Slide.init), seed: r.seed, aspect: r.shape, lifetime: Dish.life) else { return nil }
             dish.run(to: max((first ?? r.tick - 600) - 1, 0))
             return Stage(queue: dish.queue, rate: 60, show: { s in
                 picture(dish.queue) { cb in
                     dish.advance(cb, ticks: s.tick - dish.n)
                     dish.draw(cb, display: 0, into: out, headroom: s.headroom)
                 }
-            }, same: { r.likeness.map { $0 == dish.likeness } }, words: { $0 == true ? "This build: the same world, cell for cell" : "This build: the same world grown again, and it went another way" })
+            }, same: { r.likeness.map { $0 == dish.likeness } }, words: { $0 == true ? "This build: the same world, cell for cell" : "This build: the same world grown again" + ($0 == false ? ", and it went another way" : "") })
         case .powder:
-            guard let gpu = GPU(device: device, library: "Powder"), let studio = Studio(gpu: gpu, seed: r.seed, aspect: r.aspect, tick: (first ?? r.tick - 1200) - 1) else { return nil }
+            guard let gpu = GPU(device: device, library: "Powder"), let studio = Studio(gpu: gpu, seed: r.seed, aspect: r.shape, tick: (first ?? r.tick - 1200) - 1) else { return nil }
             studio.run(to: studio.until, pace: 2)
             return Stage(queue: studio.queue, rate: Double(Studio.rate), show: { s in
                 picture(studio.queue) { cb in
                     studio.advance(cb, ticks: s.tick - studio.n, size: r.size)
                     studio.draw(cb, into: out, headroom: s.headroom)
                 }
-            }, same: { nil }, words: { _ in "This build: the same balls and strikes; clouds curl a little otherwise" })
+            }, same: { r.likeness.map { $0 == studio.likeness } }, words: { $0 == true ? "This build: the same balls and strikes; clouds curl a little otherwise" : $0 == false ? "This build: the same seed and second, but other balls are thrown" : "This build: the same seed and second" })
         case .glass:
             guard let gpu = GPU(device: device, library: "Glass"), let kept = (try? Data(contentsOf: dir.appendingPathComponent("glass.cracks"))).flatMap({ Cracks($0) }),
                   let pane = Pane.at(max(first ?? 0, kept.n + Pane.memory), gpu: gpu, seed: r.seed, size: r.size, kept: kept) else { return nil }
@@ -141,7 +144,7 @@ enum Replay {
                 guard s.tick >= pane.n else { return false }
                 pane.picture(at: s.tick, into: out, headroom: s.headroom)
                 return true
-            }, same: { r.likeness.map { $0 == pane.likeness } }, words: { $0 == false ? "This build: the same sheet, cracking another way" : "This build: the same sheet, crack for crack" })
+            }, same: { r.likeness.map { $0 == pane.likeness } }, words: { $0 == false ? "This build: the same sheet, cracking another way" : $0 == true ? "This build: the same sheet, crack for crack" : "This build: the same sheet" })
         default: return nil
         }
     }

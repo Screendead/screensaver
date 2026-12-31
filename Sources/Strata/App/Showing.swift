@@ -9,7 +9,12 @@ enum Showing {
         let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("vrgpu", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         held = open(folder.appendingPathComponent("saver").path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
-        if held >= 0, flock(held, LOCK_EX | LOCK_NB) != 0 { end() }
+        // Whoever looks at it holds it for that moment, and must not keep it from the saver for the whole showing.
+        for _ in 0..<50 where held >= 0 {
+            if flock(held, LOCK_EX | LOCK_NB) == 0 { return }
+            usleep(1000)
+        }
+        end()
     }
     static func end() {
         guard held >= 0 else { return }

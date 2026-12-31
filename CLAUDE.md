@@ -120,9 +120,9 @@ A flight is replayed along its recorded camera path. Any other view is made agai
 | Battle, siege, sea, raid | The same to the last man: `likeness`, a digest taken as B is pressed, is compared | A change to how it is fought, or to a shader of it, sends it another way: same field, houses and moment, other men in other places. One to the drawing alone leaves it the same |
 | Microscope | The same to the last cell (`likeness`) | As a battle |
 | Glass | The same crack for crack, from `glass.cracks` | Goes on from the sheet as it was |
-| Powder | The same balls and strikes; clouds curl a little otherwise, for the air before is not kept | As before |
+| Powder | The same balls and strikes (`likeness`); clouds curl a little otherwise, for the air before is not kept | As before; other balls after a change to `Barrage`, and the label says so |
 
-`state.json` names the commit that was running (`build`). To see again exactly what he saw after master has moved on, build that commit. Reports of December 2026 have neither `build` nor frames: only their last moment is known, and the seconds before it are reckoned back at the fight's pace.
+`state.json` names the commit that was running (`build`). To see again exactly what he saw after master has moved on, build that commit. `bugclip.sh` refuses this checkout's app if it is older than the code: `make` first. Reports of December 2026 have neither `build` nor frames: only their last moment is known, and the seconds before it are reckoned back at the fight's pace, which the label says.
 
 The app does not start inside the Bash sandbox: it hangs without a word. Run it outside.
 

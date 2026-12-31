@@ -7,6 +7,9 @@ set -eo pipefail
 rep=${1:?usage: ./bugclip.sh "<bug report folder>" [app] [out.mp4]}
 app=${2:-${0:A:h}/build/VoxelReverie.app}
 out=${3:-$rep/before_after.mp4}
+if [[ $app -ef ${0:A:h}/build/VoxelReverie.app ]] && [[ $(make -C "${0:A:h}" -n all) == *(swift build|xcrun metal)* ]]; then
+  echo "$app is from before the last change to the code, and the film would be too: make it first" >&2; exit 1
+fi
 tmp=$(mktemp -d)
 bin="$app/Contents/MacOS/voxelreverie"
 below=(-f concat -safe 0 -i "$tmp/concat.txt") label="Same camera path, this build"
@@ -69,6 +72,7 @@ EOF
 stack="[0:v]fps=60,setpts=PTS-STARTPTS[a0];[1:v]fps=60,setpts=PTS-STARTPTS,crop=$w:$h:0:0[b0]"
 if (( $#labels )); then stack="$stack;[a0][2:v]overlay=12:12[a];[b0][3:v]overlay=12:12[b]"; else stack="$stack;[a0]null[a];[b0]null[b]"; fi
 ffmpeg -loglevel error -y -i "$rep/clip.mp4" $below $labels \
-    -filter_complex "$stack;[a][b]vstack=shortest=1,format=yuv420p" -c:v libx264 -crf 16 -preset slow -movflags +faststart "$out"
+    -filter_complex "$stack;[a][b]vstack=shortest=1,format=yuv420p" -c:v libx264 -crf 16 -preset slow -movflags +faststart "$tmp/film.mp4"
+mv -f "$tmp/film.mp4" "$out"
 trash "$tmp"
 echo "$out"

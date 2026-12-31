@@ -53,7 +53,7 @@ final class Powder: NSObject, Show {
         let place = studio.place, time = Double(place.tick) / Double(Studio.rate)
         let state: [String: Any] = [
             "scene": Scene.powder.rawValue, "seed": place.seed, "tick": place.tick, "aspect": studio.aspect, "battery": battery, "headroom": Double(screen.last),
-            "pixels": [pixels.x, pixels.y],
+            "pixels": [pixels.x, pixels.y], "likeness": studio.likeness,
         ]
         let what = "--seed \(place.seed) --size \(pixels.x)x\(pixels.y)"
         let text = """
