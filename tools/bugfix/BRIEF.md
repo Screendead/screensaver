@@ -14,7 +14,7 @@ The report: `{{REPORT}}` (`clip.mp4`: what he saw; `state.json`, `replay.txt`). 
 6. Update HANDOFF.md if what it says has changed. Commit, push the branch, open the pull request and cite the report by its date. The repository is public: nothing personal in a commit, a pull request or a file, no path of this Mac and no film.
 7. When CI has passed, merge it yourself if the film shows that it works and nothing in the diff, the commits or the text is personal. Leave it open if it rests on a choice that is Jack's.
 
-What you must leave alone: do not install the saver (that is Jack's), touch `~/Applications`, launchd or anything in `~/.claude`, change any other report, stop a process that you did not start, push to master or force a push.
+What you must leave alone: do not capture the screen (the app renders to a file), install the saver (that is Jack's), touch `~/Applications`, launchd or anything in `~/.claude`, change any other report, stop a process that you did not start, push to master or force a push.
 
 How this run is held:
 

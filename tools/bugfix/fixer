@@ -203,9 +203,9 @@ def fetched(c):
         return False
 
 
-# What nobody is there to see: other people, other sessions, the clock, and what runs on when the turn has ended. Nor any connector: his mail is one.
+# What nobody is there to see: other people, other sessions, the clock, and what runs on when the turn has ended. Nor any connector: his mail is one. Nor his screen.
 BARRED = ["mcp__*", "RemoteTrigger", "CronCreate", "CronDelete", "ScheduleWakeup", "SendMessage", "PushNotification", "DesignSync", "Workflow", "Monitor", "EnterWorktree",
-          "Bash(*install.sh*)", "Bash(launchctl *)", "Bash(gh repo *)"]
+          "Bash(*install.sh*)", "Bash(launchctl *)", "Bash(gh repo *)", "Bash(*screencapture*)"]
 
 
 class Stopped(Exception):
