@@ -34,13 +34,14 @@ jobs:
           xcrun metal --version
 
       # With the tests and coverage on, as the Test step needs them: built without, everything was compiled twice.
+      # Optimised, since the tests fight battles and grow worlds, many times slower otherwise.
       - name: Build
-        run: swift build --build-tests --enable-code-coverage
+        run: swift build --build-tests --enable-code-coverage -Xswiftc -O
 
       - name: Test
         run: |
           set -o pipefail
-          swift test --skip-build --enable-code-coverage 2>&1 | tee test.log
+          swift test --skip-build --enable-code-coverage -Xswiftc -O 2>&1 | tee test.log
 
       - name: Shader probes
         run: |
@@ -52,9 +53,12 @@ jobs:
         run: |
           # Lines in Sources/ only; the executable target's sources aren't linked into the test bundle.
           profdata="$(dirname "$(swift test --show-codecov-path)")/default.profdata"
-          bundle="$(swift build --show-bin-path)/STRATAPackageTests.xctest/Contents/MacOS/STRATAPackageTests"
-          xcrun llvm-cov report "$bundle" -instr-profile "$profdata" -ignore-filename-regex='(\.build|tests)/' | tail -1
-          pct=$(xcrun llvm-cov export -summary-only "$bundle" -instr-profile "$profdata" -ignore-filename-regex='(\.build|tests)/' \
+          # Swift 6.4 links a bundle for each test target.
+          bin="$(swift build --show-bin-path)"
+          core="$bin/StrataCoreTests.xctest/Contents/MacOS/StrataCoreTests"
+          gpu="$bin/StrataTests.xctest/Contents/MacOS/StrataTests"
+          xcrun llvm-cov report "$core" -object "$gpu" -instr-profile "$profdata" -ignore-filename-regex='(\.build|tests)/' | tail -1
+          pct=$(xcrun llvm-cov export -summary-only "$core" -object "$gpu" -instr-profile "$profdata" -ignore-filename-regex='(\.build|tests)/' \
             | python3 -c 'import json,sys; print(round(json.load(sys.stdin)["data"][0]["totals"]["lines"]["percent"]))')
           echo "Line coverage of Sources/: ${pct}%" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "pct=$pct" >> "$GITHUB_OUTPUT"
