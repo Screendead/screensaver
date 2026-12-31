@@ -35,7 +35,7 @@ final class Battlefield: NSObject, Show {
         theatre.advance(to: now)
         guard let cb = theatre.queue.makeCommandBuffer() else { return }
         theatre.draw(cb, display: index, into: drawable.texture, headroom: screen.headroom(view))
-        recorder?.capture(into: cb, source: drawable.texture, time: now)
+        recorder?.capture(nil, .init(seed: theatre.seed, tick: theatre.fight.n, part: theatre.part, view: theatre.optic, headroom: screen.last), into: cb, source: drawable.texture, time: now)
         if let path = shotPath {
             shotPath = nil
             // A PNG has no room above white, so the same moment is drawn again for one.
@@ -59,19 +59,15 @@ final class Battlefield: NSObject, Show {
         var state = fight.account
         state.merge([
             "scene": Scene.battle.rawValue, "seed": bout.seed, "tick": fight.n, "part": Double(theatre.part), "era": e.era.rawValue, "action": e.action.rawValue, "view": theatre.optic.rawValue, "story": fight.story,
-            "field": [grid.x, grid.y], "display": index, "battery": battery, "headroom": Double(screen.last), "created": ISO8601DateFormatter().string(from: Date()),
-            "clip": ["file": "clip.mp4", "width": recorder?.width ?? 0, "height": recorder?.height ?? 0], "log": BugLog.recent,
+            "field": [grid.x, grid.y], "display": index, "battery": battery, "headroom": Double(screen.last), "pixels": [Int(pixels.width), Int(pixels.height)], "likeness": String(fight.likeness, radix: 16),
         ]) { $1 }
         if let won = bout.won { state["won"] = ["side": won.side, "tick": won.n] }
-        if let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: dir.appendingPathComponent("state.json"))
-        }
         // A fight taken up on another display keeps its field, so the picture is given the field's shape.
         let wide = Int(pixels.width), size = "\(wide)x\(Int((Double(wide * grid.y) / Double(grid.x)).rounded()))"
         let what = "--seed \(bout.seed) --era \(e.era.rawValue) --action \(e.action.rawValue)\(e.terrain.map { " --terrain \($0.rawValue)" } ?? "") --armies \(bout.contenders.count) --view \(theatre.optic.rawValue) --league '\(file.path)' --size \(size)"
         let seconds = (Double(fight.n - 1) + Double(theatre.part)) / Double(Battle.rate)
         let text = """
-            STRATA bug report \(dir.lastPathComponent), at the battlefield
+            at the battlefield
 
             clip.mp4: about the last 6 s, at half size and no brighter than white. state.json: the fight's seed, tick, age, kind, terrain, armies and
             houses, how many times white the screen could show, and the event log. league.json: every house with the minds that command
@@ -85,7 +81,7 @@ final class Battlefield: NSObject, Show {
             tools/vrgpu -- build/battle/battle still build/battle/replay.png \(what) --at \(seconds)
 
             """
-        try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)
+        BugReport.write(state, replay: text, to: dir, recorder: recorder)
     }
 }
 

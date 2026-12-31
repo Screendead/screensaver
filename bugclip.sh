@@ -1,12 +1,24 @@
 #!/bin/zsh
-# Proves a fix against a bug report: replays the report's recorded camera path (state.json) through a build and stacks
-# the report's own clip (top) over the replay (bottom) in one video.
+# Proves a fix against a bug report: shows the same moments through a build and stacks the report's own clip (top) over them
+# (bottom) in one video. A flight is replayed along the camera path in state.json; a battle, a slide, powder and glass are
+# made again from their seed to the same ticks (the app's --replay), and the label below says whether they came out the same.
 # Usage: ./bugclip.sh "<bug report folder>" [app, default build/VoxelReverie.app] [out, default <folder>/before_after.mp4]
 set -e
 rep=${1:?usage: ./bugclip.sh "<bug report folder>" [app] [out.mp4]}
 app=${2:-${0:A:h}/build/VoxelReverie.app}
 out=${3:-$rep/before_after.mp4}
 tmp=$(mktemp -d)
+bin="$app/Contents/MacOS/voxelreverie"
+below=(-f concat -safe 0 -i "$tmp/concat.txt") label="Same camera path, this build"
+
+scene=$(python3 -I -c 'import json, sys; s = json.load(open(sys.argv[1])); print(s.get("scene", "flight"), s["clip"]["width"], s["clip"]["height"])' "$rep/state.json")
+w=${${=scene}[2]} h=${${=scene}[3]} scene=${${=scene}[1]}
+if [[ $scene != flight ]]; then
+# A build without --replay would ignore it and run as the live saver.
+grep -q "replay: " "$bin" || { echo "$app is from before --replay" >&2; exit 1; }
+"${0:A:h}/tools/vrgpu" -- "$bin" --replay "$rep" --film "$tmp/below.mp4" | tee "$tmp/said"
+below=(-i "$tmp/below.mp4") label=$(sed -n 's/^label: //p' "$tmp/said")
+else
 dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$rep/clip.mp4")
 
 # The recorded frames over the clip, and a second before it to settle the temporal history and the streamed maps.
@@ -39,24 +51,24 @@ speed=$args[10]
 # air at the first frame is the recorded hour's.
 pinned=(${=$(grep -o -m1 -E -- '--phase [-0-9.]+' "$rep/replay.txt" 2>/dev/null || true)})
 
-VR_PATH=$tmp/path.txt VR_CAM=$cam VR_EXPOSURE=$exposure "${0:A:h}/tools/vrgpu" -- "$app/Contents/MacOS/voxelreverie" --screenshot "$tmp/f.png" \
+VR_PATH=$tmp/path.txt VR_CAM=$cam VR_EXPOSURE=$exposure "${0:A:h}/tools/vrgpu" -- "$bin" --screenshot "$tmp/f.png" \
     --size $size --seed $seed --times $simTime --scale $scale --speed $speed $pinned ${battery:+$battery} ${nodither:+$nodither} > /dev/null
+fi
 
 # Labels, where Pillow is to hand (this ffmpeg has no drawtext).
 labels=()
-python3 -I - "$tmp" <<'EOF' 2>/dev/null && labels=(-i "$tmp/top.png" -i "$tmp/bot.png")
+python3 -I - "$tmp" "$label" <<'EOF' 2>/dev/null && labels=(-i "$tmp/top.png" -i "$tmp/bot.png")
 import sys
 from PIL import Image, ImageDraw, ImageFont
 f = ImageFont.load_default(size=22)
-for name, text in (('top', 'Bug report clip'), ('bot', 'Same camera path, this build')):
+for name, text in (('top', 'Bug report clip'), ('bot', sys.argv[2])):
     im = Image.new('RGBA', (int(f.getlength(text)) + 24, 40), (0, 0, 0, 150))
     ImageDraw.Draw(im).text((12, 7), text, font=f, fill=(255, 255, 255, 255))
     im.save(f'{sys.argv[1]}/{name}.png')
 EOF
-w=${clipSize%x*} h=${clipSize#*x}
 stack="[0:v]fps=60,setpts=PTS-STARTPTS[a0];[1:v]fps=60,setpts=PTS-STARTPTS,crop=$w:$h:0:0[b0]"
 if (( $#labels )); then stack="$stack;[a0][2:v]overlay=12:12[a];[b0][3:v]overlay=12:12[b]"; else stack="$stack;[a0]null[a];[b0]null[b]"; fi
-ffmpeg -loglevel error -y -i "$rep/clip.mp4" -f concat -safe 0 -i "$tmp/concat.txt" $labels \
+ffmpeg -loglevel error -y -i "$rep/clip.mp4" $below $labels \
     -filter_complex "$stack;[a][b]vstack=shortest=1,format=yuv420p" -c:v libx264 -crf 16 -preset slow -movflags +faststart "$out"
 trash "$tmp"
 echo "$out"

@@ -8,6 +8,8 @@ import simd
 package final class Dish {
     // The ticks the light takes to fall before a change of slide, and to rise after it.
     private static let fade = 150
+    /// The ticks that the saver gives a world.
+    static let life = 20 * 60 * 60
 
     /// Every slide's work goes through one queue: the frame that changes slides is begun on the old one and ends on the new.
     package let queue: MTLCommandQueue
@@ -47,6 +49,9 @@ package final class Dish {
     package func keep() -> Kept? {
         culture.lab.pack(culture.living).map { Kept(build: gpu.build, slide: slide, seed: seed, tick: n, grid: culture.lab.grid, aside: culture.aside, parts: $0) }
     }
+
+    /// A digest of all that its next tick starts from: two worlds that agree in it are the same world.
+    var likeness: String { keep().map { GPU.digest($0.parts.reduce($0.aside, +)) } ?? "" }
 
     private func change() {
         let next = seed &* 1_664_525 &+ 1_013_904_223, slide = chosen ?? .drawn(by: next)

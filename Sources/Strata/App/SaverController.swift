@@ -94,7 +94,7 @@ final class SaverController {
             gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Microscope") }
             // One world for every display.
             dish = gpu.flatMap { Dish(gpu: $0, slide: slide, seed: base, aspect: aspect,
-                                      lifetime: 20 * 60 * 60, kept: goesOn ? Resume.world(slide) : nil) }
+                                      lifetime: Dish.life, kept: goesOn ? Resume.world(slide) : nil) }
             sessionSeed = dish?.seed ?? base
         case .battle(let wish):
             gpu = MTLCreateSystemDefaultDevice().flatMap { GPU(device: $0, library: "Battle") }

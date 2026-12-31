@@ -15,6 +15,9 @@ package final class AppDelegate: NSObject, NSApplicationDelegate {
             Server.run(socket: socket)
             exit(0)
         }
+        if let report = settings.replay {
+            exit(Replay.film(URL(fileURLWithPath: report), to: URL(fileURLWithPath: settings.film)) ? 0 : 1)
+        }
         if let path = settings.screenshotPath {
             _ = Snapshot.run(settings: settings, path: path)
             exit(0)

@@ -59,9 +59,13 @@ $(RES)/Glass.metallib build/glass/Glass.metallib: $(SHEET) $(SHARED)
 	xcrun metal -O3 -std=metal3.1 Shaders/Glass/Glass.metal -o "$(@D)/new-$(@F)"
 	mv -f "$(@D)/new-$(@F)" "$@"
 
-$(APP)/Contents/Info.plist: Info.plist
+# With the commit it is made from, which a bug report names; written anew only when that has changed.
+COMMIT   := $(shell git describe --always --dirty --abbrev=12 --exclude='*' 2>/dev/null)
+$(APP)/Contents/Info.plist: FORCE
 	@mkdir -p "$(dir $@)"
-	cp Info.plist "$@"
+	@sed "s/STRATA_COMMIT/$(COMMIT)/" Info.plist > build/Info.plist
+	@cmp -s build/Info.plist "$@" || cp build/Info.plist "$@"
+FORCE:
 
 # The microscope's workbench, beside its shaders: tools/vrgpu -- build/microscope/culture
 culture: build/microscope/Microscope.metallib

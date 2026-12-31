@@ -32,7 +32,7 @@ final class Glass: NSObject, Show {
         guard let drawable = view.currentDrawable, let cb = pane.queue.makeCommandBuffer() else { return }
         pane.advance(cb, to: now)
         pane.draw(cb, into: drawable.texture, headroom: screen.headroom(view))
-        recorder?.capture(into: cb, source: drawable.texture, time: now)
+        recorder?.capture(nil, .init(seed: pane.seed, tick: pane.n, headroom: screen.last), into: cb, source: drawable.texture, time: now)
         if let path = shotPath {
             shotPath = nil
             // A PNG has no room above white, so the picture is developed again for one.
@@ -50,17 +50,13 @@ final class Glass: NSObject, Show {
     func report(to dir: URL, binary: String) {
         let state: [String: Any] = [
             "scene": Scene.glass.rawValue, "seed": pane.seed, "tick": pane.n, "battery": battery, "headroom": Double(screen.last),
-            "created": ISO8601DateFormatter().string(from: Date()),
-            "clip": ["file": "clip.mp4", "width": recorder?.width ?? 0, "height": recorder?.height ?? 0], "log": BugLog.recent,
+            "pixels": [pixels.x, pixels.y], "likeness": pane.likeness,
         ]
-        if let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: dir.appendingPathComponent("state.json"))
-        }
         let sheet = dir.appendingPathComponent("glass.cracks"), time = Double(pane.n) / Double(Pane.rate)
         try? pane.origin.kept.write(to: sheet)
         let what = "--seed \(pane.seed) --size \(pixels.x)x\(pixels.y) --kept '\(sheet.path)'"
         let text = """
-            STRATA bug report \(dir.lastPathComponent), at the glass
+            at the glass
 
             clip.mp4: about the last 6 s, at half size and no brighter than white. state.json: the seed and tick, how many times white the
             screen could show, and the event log. glass.cracks: the sheet as it was some seconds before, which breaks on from there as it
@@ -72,7 +68,7 @@ final class Glass: NSObject, Show {
             tools/vrgpu -- build/glass/glass clip build/glass/replay.mp4 \(what)\(battery ? " --fps 60" : "") --from \(time - Double(Pane.replayed)) --secs \(Pane.replayed)
 
             """
-        try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)
+        BugReport.write(state, replay: text, to: dir, recorder: recorder)
     }
 }
 

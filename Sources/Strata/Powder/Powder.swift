@@ -34,7 +34,7 @@ final class Powder: NSObject, Show {
         guard let drawable = view.currentDrawable, let cb = studio.queue.makeCommandBuffer() else { return }
         studio.advance(cb, to: now, size: pixels)
         studio.draw(cb, into: drawable.texture, headroom: screen.headroom(view))
-        recorder?.capture(into: cb, source: drawable.texture, time: now)
+        recorder?.capture(nil, .init(seed: studio.seed, tick: studio.n, headroom: screen.last), into: cb, source: drawable.texture, time: now)
         if let path = shotPath {
             shotPath = nil
             // A PNG has no room above white, so the picture is developed again for one.
@@ -53,15 +53,11 @@ final class Powder: NSObject, Show {
         let place = studio.place, time = Double(place.tick) / Double(Studio.rate)
         let state: [String: Any] = [
             "scene": Scene.powder.rawValue, "seed": place.seed, "tick": place.tick, "aspect": studio.aspect, "battery": battery, "headroom": Double(screen.last),
-            "created": ISO8601DateFormatter().string(from: Date()),
-            "clip": ["file": "clip.mp4", "width": recorder?.width ?? 0, "height": recorder?.height ?? 0], "log": BugLog.recent,
+            "pixels": [pixels.x, pixels.y],
         ]
-        if let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: dir.appendingPathComponent("state.json"))
-        }
         let what = "--seed \(place.seed) --size \(pixels.x)x\(pixels.y)"
         let text = """
-            STRATA bug report \(dir.lastPathComponent), at the powder
+            at the powder
 
             clip.mp4: about the last 6 s, at half size and no brighter than white. state.json: the seed and tick, how many times white the
             screen could show, and the event log. note.txt, if present: what the user saw.
@@ -75,7 +71,7 @@ final class Powder: NSObject, Show {
             tools/vrgpu -- build/powder/powder clip build/powder/replay.mp4 \(what)\(battery ? " --fps 60" : "") --from \(max(0, time - 10)) --secs 10
 
             """
-        try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)
+        BugReport.write(state, replay: text, to: dir, recorder: recorder)
     }
 }
 

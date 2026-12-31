@@ -227,6 +227,13 @@ extension Theatre {
         while Double(age) < ticks { autoreleasepool { tick(waiting: true) } }
         part = Float(simd_clamp(ticks - Double(age - 1), 0, 1))
     }
+    /// Goes on to where somebody saw this fight, `part` of the way through its tick `n`; false if it was over, and another had begun, before that.
+    package func stand(at n: Int, part: Float) -> Bool {
+        let seed = seed
+        while bout.fight.n < n, self.seed == seed { autoreleasepool { tick(waiting: true) } }
+        self.part = part
+        return self.seed == seed
+    }
     /// Seconds of battle in a second of whoever looks on, just now.
     package var speed: Double { Double(bout.fight.pace) / Double(Battle.rate) }
     /// The picture at `seconds` of battle since the first began, drawn for the onlooker's half second before as well, which is about how long its trails take.

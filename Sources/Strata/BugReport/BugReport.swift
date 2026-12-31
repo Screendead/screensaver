@@ -38,6 +38,7 @@ enum BugReport {
                       clock: SkyClock, battery: Bool, renderScale: Double, headroom: Float, exposure: Double) -> [String: Any] {
         var state = info
         state["created"] = ISO8601DateFormatter().string(from: Date())
+        state["build"] = build
         state["timeScale"] = num(timeScale)
         state["simTime"] = num(simTime)
         state["clock"] = ["phase": num(clock.phase), "day": clock.day, "nightIndex": clock.nightIndex,
@@ -50,6 +51,24 @@ enum BugReport {
         state["frames"] = records.map(json)
         state["log"] = BugLog.recent
         return state
+    }
+
+    /// The commit this build was made from, as the Makefile wrote it.
+    static var build: String { Bundle.main.object(forInfoDictionaryKey: "StrataCommit") as? String ?? "" }
+
+    /// The report of any view but the flight: `state`, what every one of them has, and the moment each recorded frame showed.
+    static func write(_ state: [String: Any], replay: String, to dir: URL, recorder: BugRecorder?) {
+        var state = state
+        state["created"] = ISO8601DateFormatter().string(from: Date())
+        state["build"] = build
+        state["clip"] = ["file": "clip.mp4", "width": recorder?.width ?? 0, "height": recorder?.height ?? 0]
+        state["frames"] = (try? JSONEncoder().encode(recorder?.recentSights ?? [])).flatMap { try? JSONSerialization.jsonObject(with: $0) }
+        state["log"] = BugLog.recent
+        if let data = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: dir.appendingPathComponent("state.json"))
+        }
+        let text = "STRATA bug report \(dir.lastPathComponent), \(replay)\n# The clip above the same moments in another build, from the repository.\n./bugclip.sh \(quoted(dir.path))\n"
+        try? text.write(to: dir.appendingPathComponent("replay.txt"), atomically: true, encoding: .utf8)
     }
 
     // Writes state.json and replay.txt; the clip follows from the recorder.
