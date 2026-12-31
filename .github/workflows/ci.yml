@@ -14,13 +14,16 @@ concurrency:
 
 jobs:
   test:
-    # Xcode 16's type checker times out on two StrataCore expressions that Xcode 26 builds.
-    runs-on: macos-26
+    # GitHub's preview image with Xcode 27, as on Jack's Mac. Xcode 26's compiler, the newest on macos-26, refuses
+    # StrataCore: a dozen expressions it can't type-check in time, and the memberwise init of a struct with a private
+    # member.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain
         run: |
+          ls -d /Applications/Xcode*
           xcodebuild -version
           swift --version
 
