@@ -30,13 +30,14 @@ jobs:
           xcrun metal --version 2>/dev/null || xcodebuild -downloadComponent MetalToolchain
           xcrun metal --version
 
+      # With the tests and coverage on, as the Test step needs them: built without, everything was compiled twice.
       - name: Build
-        run: swift build
+        run: swift build --build-tests --enable-code-coverage
 
       - name: Test
         run: |
           set -o pipefail
-          swift test --enable-code-coverage 2>&1 | tee test.log
+          swift test --skip-build --enable-code-coverage 2>&1 | tee test.log
 
       - name: Shader probes
         run: |
